@@ -165,6 +165,64 @@ describe("TraceGraph", () => {
     expect(fireEvent.wheel(graph, { deltaY: -100, ctrlKey: true, clientX: 300, clientY: 200 })).toBe(false);
     expect(graph).toHaveAttribute("data-follow-mode", "paused");
   });
+  // The fitted floor mirrors the component's bbox math: fitTrace's margins
+  // (padding 56) with the level capped at 100% for small graphs.
+  const fitFloor = (list: { id: string }[], edgeList: { id: string; source: string; target: string }[], layout: "dependency") => {
+    const scene = layoutTraceGraph(list, edgeList, layout);
+    const pts = [...scene.nodes, ...scene.edges.flatMap(edge => edge.points)];
+    const x1 = Math.min(...pts.map(p => p.x)), x2 = Math.max(...pts.map(p => p.x));
+    const y1 = Math.min(...pts.map(p => p.y)), y2 = Math.max(...pts.map(p => p.y));
+    return Math.min(1, Math.max(1, 800 - 112) / Math.max(112, x2 - x1), Math.max(1, 400 - 112) / Math.max(72, y2 - y1));
+  };
+  it("floors zoom-out at the fitted level when disableZoomOutWhenFitted is on", () => {
+    const ref = createRef<TraceGraphHandle>();
+    render(<TraceGraph ref={ref} nodes={nodes} edges={edges} disableZoomOutWhenFitted />); advance();
+    const floor = fitFloor(nodes, edges, "dependency");
+    act(() => ref.current!.zoomTo(3, false));
+    expect(ref.current!.getViewport().zoom).toBeCloseTo(3);
+    act(() => ref.current!.zoomTo(.01, false));
+    expect(ref.current!.getViewport().zoom).toBeCloseTo(Math.max(.001, floor), 5);
+    // The pill follows: at the floor the zoom-out button goes dark, zoomed in it lights up.
+    // (Publish throttle is >100ms frame time, so advance past each previous tick.)
+    advance(650);
+    expect(screen.getByRole("button", { name: "Zoom out" })).toBeDisabled();
+    act(() => ref.current!.zoomTo(3, false)); advance(800);
+    expect(screen.getByRole("button", { name: "Zoom out" })).toBeEnabled();
+  });
+  it("floors a graph wider than the viewport at its sub-100% fit level", () => {
+    const wide = Array.from({ length: 20 }, (_, i) => ({ id: `n${i}`, label: `N${i}` }));
+    const chain = wide.slice(1).map((node, i) => ({ id: `e${i}`, source: `n${i}`, target: node.id }));
+    const ref = createRef<TraceGraphHandle>();
+    render(<TraceGraph ref={ref} nodes={wide} edges={chain} disableZoomOutWhenFitted />); advance();
+    const floor = fitFloor(wide, chain, "dependency");
+    expect(floor).toBeLessThan(1); // genuinely a wide graph: the floor is the fit level, not the cap
+    act(() => ref.current!.zoomTo(.001, false));
+    expect(ref.current!.getViewport().zoom).toBeCloseTo(Math.max(.001, floor), 5);
+  });
+  it("keeps zoom-out free down to minZoom when the fitted lock is off", () => {
+    const ref = createRef<TraceGraphHandle>();
+    render(<TraceGraph ref={ref} nodes={nodes} edges={edges} />); advance();
+    act(() => ref.current!.zoomTo(.01, false));
+    expect(ref.current!.getViewport().zoom).toBeCloseTo(.01);
+    expect(screen.getByRole("button", { name: "Zoom out" })).toBeEnabled();
+  });
+  it("fills a sized parent with fullHeight and keeps the fixed height by default", () => {
+    const { container, rerender } = render(<TraceGraph nodes={nodes} edges={edges} />);
+    expect(screen.getByRole("application")).toHaveStyle({ height: "480px" });
+    rerender(<TraceGraph nodes={nodes} edges={edges} fullHeight />);
+    expect(screen.getByRole("application")).toHaveStyle({ height: "100%" });
+    const panel = container.firstElementChild as HTMLElement;
+    expect(panel.className).toContain("h-full");
+    expect(panel.className).toContain("flex-col");
+  });
+  it("fills the width by default and shrinks to content with fullWidth={false}", () => {
+    const { container, rerender } = render(<TraceGraph nodes={nodes} edges={edges} />);
+    expect(container.firstElementChild!.className).toContain("w-full");
+    rerender(<TraceGraph nodes={nodes} edges={edges} fullWidth={false} className="custom-cls" />);
+    const panel = container.firstElementChild as HTMLElement;
+    expect(panel.className).toContain("w-fit");
+    expect(panel.className).toContain("custom-cls"); // caller classes survive
+  });
   it("keeps selection independent of follow until a manual focus command", () => {
     const ref = createRef<TraceGraphHandle>();
     render(<TraceGraph ref={ref} nodes={nodes} edges={edges} defaultFollowMode="following" />);

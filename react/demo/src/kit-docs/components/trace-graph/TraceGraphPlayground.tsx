@@ -13,6 +13,7 @@ export function TraceGraphPlayground() {
   const [playing, setPlaying] = useState(false), [follow, setFollow] = useState<TraceFollowMode>("off");
   const [animation, setAnimation] = useState(true), [glow, setGlow] = useState<"all" | "active" | "none">("all"), [showLabels, setShowLabels] = useState<boolean | "hover">(true);
   const [hoverHighlight, setHoverHighlight] = useState(true), [tintPopover, setTintPopover] = useState(false);
+  const [fullHeight, setFullHeight] = useState(false), [fullWidth, setFullWidth] = useState(true), [fittedLock, setFittedLock] = useState(false);
   const [grid, setGrid] = useState(true), [gridPattern, setGridPattern] = useState<GridBackgroundPattern>("dots"), [gridTone, setGridTone] = useState<"auto" | TrueColor>("auto"), [gridShimmer, setGridShimmer] = useState(false);
   const [corner, setCorner] = useState<TraceGraphProps["corner"]>("auto"), [padding, setPadding] = useState<TraceGraphProps["padding"]>("none");
   const [untinted, setUntinted] = useState(false);
@@ -65,6 +66,9 @@ export function TraceGraphPlayground() {
     <Control label={`Pulse size · ${Math.round(pulseScale * 100)}% of dot`}><input aria-label="Pulse size" className="w-full" type="range" min="0" max="6" step="0.1" value={pulseScale} onChange={event => setPulseScale(Number(event.target.value))} /></Control>
     <ChoiceControl label="Labels" options={[{ label: "On zoom", value: "on" }, { label: "On hover", value: "hover" }, { label: "Off", value: "off" }]} value={showLabels === true ? "on" : showLabels === false ? "off" : "hover"} onChange={value => setShowLabels(value === "on" ? true : value === "off" ? false : "hover")} />
     <ToggleRow label="Hover highlight" checked={hoverHighlight} onChange={setHoverHighlight} />
+    <ToggleRow label="Fill width" checked={fullWidth} onChange={setFullWidth} />
+    <ToggleRow label="Fill parent height (420px preview)" checked={fullHeight} onChange={setFullHeight} />
+    <ToggleRow label="Disable zoom-out when fitted" checked={fittedLock} onChange={setFittedLock} />
     <ToggleRow label="Tint popover with node tone" checked={tintPopover} onChange={setTintPopover} />
     <ToggleRow label="Grid background" checked={grid} onChange={setGrid} />
     {grid && <>
@@ -83,8 +87,8 @@ export function TraceGraphPlayground() {
       <span>{data.nodes.length.toLocaleString()} points · {data.edges.length.toLocaleString()} connections</span>
       <span>{backend || "initializing"} · Follow: {follow}{diagnostics ? ` · ${diagnostics} diagnostics` : ""}</span>
     </div>
-    <div className="rounded-2xl bg-gradient-to-br from-violet-50/40 via-white to-cyan-50/30 dark:from-violet-950/30 dark:via-neutral-950 dark:to-cyan-950/20">
-      <TraceGraph key={`${turns}-${layout}`} ref={ref} {...data} nodes={displayNodes} layout={layout} height={440} variant={variant} tone={untinted ? "none" : tone} corner={corner} padding={padding} raisedSurface={raisedSurface}
+    <div className="rounded-2xl bg-gradient-to-br from-violet-50/40 via-white to-cyan-50/30 dark:from-violet-950/30 dark:via-neutral-950 dark:to-cyan-950/20" style={fullHeight ? { height: 420 } : undefined}>
+      <TraceGraph key={`${turns}-${layout}`} ref={ref} {...data} nodes={displayNodes} layout={layout} height={440} fullHeight={fullHeight} fullWidth={fullWidth} disableZoomOutWhenFitted={fittedLock} variant={variant} tone={untinted ? "none" : tone} corner={corner} padding={padding} raisedSurface={raisedSurface}
         followMode={follow} onFollowModeChange={setFollow} animation={animation} glow={glow} showLabels={showLabels} hoverHighlight={hoverHighlight}
         grid={grid ? { pattern: gridPattern, shimmer: gridShimmer } : false} gridTone={gridTone}
         sparkles={sparkles} sparkleIntensity={sparkleIntensity} sparkleSpeed={sparkleSpeed} pulseScale={pulseScale}

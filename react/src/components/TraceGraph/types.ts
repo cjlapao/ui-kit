@@ -23,6 +23,10 @@ export interface TraceGraphProps extends Omit<PanelProps, "children" | "tone"> {
   edges: readonly TraceGraphEdge[];
   layout?: TraceGraphLayout;
   height?: number;
+  /** Fill the height of a parent with a defined height (overrides `height`). */
+  fullHeight?: boolean;
+  /** Fill the available width. @default true */
+  fullWidth?: boolean;
   /** Explicit ids override status-derived running nodes/edges. */
   activeNodeIds?: readonly string[];
   activeEdgeIds?: readonly string[];
@@ -41,6 +45,12 @@ export interface TraceGraphProps extends Omit<PanelProps, "children" | "tone"> {
   renderer?: "auto" | "canvas";
   minZoom?: number;
   maxZoom?: number;
+  /**
+   * Keep the whole graph in frame: the minimum zoom becomes the level where
+   * everything fits — capped at 100%, so a small graph rests at natural size
+   * instead of being force-spread — and zooming out further is disabled.
+   */
+  disableZoomOutWhenFitted?: boolean;
   animation?: boolean;
   /** Boolean values remain supported: true means all, false means none. */
   glow?: TraceGraphGlow | boolean;

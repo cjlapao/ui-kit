@@ -36,10 +36,10 @@ const LABEL_KEYS = {
 } as const satisfies Record<keyof NonNullable<TraceGraphProps["labels"]>, string>;
 
 export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function TraceGraph({
-  nodes, edges, layout = "dependency", height = 480, activeNodeIds, activeEdgeIds,
+  nodes, edges, layout = "dependency", height = 480, fullHeight = false, fullWidth = true, activeNodeIds, activeEdgeIds,
   selectedNodeId, defaultSelectedNodeId = null, onNodeSelect, onEdgeSelect,
   renderNodeTooltip, renderNodePopover, followMode, defaultFollowMode = "off", onFollowModeChange,
-  onViewportChange, onDiagnostics, onRendererChange, renderer = "auto", minZoom = .001, maxZoom = 8,
+  onViewportChange, onDiagnostics, onRendererChange, renderer = "auto", minZoom = .001, maxZoom = 8, disableZoomOutWhenFitted = false,
   animation = true, glow = "all", showLabels = true, hoverHighlight = true, showControls = true, ariaLabel, emptyState, labels,
   grid = true, gridTone = "auto",
   sparkles = true, sparkleIntensity = 1, sparkleSpeed = 1, flareSize, pulseScale, junctionGlowIntensity = 1,
@@ -83,6 +83,18 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
     if (frameRef.current === null) frameRef.current = requestAnimationFrame(time => { frameRef.current = null; tickRef.current(time); });
   }, []);
   const activeNodes = useMemo(() => new Set(activeNodeIds ?? scene.nodes.filter(node => node.status === "running").map(node => node.id)), [activeNodeIds, scene]);
+  // "Everything fits" level: the same bbox math fitTrace uses (padding 56
+  // baked into the 112/72 margins), capped at 100% so a small graph rests
+  // at natural size instead of being force-spread above it.
+  const fitZoom = useMemo(() => {
+    const points = [...scene.nodes, ...scene.edges.flatMap(edge => edge.points)];
+    if (!points.length) return null;
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (const p of points) { x1 = Math.min(x1, p.x); x2 = Math.max(x2, p.x); y1 = Math.min(y1, p.y); y2 = Math.max(y2, p.y); }
+    return Math.min(1, Math.max(1, size.width - 112) / Math.max(112, x2 - x1), Math.max(1, size.height - 112) / Math.max(72, y2 - y1));
+  }, [scene, size]);
+  // The fitted lock: every zoom-out path floors at the fit level.
+  const floorZoom = disableZoomOutWhenFitted && fitZoom !== null ? clamp(Math.max(minZoom, fitZoom), minZoom, maxZoom) : minZoom;
   const activeEdges = useMemo(() => new Set(activeEdgeIds ?? scene.edges.filter(edge => edge.status === "running").map(edge => edge.id)), [activeEdgeIds, scene]);
   const requestFollow = useCallback((mode: TraceFollowMode) => {
     if (followMode === undefined) setInternalFollow(mode);
@@ -101,11 +113,11 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
   }, [pause, animation, reduced, schedule]);
   const fit = useCallback((animate = true) => {
     const points = [...scene.nodes, ...scene.edges.flatMap(edge => edge.points)];
-    move(fitTrace(points, size.width, size.height, minZoom, Math.min(2, maxZoom)), true, animate);
-  }, [scene, size, minZoom, maxZoom, move]);
+    move(fitTrace(points, size.width, size.height, floorZoom, Math.min(2, maxZoom)), true, animate);
+  }, [scene, size, floorZoom, maxZoom, move]);
   const zoomAt = useCallback((factor: number, point: TracePoint, animate = false) => {
-    move(zoomTraceAt(current.current, point, clamp(current.current.zoom * factor, minZoom, maxZoom)), true, animate);
-  }, [move, minZoom, maxZoom]);
+    move(zoomTraceAt(current.current, point, clamp(current.current.zoom * factor, floorZoom, maxZoom)), true, animate);
+  }, [move, floorZoom, maxZoom]);
   const followFrontier = useCallback((force = false) => {
     const active = [...activeNodes].map(id => scene.byId.get(id)).filter((node): node is NonNullable<typeof node> => !!node);
     if (!active.length || size.width <= 1) return;
@@ -113,17 +125,17 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
     const context = new Set(active.map(node => node.id));
     for (const node of active) for (const id of scene.neighbors.get(node.id) ?? EMPTY) context.add(id);
     const points = [...context].map(id => scene.byId.get(id)!).filter(Boolean);
-    move(fitTrace(points, size.width, size.height, minZoom, Math.min(2, maxZoom), 72), false);
-  }, [activeNodes, scene, size, minZoom, maxZoom, move]);
+    move(fitTrace(points, size.width, size.height, floorZoom, Math.min(2, maxZoom), 72), false);
+  }, [activeNodes, scene, size, floorZoom, maxZoom, move]);
   const resume = useCallback(() => { requestFollow("following"); followFrontier(true); }, [requestFollow, followFrontier]);
   useImperativeHandle(ref, () => ({ fit, pauseFollowing: () => { pause(); if (follow !== "following") requestFollow("paused"); }, resumeFollowing: resume,
     getViewport: () => ({ ...current.current }),
-    zoomTo: (zoom, animate = true) => move(zoomTraceAt(current.current, { x: size.width / 2, y: size.height / 2 }, clamp(zoom, minZoom, maxZoom)), true, animate),
+    zoomTo: (zoom, animate = true) => move(zoomTraceAt(current.current, { x: size.width / 2, y: size.height / 2 }, clamp(zoom, floorZoom, maxZoom)), true, animate),
     focusNodes: (ids, animate = true) => {
       const points = ids.map(id => scene.byId.get(id)).filter((node): node is NonNullable<typeof node> => !!node);
-      if (points.length) move(fitTrace(points, size.width, size.height, minZoom, Math.min(2, maxZoom)), true, animate);
+      if (points.length) move(fitTrace(points, size.width, size.height, floorZoom, Math.min(2, maxZoom)), true, animate);
     },
-  }), [fit, pause, follow, requestFollow, resume, size, minZoom, maxZoom, move, scene]);
+  }), [fit, pause, follow, requestFollow, resume, size, floorZoom, maxZoom, move, scene]);
 
   useEffect(() => {
     const media = matchMedia("(prefers-reduced-motion: reduce)");
@@ -192,10 +204,10 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
     if (size.width <= 1 || !scene.nodes.length) return;
     if (!ready.current) {
       ready.current = true;
-      move(fitTrace([...scene.nodes, ...scene.edges.flatMap(edge => edge.points)], size.width, size.height, minZoom, Math.min(2, maxZoom)), false, false);
+      move(fitTrace([...scene.nodes, ...scene.edges.flatMap(edge => edge.points)], size.width, size.height, floorZoom, Math.min(2, maxZoom)), false, false);
       if (follow === "following") followFrontier(true);
     } else if (follow === "following") followFrontier();
-  }, [scene, size, follow, followFrontier, move, minZoom, maxZoom]);
+  }, [scene, size, follow, followFrontier, move, floorZoom, maxZoom]);
   useEffect(() => {
     const visible = () => { pageVisible.current = !document.hidden; if (pageVisible.current) schedule(); };
     document.addEventListener("visibilitychange", visible);
@@ -296,14 +308,16 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
   return <Panel {...panelProps} variant={variant} tone={tone}
     backgroundColor={tone === "none" ? "neutral" : panelProps.backgroundColor}
     style={tone === "none" && variant === "simple" ? { borderWidth: 0, boxShadow: "none", ...panelProps.style } : panelProps.style}
-    corner={corner} padding={padding} loading={loading} disabled={disabled} scrollable={false}>
-    <div className="relative min-w-0">
+    corner={corner} padding={padding} loading={loading} disabled={disabled} scrollable={false}
+    flexBody={fullHeight || undefined}
+    className={[fullWidth ? "w-full" : "w-fit max-w-full", fullHeight && "flex h-full flex-col", panelProps.className].filter(Boolean).join(" ")}>
+    <div className={fullHeight ? "relative min-w-0 min-h-0 flex-1" : "relative min-w-0"}>
       {/* This is a keyboard-operated spatial graph, not a collection of DOM nodes. */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- application handles spatial keyboard/pointer navigation */}
       <div ref={hostRef} role="application" tabIndex={disabled ? -1 : 0} aria-label={ariaLabel ?? t("kit.traceGraph.name")} aria-describedby={helpId}
         data-trace-renderer={backend} data-follow-mode={follow}
         className="relative touch-none overflow-hidden text-neutral-600 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 dark:text-neutral-300"
-        style={{ height, cursor: disabled ? "default" : hovered || hoveredEdge ? "pointer" : "grab", ...(gridEnabled ? { "--cj-trace-graph-grid-color": `var(--color-${resolvedGridTone}-500)` } : {}) } as React.CSSProperties}
+        style={{ height: fullHeight ? "100%" : height, cursor: disabled ? "default" : hovered || hoveredEdge ? "pointer" : "grab", ...(gridEnabled ? { "--cj-trace-graph-grid-color": `var(--color-${resolvedGridTone}-500)` } : {}) } as React.CSSProperties}
         onPointerDown={event => {
           if (disabled || loading || event.button !== 0) return;
           const p = localPoint(event); fingers.current.set(event.pointerId, p);
@@ -352,7 +366,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
             const index = event.key === "Home" ? 0 : event.key === "End" ? scene.nodes.length - 1 : clamp(currentIndex + (["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1), 0, scene.nodes.length - 1);
             const node = scene.nodes[index]; if (!node) return;
             setFocused(node.id);
-            if (traceNeedsFollow([node], current.current, size.width, size.height)) move(fitTrace([node], size.width, size.height, minZoom, Math.min(2, maxZoom)), true);
+            if (traceNeedsFollow([node], current.current, size.width, size.height)) move(fitTrace([node], size.width, size.height, floorZoom, Math.min(2, maxZoom)), true);
           } else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); if (focused) choose(focused, true); }
           else if (event.key === "Escape") { setDetailsOpen(false); choose(null); setFocused(null); }
           else if (event.key === "+" || event.key === "=") zoomAt(1.25, { x: size.width / 2, y: size.height / 2 }, true);
@@ -364,7 +378,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
         {!scene.nodes.length && <div className="absolute inset-0 grid place-items-center text-sm">{emptyState ?? copy("empty")}</div>}
         {showControls && <div ref={controlsRef} data-trace-controls className="absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white/90 p-1 shadow-sm backdrop-blur dark:border-neutral-700 dark:bg-neutral-900/90" onPointerDown={event => event.stopPropagation()}>
           <IconButton icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4" /><path d="M15 4h4a1 1 0 0 1 1 1v4" /><path d="M20 15v4a1 1 0 0 1-1 1h-4" /><path d="M9 20H5a1 1 0 0 1-1-1v-4" /></svg>} size="xs" variant="ghost" color="slate" disabled={disabled || loading} srLabel={copy("fit")} tooltip={copy("fit")} onClick={() => fit()} />
-          <IconButton icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>} size="xs" variant="ghost" color="slate" disabled={disabled || loading || viewLabel <= minZoom * 100} srLabel={copy("zoomOut")} tooltip={copy("zoomOut")} onClick={() => zoomAt(.8, { x: size.width / 2, y: size.height / 2 }, true)} />
+          <IconButton icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>} size="xs" variant="ghost" color="slate" disabled={disabled || loading || viewLabel <= floorZoom * 100} srLabel={copy("zoomOut")} tooltip={copy("zoomOut")} onClick={() => zoomAt(.8, { x: size.width / 2, y: size.height / 2 }, true)} />
           <span className="min-w-[3.5ch] px-1 text-center text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400">{viewLabel}%</span>
           <IconButton icon="Add" size="xs" variant="ghost" color="slate" disabled={disabled || loading || viewLabel >= maxZoom * 100} srLabel={copy("zoomIn")} tooltip={copy("zoomIn")} onClick={() => zoomAt(1.25, { x: size.width / 2, y: size.height / 2 }, true)} />
           <IconButton icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg>} size="xs" variant="ghost" color="slate" disabled={disabled || loading} aria-pressed={follow === "following"} srLabel={follow === "following" ? copy("pause") : follow === "paused" ? copy("resume") : copy("follow")} tooltip={follow === "following" ? copy("pause") : follow === "paused" ? copy("resume") : copy("follow")} onClick={() => follow === "following" ? pause() : resume()} />
@@ -376,7 +390,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
           </div>
           {!!results.length && <ul className="absolute right-0 top-full z-20 mt-1 max-h-60 w-64 overflow-auto rounded-lg border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
             {results.map(node => <li key={node.id}><button type="button" className="w-full truncate rounded px-2 py-1 text-left text-xs hover:bg-neutral-100 dark:hover:bg-white/10"
-              onClick={() => { choose(node.id); setFocused(node.id); setQuery(""); move(fitTrace([node], size.width, size.height, minZoom, Math.min(2, maxZoom)), true); }}>
+              onClick={() => { choose(node.id); setFocused(node.id); setQuery(""); move(fitTrace([node], size.width, size.height, floorZoom, Math.min(2, maxZoom)), true); }}>
               {node.label ?? node.id}
             </button></li>)}
           </ul>}
