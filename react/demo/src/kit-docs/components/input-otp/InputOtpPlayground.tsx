@@ -1,257 +1,170 @@
-import React, { useState } from "react";
-import { Button, ColorSwatches, InputOtp, Panel } from "@cjlapao/ui-kit";
-import type {
-  GlowIntensity,
-  InputOtpSize,
-  InputOtpVariant,
-  PillCorner,
-  TrueColor,
-} from "@cjlapao/ui-kit";
+import { useEffect, useRef, useState } from "react";
+import { InputOtp } from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
+import type { PlaygroundPreviewProps } from "../../shared/playground/schema";
+import { C } from "../../shared/A11ySections";
 import {
-  ChoiceControl,
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import { HueControl } from "../../shared/HueControl";
-import { EventLogControl, useEventLog } from "../../shared/EventLog";
-import {
-  controlSizeOptions,
-  glowIntensityOptions,
-  otpVariantOptions,
-  pillCornerOptions,
-} from "../../shared/options";
+  CELLS_REPORT,
+  DONE_REPORT,
+  GROUP_CLASS,
+  STAGE_CLASS,
+  SUBMIT_REPORT,
+  ariaLabelOf,
+  codeOf,
+  cornerOf,
+  disabledOf,
+  doneString,
+  fillToneOf,
+  glowOf,
+  gradientFromOf,
+  gradientToOf,
+  integerOnlyOf,
+  invalidOf,
+  lengthOf,
+  maskOf,
+  nameOf,
+  readOnlyOf,
+  sizeOf,
+  submitString,
+  toneOf,
+  variantOf,
+} from "./inputOtpFixture";
+import { inputOtpCode, inputOtpConfig } from "./inputOtpPlayground";
+import { inputOtpCaption } from "./inputOtpStage";
 
-const lengthOptions = [
-  { label: "4", value: "4" },
-  { label: "6", value: "6" },
-  { label: "8", value: "8" },
-];
+/**
+ * The stage holds the code exactly as a sign-in screen would: one string, one
+ * `onChange`, and the cells are ordinary inputs writing into it. The controls
+ * above decide what the group *is* — how many cells, which surface, which state
+ * — and never touch the value, so the only way to change the code is the way the
+ * component lets anyone change it: type in it, paste into it, or let the platform
+ * hand over the code it received.
+ *
+ * The cell name in the report is quoted from the DOM the kit drew rather than
+ * from a string this page wrote, so what it says a screen reader hears is what is
+ * really sitting in those `aria-label` attributes.
+ */
+const Stage = ({ state }: PlaygroundPreviewProps) => {
+  const seed = codeOf(state);
+  const key = `${lengthOf(state)}|${seed}`;
+  const [code, setCode] = useState(seed);
+  const [fired, setFired] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const held = useRef(key);
+  const groupRef = useRef<HTMLDivElement | null>(null);
+  const cellsRef = useRef<HTMLSpanElement | null>(null);
 
-export const InputOtpPlayground: React.FC = () => {
-  const [length, setLength] = useState(6);
-  const [variant, setVariant] = useState<InputOtpVariant>("flat");
-  const [size, setSize] = useState<InputOtpSize>("md");
-  const [corner, setCorner] = useState<PillCorner | "auto">("auto");
-  const [tone, setTone] = useState<TrueColor>("blue");
-  // The fill's own hue, for when it should disagree with the tone — focus and
-  // ring keep following `tone`; only the fill comes over here.
-  const [fill, setFill] = useState<TrueColor | undefined>(undefined);
-  const [glowIntensity, setGlowIntensity] = useState<GlowIntensity>("subtle");
-  const [mask, setMask] = useState(false);
-  const [integerOnly, setIntegerOnly] = useState(false);
-  const [disabled, setDisabled] = useState(false);
-  const [readOnly, setReadOnly] = useState(false);
-  const [invalid, setInvalid] = useState(false);
-  const [inPanel, setInPanel] = useState(false);
-  const [onGlass, setOnGlass] = useState(false);
-  const [value, setValue] = useState("");
-  const [log, pushLog] = useEventLog();
+  useEffect(() => {
+    if (held.current === key) return;
+    held.current = key;
+    setCode(seed);
+    setFired(null);
+  }, [key, seed]);
 
-  const handleChange = (next: string) => {
-    setValue(next);
-    pushLog(next ? `value "${next}"` : "cleared");
-  };
+  // Run after every render: the focus a reader moves is the whole reason this
+  // report exists, and the form below nudges a re-render when it changes.
+  useEffect(() => {
+    const node = cellsRef.current;
+    if (!node) return;
+    const inputs = groupRef.current
+      ? Array.from(groupRef.current.querySelectorAll("input"))
+      : [];
+    const active = document.activeElement as HTMLInputElement | null;
+    const shown = active && inputs.includes(active) ? active : inputs[0];
+    void tick;
+    node.textContent = shown
+      ? `the cell ${shown === active ? "holding focus" : "at the start"} names itself “${
+          shown.getAttribute("aria-label") ?? "nothing at all"
+        }”`
+      : "no cells are drawn";
+  });
 
-  const field = (
+  const cells = (
     <InputOtp
-      length={length}
-      variant={variant}
-      size={size}
-      corner={corner}
-      tone={tone}
-      fillTone={fill}
-      glowIntensity={glowIntensity}
-      mask={mask}
-      integerOnly={integerOnly}
-      disabled={disabled}
-      readOnly={readOnly}
-      invalid={invalid}
-      value={value}
-      onChange={handleChange}
-      onComplete={(code) => pushLog(`complete — ${code}`)}
+      ref={groupRef}
+      className={GROUP_CLASS}
+      length={lengthOf(state)}
+      value={code}
+      onChange={setCode}
+      onComplete={setFired}
+      variant={variantOf(state)}
+      size={sizeOf(state)}
+      corner={cornerOf(state)}
+      tone={toneOf(state)}
+      fillTone={fillToneOf(state)}
+      glowIntensity={glowOf(state)}
+      gradientFrom={gradientFromOf(state)}
+      gradientTo={gradientToOf(state)}
+      mask={maskOf(state)}
+      integerOnly={integerOnlyOf(state)}
+      invalid={invalidOf(state)}
+      disabled={disabledOf(state)}
+      readOnly={readOnlyOf(state)}
+      name={nameOf(state) || undefined}
+      ariaLabel={ariaLabelOf(state) || undefined}
     />
   );
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <ChoiceControl
-                      label="Length"
-                      options={lengthOptions}
-                      value={String(length)}
-                      onChange={(v) => setLength(Number(v))}
-                    />
-                    <ChoiceControl
-                      label="Variant"
-                      options={otpVariantOptions}
-                      value={variant}
-                      onChange={(v) => setVariant(v as InputOtpVariant)}
-                    />
-                    <ChoiceControl
-                      label="Size"
-                      options={controlSizeOptions}
-                      value={size}
-                      onChange={(v) => setSize(v as InputOtpSize)}
-                    />
-                    {/* Colour is a palette, not a dropdown of colour names. */}
-                    <Control label="Tone">
-                      <ColorSwatches
-                        selectable
-                        size="sm"
-                        value={tone}
-                        onSelect={setTone}
-                        defaultExpanded
-                      />
-                    </Control>
-                    <HueControl
-                      label="Fill tone"
-                      value={fill}
-                      onChange={setFill}
-                      autoLabel="None — the variant’s own fill"
-                    />
-                    <SelectControl
-                      label="Corner"
-                      options={[
-                        { label: "Auto (follow size)", value: "auto" },
-                        ...pillCornerOptions,
-                      ]}
-                      value={corner}
-                      onChange={(v) => setCorner(v as PillCorner | "auto")}
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "options",
-                title: "Options",
-                controls: (
-                  <div className="grid grid-cols-2 gap-2">
-                    <ToggleRow label="Mask" checked={mask} onChange={setMask} />
-                    <ToggleRow
-                      label="Integer only"
-                      checked={integerOnly}
-                      onChange={setIntegerOnly}
-                    />
-                    <ToggleRow
-                      label="Disabled"
-                      checked={disabled}
-                      onChange={setDisabled}
-                    />
-                    <ToggleRow
-                      label="Read only"
-                      checked={readOnly}
-                      onChange={setReadOnly}
-                    />
-                  </div>
-                ),
-              },
-              {
-                id: "states",
-                title: "States",
-                controls: (
-                  <div className="grid grid-cols-2 gap-2">
-                    <ToggleRow
-                      label="Invalid"
-                      checked={invalid}
-                      onChange={setInvalid}
-                    />
-                    <ToggleRow
-                      label="In a panel"
-                      checked={inPanel}
-                      onChange={setInPanel}
-                    />
-                    <ToggleRow
-                      label="On a glass panel"
-                      checked={onGlass}
-                      onChange={(v) => {
-                        setOnGlass(v);
-                        if (v) setInPanel(true);
-                      }}
-                    />
-                  </div>
-                ),
-              },
-              ...(variant === "gradient"
-                ? [
-                    {
-                      id: "glow",
-                      title: "Glow",
-                      controls: (
-                        <ChoiceControl
-                          label="Glow"
-                          options={glowIntensityOptions}
-                          value={glowIntensity}
-                          onChange={(v) => setGlowIntensity(v as GlowIntensity)}
-                        />
-                      ),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-          <p className="text-xs opacity-70">
-            Typing advances, Backspace on an empty cell steps back, arrows walk,
-            and a paste distributes across the row. The first cell carries{" "}
-            <code>autocomplete=&quot;one-time-code&quot;</code>, so a phone
-            offers the code the OS received. <strong>Invalid</strong> paints
-            every cell with the error border instead of the tone focus pair.
-          </p>
-          <EventLogControl log={log} emptyText="No events yet — type a code." />
-        </div>
-      }
-      preview={
-        <div className="w-full">
-          {inPanel ? (
-            <Panel
-              // Corner-free: the field is the furniture; a rounded host
-              // hugging a bare input reads as a mistake.
-              corner="none"
-              variant={onGlass ? "liquid-glass" : "outlined"}
-              tone={onGlass ? tone : "neutral"}
-              padding="md"
-              scrollable={false}
-            >
-              <div className="flex flex-col items-center gap-3 py-2">
-                {field}
-                <ValueLine value={value} onReset={() => setValue("")} />
-              </div>
-            </Panel>
-          ) : (
-            <div className="flex flex-col items-center gap-3 py-2">
-              {field}
-              <ValueLine value={value} onReset={() => setValue("")} />
-            </div>
-          )}
-        </div>
-      }
-    />
+    <div data-stage={STAGE_CLASS} className="w-full space-y-4">
+      <form
+        className="w-full py-2"
+        onSubmit={(event) => event.preventDefault()}
+        onFocus={() => setTick((value) => value + 1)}
+        onBlur={() => setTick((value) => value + 1)}
+        data-stage-form
+      >
+        {cells}
+      </form>
+
+      <p className="text-sm text-neutral-600 dark:text-neutral-300">
+        <span data-report={SUBMIT_REPORT} className="font-medium">
+          {submitString(state, code)}
+        </span>
+        {" · "}
+        <span data-report={CELLS_REPORT} ref={cellsRef} />
+        {" · "}
+        <span data-report={DONE_REPORT}>
+          {fired === null
+            ? doneString(state, code)
+            : `onComplete fired with "${fired}"`}
+        </span>
+      </p>
+
+      <pre className="overflow-x-auto rounded-lg border border-black/10 p-3 font-mono text-xs dark:border-white/10">
+        {code.length > 0 ? JSON.stringify(code) : '""'}
+      </pre>
+
+      <p
+        data-stage-caption
+        className="text-sm leading-relaxed text-neutral-500 dark:text-neutral-400"
+      >
+        {inputOtpCaption(state, code)}
+      </p>
+    </div>
   );
 };
 
-const ValueLine: React.FC<{ value: string; onReset: () => void }> = ({
-  value,
-  onReset,
-}) => (
-  <div className="flex items-center gap-3 text-sm text-neutral-500 dark:text-neutral-400">
-    <span>
-      Value:{" "}
-      <strong className="text-neutral-900 dark:text-neutral-100">
-        {value || "—"}
-      </strong>
-    </span>
-    <Button variant="soft" size="sm" onClick={onReset}>
-      Reset
-    </Button>
-  </div>
-);
+export function InputOtpPlayground() {
+  const playground = usePlayground(inputOtpConfig);
+  return (
+    <Playground
+      playground={playground}
+      code={inputOtpCode}
+      preview={Stage}
+      filename="VerifyCode.tsx"
+      hint={
+        <p>
+          Every cell is a real <C>input</C>, so the code is typed, pasted and
+          autocompleted by the browser rather than by the kit. The three lines
+          under the field are read off what the kit drew: what a submit would
+          post, the name a cell gives itself out of the catalog, and whether{" "}
+          <C>onComplete</C> has fired.
+        </p>
+      }
+    />
+  );
+}
+
+export default InputOtpPlayground;
