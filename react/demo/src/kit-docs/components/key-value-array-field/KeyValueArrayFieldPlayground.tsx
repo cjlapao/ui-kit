@@ -1,353 +1,141 @@
-import { SurfaceToneSwatches } from "../../shared/SurfaceToneControl";
-import type { SurfaceTone } from "@cjlapao/ui-kit";
-import React, { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { KeyValueArrayField } from "@cjlapao/ui-kit";
+import type { KeyValuePair } from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
+import type { PlaygroundPreviewProps } from "../../shared/playground/schema";
+import { C } from "../../shared/A11ySections";
 import {
-  Input,
-  KeyValueArrayField,
-  Panel,
-} from "@cjlapao/ui-kit";
-import type {
-  GlassOpacity,
-  GlassVibrancy,
-  InputVariant,
-  KeyValuePair,
-  KeyValueArrayFieldSize,
-  KeyValueArrayFieldVariant,
-  PanelCorner,
-  PanelPadding,
-  PanelSpecularMode,
-  TrueColor,
-} from "@cjlapao/ui-kit";
-import {
-  ChoiceControl,
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import { HueControl } from "../../shared/HueControl";
-import { EventLogControl, useEventLog } from "../../shared/EventLog";
-import {
-  controlSizeOptions,
-  glassOpacityOptions,
-  glassVibrancyOptions,
-  inputVariantOptions,
-  keyValueVariantOptions,
-  panelCornerOptions,
-  panelPaddingOptions,
-  panelSpecularOptions,
-} from "../../shared/options";
+  DUPLICATE_REPORT,
+  FIELD_CLASS,
+  LIMIT_REPORT,
+  ROWS_REPORT,
+  STAGE_CLASS,
+  addLabelOf,
+  capOf,
+  cornerOf,
+  disabledOf,
+  duplicateSentence,
+  emptyStateOf,
+  errorOf,
+  fillToneOf,
+  flagOf,
+  glassOpacityOf,
+  helpOf,
+  hintOf,
+  inputToneOf,
+  inputVariantOf,
+  keyLabelOf,
+  labelOf,
+  limitSentence,
+  paddingOf,
+  raisedOf,
+  rowsOf,
+  rowsSentence,
+  sizeOf,
+  specularOf,
+  toneOf,
+  valueLabelOf,
+  variantOf,
+  vibrancyOf,
+  visibleOf,
+} from "./keyValueArrayFieldFixture";
+import { keyValueArrayFieldCode, keyValueArrayFieldConfig } from "./keyValueArrayFieldPlayground";
+import { keyValueArrayFieldCaption } from "./keyValueArrayFieldStage";
 
-/** Variants whose surface is see-through, so the glass controls apply. */
-const GLASS_VARIANTS: KeyValueArrayFieldVariant[] = [
-  "glass",
-  "liquid-glass",
-  "default",
-];
+/**
+ * The stage owns the array, exactly as a page would: the fixture seeds it, the
+ * reader edits it with the kit’s own buttons, and every change goes out through
+ * `onChange` as a whole new array. The controls above it decide what the field
+ * is, not what it holds.
+ */
+const Stage = ({ state }: PlaygroundPreviewProps) => {
+  const seed = rowsOf(state);
+  const signature = JSON.stringify(seed);
+  const [pairs, setPairs] = useState<KeyValuePair[]>(seed);
+  const held = useRef(signature);
 
-const INITIAL: KeyValuePair[] = [
-  { key: "ENV", value: "production" },
-  { key: "DEBUG", value: "false" },
-  { key: "host", value: "localhost" },
-  { key: "port", value: "27017" },
-];
-
-export const KeyValueArrayFieldPlayground: React.FC = () => {
-  const [pairs, setPairs] = useState(INITIAL);
-  const [variant, setVariant] = useState<KeyValueArrayFieldVariant>("outlined");
-  const [tone, setTone] = useState<SurfaceTone>("none");
-  // The row inputs' own fill hue, for when it should disagree with the tone —
-  // the row buttons and the focus states keep following `tone`.
-  const [fill, setFill] = useState<TrueColor | undefined>(undefined);
-  // The fields' accent for focus, ring and caret — separate from the container's.
-  const [accent, setAccent] = useState<TrueColor | undefined>(undefined);
-  const [corner, setCorner] = useState<PanelCorner>("auto");
-  const [padding, setPadding] = useState<PanelPadding>("sm");
-  // The card inside the "In a panel" host stops existing the moment its tint
-  // matches — the forced first nesting step puts it back on the map.
-  const [raisedSurface, setRaisedSurface] = useState(false);
-  const [inputVariant, setInputVariant] = useState<"auto" | InputVariant>(
-    "auto",
-  );
-  const [size, setSize] = useState<KeyValueArrayFieldSize>("sm");
-  const [addLabel, setAddLabel] = useState("");
-  const [withHint, setWithHint] = useState(true);
-  const [withHelp, setWithHelp] = useState(true);
-  const [withError, setWithError] = useState(false);
-  const [disabled, setDisabled] = useState(false);
-  const [flagDuplicates, setFlagDuplicates] = useState(true);
-  const [capped, setCapped] = useState(false);
-  const [inPanel, setInPanel] = useState(false);
-  const [onGlass, setOnGlass] = useState(false);
-  const [specularMode, setSpecularMode] =
-    useState<PanelSpecularMode>("classic");
-  const [vibrancy, setVibrancy] = useState<GlassVibrancy>("medium");
-  const [glassOpacity, setGlassOpacity] = useState<GlassOpacity>("frosted");
-
-  const isGlass = GLASS_VARIANTS.includes(variant);
-
-  const [log, pushLog] = useEventLog();
-  const prev = useRef(pairs);
-  const handleChange = (next: KeyValuePair[]) => {
-    const before = prev.current;
-    if (next.length > before.length) pushLog("row added — onChange fired");
-    else if (next.length < before.length) {
-      const removed = before.find((p) => !next.includes(p));
-      pushLog(
-        `row removed${removed?.key ? ` — \`${removed.key}\`` : ""} — onChange fired`,
-      );
-    } else {
-      const touched = next.findIndex((p, i) => p !== before[i]);
-      if (touched >= 0) {
-        const changedKey = next[touched].key !== before[touched].key;
-        pushLog(
-          `${changedKey ? "key" : "value"} edited on row ${touched + 1} — onChange fired`,
-        );
-      }
-    }
-    prev.current = next;
-    setPairs(next);
-  };
-
-  const field = (
-    <KeyValueArrayField
-      label="Metadata"
-      hint={withHint ? "Store extra settings via key/value pairs" : undefined}
-      help={
-        withHelp
-          ? "Use this field to supply extra environment variables or service metadata. Keys must be unique — a duplicate silently overwrites the earlier value once the map is serialised."
-          : undefined
-      }
-      error={withError ? "At least one entry is required." : undefined}
-      value={pairs}
-      onChange={handleChange}
-      addLabel={addLabel || undefined}
-      variant={variant}
-      tone={tone}
-      inputTone={accent}
-            inputFillTone={fill}
-      corner={corner}
-      padding={padding}
-      raisedSurface={raisedSurface}
-      inputVariant={inputVariant}
-      size={size}
-      disabled={disabled}
-      flagDuplicateKeys={flagDuplicates}
-      maxRows={capped ? 5 : undefined}
-      glassOpacity={glassOpacity}
-      vibrancy={vibrancy}
-      specularMode={specularMode}
-    />
-  );
+  useEffect(() => {
+    if (held.current === signature) return;
+    held.current = signature;
+    setPairs(rowsOf(state));
+  }, [signature, state]);
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Variant"
-                      options={keyValueVariantOptions}
-                      value={variant}
-                      onChange={(v) =>
-                        setVariant(v as KeyValueArrayFieldVariant)
-                      }
-                    />
-                    {/* Colour is a palette, not a dropdown of colour names. */}
-                    <Control label="Tone">
-                      <SurfaceToneSwatches value={tone} onSelect={setTone} />
-                    </Control>
-                    <HueControl
-                      label="Input tone"
-                      value={accent}
-                      onChange={setAccent}
-                      autoLabel="Auto — the card’s accent"
-                    />
-                    <HueControl
-                      label="Input fill tone"
-                      value={fill}
-                      onChange={setFill}
-                      autoLabel="None — the variant’s own fill"
-                    />
-                    <SelectControl
-                      label="Controls variant"
-                      options={[
-                        { label: "Auto (follow variant)", value: "auto" },
-                        ...inputVariantOptions,
-                      ]}
-                      value={inputVariant}
-                      onChange={(v) =>
-                        setInputVariant(v as "auto" | InputVariant)
-                      }
-                    />
-                    <div className="grid grid-cols-2 gap-3">
-                      <SelectControl
-                        label="Corner"
-                        options={panelCornerOptions}
-                        value={corner}
-                        onChange={(v) => setCorner(v as PanelCorner)}
-                      />
-                      <SelectControl
-                        label="Padding"
-                        options={panelPaddingOptions}
-                        value={padding}
-                        onChange={(v) => setPadding(v as PanelPadding)}
-                      />
-                    </div>
-                    <ToggleRow
-                      label="Raised surface"
-                      checked={raisedSurface}
-                      onChange={setRaisedSurface}
-                    />
-                    <ChoiceControl
-                      label="Size"
-                      options={controlSizeOptions}
-                      value={size}
-                      onChange={(v) => setSize(v as KeyValueArrayFieldSize)}
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "content",
-                title: "Content",
-                controls: (
-                  <>
-                    <Control label="Add button label">
-                      <Input
-                        size="sm"
-                        placeholder="Add entry (translated)"
-                        value={addLabel}
-                        onChange={(event) => setAddLabel(event.target.value)}
-                      />
-                    </Control>
-                    <div className="grid grid-cols-1 gap-2">
-                      <ToggleRow
-                        label="Hint"
-                        checked={withHint}
-                        onChange={setWithHint}
-                      />
-                      <ToggleRow
-                        label="Help text"
-                        checked={withHelp}
-                        onChange={setWithHelp}
-                      />
-                      <ToggleRow
-                        label="Error"
-                        checked={withError}
-                        onChange={setWithError}
-                      />
-                      <ToggleRow
-                        label="Disabled"
-                        checked={disabled}
-                        onChange={setDisabled}
-                      />
-                      <ToggleRow
-                        label="Flag duplicate keys"
-                        checked={flagDuplicates}
-                        onChange={setFlagDuplicates}
-                      />
-                      <ToggleRow
-                        label="Cap at 5 rows"
-                        checked={capped}
-                        onChange={setCapped}
-                      />
-                    </div>
-                  </>
-                ),
-              },
-              ...(isGlass
-                ? [
-                    {
-                      id: "glass",
-                      title: "Glass",
-                      controls: (
-                        <>
-                          <ChoiceControl
-                            label="Specular"
-                            options={panelSpecularOptions}
-                            value={specularMode}
-                            onChange={(v) =>
-                              setSpecularMode(v as PanelSpecularMode)
-                            }
-                          />
-                          <ChoiceControl
-                            label="Vibrancy"
-                            options={glassVibrancyOptions}
-                            value={vibrancy as string}
-                            onChange={(v) => setVibrancy(v as GlassVibrancy)}
-                          />
-                          <ChoiceControl
-                            label="Glass opacity"
-                            options={glassOpacityOptions}
-                            value={glassOpacity as string}
-                            onChange={(v) => setGlassOpacity(v as GlassOpacity)}
-                          />
-                        </>
-                      ),
-                    },
-                  ]
-                : []),
-              {
-                id: "states",
-                title: "States",
-                controls: (
-                  <>
-                    <ToggleRow
-                      label="In a panel"
-                      checked={inPanel}
-                      onChange={setInPanel}
-                    />
-                    {inPanel && (
-                      <ToggleRow
-                        label="On a glass panel"
-                        checked={onGlass}
-                        onChange={setOnGlass}
-                      />
-                    )}
-                  </>
-                ),
-              },
-            ]}
-          />
-          <EventLogControl log={log} emptyText="No events yet — edit a row." />
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            Every change — a keystroke, a row added or removed — arrives through
-            the same <code>onChange</code> as the whole array; the log reads the
-            delta it carried. With a <code>plain</code> card surface the field
-            is bare furniture, meant to sit inside a card you already have — the
-            toggles above show exactly that. The add button follows the
-            inputs&rsquo; variant (a glass card wins), and every string, down to
-            a row&rsquo;s <em>Remove key 1</em>, rides the catalog.
-          </p>
-        </div>
-      }
-      preview={
-        <div className="w-full">
-          {inPanel ? (
-            <Panel
-              // Corner-free: the field is the furniture; a rounded host
-              // hugging a plain card reads as a mistake.
-              corner="none"
-              variant={onGlass ? "liquid-glass" : "outlined"}
-              tone={onGlass ? tone : "neutral"}
-              padding="md"
-              scrollable={false}
-            >
-              <div className="w-full py-2">{field}</div>
-            </Panel>
-          ) : (
-            <div className="w-full py-2">{field}</div>
-          )}
-        </div>
+    <div data-stage={STAGE_CLASS} className="w-full">
+      <div className="w-full py-2">
+        <KeyValueArrayField
+          label={labelOf(state)}
+          hint={hintOf(state)}
+          help={helpOf(state)}
+          error={errorOf(state)}
+          value={pairs}
+          onChange={setPairs}
+          isVisible={visibleOf(state)}
+          addLabel={addLabelOf(state)}
+          keyLabel={keyLabelOf(state)}
+          valueLabel={valueLabelOf(state)}
+          emptyState={emptyStateOf(state)}
+          maxRows={capOf(state)}
+          disabled={disabledOf(state)}
+          flagDuplicateKeys={flagOf(state)}
+          variant={variantOf(state)}
+          tone={toneOf(state)}
+          corner={cornerOf(state)}
+          padding={paddingOf(state)}
+          glassOpacity={glassOpacityOf(state)}
+          vibrancy={vibrancyOf(state)}
+          specularMode={specularOf(state)}
+          raisedSurface={raisedOf(state)}
+          inputVariant={inputVariantOf(state)}
+          inputFillTone={fillToneOf(state)}
+          inputTone={inputToneOf(state)}
+          size={sizeOf(state)}
+          className={FIELD_CLASS}
+        />
+      </div>
+      <p className="mt-4 text-sm text-neutral-600 dark:text-neutral-300">
+        <span data-report={ROWS_REPORT} className="font-medium">
+          {rowsSentence(pairs)}
+        </span>
+        {" · "}
+        <span data-report={DUPLICATE_REPORT}>
+          {duplicateSentence(pairs, flagOf(state))}
+        </span>
+        {" · "}
+        <span data-report={LIMIT_REPORT}>{limitSentence(capOf(state))}</span>
+      </p>
+      <p
+        data-stage-caption
+        className="mt-4 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400"
+      >
+        {keyValueArrayFieldCaption(state)}
+      </p>
+    </div>
+  );
+};
+
+export function KeyValueArrayFieldPlayground() {
+  const playground = usePlayground(keyValueArrayFieldConfig);
+  return (
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={keyValueArrayFieldCode}
+      filename="Metadata.tsx"
+      hint={
+        <p>
+          The array is the value, so the field is always controlled: add, edit
+          and remove each hand a whole new array to <C>onChange</C>, and the
+          rows keep stable internal ids so typing in a key never remounts the
+          input under the caret. The two inputs are named by the column words
+          and a row number, the headings above them are decorative, and the
+          remove control is an icon button whose accessible name is the row, not
+          the word <em>Remove</em>.
+        </p>
       }
     />
   );
-};
+}
+
+export default KeyValueArrayFieldPlayground;
