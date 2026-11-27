@@ -39,9 +39,13 @@ const Glass = () => (
       ))}
     </div>
     <p className="pt-3 text-center text-[11px] text-neutral-600 dark:text-neutral-300">
-      <code>variant=&quot;glass&quot;</code> auto-enables the glass path;{" "}
-      <code>vibrancy</code> and <code>glassOpacity</code> tune the frost from
-      here.
+      <code>variant=&quot;glass&quot;</code> turns the whole glass path on by
+      itself (:267): the variant’s opaque colour classes are dropped and the
+      chrome — text colour, rim, focus ring, blur — comes from the glass tokens
+      instead (:271-278). The specular overlay is painted nowhere else, so the
+      same value on an opaque button shows nothing at all (:280-295).{" "}
+      <code>vibrancy</code> and <code>glassOpacity</code> live in the playground
+      above.
     </p>
   </div>
 );

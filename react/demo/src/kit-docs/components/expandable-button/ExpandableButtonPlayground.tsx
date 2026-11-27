@@ -1,341 +1,229 @@
 import React, { useState } from "react";
-import { ColorSwatches, ExpandableButton, Input, Panel } from "@cjlapao/ui-kit";
-import type {
-  ButtonSize,
-  ButtonVariant,
-  ExpandableButtonIconMotion,
-  ExpandableButtonSpring,
-  ExpandTrigger,
-  SpecularMode,
-  TrueColor,
-} from "@cjlapao/ui-kit";
+import { ExpandableButton } from "@cjlapao/ui-kit";
+import type { ExpandableButtonProps } from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
+import type { PlaygroundPreviewProps } from "../../shared/playground/schema";
 import {
-  ChoiceControl,
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import { EventLogControl, useEventLog } from "../../shared/EventLog";
+  COLLAPSE_DELAY_DEFAULT,
+  COLOR_DEFAULT,
+  EXPAND_ON_DEFAULT,
+  GLASS_OPACITY_DEFAULT,
+  ICON_DEFAULT,
+  ICON_MOTION_DEFAULT,
+  LABEL_DEFAULT,
+  LABEL_PLACEMENT_DEFAULT,
+  NONE,
+  ROUNDED_DEFAULT,
+  SIZE_DEFAULT,
+  SPECULAR_DEFAULT,
+  SPINNER_VARIANT_DEFAULT,
+  SPRING_DEFAULT,
+  STAGE_CLASS,
+  TYPE_DEFAULT,
+  VARIANT_DEFAULT,
+  VIBRANCY_DEFAULT,
+  isClickMode,
+  isControlled,
+  stageCaption,
+  usesElementIcon,
+} from "./expandableButtonStage";
 import {
-  buttonVariantOptions,
-  controlSizeOptions,
-  expandableButtonExpandOnOptions,
-  expandableButtonIconMotionOptions,
-  expandableButtonLabelPlacementOptions,
-  expandableButtonSpringOptions,
-  iconButtonRoundedOptions,
-  panelSpecularOptions,
-  spinnerVariantOptions,
-} from "../../shared/options";
+  expandableButtonCode,
+  expandableButtonConfig,
+  nameNote,
+} from "./expandableButtonPlayground";
 
-type ExpandableRounded = "md" | "lg" | "xl" | "full";
-type LabelPlacement = "after" | "before";
-type SpinnerVariant = "solid" | "segments";
+type Props = ExpandableButtonProps;
 
-const SPRING_DURATIONS = {
-  bouncy: 600,
-  snappy: 380,
-  gentle: 900,
-  precise: 320,
-} as const;
+/** The values are strings in state; the component wants `undefined`, not a sentinel. */
+const optional = (value: unknown): string | undefined => {
+  const raw = typeof value === "string" ? value.trim() : "";
+  return raw === "" || raw === NONE ? undefined : raw;
+};
 
-export const ExpandableButtonPlayground: React.FC = () => {
-  const [variant, setVariant] = useState<ButtonVariant>("icon");
-  const [size, setSize] = useState<ButtonSize>("md");
-  const [color, setColor] = useState<TrueColor>("blue");
-  const [rounded, setRounded] = useState<ExpandableRounded>("full");
-  const [expandOn, setExpandOn] = useState<ExpandTrigger>("hover");
-  const [spring, setSpring] = useState<ExpandableButtonSpring>("bouncy");
-  const [iconMotion, setIconMotion] =
-    useState<ExpandableButtonIconMotion>("pop-tilt");
-  const [duration, setDuration] = useState(600);
-  const [collapseDelay, setCollapseDelay] = useState(500);
-  const [overrideDuration, setOverrideDuration] = useState(false);
-  const [elevate, setElevate] = useState(false);
-  const [squish, setSquish] = useState(true);
-  const [glass, setGlass] = useState(false);
-  const [specularMode, setSpecularMode] = useState<SpecularMode>("none");
-  const [loading, setLoading] = useState(false);
-  const [spinnerVariant, setSpinnerVariant] = useState<SpinnerVariant>(
-    "segments",
+const text = (value: unknown): string | undefined => {
+  const raw = typeof value === "string" ? value.trim() : "";
+  return raw === "" ? undefined : raw;
+};
+
+const pick = (value: unknown, fallback: string): string =>
+  typeof value === "string" && value !== "" ? value : fallback;
+
+/** `expanded` is a tri-state; only the two boolean answers reach the component. */
+const triState = (value: unknown): boolean | undefined =>
+  value === "true" ? true : value === "false" ? false : undefined;
+
+/**
+ * The duration knobs are a `choice` carrying `valueType: "number"`, which the
+ * engine holds as a string and prints bare — so the stage coerces too, and
+ * `undefined` (the "(none)" entry) means "the preset's own duration".
+ */
+const ms = (value: unknown): number | undefined => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== "string") return undefined;
+  const raw = value.trim();
+  if (raw === "" || raw === NONE) return undefined;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+/**
+ * The live control. Everything it renders comes from the same state the Code view
+ * prints, so what the reader sees and what they copy cannot disagree. Three things
+ * are wiring for the stage rather than documented behaviour: the two counters, the
+ * `key` that remounts the control when the mount-only `defaultExpanded` moves, and
+ * the rail that gives the label somewhere to wrap.
+ */
+const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
+  const [clicks, setClicks] = useState(0);
+  const [reported, setReported] = useState<string | null>(null);
+
+  const button = (
+    <Control
+      state={state}
+      data={data}
+      onReport={setReported}
+      onClick={() => setClicks((n) => n + 1)}
+    />
   );
-  const [disabled, setDisabled] = useState(false);
-  const [tooltip, setTooltip] = useState(false);
-  const [forceOpen, setForceOpen] = useState(false);
-  const [glassPanel, setGlassPanel] = useState(false);
-  const [label, setLabel] = useState("Save changes");
-  const [labelPlacement, setLabelPlacement] = useState<LabelPlacement>("after");
-  const [log, pushLog] = useEventLog();
-
-  // `always` is open by definition, so it needs nothing here. The Force-open
-  // toggle is the interesting one: it pins *any* trigger open through
-  // `expanded`, which also shows what a controlled button looks like — the
-  // pointer no longer moves the label, or the glyph.
-  const controlledOpen = forceOpen;
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Variant"
-                      options={buttonVariantOptions}
-                      value={variant}
-                      onChange={(v) => setVariant(v as ButtonVariant)}
-                    />
-                    <SelectControl
-                      label="Size"
-                      options={controlSizeOptions}
-                      value={size}
-                      onChange={(v) => setSize(v as ButtonSize)}
-                    />
-                    {/* Colour is a palette, not a dropdown of colour names. */}
-                    <Control label="Tone">
-                      <ColorSwatches
-                        selectable
-                        size="sm"
-                        value={color}
-                        onSelect={setColor}
-                        defaultExpanded
-                      />
-                    </Control>
-                    <SelectControl
-                      label="Corner"
-                      options={iconButtonRoundedOptions}
-                      value={rounded}
-                      onChange={(v) => setRounded(v as ExpandableRounded)}
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "physics",
-                title: "Physics",
-                defaultOpen: true,
-                controls: (
-                  <div className="space-y-3">
-                    <SelectControl
-                      label="Expand on"
-                      options={expandableButtonExpandOnOptions}
-                      value={expandOn}
-                      onChange={(v) => setExpandOn(v as ExpandTrigger)}
-                    />
-                    <Control label={`Collapse delay — ${collapseDelay} ms`}>
-                      <input
-                        type="range"
-                        min={0}
-                        max={1500}
-                        step={50}
-                        value={collapseDelay}
-                        onChange={(event) => setCollapseDelay(Number(event.target.value))}
-                        aria-label="Hover collapse delay in milliseconds"
-                        className="w-full accent-blue-500"
-                      />
-                    </Control>
-                    <ChoiceControl
-                      label="Spring"
-                      options={expandableButtonSpringOptions}
-                      value={spring}
-                      onChange={(v) => setSpring(v as ExpandableButtonSpring)}
-                    />
-                    <SelectControl
-                      label="Icon motion"
-                      options={expandableButtonIconMotionOptions}
-                      value={iconMotion}
-                      onChange={(v) =>
-                        setIconMotion(v as ExpandableButtonIconMotion)
-                      }
-                    />
-                    <Control
-                      label={
-                        overrideDuration
-                          ? `Duration — ${duration} ms`
-                          : `Duration — ${SPRING_DURATIONS[spring]} ms (preset)`
-                      }
-                    >
-                      <input
-                        type="range"
-                        min={150}
-                        max={1200}
-                        step={20}
-                        value={overrideDuration ? duration : SPRING_DURATIONS[spring]}
-                        disabled={!overrideDuration}
-                        onChange={(event) =>
-                          setDuration(Number(event.target.value))
-                        }
-                        className="w-full accent-blue-500 disabled:opacity-50"
-                        aria-label="Spring duration in milliseconds"
-                      />
-                    </Control>
-                    <ToggleRow
-                      label="Override duration"
-                      checked={overrideDuration}
-                      onChange={setOverrideDuration}
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <ToggleRow
-                        label="Elevate"
-                        checked={elevate}
-                        onChange={setElevate}
-                      />
-                      <ToggleRow
-                        label="Squish"
-                        checked={squish}
-                        onChange={setSquish}
-                      />
-                      <ToggleRow
-                        label="Glass"
-                        checked={glass}
-                        onChange={setGlass}
-                      />
-                      <ToggleRow
-                        label="Loading"
-                        checked={loading}
-                        onChange={setLoading}
-                      />
-                      <ToggleRow
-                        label="Disabled"
-                        checked={disabled}
-                        onChange={setDisabled}
-                      />
-                      <ToggleRow
-                        label="Tooltip"
-                        checked={tooltip}
-                        onChange={setTooltip}
-                      />
-                      <ToggleRow
-                        label="Force open"
-                        checked={forceOpen}
-                        onChange={setForceOpen}
-                      />
-                      <ToggleRow
-                        label="Glass panel"
-                        checked={glassPanel}
-                        onChange={setGlassPanel}
-                      />
-                    </div>
-                    {loading && (
-                      <ChoiceControl
-                        label="Spinner type"
-                        options={spinnerVariantOptions}
-                        value={spinnerVariant}
-                        onChange={(v) =>
-                          setSpinnerVariant(v as SpinnerVariant)
-                        }
-                      />
-                    )}
-                  </div>
-                ),
-              },
-              {
-                id: "label",
-                title: "Label",
-                controls: (
-                  <>
-                    <Control label="Label text">
-                      <Input
-                        size="sm"
-                        value={label}
-                        placeholder="Save changes"
-                        aria-label="Button label"
-                        onChange={(event) => setLabel(event.target.value)}
-                      />
-                    </Control>
-                    <ChoiceControl
-                      label="Placement"
-                      options={expandableButtonLabelPlacementOptions}
-                      value={labelPlacement}
-                      onChange={(v) => setLabelPlacement(v as LabelPlacement)}
-                    />
-                  </>
-                ),
-              },
-              ...(glass
-                ? [
-                    {
-                      id: "glass",
-                      title: "Glass",
-                      controls: (
-                        <SelectControl
-                          label="Specular"
-                          options={panelSpecularOptions}
-                          value={specularMode}
-                          onChange={(v) => setSpecularMode(v as SpecularMode)}
-                        />
-                      ),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-          <EventLogControl
-            log={log}
-            emptyText="No events yet — hover or press the button."
-          />
-          <p className="text-xs opacity-70">
-            The resting control is a circle; the label rides out on a spring
-            whose overshoot is the whole illusion. <strong>Expand on</strong>{" "}
-            decides who owns that open state: <code>hover</code>,{" "}
-            <code>hover+focus</code> use a rectangular hover area and delayed
-            collapse; <code>focus</code> stays CSS-driven. <code>click</code>{" "}
-            toggles React state, and{" "}
-            <code>always
-            </code> writes it outright — the pointer has nothing to do with it.{" "}
-            <strong>Force open</strong> pins any trigger through{" "}
-            <code>expanded</code>, and a control that owns its open state stops
-            answering hover and focus altogether.
-          </p>
-        </div>
-      }
-      preview={
-        <div className="flex w-full flex-col gap-3">
-          <Panel variant={glassPanel ? "glass" : "elevated"} padding="md">
-            <ExpandableButton
-              icon="Send"
-              label={label}
-              variant={variant}
-              color={color}
-              size={size}
-              rounded={rounded}
-              expandOn={expandOn}
-              collapseDelay={collapseDelay}
-              expanded={controlledOpen ? true : undefined}
-              spring={spring}
-              springDuration={overrideDuration ? duration : undefined}
-              iconMotion={iconMotion}
-              elevate={elevate}
-              squish={squish}
-              glass={glass}
-              specularMode={glass ? specularMode : "none"}
-              loading={loading}
-              spinnerVariant={spinnerVariant}
-              disabled={disabled}
-              tooltip={tooltip ? "Send message" : undefined}
-              tooltipPosition="top"
-              labelPlacement={labelPlacement}
-              srLabel={label}
-              onExpandedChange={(next) =>
-                pushLog(`onExpandedChange → ${next}`)
-              }
-              onClick={() => pushLog("clicked")}
-            />
-          </Panel>
-          <p className="text-center text-[11px] opacity-60">
-            Hover the circle (or <code>Tab</code> to it) to spring the label
-            out.
-          </p>
-        </div>
-      }
-    ></PlaygroundPanel>
+    <div className={STAGE_CLASS}>
+      <div
+        className={
+          state.backdrop === true
+            ? "flex w-full items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 via-fuchsia-500 to-amber-300 p-10"
+            : "flex w-full items-center justify-center rounded-xl border border-dashed border-neutral-200 p-10 dark:border-neutral-700"
+        }
+      >
+        {state.rail === true ? (
+          <div
+            className="flex w-28 flex-col items-start gap-2 rounded-2xl border border-dashed border-neutral-300 bg-white/70 p-3 dark:border-neutral-600 dark:bg-neutral-900/70"
+            data-stage-rail
+          >
+            <span className="text-[10px] uppercase tracking-wide opacity-50">
+              Rail
+            </span>
+            {button}
+          </div>
+        ) : (
+          button
+        )}
+      </div>
+
+      <p className="text-xs opacity-70" data-stage-caption>
+        {stageCaption(state)}
+      </p>
+      <p className="text-xs opacity-60" data-report="expand">
+        {reported === null
+          ? "onExpandedChange has not fired. Hover and focus open a label without changing a state the control owns, so they report once the pointer and focus have both let go."
+          : `onExpandedChange reported ${reported}`}
+      </p>
+      <p className="text-xs opacity-60" data-report="click">
+        {clicks === 0
+          ? "Not pressed yet — onClick is a native button attribute, so it passes straight through."
+          : isClickMode(state) && !isControlled(state)
+            ? `onClick fired ${clicks}× — here the click is also the toggle, so each press flips the label and reports itself.`
+            : `onClick fired ${clicks}× — the press lands, the label stays wherever its trigger put it.`}
+      </p>
+    </div>
+  );
+};
+
+/** The control itself. Split out so the rail habitat stays legible. */
+const Control: React.FC<{
+  state: PlaygroundPreviewProps["state"];
+  data: PlaygroundPreviewProps["data"];
+  onReport: (value: string) => void;
+  onClick: () => void;
+}> = ({ state, data, onReport, onClick }) => (
+  <ExpandableButton
+    // `defaultExpanded` is read once at mount, so the only honest way to move it is
+    // a fresh mount — which is what the printed snippet does when it is copied.
+    key={`${pick(state.expandOn, EXPAND_ON_DEFAULT)}:${state.defaultExpanded === true}`}
+    // The same object the Code view prints as `ICON_ELEMENT` — one source, so the
+    // glyph on screen and the glyph in the snippet cannot disagree.
+    icon={
+      usesElementIcon(state)
+        ? (data.element as React.ReactElement)
+        : pick(state.icon, ICON_DEFAULT)
+    }
+    label={text(state.label) ?? LABEL_DEFAULT}
+    labelPlacement={pick(
+      state.labelPlacement,
+      LABEL_PLACEMENT_DEFAULT,
+    ) as Props["labelPlacement"]}
+    iconColor={optional(state.iconColor)}
+    variant={pick(state.variant, VARIANT_DEFAULT) as Props["variant"]}
+    color={pick(state.color, COLOR_DEFAULT) as Props["color"]}
+    size={pick(state.size, SIZE_DEFAULT) as Props["size"]}
+    rounded={pick(state.rounded, ROUNDED_DEFAULT) as Props["rounded"]}
+    customSizeClass={optional(state.customSizeClass)}
+    type={pick(state.type, TYPE_DEFAULT) as Props["type"]}
+    accent={state.accent === true}
+    accentColor={optional(state.accentColor) as Props["accentColor"]}
+    loading={state.loading === true}
+    spinnerVariant={pick(
+      state.spinnerVariant,
+      SPINNER_VARIANT_DEFAULT,
+    ) as Props["spinnerVariant"]}
+    spinnerColor={optional(state.spinnerColor) as Props["spinnerColor"]}
+    disabled={state.disabled === true}
+    srLabel={text(state.srLabel)}
+    aria-label={text(state.ariaLabel)}
+    title={text(state.title)}
+    tooltip={text(state.tooltip)}
+    tooltipPosition={pick(state.tooltipPosition, "top") as Props["tooltipPosition"]}
+    expandOn={pick(state.expandOn, EXPAND_ON_DEFAULT) as Props["expandOn"]}
+    collapseDelay={
+      typeof state.collapseDelay === "number"
+        ? state.collapseDelay
+        : COLLAPSE_DELAY_DEFAULT
+    }
+    expanded={triState(state.expanded)}
+    defaultExpanded={state.defaultExpanded === true}
+    spring={pick(state.spring, SPRING_DEFAULT) as Props["spring"]}
+    springDuration={ms(state.springDuration)}
+    fadeDuration={ms(state.fadeDuration)}
+    labelGap={optional(state.labelGap)}
+    labelSlide={optional(state.labelSlide)}
+    elevate={state.elevate === true}
+    squish={state.squish === true}
+    iconMotion={pick(
+      state.iconMotion,
+      ICON_MOTION_DEFAULT,
+    ) as Props["iconMotion"]}
+    glass={state.glass === true}
+    vibrancy={pick(state.vibrancy, VIBRANCY_DEFAULT) as Props["vibrancy"]}
+    glassOpacity={pick(
+      state.glassOpacity,
+      GLASS_OPACITY_DEFAULT,
+    ) as Props["glassOpacity"]}
+    specularMode={pick(
+      state.specularMode,
+      SPECULAR_DEFAULT,
+    ) as Props["specularMode"]}
+    onExpandedChange={(next) => onReport(String(next))}
+    onClick={onClick}
+  />
+);
+
+/**
+ * The Expandable Button playground: the schema in `expandableButtonPlayground.ts`
+ * drives the controls, this file only says what to render with them.
+ */
+export const ExpandableButtonPlayground: React.FC = () => {
+  const playground = usePlayground(expandableButtonConfig);
+
+  return (
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={expandableButtonCode}
+      filename="ExpandableButtonDemo.tsx"
+      hint={(state) => <p className="text-xs opacity-70">{nameNote(state)}</p>}
+    />
   );
 };
 

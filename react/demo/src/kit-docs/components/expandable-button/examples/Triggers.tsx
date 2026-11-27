@@ -68,11 +68,14 @@ const Triggers = () => (
       </Swatch>
     </div>
     <p className="text-center text-[11px] opacity-60">
-      <code>hover</code> opens on <code>:focus-visible</code> too, so a keyboard
-      user is never handed a name they cannot see. <code>always</code> writes the
-      open attribute itself — the same one the pointer triggers feed — so
-      nothing has to happen for the label to be out.
-    </p>
+        <code>hover</code> opens on <code>:focus-visible</code> too
+        (styles.css:1239), so a keyboard user is never handed a label they
+        cannot see. <code>always</code> holds the open state itself —{" "}
+        <code>data-expanded</code> is written by the three modes that own it,
+        while the pointer feeds <code>data-hovered</code> (:497-500) — and
+        <code>click</code> and <code>always</code> are the two here that put{" "}
+        <code>aria-expanded</code> on the button (:507).
+      </p>
   </div>
 );
 

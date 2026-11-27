@@ -1163,28 +1163,32 @@ export const iconButtonRoundedOptions: MultiToggleOption[] = [
 ];
 
 // ── Expandable Button ────────────────────────────────────────────────────────
+//
+// Untyped on purpose, like every other list here: `toOptions`' shape has both
+// members required, which is what the playground schema wants and is still
+// assignable to a `MultiToggleOption[]`.
 
 /** What reveals the label. Five — a dropdown. */
-export const expandableButtonExpandOnOptions: MultiToggleOption[] =
-  EXPAND_TRIGGERS.map((value) => ({
-    label: value === "hover+focus" ? "Hover + focus" : titleCase(value),
-    value,
-  }));
+export const expandableButtonExpandOnOptions = EXPAND_TRIGGERS.map((value) => ({
+  label: value === "hover+focus" ? "Hover + focus" : titleCase(value),
+  value,
+}));
 
 /** The four spring presets, in overshoot order. Four — the ChoiceControl
     segment cap is `length < 4`, so this lands as a dropdown. */
-export const expandableButtonSpringOptions: MultiToggleOption[] = toOptions(
+export const expandableButtonSpringOptions = toOptions(
   EXPANDABLE_BUTTON_SPRINGS,
 );
 
 /** What the glyph does while the label slides out. Five — a dropdown. */
-export const expandableButtonIconMotionOptions: MultiToggleOption[] = toOptions(
+export const expandableButtonIconMotionOptions = toOptions(
   EXPANDABLE_BUTTON_ICON_MOTIONS,
 );
 
 /** Which side of the glyph the label sits on. Two — a segmented row. */
-export const expandableButtonLabelPlacementOptions: MultiToggleOption[] =
-  toOptions(["after", "before"] as const);
+export const expandableButtonLabelPlacementOptions = toOptions(
+  ["after", "before"] as const,
+);
 
 // ── App Divider ──────────────────────────────────────────────────────────────
 
