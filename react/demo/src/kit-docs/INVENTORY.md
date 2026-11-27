@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **51 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 51 on the engine · 85 legacy `PlaygroundPanel` · 1 inline · 6 without one.
+- **143 pages** in the side menu, **52 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 52 on the engine · 84 legacy `PlaygroundPanel` · 1 inline · 6 without one.
 - Standard sections: API 83 · Screen reader 74 · Keyboard 74 · i18n 72.
-- Honest controls: 0 pages still wear a source citation as a control's label · 5 pages print a default the props do not document.
-- Tests: 51 pages have one · examples missing on 10 pages.
+- Honest controls: 0 pages still wear a source citation as a control's label · 6 pages print a default the props do not document.
+- Tests: 52 pages have one · examples missing on 10 pages.
 
 ### Layout — 24/24 done
 
@@ -164,7 +164,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Tabs](tabs/TabsPage.tsx) | `tabs` | 🟢 engine | 31 fields | ✅ | ✅ | ✅ | ✅ | 7 | `tabsPreview.test.tsx` `tabsSnippet.test.ts` |
 | ✅ | [User Avatar](user-avatar/UserAvatarPage.tsx) | `user-avatar` | 🟢 engine | 15 fields | ✅ | ✅ | ✅ | ✅ | 4 | `userAvatarPreview.test.tsx` `userAvatarSnippet.test.ts` |
 
-### Forms — 13/27 done
+### Forms — 14/27 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -181,7 +181,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Key/Value Array](key-value-array-field/KeyValueArrayFieldPage.tsx) | `key-value-array-field` | 🟢 engine | 26 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 5 | `keyValueArrayFieldPreview.test.tsx` `keyValueArrayFieldSnippet.test.ts` |
 | ✅ | [Smart Input](smart-input/SmartInputPage.tsx) | `smart-input` | 🟢 engine | 23 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 5 | `smartInputPreview.test.tsx` `smartInputSnippet.test.ts` |
 | ✅ | [Multi Select Pills](multi-select-pills/MultiSelectPillsPage.tsx) | `multi-select-pills` | 🟢 engine | 18 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 5 | `multiSelectPillsPreview.test.tsx` `multiSelectPillsSnippet.test.ts` |
-| ☐ | [Multi Select Panel](multi-select-panel/MultiSelectPanelPage.tsx) | `multi-select-panel` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 5 | — |
+| ✅ | [Multi Select Panel](multi-select-panel/MultiSelectPanelPage.tsx) | `multi-select-panel` | 🟢 engine | 28 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 6 | `multiSelectPanelPreview.test.tsx` `multiSelectPanelSnippet.test.ts` |
 | ☐ | [Input OTP](input-otp/InputOtpPage.tsx) | `input-otp` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 9 | — |
 | ☐ | [Rating](rating/RatingPage.tsx) | `rating` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 10 | — |
 | ☐ | [Slider](slider/SliderPage.tsx) | `slider` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 10 | — |

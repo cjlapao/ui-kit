@@ -20,6 +20,8 @@ import Overrides from "./examples/Overrides";
 import overridesCode from "./examples/Overrides.tsx?raw";
 import Hues from "./examples/Hues";
 import huesCode from "./examples/Hues.tsx?raw";
+import FormSubmit from "./examples/FormSubmit";
+import formSubmitCode from "./examples/FormSubmit.tsx?raw";
 
 export const MultiSelectPanelPage: React.FC = () => (
   <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
@@ -59,6 +61,16 @@ export const MultiSelectPanelPage: React.FC = () => (
         <SingleChoice />
       </ExampleCard>
       <ExampleCard
+        title="Into a form, in both shapes"
+        description={
+          'One <form>, two groups, two field names: the checkbox grid submits modalities[]=… per card and the radiogroup submits a single plain plan=…, while a group with nothing in it contributes no key at all. The field is a checkbox either way — the grid changes the name, not the input type — and allowDeselect={false} is what keeps the plan out of being empty.'
+        }
+        code={formSubmitCode}
+        filename="FormSubmit.tsx"
+      >
+        <FormSubmit />
+      </ExampleCard>
+      <ExampleCard
         title="Per-card overrides"
         description="Group surface props are defaults each card may outvote — variant, tone, corner, padding, pulse, checkboxVariant and the three hues below — while the group's tone is still what every card and box wears when nobody has an opinion."
         code={overridesCode}
@@ -81,7 +93,7 @@ export const MultiSelectPanelPage: React.FC = () => (
           name: "name",
           type: "string",
           description:
-            "Form field name. Multiple mode submits a checkbox field per selection, `name[]=…`; single mode submits a plain radio field, `name=…`.",
+            "Form field name, built onto the checkbox the card already carries. Multiple mode posts a field per picked card, `name[]=…`; single mode drops the brackets and posts one plain field, `name=…`. The field is a checkbox either way — the kit changes the name, not the input type — which is invisible to a form handler and invisible to a screen reader, since that input is `aria-hidden` and the card carries the role.",
         },
         {
           name: "options",
@@ -119,7 +131,7 @@ export const MultiSelectPanelPage: React.FC = () => (
           type: "boolean",
           default: "true",
           description:
-            "In single mode, whether clicking the selected card clears the group. Off makes the choice required. Arrows never deselect either way.",
+            "In single mode, whether clicking the selected card clears the group. Off makes the choice required. The arrow keys move to a different card and pick it, so they only ever clear it in the one case where they land on the card already picked — Home or End on the first or last usable card while that is the selected one, which is a click like any other.",
         },
         {
           name: "columns",
@@ -157,6 +169,13 @@ export const MultiSelectPanelPage: React.FC = () => (
             "The accent of the drawn box, allowed to disagree with the card it sits on — an emerald tick on a blue card. Omitted, each box wears its own card's tone, blue where the card is untinted. The box keeps the hue's contrast pair (`-{tone}-700` filled, `-{tone}-500` resting), so only the hue is yours, never the legibility. Per-option as `checkboxTone`.",
         },
         {
+          name: "pulse / raisedSurface",
+          type: "boolean",
+          default: "false / false",
+          description:
+            "`pulse` is Panel&rsquo;s attention glow — an inset box-shadow in `pulseTone`, which by default rides the hue the card is selected in, so a card that is both says both things in one colour. A disabled card never pulses: the rim is information that stays under the veil and a glow is a demand it may not make. With reduce-motion the animation is dropped for a static inner glow, so which card is asking survives without motion. `raisedSurface` forces Panel&rsquo;s nested-panels depth step on every card. `pulse` is also per-option.",
+        },
+        {
           name: "variant / tone / corner / padding",
           type: "SurfaceVariant / SurfaceTone / SurfaceCorner / SurfacePadding",
           default: '"elevated" / "blue" / "rounded-sm" / "sm"',
@@ -179,14 +198,15 @@ export const MultiSelectPanelPage: React.FC = () => (
         {
           name: "glassOpacity / vibrancy / specularMode",
           type: "GlassOpacity / GlassVibrancy / SpecularMode",
-          description: "Glass chrome, for the glass card variants.",
+          description:
+            "Glass chrome, for the cards a reader can see through — `glass`, `liquid-glass` and `default`, the same three `Panel` counts as glass. Omitted, `Panel` decides each one: the sheen comes on for a glass card, the blur and saturation take its own middle settings, and `raisedSurface` is what keeps a glass card off a glass page from vanishing.",
         },
         {
           name: "labelTone / labelVariant",
           type: "TrueColor / PillVariant",
           default: "the card’s tone, \"outline\"",
           description:
-            "The `labels` pills, rendered with the kit&rsquo;s `Pill` at `sm`. They wrap when they overflow, and are kept out of the card&rsquo;s accessible name.",
+            "The `labels` pills, rendered with the kit&rsquo;s `Pill` at `sm`. They wrap when they overflow, and are kept out of the card&rsquo;s accessible name — the card is named by the title span alone. A card whose `tone` is `none` has no hue to lend, so its pills go neutral rather than borrowing one.",
         },
         {
           name: "labelAlign",
@@ -225,18 +245,33 @@ export const MultiSelectPanelPage: React.FC = () => (
           tab order, so the value still travels to a submit without a second
           checkbox being announced inside the card. That is the deliberate
           tradeoff of this composition: the box is drawn, not a second tab stop —
-          the card is the control.
+          the card is the control. <C>Panel</C> warns in development about a
+          clickable card whose body holds controls, and this input is the one case
+          it lets through: unfocusable <em>and</em> inside an{" "}
+          <C>aria-hidden</C> subtree is something nobody can reach, so it is
+          furniture rather than a competing control. The group is named by{" "}
+          <C>aria-labelledby</C> pointing at the <C>legend</C> and described by{" "}
+          <C>aria-describedby</C> pointing at the helper line, so heading and hint
+          reach a screen reader even though neither is attached to a field.
         </p>
         <A11yCode
-          code={`<section role="checkbox" aria-checked="true"
-         aria-labelledby="…-title" aria-describedby="…-subtitle" tabindex="0">
-  <label>
-    <input type="checkbox" name="modality[]" value="text"
-           tabindex="-1" aria-hidden="true" style="display:none" />
-    <span>…drawn box…</span>
-    <span id="…-title">Text</span>   <!-- the card's whole name -->
-    <span id="…-subtitle">Prompt in, prose out</span>
-  </label>
+          code={`<section role="radio" aria-checked="true" tabindex="0"
+         aria-labelledby="…-text-title"
+         aria-describedby="…-text-input-description"
+         data-multiselect-card="text" data-active>
+  <span class="inline-flex flex-col …">        <!-- the Checkbox -->
+    <label class="group flex items-start …">
+      <span class="relative inline-block …">   <!-- the drawn box -->
+        <input type="checkbox" name="modality" value="text"
+               tabindex="-1" aria-hidden="true" style="display:none" />
+        <span … class="… peer-checked:opacity-100" />   <!-- the tick -->
+      </span>
+      <span>
+        <span id="…-text-title">Text</span>    <!-- the card's whole name -->
+        <span id="…-text-input-description">Prompt in, prose out</span>
+      </span>
+    </label>
+  </span>
 </section>`}
           filename="Rendered card"
         />
@@ -244,7 +279,11 @@ export const MultiSelectPanelPage: React.FC = () => (
       <A11yTopic title="Keyboard support">
         <p>
           Multiple mode is a checkbox group, so every enabled card is its own tab
-          stop and nothing is hijacked. Single mode is the radiogroup pattern the
+          stop and the arrow keys are not read at all — the handler returns before
+          them. A key pressed inside a card is not the card being pressed either:
+          the handler starts by comparing its target with its currentTarget, which
+          is what keeps a control a reader put in a label pill from moving the
+          group. Single mode is the radiogroup pattern the
           kit uses elsewhere: one tab stop — the selected card, or the first
           usable one while nothing is selected — and the arrow keys move{" "}
           <em>and pick</em>, wrapping at both ends and stepping over disabled
@@ -268,14 +307,19 @@ export const MultiSelectPanelPage: React.FC = () => (
               action: "Same as Space.",
             },
             {
-              keys: ["↑", "↓", "←", "→"],
+              keys: ["ArrowRight", "ArrowDown"],
               action:
-                "Single mode only — move to the previous/next enabled card and select it, wrapping at both ends.",
+                "Single mode only — move to the next enabled card and select it, wrapping past the last one.",
+            },
+            {
+              keys: ["ArrowLeft", "ArrowUp"],
+              action:
+                "Single mode only — move to the previous enabled card and select it, wrapping before the first.",
             },
             {
               keys: ["Home", "End"],
               action:
-                "Single mode only — first/last enabled card, selected; a disabled end card is skipped.",
+                "Single mode only — the first or last enabled card, selected; a disabled end card is skipped. These are still picks, so the one case that lands on the card already picked follows the click rule: with allowDeselect on, Home on the first card while it is the picked one clears the group.",
             },
           ]}
         />
@@ -292,18 +336,31 @@ export const MultiSelectPanelPage: React.FC = () => (
           the theme&rsquo;s own contrast pair for that tone —{" "}
           <C>{"-{tone}-700"}</C> on a filled box, <C>{"-{tone}-500"}</C> on its
           rim, the brighter step in the dark theme — so choosing a hue is not
-          choosing a legibility risk.
+          choosing a legibility risk. One thing does not ride the surface: the
+          group heading and its helper take hard-coded <C>text-neutral-500</C>{" "}
+          with a dark-mode step, page-ink rather than the pair the card text
+          reads from <C>useSurfaceText</C> — so they stay legible on the page
+          around the grid instead of picking up a card&rsquo;s fill, which is
+          also why they read as the form&rsquo;s own labelling rather than as
+          part of a card.
         </p>
       </A11yTopic>
       <A11yTopic title="Internationalization">
         <p>
           Nothing inside to translate: the group label, the helper, every title,
           subtitle and pill label is caller-supplied, and selection travels as
-          ARIA attributes rather than prose. Icons are registry names, so
-          host-level icon localisation reaches them the way it reaches every
-          other component. Text wraps rather than truncating — a long
-          translated title grows its card, and the row keeps every card the same
-          height.
+          ARIA attributes rather than prose. <C>Panel</C> and <C>Checkbox</C>{" "}
+          are handed no text of their own here either — no loading state, no
+          actions, no validation message — so nothing they say can leak into a
+          card. Icons are registry names resolved through the kit registry, so
+          host-level icon localisation reaches them the way it reaches every other
+          component. Text wraps rather than truncating: a long translated title
+          grows its card, and <C>grid-auto-rows: 1fr</C> keeps every card in the
+          row the same height. Layout follows the writing direction rather than
+          fighting it — <C>labelAlign="right"</C> is{" "}
+          <C>margin-inline-start: auto</C>, so an RTL card pushes its pills to the
+          left, and the grid’s tracks run the other way too because they are
+          tracks, not absolutely positioned boxes.
         </p>
       </A11yTopic>
     </A11ySection>
