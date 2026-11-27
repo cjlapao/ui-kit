@@ -57,7 +57,14 @@ export interface TraceGraphProps extends Omit<PanelProps, "children" | "tone"> {
   pulseScale?: number;
   /** @deprecated Use pulseScale. Converted to a dot-relative scale (value / 4). */
   flareSize?: number;
-  showLabels?: boolean;
+  /**
+   * Label pass: `true` paints labels at readable zoom, `"hover"` reveals labels
+   * only for hovered items (and a hovered line's endpoints), `false` hides them.
+   * The selected and keyboard-focused nodes keep their labels in every mode.
+   */
+  showLabels?: boolean | "hover";
+  /** Passive hover preview: hovering a node emphasizes it; hovering a line gives the line and both endpoints the selected treatment. @default true */
+  hoverHighlight?: boolean;
   showControls?: boolean;
   /**
    * Decorative lattice behind the canvas, mirroring AgentMap's. Default: a

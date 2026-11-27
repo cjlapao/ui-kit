@@ -9,6 +9,11 @@ export interface TracePaint {
   selected: string | null;
   selectedEdge: string | null;
   focused: string | null;
+  /** Hover preview: the hovered node, or the hovered line's endpoints. */
+  hoveredNodes: ReadonlySet<string>;
+  hoveredEdge: string | null;
+  /** Promote hovered items into the priority label lane. */
+  hoverLabels: boolean;
   activeNodes: ReadonlySet<string>;
   activeEdges: ReadonlySet<string>;
   glow: "all" | "active" | "none";
@@ -125,7 +130,7 @@ export class TraceRenderer {
     const oldEdges = new Map(previous?.edges.map(edge => [edge.id, edge]) ?? []);
     const lines: number[] = [], dots: number[] = [];
     for (const edge of scene.edges) {
-      const c = color(edge.tone, paint.tone, paint.selectedEdge === edge.id ? 1 : edge.back ? .3 : .65);
+      const c = color(edge.tone, paint.tone, paint.selectedEdge === edge.id || paint.hoveredEdge === edge.id ? 1 : edge.back ? .3 : .65);
       const active = paint.activeEdges.has(edge.id) ? 1 : 0;
       const old = oldEdges.get(edge.id);
       for (let i = 1; i < edge.points.length; i++) {
@@ -133,14 +138,14 @@ export class TraceRenderer {
         const nx = -(b.y - a.y) / length, ny = (b.x - a.x) / length;
         for (const [p, sign, t] of [[a, -1, i - 1], [a, 1, i - 1], [b, -1, i], [b, -1, i], [a, 1, i - 1], [b, 1, i]] as const) {
           const prev = old?.points[t] ?? previous?.byId.get(edge.source) ?? p;
-          lines.push(p.x, p.y, prev.x, prev.y, nx * sign * (paint.selectedEdge === edge.id ? 2 : 1), ny * sign * (paint.selectedEdge === edge.id ? 2 : 1), ...c, t / 24, active);
+          lines.push(p.x, p.y, prev.x, prev.y, nx * sign * (paint.selectedEdge === edge.id || paint.hoveredEdge === edge.id ? 2 : 1), ny * sign * (paint.selectedEdge === edge.id || paint.hoveredEdge === edge.id ? 2 : 1), ...c, t / 24, active);
         }
       }
     }
     for (const node of scene.nodes) {
       const c = color(node.tone ?? (node.status === "error" ? "rose" : node.status === "blocked" ? "amber" : undefined), paint.tone);
       const old = this.starts.get(node.id)!;
-      dots.push(node.x, node.y, old.x, old.y, 0, 0, ...c, node.id === paint.selected || node.id === paint.focused ? 1 : 0, paint.activeNodes.has(node.id) ? 1 : 0);
+      dots.push(node.x, node.y, old.x, old.y, 0, 0, ...c, node.id === paint.selected || node.id === paint.focused || paint.hoveredNodes.has(node.id) ? 1 : 0, paint.activeNodes.has(node.id) ? 1 : 0);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.nodeBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(dots), gl.DYNAMIC_DRAW);
@@ -183,12 +188,13 @@ export class TraceRenderer {
       draw(this.lineBuffer, this.lineCount, false); draw(this.nodeBuffer, this.nodeCount, true);
     } else this.drawFallback(view, width, height, time, mix);
     if (paint.sparkles && paint.glow !== "none" && paint.sparkleIntensity > 0) this.drawSparkles(view, width, height, time, mix);
-    // Screen-space label occupancy gives selected/focused nodes priority.
+    // Screen-space label occupancy gives selected/focused/hovered nodes priority.
     const occupied: { x: number; y: number; width: number }[] = [];
-    const labels = [...this.scene.nodes].sort((a, b) => Number(b.id === paint.selected || b.id === paint.focused) - Number(a.id === paint.selected || a.id === paint.focused));
+    const emphasized = (id: string) => id === paint.selected || id === paint.focused || (paint.hoverLabels && paint.hoveredNodes.has(id));
+    const labels = [...this.scene.nodes].sort((a, b) => Number(emphasized(b.id)) - Number(emphasized(a.id)));
     ctx.font = "12px Inter, system-ui, sans-serif"; ctx.fillStyle = paint.text;
     for (const node of labels) {
-      const priority = node.id === paint.selected || node.id === paint.focused;
+      const priority = emphasized(node.id);
       if (!priority && (!paint.labels || view.zoom < .6)) continue;
       const p = screenPoint(lerp(this.starts.get(node.id) ?? node, node, mix), view);
       if (p.x < -40 || p.x > width || p.y < 0 || p.y > height) continue;
@@ -205,7 +211,7 @@ export class TraceRenderer {
     for (const edge of scene.edges) {
       const points = edge.points.map((p, i) => screenPoint(lerp(oldEdges.get(edge.id)?.points[i] ?? this.previous?.byId.get(edge.source) ?? p, p, mix), view));
       if (!points.some(p => p.x > -100 && p.x < width + 100 && p.y > -100 && p.y < height + 100)) continue;
-      ctx.strokeStyle = css(color(edge.tone, paint.tone, .65)); ctx.lineWidth = paint.selectedEdge === edge.id ? 2.5 : 1.5;
+      ctx.strokeStyle = css(color(edge.tone, paint.tone, .65)); ctx.lineWidth = paint.selectedEdge === edge.id || paint.hoveredEdge === edge.id ? 2.5 : 1.5;
       ctx.setLineDash(edge.back ? [3, 5] : []); ctx.beginPath(); points.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
       if (paint.glow === "all" || (paint.glow === "active" && paint.activeEdges.has(edge.id))) {
         ctx.save(); ctx.strokeStyle = css(color(edge.tone, paint.tone, .12));
@@ -231,7 +237,7 @@ export class TraceRenderer {
         ctx.fillStyle = halo; ctx.fillRect(p.x - radius, p.y - radius, radius * 2, radius * 2);
       }
       ctx.fillStyle = css(c); ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
-      if (node.id === paint.selected || node.id === paint.focused || paint.activeNodes.has(node.id)) {
+      if (node.id === paint.selected || node.id === paint.focused || paint.activeNodes.has(node.id) || paint.hoveredNodes.has(node.id)) {
         const active = paint.activeNodes.has(node.id), phase = time * .65 % 1;
         ctx.strokeStyle = css([c[0], c[1], c[2], active ? 1 - phase : .9]); ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(p.x, p.y, active ? 6 + phase * 9 : 8, 0, Math.PI * 2); ctx.stroke();

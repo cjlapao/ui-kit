@@ -11,7 +11,8 @@ export function TraceGraphPlayground() {
   const [layout, setLayout] = useState<TraceGraphLayout>("dependency");
   const [turns, setTurns] = useState(6), [count, setCount] = useState(12);
   const [playing, setPlaying] = useState(false), [follow, setFollow] = useState<TraceFollowMode>("off");
-  const [animation, setAnimation] = useState(true), [glow, setGlow] = useState<"all" | "active" | "none">("all"), [showLabels, setShowLabels] = useState(true);
+  const [animation, setAnimation] = useState(true), [glow, setGlow] = useState<"all" | "active" | "none">("all"), [showLabels, setShowLabels] = useState<boolean | "hover">(true);
+  const [hoverHighlight, setHoverHighlight] = useState(true), [tintPopover, setTintPopover] = useState(false);
   const [grid, setGrid] = useState(true), [gridPattern, setGridPattern] = useState<GridBackgroundPattern>("dots"), [gridTone, setGridTone] = useState<"auto" | TrueColor>("auto"), [gridShimmer, setGridShimmer] = useState(false);
   const [corner, setCorner] = useState<TraceGraphProps["corner"]>("auto"), [padding, setPadding] = useState<TraceGraphProps["padding"]>("none");
   const [untinted, setUntinted] = useState(false);
@@ -33,6 +34,10 @@ export function TraceGraphPlayground() {
     return { nodes: nodes.map(node => ({ ...node, status: activeIds.has(node.id) ? "running" as const : "done" as const })),
       edges: edges.map(edge => ({ ...edge, status: activeIds.has(edge.target) ? "running" as const : "done" as const })) };
   }, [fixture, count]);
+  // Painting the popover per item: each node's own tone becomes its detail panel tint.
+  const displayNodes = useMemo(() => tintPopover
+    ? data.nodes.map(node => ({ ...node, popoverPanel: { tone: (node.tone ?? "blue") as TrueColor } }))
+    : data.nodes, [data, tintPopover]);
   useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(() => setCount(value => Math.min(fixture.nodes.length, value + 1)), 850);
@@ -58,7 +63,9 @@ export function TraceGraphPlayground() {
     <Control label={`Spark intensity · ${sparkleIntensity}`}><input aria-label="Spark intensity" className="w-full" type="range" min="0" max="3" step="0.1" value={sparkleIntensity} onChange={event => setSparkleIntensity(Number(event.target.value))} /></Control>
     <Control label={`Spark speed · ${sparkleSpeed}×`}><input aria-label="Spark speed" className="w-full" type="range" min="0" max="4" step="0.1" value={sparkleSpeed} onChange={event => setSparkleSpeed(Number(event.target.value))} /></Control>
     <Control label={`Pulse size · ${Math.round(pulseScale * 100)}% of dot`}><input aria-label="Pulse size" className="w-full" type="range" min="0" max="6" step="0.1" value={pulseScale} onChange={event => setPulseScale(Number(event.target.value))} /></Control>
-    <ToggleRow label="Labels on zoom" checked={showLabels} onChange={setShowLabels} />
+    <ChoiceControl label="Labels" options={[{ label: "On zoom", value: "on" }, { label: "On hover", value: "hover" }, { label: "Off", value: "off" }]} value={showLabels === true ? "on" : showLabels === false ? "off" : "hover"} onChange={value => setShowLabels(value === "on" ? true : value === "off" ? false : "hover")} />
+    <ToggleRow label="Hover highlight" checked={hoverHighlight} onChange={setHoverHighlight} />
+    <ToggleRow label="Tint popover with node tone" checked={tintPopover} onChange={setTintPopover} />
     <ToggleRow label="Grid background" checked={grid} onChange={setGrid} />
     {grid && <>
       <ChoiceControl label="Grid pattern" options={[{ label: "Dots", value: "dots" }, { label: "Lines", value: "grid" }]} value={gridPattern} onChange={value => setGridPattern(value as GridBackgroundPattern)} />
@@ -77,8 +84,8 @@ export function TraceGraphPlayground() {
       <span>{backend || "initializing"} · Follow: {follow}{diagnostics ? ` · ${diagnostics} diagnostics` : ""}</span>
     </div>
     <div className="rounded-2xl bg-gradient-to-br from-violet-50/40 via-white to-cyan-50/30 dark:from-violet-950/30 dark:via-neutral-950 dark:to-cyan-950/20">
-      <TraceGraph key={`${turns}-${layout}`} ref={ref} {...data} layout={layout} height={440} variant={variant} tone={untinted ? "none" : tone} corner={corner} padding={padding} raisedSurface={raisedSurface}
-        followMode={follow} onFollowModeChange={setFollow} animation={animation} glow={glow} showLabels={showLabels}
+      <TraceGraph key={`${turns}-${layout}`} ref={ref} {...data} nodes={displayNodes} layout={layout} height={440} variant={variant} tone={untinted ? "none" : tone} corner={corner} padding={padding} raisedSurface={raisedSurface}
+        followMode={follow} onFollowModeChange={setFollow} animation={animation} glow={glow} showLabels={showLabels} hoverHighlight={hoverHighlight}
         grid={grid ? { pattern: gridPattern, shimmer: gridShimmer } : false} gridTone={gridTone}
         sparkles={sparkles} sparkleIntensity={sparkleIntensity} sparkleSpeed={sparkleSpeed} pulseScale={pulseScale}
         junctionGlowIntensity={junctionGlowIntensity}

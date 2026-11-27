@@ -10,6 +10,7 @@ import { TraceRenderer, type TracePaint } from "./renderer";
 import type { TraceGraphHandle, TraceGraphProps } from "./types";
 
 const EMPTY: readonly string[] = [];
+const EMPTY_NODES: ReadonlySet<string> = new Set();
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const neutralView: TraceGraphViewport = { x: 0, y: 0, zoom: 1 };
 /**
@@ -39,7 +40,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
   selectedNodeId, defaultSelectedNodeId = null, onNodeSelect, onEdgeSelect,
   renderNodeTooltip, renderNodePopover, followMode, defaultFollowMode = "off", onFollowModeChange,
   onViewportChange, onDiagnostics, onRendererChange, renderer = "auto", minZoom = .001, maxZoom = 8,
-  animation = true, glow = "all", showLabels = true, showControls = true, ariaLabel, emptyState, labels,
+  animation = true, glow = "all", showLabels = true, hoverHighlight = true, showControls = true, ariaLabel, emptyState, labels,
   grid = true, gridTone = "auto",
   sparkles = true, sparkleIntensity = 1, sparkleSpeed = 1, flareSize, pulseScale, junctionGlowIntensity = 1,
   tone = "none", variant = "outlined", corner = "auto", padding = "none", loading = false, disabled = false, ...panelProps
@@ -68,6 +69,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
   const selected = selection ? scene.byId.get(selection) : undefined;
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null), [hovered, setHovered] = useState<string | null>(null);
+  const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
   const [query, setQuery] = useState(""), [detailsOpen, setDetailsOpen] = useState(false);
   const [internalFollow, setInternalFollow] = useState<TraceFollowMode>(defaultFollowMode);
   const follow = followMode ?? internalFollow;
@@ -139,14 +141,22 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
     while (parent) { observer.observe(parent, { attributes: true, attributeFilter: ["class", "style", "data-color-scheme"] }); parent = parent.parentElement; }
     return () => observer.disconnect();
   }, [schedule]);
+  // Hover preview: the node under the pointer, or a hovered line and its two endpoints.
+  const hoverEmphasis = useMemo(() => {
+    if (!hoverHighlight) return { nodes: EMPTY_NODES as ReadonlySet<string>, edge: null as string | null };
+    if (hovered) return { nodes: new Set([hovered]), edge: null as string | null };
+    const edge = hoveredEdge ? scene.edges.find(item => item.id === hoveredEdge) : undefined;
+    return { nodes: edge ? new Set([edge.source, edge.target]) : EMPTY_NODES as ReadonlySet<string>, edge: edge?.id ?? null as string | null };
+  }, [hoverHighlight, hovered, hoveredEdge, scene]);
   const paint: TracePaint = useMemo(() => ({ tone: tone === "none" ? "blue" : tone, text: textColor, selected: selection ?? null, selectedEdge, focused,
-    activeNodes, activeEdges, glow: typeof glow === "boolean" ? glow ? "all" : "none" : glow, labels: showLabels,
+    hoveredNodes: hoverEmphasis.nodes, hoveredEdge: hoverEmphasis.edge, hoverLabels: hoverHighlight && showLabels !== false,
+    activeNodes, activeEdges, glow: typeof glow === "boolean" ? glow ? "all" : "none" : glow, labels: showLabels === true,
     sparkles: sparkles && animation && !reduced,
     sparkleIntensity: Number.isFinite(sparkleIntensity) ? clamp(sparkleIntensity, 0, 3) : 1,
     sparkleSpeed: Number.isFinite(sparkleSpeed) ? clamp(sparkleSpeed, 0, 4) : 1,
     pulseScale: Number.isFinite(pulseScale) ? clamp(pulseScale!, 0, 6) : Number.isFinite(flareSize) ? clamp(flareSize! / 4, 0, 6) : 2.5,
     junctionGlowIntensity: Number.isFinite(junctionGlowIntensity) ? clamp(junctionGlowIntensity, 0, 3) : 1,
-  }), [tone, textColor, selection, selectedEdge, focused, activeNodes, activeEdges, glow, showLabels, sparkles, animation, reduced, sparkleIntensity, sparkleSpeed, flareSize, pulseScale, junctionGlowIntensity]);
+  }), [tone, textColor, selection, selectedEdge, focused, hoverEmphasis, hoverHighlight, showLabels, activeNodes, activeEdges, glow, sparkles, animation, reduced, sparkleIntensity, sparkleSpeed, flareSize, pulseScale, junctionGlowIntensity]);
   const latestPaint = useRef(paint);
   useLayoutEffect(() => { latestPaint.current = paint; });
   useLayoutEffect(() => { latest.current = { size, scene, animation, reduced }; });
@@ -252,6 +262,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
     host.addEventListener("wheel", wheel, { passive: false });
     return () => host.removeEventListener("wheel", wheel);
   }, [zoomAt, disabled, loading]);
+  useEffect(() => { if (disabled) { setHovered(null); setHoveredEdge(null); } }, [disabled]);
   const pointer = useRef<{ id: number; x: number; y: number; startX: number; startY: number; moved: boolean } | null>(null);
   const fingers = useRef(new Map<number, TracePoint>());
   const choose = (nodeId: string | null, focusPopup = false) => {
@@ -262,11 +273,19 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
   const localPoint = (event: React.PointerEvent) => { const rect = event.currentTarget.getBoundingClientRect(); return { x: event.clientX - rect.left, y: event.clientY - rect.top }; };
   const results = query ? scene.nodes.filter(node => `${node.label ?? ""} ${node.id}`.toLowerCase().includes(query.toLowerCase())).slice(0, 20) : [];
   const buttonClass = "rounded-md border border-neutral-200 px-2 py-1 text-xs text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 disabled:opacity-40 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-white/10";
+  // Per-item popover chrome: node.popoverPanel paints the detail panel and the
+  // close button follows the same resolved variant and tone.
+  const popoverChrome = overlayNode?.popoverPanel;
+  const popoverVariant = popoverChrome?.variant ?? "elevated";
+  const popoverTone = popoverChrome?.tone ?? tone;
+  const popoverPadding = popoverChrome?.padding ?? "xs";
+  const closeStyle: React.CSSProperties | undefined = popoverTone === "none" ? undefined
+    : { borderColor: popoverVariant === "simple" || popoverVariant === "glass" ? "transparent" : `var(--color-${popoverTone}-500)`, color: `var(--color-${popoverTone}-500)` };
   const overlay = overlayContent != null && overlayNode && typeof document !== "undefined" ? createPortal(
     <div ref={overlayRef} style={{ position: "fixed", zIndex: 100, width: 300, maxWidth: "calc(100vw - 16px)", visibility: "hidden" }}
       role={showPopover ? "dialog" : "tooltip"} aria-label={overlayNode.label ?? overlayNode.id}>
-      <Panel variant="elevated" tone={tone} corner={corner} padding="xs" scrollable={false}>
-        {showPopover && <button type="button" className={`${buttonClass} float-right ml-2`} aria-label={copy("close")} onClick={() => { setDetailsOpen(false); hostRef.current?.focus(); }}>×</button>}
+      <Panel variant={popoverVariant} tone={popoverTone} corner={corner} padding={popoverPadding} scrollable={false}>
+        {showPopover && <button type="button" className={`${buttonClass} float-right ml-2`} style={closeStyle} aria-label={copy("close")} onClick={() => { setDetailsOpen(false); hostRef.current?.focus(); }}>×</button>}
         <div className="max-h-72 overflow-auto text-sm">{overlayContent}</div>
       </Panel>
     </div>, document.body) : null;
@@ -281,7 +300,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
       <div ref={hostRef} role="application" tabIndex={disabled ? -1 : 0} aria-label={ariaLabel ?? t("kit.traceGraph.name")} aria-describedby={helpId}
         data-trace-renderer={backend} data-follow-mode={follow}
         className="relative touch-none overflow-hidden text-neutral-600 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 dark:text-neutral-300"
-        style={{ height, cursor: disabled ? "default" : hovered ? "pointer" : "grab", ...(gridEnabled ? { "--cj-trace-graph-grid-color": `var(--color-${resolvedGridTone}-500)` } : {}) } as React.CSSProperties}
+        style={{ height, cursor: disabled ? "default" : hovered || hoveredEdge ? "pointer" : "grab", ...(gridEnabled ? { "--cj-trace-graph-grid-color": `var(--color-${resolvedGridTone}-500)` } : {}) } as React.CSSProperties}
         onPointerDown={event => {
           if (disabled || loading || event.button !== 0) return;
           const p = localPoint(event); fingers.current.set(event.pointerId, p);
@@ -301,11 +320,14 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
           if (drag && fingers.current.has(event.pointerId)) {
             const dx = p.x - drag.x, dy = p.y - drag.y;
             if (Math.hypot(p.x - drag.startX, p.y - drag.startY) > 3) drag.moved = true;
-            if (drag.moved) { move({ ...current.current, x: current.current.x + dx, y: current.current.y + dy }, true, false); setHovered(null); }
+            if (drag.moved) { move({ ...current.current, x: current.current.x + dx, y: current.current.y + dy }, true, false); setHovered(null); setHoveredEdge(null); }
             drag.x = p.x; drag.y = p.y; fingers.current.set(event.pointerId, p);
-          } else setHovered(hitIndex.pick(worldPoint(p, current.current), 12 / current.current.zoom).node?.id ?? null);
+          } else {
+            const hit = hitIndex.pick(worldPoint(p, current.current), 12 / current.current.zoom);
+            setHovered(hit.node?.id ?? null); setHoveredEdge(hit.node || !hit.edge ? null : hit.edge.id);
+          }
         }}
-        onPointerLeave={() => { if (!pointer.current) setHovered(null); }}
+        onPointerLeave={() => { if (!pointer.current) { setHovered(null); setHoveredEdge(null); } }}
         onPointerCancel={() => { fingers.current.clear(); pointer.current = null; }}
         onPointerUp={event => {
           const drag = pointer.current, p = localPoint(event);

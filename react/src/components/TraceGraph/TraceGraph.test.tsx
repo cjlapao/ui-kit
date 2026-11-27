@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TraceGraph } from "./TraceGraph";
 import type { TraceGraphHandle } from "./types";
-import { screenPoint } from "../../../../common/traceGraph/camera";
+import { screenPoint, fitTrace } from "../../../../common/traceGraph/camera";
+import { layoutTraceGraph } from "../../../../common/traceGraph/model";
 import { tracePulseRadius } from "./effects";
 
 const spies = vi.hoisted(() => ({ setScene: vi.fn(), draw: vi.fn(), dispose: vi.fn() }));
@@ -193,5 +194,80 @@ describe("TraceGraph", () => {
     expect(screen.getByText("No activity yet")).toBeInTheDocument();
     advance(); unmount();
     expect(spies.dispose).toHaveBeenCalled(); expect(frames.size).toBe(0);
+  });
+  const lastPaint = () => spies.setScene.mock.calls[spies.setScene.mock.calls.length - 1][1] as {
+    labels: boolean; hoverLabels: boolean; hoveredNodes: ReadonlySet<string>; hoveredEdge: string | null;
+  };
+  // The component fits this fixture synchronously; reproduce the pose to aim the pointer.
+  const fitted = () => {
+    const scene = layoutTraceGraph(nodes, edges, "dependency");
+    return { scene, view: fitTrace([...scene.nodes, ...scene.edges.flatMap(edge => edge.points)], 800, 400, .001, 2) };
+  };
+  const hoverLine = () => {
+    const { scene, view } = fitted();
+    const p = screenPoint(scene.edges[0].points[12], view);
+    fireEvent.pointerMove(screen.getByRole("application"), { clientX: p.x, clientY: p.y });
+  };
+  it("highlights a hovered line with the selected treatment and paints both endpoints", () => {
+    render(<TraceGraph nodes={nodes} edges={edges} />);
+    hoverLine();
+    expect(lastPaint().hoveredEdge).toBe("ab");
+    expect([...lastPaint().hoveredNodes].sort()).toEqual(["a", "b"]);
+    expect(screen.getByRole("application")).toHaveStyle({ cursor: "pointer" });
+    // Hover is passive: nothing gets selected.
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("prefers the node when a line passes under the pointer", () => {
+    render(<TraceGraph nodes={nodes} edges={edges} />);
+    const { scene, view } = fitted();
+    const p = screenPoint(scene.byId.get("b")!, view);
+    fireEvent.pointerMove(screen.getByRole("application"), { clientX: p.x, clientY: p.y });
+    expect([...lastPaint().hoveredNodes]).toEqual(["b"]);
+    expect(lastPaint().hoveredEdge).toBeNull();
+  });
+  it("keeps the canvas inert with hoverHighlight=false", () => {
+    render(<TraceGraph nodes={nodes} edges={edges} hoverHighlight={false} />);
+    hoverLine();
+    expect(lastPaint().hoveredEdge).toBeNull();
+    expect(lastPaint().hoveredNodes.size).toBe(0);
+    expect(lastPaint().hoverLabels).toBe(false);
+  });
+  it("reveals labels on hover with showLabels=\"hover\" and hides them with false", () => {
+    const { rerender } = render(<TraceGraph nodes={nodes} edges={edges} showLabels="hover" />);
+    expect(lastPaint().labels).toBe(false);
+    hoverLine();
+    expect(lastPaint().hoverLabels).toBe(true);
+    rerender(<TraceGraph nodes={nodes} edges={edges} showLabels={false} />);
+    expect(lastPaint().labels).toBe(false);
+    expect(lastPaint().hoverLabels).toBe(false);
+    rerender(<TraceGraph nodes={nodes} edges={edges} />);
+    expect(lastPaint().labels).toBe(true);
+    expect(lastPaint().hoverLabels).toBe(true);
+  });
+  it("paints the detail popover with the node's popoverPanel chrome", () => {
+    const chromeNodes = [{ ...nodes[0], popoverPanel: { variant: "outlined" as const, tone: "emerald" as const, padding: "md" as const } }, nodes[1]];
+    render(<TraceGraph nodes={chromeNodes} edges={edges} renderNodePopover={node => <p>Details for {node.label}</p>} />);
+    const graph = screen.getByRole("application");
+    fireEvent.keyDown(graph, { key: "ArrowRight" });
+    fireEvent.keyDown(graph, { key: "Enter" });
+    advance();
+    const dialog = screen.getByRole("dialog", { name: "First" });
+    const panel = dialog.querySelector<HTMLElement>("[data-variant]")!;
+    expect(panel).toHaveAttribute("data-variant", "outlined");
+    expect(panel).toHaveAttribute("data-tone", "emerald");
+    // The close button follows the same tone.
+    const close = within(dialog).getByRole("button", { name: "Close details" });
+    expect(close.style.color).toBe("var(--color-emerald-500)");
+    expect(close.style.borderColor).toBe("var(--color-emerald-500)");
+  });
+  it("keeps the historical elevated popover chrome without popoverPanel", () => {
+    render(<TraceGraph nodes={nodes} edges={edges} renderNodePopover={node => <p>Details for {node.label}</p>} />);
+    const graph = screen.getByRole("application");
+    fireEvent.keyDown(graph, { key: "ArrowRight" });
+    fireEvent.keyDown(graph, { key: "Enter" });
+    advance();
+    const dialog = screen.getByRole("dialog", { name: "First" });
+    expect(dialog.querySelector<HTMLElement>("[data-variant]")!).toHaveAttribute("data-variant", "elevated");
+    expect(within(dialog).getByRole("button", { name: "Close details" }).style.color).toBe("");
   });
 });

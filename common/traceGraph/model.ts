@@ -1,3 +1,5 @@
+import type { SurfacePadding, SurfaceTone, SurfaceVariant } from "../theme/Theme";
+
 export type TraceGraphLayout = "timeline" | "dependency";
 export type TraceGraphStatus = "idle" | "running" | "done" | "error" | "blocked";
 export interface TraceGraphNode {
@@ -8,6 +10,8 @@ export interface TraceGraphNode {
   lane?: string;
   status?: TraceGraphStatus;
   tone?: string;
+  /** Per-item chrome for the node's detail popover; unset fields keep the defaults. */
+  popoverPanel?: { variant?: SurfaceVariant; tone?: SurfaceTone; padding?: SurfacePadding };
   metadata?: unknown;
 }
 export interface TraceGraphEdge {
