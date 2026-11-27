@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **46 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 46 on the engine · 90 legacy `PlaygroundPanel` · 1 inline · 6 without one.
-- Standard sections: API 83 · Screen reader 74 · Keyboard 73 · i18n 71.
+- **143 pages** in the side menu, **47 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 47 on the engine · 89 legacy `PlaygroundPanel` · 1 inline · 6 without one.
+- Standard sections: API 83 · Screen reader 74 · Keyboard 74 · i18n 72.
 - Honest controls: 0 pages still wear a source citation as a control's label · 2 pages print a default the props do not document.
-- Tests: 46 pages have one · examples missing on 10 pages.
+- Tests: 47 pages have one · examples missing on 10 pages.
 
 ### Layout — 24/24 done
 
@@ -164,7 +164,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Tabs](tabs/TabsPage.tsx) | `tabs` | 🟢 engine | 31 fields | ✅ | ✅ | ✅ | ✅ | 7 | `tabsPreview.test.tsx` `tabsSnippet.test.ts` |
 | ✅ | [User Avatar](user-avatar/UserAvatarPage.tsx) | `user-avatar` | 🟢 engine | 15 fields | ✅ | ✅ | ✅ | ✅ | 4 | `userAvatarPreview.test.tsx` `userAvatarSnippet.test.ts` |
 
-### Forms — 8/27 done
+### Forms — 9/27 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -176,7 +176,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Search Bar](searchbar/SearchBarPage.tsx) | `searchbar` | 🟢 engine | 19 fields | ✅ | ✅ | ✅ | ✅ | 7 | `searchBarPreview.test.tsx` `searchBarSnippet.test.ts` |
 | ✅ | [Textarea](textarea/TextareaPage.tsx) | `textarea` | 🟢 engine | 22 fields | ✅ | ✅ | ✅ | ✅ | 7 | `textareaPreview.test.tsx` `textareaSnippet.test.ts` |
 | ✅ | [Form](form/FormPage.tsx) | `form` | 🟢 engine | 28 fields | ✅ | ✅ | ✅ | ✅ | 6 | `formPreview.test.tsx` `formSnippet.test.ts` |
-| ☐ | [FieldRow](field-row/FieldRowPage.tsx) | `field-row` | 🟡 panel | — | ✅ | ✅ | ⬜ | ⬜ | 3 | — |
+| ✅ | [FieldRow](field-row/FieldRowPage.tsx) | `field-row` | 🟢 engine | 12 fields | ✅ | ✅ | ✅ | ✅ | 3 | `fieldRowPreview.test.tsx` `fieldRowSnippet.test.ts` |
 | ☐ | [Date Picker](datepicker/DatePickerPage.tsx) | `datepicker` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 8 | — |
 | ☐ | [Key/Value Array](key-value-array-field/KeyValueArrayFieldPage.tsx) | `key-value-array-field` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 3 | — |
 | ☐ | [Smart Input](smart-input/SmartInputPage.tsx) | `smart-input` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 3 | — |

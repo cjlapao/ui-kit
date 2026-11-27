@@ -1,123 +1,227 @@
 import { useState } from "react";
+import classNames from "classnames";
 import {
   Button,
   Combobox,
   FieldRow,
   FormField,
+  Input,
   Picker,
-  type ControlSize,
-  type PickerItem,
+  Select,
 } from "@cjlapao/ui-kit";
+import type { FormFieldWidth } from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
+import type { PlaygroundState } from "../../shared/playground/schema";
+import { C } from "../../shared/A11ySections";
+import { fieldRowCode, fieldRowConfig } from "./fieldRowPlayground";
+import { fieldRowCaption } from "./fieldRowStage";
 import {
-  ControlAccordion,
-} from "../../shared/ControlAccordion";
-import {
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { controlSizeOptions } from "../../shared/options";
+  ACTION_CLASS,
+  BANDS_REPORT,
+  BUTTON_LABEL,
+  CELLS_REPORT,
+  COMBO_PLACEHOLDER,
+  FIELD_CLASS,
+  FILL_REPORT,
+  FIRST_WIDTH,
+  INPUT_PLACEHOLDER,
+  KINDS,
+  PLAIN_CLASS,
+  REGION_ID,
+  ROW_CLASS,
+  SECOND_WIDTH,
+  SELECT_PLACEHOLDER,
+  STAGE_CLASS,
+  THIRD_WIDTH,
+  WRAP_CLASS,
+  bandsReadout,
+  cellsReadout,
+  descriptionOf,
+  fieldCountOf,
+  fieldSizeOf,
+  fillReadout,
+  gapOf,
+  hasButtonOf,
+  helpTextOf,
+  hintOf,
+  inRowOf,
+  isRequiredOf,
+  itemsOf,
+  labelOneOf,
+  labelThreeOf,
+  labelTwoOf,
+  rowClassNameOf,
+  secondKindOf,
+  widthOf,
+  wrapsFieldOf,
+} from "./fieldRowFixture";
 
-const SYMBOLS: PickerItem[] = [
-  {
-    id: "aeon/cmd/aeon/action.go",
-    title: "aeon/cmd/aeon/action.go",
-    subtitle: "file · aeon/cmd/aeon/action.go:1",
-    icon: "File",
-  },
-  {
-    id: "Explore",
-    title: "Explore",
-    subtitle: "func · GraphExplorer.tsx:88",
-    icon: "Search",
-  },
-];
-const KINDS = ["function", "method", "type", "file"];
+/* -------------------------------------------------------------------------- *
+ * The stage.
+ *
+ * Two fields and a button, written the way the toolbar that motivated the
+ * component is written. The page adds only class hooks: nothing here styles the
+ * row, and nothing here fixes an alignment the kit does not perform.
+ * -------------------------------------------------------------------------- */
 
-export const FieldRowPlayground: React.FC = () => {
-  const [gap, setGap] = useState<ControlSize>("md");
-  const [size, setSize] = useState<ControlSize>("md");
-  const [richItems, setRichItems] = useState(true);
-  const [symbol, setSymbol] = useState("aeon/cmd/aeon/action.go");
+const Specimen = ({ state }: { state: PlaygroundState }) => {
+  const [region, setRegion] = useState(REGION_ID);
   const [kind, setKind] = useState("");
+  const items = itemsOf(state);
+  const size = fieldSizeOf(state);
+  const width = widthOf(state) as FormFieldWidth;
+  const second = secondKindOf(state);
 
+  const secondControl =
+    second === "input" ? (
+      <Input placeholder={INPUT_PLACEHOLDER} variant="ghost" tone="neutral" />
+    ) : second === "select" ? (
+      <Select
+        value={kind}
+        onChange={(event) => setKind(event.target.value)}
+        placeholder={SELECT_PLACEHOLDER}
+        variant="ghost"
+        tone="neutral"
+      >
+        {KINDS.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </Select>
+    ) : (
+      <Combobox
+        options={KINDS}
+        value={kind}
+        onChange={setKind}
+        placeholder={COMBO_PLACEHOLDER}
+        variant="ghost"
+        tone="neutral"
+      />
+    );
+
+  const first = (
+    <FormField
+      key="region"
+      label={labelOneOf(state)}
+      description={descriptionOf(state)}
+      hint={hintOf(state)}
+      size={size}
+      width={width}
+      required={isRequiredOf(state)}
+      className={classNames(FIELD_CLASS, FIRST_WIDTH)}
+    >
+      <Picker
+        items={items}
+        selectedId={region}
+        onSelect={(item) => setRegion(item.id)}
+        variant="ghost"
+        tone="neutral"
+      />
+    </FormField>
+  );
+
+  const secondField = (
+    <FormField
+      key="kind"
+      label={labelTwoOf(state)}
+      className={classNames(FIELD_CLASS, SECOND_WIDTH)}
+    >
+      {secondControl}
+    </FormField>
+  );
+
+  const children: React.ReactNode[] = [first];
+  children.push(
+    wrapsFieldOf(state) ? (
+      <div key="kind" className={classNames(WRAP_CLASS, SECOND_WIDTH)}>
+        {secondField}
+      </div>
+    ) : (
+      secondField
+    ),
+  );
+  if (fieldCountOf(state) === 3) {
+    children.push(
+      <FormField
+        key="replicas"
+        label={labelThreeOf(state)}
+        helpText={helpTextOf(state)}
+        className={classNames(FIELD_CLASS, THIRD_WIDTH)}
+      >
+        <Input defaultValue="2" variant="ghost" tone="neutral" />
+      </FormField>,
+    );
+  }
+  if (hasButtonOf(state)) {
+    children.push(
+      <Button key="action" className={ACTION_CLASS} color="blue" variant="solid" size="sm">
+        {BUTTON_LABEL}
+      </Button>,
+    );
+  }
+
+  return inRowOf(state) ? (
+    <FieldRow gap={gapOf(state)} className={classNames(ROW_CLASS, rowClassNameOf(state))}>
+      {children}
+    </FieldRow>
+  ) : (
+    <div
+      className={classNames(PLAIN_CLASS, "flex flex-wrap items-end gap-3", rowClassNameOf(state))}
+    >
+      {children}
+    </div>
+  );
+};
+
+const Stage: React.FC<{ state: PlaygroundState }> = ({ state }) => (
+  <div className={STAGE_CLASS}>
+    <Specimen
+      key={`${String(inRowOf(state))}|${secondKindOf(state)}|${String(
+        fieldCountOf(state),
+      )}|${String(wrapsFieldOf(state))}|${String(hasButtonOf(state))}`}
+      state={state}
+    />
+    <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
+      <span
+        data-report={BANDS_REPORT}
+        className="font-medium text-neutral-700 dark:text-neutral-200"
+      >
+        {bandsReadout(state)}
+      </span>
+      {" · "}
+      <span data-report={CELLS_REPORT}>{cellsReadout(state)}</span>
+      {" · "}
+      <span data-report={FILL_REPORT}>{fillReadout(state)}</span>
+    </p>
+    <p
+      data-stage-caption
+      className="mt-4 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400"
+    >
+      {fieldRowCaption(state)}
+    </p>
+  </div>
+);
+
+export function FieldRowPlayground() {
+  const playground = usePlayground(fieldRowConfig);
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "row",
-                title: "Row",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Gap"
-                      options={controlSizeOptions}
-                      value={gap}
-                      onChange={(v) => setGap(v as ControlSize)}
-                    />
-                    <SelectControl
-                      label="Field size"
-                      options={controlSizeOptions}
-                      value={size}
-                      onChange={(v) => setSize(v as ControlSize)}
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "content",
-                title: "Content",
-                controls: (
-                  <ToggleRow
-                    label="Picker options have subtitles (2-line)"
-                    checked={richItems}
-                    onChange={setRichItems}
-                  />
-                ),
-              },
-            ]}
-          />
-        </div>
-      }
-      previewClassName="overflow-x-auto"
-      preview={
-        <FieldRow gap={gap} className="w-full">
-          <FormField label="Symbol" className="w-64 max-w-full">
-            <Picker
-              items={
-                richItems
-                  ? SYMBOLS
-                  : SYMBOLS.map((item) => ({ id: item.id, title: item.title, icon: item.icon }))
-              }
-              selectedId={symbol}
-              onSelect={(item) => setSymbol(item.id)}
-              placeholder="Search a symbol…"
-              size={size}
-              variant="ghost"
-              tone="neutral"
-            />
-          </FormField>
-          <FormField label="Kind" className="w-40 shrink-0">
-            <Combobox
-              options={KINDS}
-              value={kind}
-              onChange={setKind}
-              placeholder="Any kind"
-              size={size}
-              variant="ghost"
-              tone="neutral"
-            />
-          </FormField>
-          <Button color="blue" size={size}>
-            Explore
-          </Button>
-        </FieldRow>
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={fieldRowCode}
+      filename="DeployRow.tsx"
+      hint={
+        <p>
+          The row is one line deep: it never wraps, and it has no opinion about
+          width — a field that must not be squeezed carries its own{" "}
+          <C>className</C>. Take <C>in a FieldRow</C> off to see what the same
+          children do with no bands to share.
+        </p>
       }
     />
   );
-};
+}
 
 export default FieldRowPlayground;
