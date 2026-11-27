@@ -21,17 +21,20 @@ interface Camera { x: number; y: number; zoom: number }
 const INITIAL_CAMERA: Camera = { x: 0, y: 0, zoom: 1 };
 
 export function KnowledgeMap({ memories, points, relationships = NO_RELATIONSHIPS, selectedId, defaultSelectedId = null,
-  onSelectionChange, highlightedIds = [], selectedTopic, onTopicSelect, legendPosition = "auto", showLegend = true, showTitleDivider = false, height = 360, fullHeight = false, glow = true, showControls = true, onShowLibrary, hoverHighlight = true, grid = true, gridTone = "blue",
+  onSelectionChange, highlightedIds = [], selectedTopic, onTopicSelect, legendPosition = "auto", showLegend = true, showTitleDivider = false, height = 360, fullHeight = false, glow = true, showControls = true, onShowLibrary, hoverHighlight = true, grid = true, gridTone = "auto",
   autoRevealSelected = true, autoCenterSelected = true, autoFitOnInspector = false, onViewportChange,
   size: controlSize = "sm", controlsTone = "auto",
   onDiagnostics, labels, className = "", loading = false, loaderType = "skeleton", loaderMessage, disabled = false, ...surface }: KnowledgeMapProps) {
   const copy = useKnowledgeCopy(labels), helpId = useId();
   // One chain for the map's chrome — the camera pill and the legend's Select all.
   const chain = resolveControlChain({ tone: surface.tone, variant: surface.variant, controlsTone });
-  // NetworkGraph's lattice: a blue dot pattern behind the canvas, with the
-  // same escape hatches — false hides it, an object overrides GridBackground.
+  // NetworkGraph's lattice: a dot pattern behind the canvas, with the same
+  // escape hatches — false hides it, an object overrides GridBackground.
+  // "auto" paints it in the card's control-chain accent; untinted floors to
+  // the same kit blue the chain itself lands on.
   const gridEnabled = grid !== false;
   const gridOverrides = typeof grid === "object" ? grid : undefined;
+  const resolvedGridTone = gridTone === "auto" ? chain.controlsTone : gridTone;
   const scene = useMemo(() => buildKnowledgeScene(memories, points), [memories, points]);
   const [selection, select] = useKnowledgeState(selectedId, defaultSelectedId, onSelectionChange);
   const canvasRef = useRef<HTMLCanvasElement>(null), hostRef = useRef<HTMLDivElement>(null);
@@ -330,7 +333,7 @@ export function KnowledgeMap({ memories, points, relationships = NO_RELATIONSHIP
         drops below) — NetworkGraph's layoutRef contract, with the placement
         recorded on the element for CSS and tests to read. */}
     <div ref={layoutRef} className={`relative flex min-w-0 gap-4${fullHeight ? " min-h-0 flex-1" : ""}`} style={{ flexDirection: legendOnRight ? "row" : "column" }} data-legend-position={legendOnRight ? "right" : "bottom"}>
-      <div ref={hostRef} className={`kit-knowledge-canvas min-w-0 flex-1${fullHeight ? " kit-knowledge-canvas--fill" : ""}`} data-hovered={hoverId ?? undefined} style={{ height: fullHeight ? undefined : Math.max(120, height), ...(gridEnabled ? { "--kit-knowledge-map-grid-color": `var(--color-${gridTone}-500)` } : {}) } as React.CSSProperties}>
+      <div ref={hostRef} className={`kit-knowledge-canvas min-w-0 flex-1${fullHeight ? " kit-knowledge-canvas--fill" : ""}`} data-hovered={hoverId ?? undefined} style={{ height: fullHeight ? undefined : Math.max(120, height), ...(gridEnabled ? { "--kit-knowledge-map-grid-color": `var(--color-${resolvedGridTone}-500)` } : {}) } as React.CSSProperties}>
       {gridEnabled && <GridBackground className="kit-knowledge-map-grid" pattern="dots" size={32} lineColor="var(--kit-knowledge-map-grid-color, var(--color-blue-500, #3b82f6))" dotSize={1.5} opacity={0.35} fade="radial" {...gridOverrides} />}
       {showSkeleton && <div className="kit-knowledge-map-skeleton animate-pulse motion-reduce:animate-none" role="status" aria-label={typeof loaderMessage === "string" ? loaderMessage : copy("loading")}><div aria-hidden="true">{Array.from({ length: 15 }, (_, index) => <span key={index} />)}</div></div>}
       <canvas ref={canvasRef} className="relative" style={{ width: "100%", height: "100%", display: showSkeleton ? "none" : undefined }} tabIndex={disabled || loading ? -1 : 0} role="img" aria-label={copy("map")} aria-describedby={helpId}

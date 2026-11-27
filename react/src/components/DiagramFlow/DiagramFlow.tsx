@@ -12,12 +12,12 @@ import DiagramFlowControls from './DiagramFlowControls';
 import { placeDiagramCaptions } from './captions';
 import ConnectionFlowNodeBody from '../ConnectionFlow/ConnectionFlowNodeBody';
 import { DEFAULT_LAYOUT_OPTIONS, NODE_METRICS, dotTiming, measureNode, nodeTone, routeLength, type ConnectionFlowItemProgress, type ConnectionFlowNode, type ConnectionFlowProgressType, type LaidOutNode } from '../../connectionFlow';
-import { getSurfaceHoverTokens, type ControlSize, type SurfaceTone, type SurfaceVariant } from '../../theme/Theme';
+import { getSurfaceHoverTokens, type ControlSize, type SurfaceTone, type SurfaceVariant, type TrueColor } from '../../theme/Theme';
 import { useKitT } from '../../i18n';
 import { DIAGRAM_SIDES, alignedDiagramPorts, freeDiagramPort, nearestDiagramSide, type DiagramPort } from './ports';
 import { applyDiagramFlowOperation, validateDiagramFlow, type DiagramFlowConnection, type DiagramFlowConnectorStyle, type DiagramFlowGraph, type DiagramFlowNode, type DiagramFlowOperation, type DiagramFlowOutcome, type DiagramFlowPanelProps } from './model';
 
-export type DiagramFlowGridProps = Pick<GridBackgroundProps, 'pattern' | 'lineColor' | 'dotSize' | 'opacity' | 'fade' | 'fadeStart'>;
+export type DiagramFlowGridProps = Pick<GridBackgroundProps, 'pattern' | 'lineColor' | 'dotSize' | 'shimmer' | 'opacity' | 'fade' | 'fadeStart'>;
 
 export interface DiagramFlowInspectorHelpers {
   /** True when changes are disabled, including on individually disabled nodes. */
@@ -63,8 +63,10 @@ export interface DiagramFlowProps extends Omit<PanelProps, 'children' | 'onChang
   gridSize?: number;
   /** Terminal appearance for connections. Individual connections can override it. @default 'bulb' */
   connectorStyle?: DiagramFlowConnectorStyle;
-  /** Show the background lattice or customize its appearance. @default true */
+  /** Show the background lattice or customize its appearance. `grid.shimmer` animates the dots (dots only). @default true */
   grid?: boolean | DiagramFlowGridProps;
+  /** Theme color for the lattice dots. @default "auto" — follows the `tone` prop; an untinted diagram keeps its neutral gray. */
+  gridTone?: TrueColor | 'auto';
   /** Disable editing while allowing navigation and selection. @default true */
   readOnly?: boolean;
   /** Create a connected node when a connector is dropped in empty space. @default true */
@@ -101,7 +103,7 @@ const ENDPOINT_KEYS = { source: 'kit.diagramFlow.source', target: 'kit.diagramFl
 type ConnectionGesture = { kind: 'create'; sourceId: string; outcome: DiagramFlowOutcome; side?: PortSide } | { kind: 'reconnect'; edgeId: string; endpoint: 'source' | 'target' };
 type PointerConnection = { gesture: ConnectionGesture; pointerId: number; x: number; y: number; startX: number; startY: number };
 
-export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNodeBody, onNodeClick, onConnectionClick, onConnect, onReconnect, onNodeCreate, inspector = false, inspectorTitle, inspectorWidth = 280, inspectorStackBelow = 320, inspectorVariant = 'auto', inspectorTone = 'auto', renderInspectorBody, renderInspectorActions, height = 560, gridSize = 20, grid = true, connectorStyle = 'bulb', readOnly = true, autoCreate = true, nodePanelProps, animated = true, dotSpeed = 120, dotInterval = 700, size = 'md', progressType = 'bar', itemProgress = 'bar', maxVisibleItems = 2, className, style, variant = 'outlined', tone = 'none', padding = 'none', ...surfaceProps }: DiagramFlowProps) {
+export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNodeBody, onNodeClick, onConnectionClick, onConnect, onReconnect, onNodeCreate, inspector = false, inspectorTitle, inspectorWidth = 280, inspectorStackBelow = 320, inspectorVariant = 'auto', inspectorTone = 'auto', renderInspectorBody, renderInspectorActions, height = 560, gridSize = 20, grid = true, gridTone = 'auto', connectorStyle = 'bulb', readOnly = true, autoCreate = true, nodePanelProps, animated = true, dotSpeed = 120, dotInterval = 700, size = 'md', progressType = 'bar', itemProgress = 'bar', maxVisibleItems = 2, className, style, variant = 'outlined', tone = 'none', padding = 'none', ...surfaceProps }: DiagramFlowProps) {
   const t = useKitT();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const root = useRef<HTMLElement>(null);
@@ -258,6 +260,9 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
   const width = Math.max(900, ...nodes.map(n => n.position.x + offsetX + nodeSize(n).width + 140));
   const canvasHeight = Math.max(500, ...nodes.map(n => n.position.y + offsetY + nodeSize(n).height + 140));
   const spacing = Number.isFinite(gridSize) ? Math.max(1, gridSize) : 20;
+  // The lattice follows the diagram tone unless the caller pins one; an
+  // untinted diagram keeps the neutral gray it has always worn.
+  const gridLineColor = gridTone === 'auto' ? (tone === 'none' ? '#a3a3a3' : `var(--color-${tone}-500)`) : `var(--color-${gridTone}-500)`;
   const snap = (value: number) => Math.round(value / spacing) * spacing;
   const nextId = (prefix: string) => { let id: string; do { id = `${prefix}-${uid}-${++sequence.current}`; } while (graph.nodes.some(n => n.id === id) || graph.connections.some(e => e.id === id)); return id; };
   const commit = (operation: DiagramFlowOperation) => {
@@ -518,7 +523,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     <style>{`[data-diagram-flow]{--diagram-caption-fill:var(--color-neutral-100,#f5f5f5);--diagram-caption-text:var(--color-neutral-700,#404040)} .dark [data-diagram-flow]{--diagram-caption-fill:var(--color-neutral-800,#262626);--diagram-caption-text:var(--color-neutral-100,#f5f5f5)} [data-diagram-terminal][data-hovered][data-tinted]{--ui-surface-color:var(--terminal-light-color);--ui-surface-alpha:var(--terminal-light-alpha)} [data-diagram-terminal][data-hovered][data-tinted]:not(.ui-surface-fill){background-color:var(--terminal-hover-light)} [data-diagram-terminal][data-hovered][data-hover-rim]{border-color:var(--terminal-rim-light)} .dark [data-diagram-terminal][data-hovered][data-hover-rim]{border-color:var(--terminal-rim-dark)} .dark [data-diagram-terminal][data-hovered][data-tinted]{--ui-surface-color:var(--terminal-dark-color);--ui-surface-alpha:var(--terminal-dark-alpha)} .dark [data-diagram-terminal][data-hovered][data-tinted]:not(.ui-surface-fill){background-color:var(--terminal-hover-dark)} [data-diagram-terminal][data-hovered]:not([data-tinted]) [data-terminal-hover-overlay]{background-color:rgb(0 0 0 / .045)} .dark [data-diagram-terminal][data-hovered]:not([data-tinted]) [data-terminal-hover-overlay]{background-color:rgb(255 255 255 / .1)} [data-diagram-terminal-dot][data-contrast][data-outcome=success]{fill:#065f46} .dark [data-diagram-terminal-dot][data-contrast][data-outcome=success]{fill:#a7f3d0} [data-diagram-terminal-dot][data-contrast][data-outcome=failure]{fill:#9f1239} .dark [data-diagram-terminal-dot][data-contrast][data-outcome=failure]{fill:#fecdd3} [data-diagram-terminal-dot][data-contrast][data-outcome=unknown]{fill:#1e293b} .dark [data-diagram-terminal-dot][data-contrast][data-outcome=unknown]{fill:#e2e8f0}`}</style>
     <div className="relative"><div role="status" className={errors.length || notice || routes.length < graph.connections.length ? 'absolute left-3 top-3 z-30 max-w-[calc(100%-1.5rem)] rounded-md border border-neutral-300 bg-white/95 px-3 py-2 text-xs text-neutral-700 shadow-sm dark:border-neutral-600 dark:bg-neutral-900/95 dark:text-neutral-200' : 'sr-only'}>{errors.length ? t('kit.diagramFlow.invalid', { errors: errors.join('; ') }) : notice || (routes.length < graph.connections.length ? t('kit.diagramFlow.unroutable') : connecting ? t('kit.diagramFlow.chooseTarget') : t('kit.diagramFlow.instructions'))}</div><ScrollArea viewportRef={viewport} viewportClassName="!overflow-hidden" gutter={false} contentClassName="block" style={{ height }}><div style={{ width: canvasWidth * zoom, height: canvasHeightWithCaptions * zoom, position: 'relative' }}>
       <div ref={canvas} style={{ position: 'absolute', width: canvasWidth, height: canvasHeightWithCaptions, transform: `scale(${zoom})`, transformOrigin: 'top left' }}>
-        {grid !== false && <GridBackground data-diagram-grid aria-hidden="true" pattern="dots" lineColor="#a3a3a3" dotSize={.7} opacity={.7} {...(typeof grid === 'object' ? grid : {})} size={spacing} style={{ inset: 'auto', left: (offsetX % spacing) - spacing, top: (offsetY % spacing) - spacing, right: 0, bottom: 0 }} />}
+        {grid !== false && <GridBackground data-diagram-grid aria-hidden="true" pattern="dots" lineColor={gridLineColor} dotSize={.7} opacity={.7} {...(typeof grid === 'object' ? grid : {})} size={spacing} style={{ inset: 'auto', left: (offsetX % spacing) - spacing, top: (offsetY % spacing) - spacing, right: 0, bottom: 0 }} />}
         <button type="button" tabIndex={-1} aria-label={t('kit.diagramFlow.clear')} disabled={locked}
           onPointerDown={event => { const view = viewport.current; if (locked || event.button !== 0 || !view || pan.current) return; event.currentTarget.setPointerCapture(event.pointerId); pan.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: view.scrollLeft, top: view.scrollTop, moved: false }; }}
           onPointerMove={event => { const current = pan.current, view = viewport.current; if (!current || current.pointerId !== event.pointerId || !view || locked) return; const dx = event.clientX - current.x, dy = event.clientY - current.y; if (!current.moved && Math.hypot(dx, dy) <= 4) return; current.moved = true; setPanning(true); view.scrollLeft = current.left - dx; view.scrollTop = current.top - dy; }}

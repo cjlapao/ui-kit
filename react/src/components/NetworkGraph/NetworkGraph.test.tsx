@@ -764,7 +764,7 @@ describe("NetworkGraph grid background", () => {
     // Dots, on the same 32px lattice as AgentMap's, faded at the edges.
     // Slightly heavier than AgentMap's line defaults so isolated dots read
     // on the light Panel surfaces too (verified in a headless render).
-    expect(grid?.style.backgroundImage).toContain("radial-gradient(circle at 0 0");
+    expect(grid?.style.backgroundImage).toContain("radial-gradient(circle at center");
     expect(grid?.style.backgroundImage).toContain("--color-blue-500");
     expect(grid?.style.backgroundImage).toContain("1.5px");
     expect(grid?.style.backgroundSize).toBe("32px 32px");
@@ -784,6 +784,22 @@ describe("NetworkGraph grid background", () => {
       "var(--color-emerald-500)",
     );
   });
+  it("follows the graph tone with gridTone=auto and pins with an explicit color", () => {
+    const { container, rerender } = render(<NetworkGraph {...props} tone="violet" />);
+    const box = container
+      .querySelector<HTMLElement>(".cj-network-graph__grid")!
+      .closest<HTMLElement>("[style*='--cj-network-graph-grid-color']");
+    expect(box?.style.getPropertyValue("--cj-network-graph-grid-color")).toBe("var(--color-violet-500)");
+    rerender(<NetworkGraph {...props} tone="violet" gridTone="amber" />);
+    const pinned = container
+      .querySelector<HTMLElement>(".cj-network-graph__grid")!
+      .closest<HTMLElement>("[style*='--cj-network-graph-grid-color']");
+    expect(pinned?.style.getPropertyValue("--cj-network-graph-grid-color")).toBe("var(--color-amber-500)");
+  });
+  it("animates the dots with grid.shimmer", () => {
+    const { container } = render(<NetworkGraph {...props} grid={{ shimmer: true }} />);
+    expect(container.querySelector(".cj-network-graph__grid .cj-grid-background-shimmer")).not.toBeNull();
+  });
   it("accepts GridBackground overrides", () => {
     const { container } = render(
       <NetworkGraph
@@ -793,7 +809,7 @@ describe("NetworkGraph grid background", () => {
     );
     const grid = lattice(container);
     expect(grid?.style.backgroundImage).toContain("linear-gradient");
-    expect(grid?.style.backgroundImage).not.toContain("radial-gradient(circle at 0 0");
+    expect(grid?.style.backgroundImage).not.toContain("radial-gradient(circle at center");
     expect(grid?.style.backgroundSize).toBe("48px 48px");
     expect(grid?.style.opacity).toBe("0.4");
   });

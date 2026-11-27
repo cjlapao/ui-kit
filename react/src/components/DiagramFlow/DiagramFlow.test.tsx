@@ -176,6 +176,22 @@ describe('DiagramFlow', () => {
     rerender(<DiagramFlow graph={graph} onChange={vi.fn()} grid={false} />);
     expect(container.querySelector('[data-diagram-grid]')).toBeNull();
   });
+  it('tints the lattice with the diagram tone and keeps gray when untinted', () => {
+    const { container, rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} />);
+    const lattice = () => (container.querySelector<HTMLElement>('[data-diagram-grid]')!.firstElementChild as HTMLElement).style.backgroundImage;
+    // The untinted default is the neutral gray the lattice has always worn.
+    // jsdom serializes the gray as rgb().
+    expect(lattice()).toContain('rgb(163, 163, 163');
+    rerender(<DiagramFlow graph={graph} onChange={vi.fn()} tone="amber" />);
+    expect(lattice()).toContain('--color-amber-500');
+    // An explicit gridTone pins the color over the diagram tone.
+    rerender(<DiagramFlow graph={graph} onChange={vi.fn()} tone="amber" gridTone="violet" />);
+    expect(lattice()).toContain('--color-violet-500');
+  });
+  it('animates the lattice dots with grid.shimmer', () => {
+    const { container } = render(<DiagramFlow graph={graph} onChange={vi.fn()} grid={{ shimmer: true }} />);
+    expect(container.querySelector('[data-diagram-grid] .cj-grid-background-shimmer')).not.toBeNull();
+  });
   it('pans from empty space without changing selection and clears selection on a click', () => {
     const { container } = render(<Editor />);
     const view = container.querySelector<HTMLDivElement>('[data-slot="scrollarea-viewport"]')!;

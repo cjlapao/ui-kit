@@ -279,13 +279,14 @@ export interface KnowledgeMapProps extends KnowledgeSurfaceProps, MemorySelectio
    */
   autoFitOnInspector?: boolean;
   /**
-   * Decorative lattice behind the canvas, NetworkGraph's own: a blue dot
-   * pattern by default. Set false to hide it; pass an object to override the
-   * GridBackground settings — `grid.lineColor` overrides `gridTone`.
+   * Decorative lattice behind the canvas, NetworkGraph's own: a dot pattern
+   * tinted by `gridTone`. Set false to hide it; pass an object to override
+   * the GridBackground settings — `grid.lineColor` overrides `gridTone`,
+   * and `grid.shimmer` animates the dots (dots only).
    */
-  grid?: boolean | Pick<GridBackgroundProps, "pattern" | "size" | "lineColor" | "dotSize" | "opacity" | "fade" | "fadeStart">;
-  /** Theme color of the grid lattice. @default "blue" */
-  gridTone?: TrueColor;
+  grid?: boolean | Pick<GridBackgroundProps, "pattern" | "size" | "lineColor" | "dotSize" | "shimmer" | "opacity" | "fade" | "fadeStart">;
+  /** Theme color of the grid lattice. @default "auto" — follows the card's control-chain accent; an untinted card renders blue. */
+  gridTone?: TrueColor | "auto";
   onDiagnostics?: (diagnostics: readonly KnowledgeDiagnostic[]) => void;
   /** Notified with the camera on every pan/zoom commit, NetworkGraph's viewport callback. */
   onViewportChange?: (viewport: KnowledgeMapViewport) => void;
@@ -328,13 +329,14 @@ export interface KnowledgeMapSurfaceProps {
    */
   showTitleDivider?: boolean;
   /**
-   * Decorative lattice behind the canvas, NetworkGraph's own: a blue dot
-   * pattern by default. Set false to hide it; pass an object to override the
-   * GridBackground settings — `grid.lineColor` overrides `gridTone`.
+   * Decorative lattice behind the canvas, NetworkGraph's own: a dot pattern
+   * tinted by `gridTone`. Set false to hide it; pass an object to override
+   * the GridBackground settings — `grid.lineColor` overrides `gridTone`,
+   * and `grid.shimmer` animates the dots (dots only).
    */
-  grid?: boolean | Pick<GridBackgroundProps, "pattern" | "size" | "lineColor" | "dotSize" | "opacity" | "fade" | "fadeStart">;
-  /** Theme color of the grid lattice. @default "blue" */
-  gridTone?: TrueColor;
+  grid?: boolean | Pick<GridBackgroundProps, "pattern" | "size" | "lineColor" | "dotSize" | "shimmer" | "opacity" | "fade" | "fadeStart">;
+  /** Theme color of the grid lattice. @default "auto" — follows the card's control-chain accent; an untinted card renders blue. */
+  gridTone?: TrueColor | "auto";
   /** @default "auto" — the map's control chain tone */
   controlsTone?: TrueColor | "auto";
   /** @default "sm" */

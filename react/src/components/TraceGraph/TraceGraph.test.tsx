@@ -85,6 +85,19 @@ describe("TraceGraph", () => {
     expect(grid?.style.backgroundSize).toBe("48px 48px");
     expect(grid?.style.opacity).toBe("0.4");
   });
+  it("follows the component tone with gridTone=auto and honors an explicit pin", () => {
+    const { container, rerender } = render(<TraceGraph nodes={nodes} edges={edges} tone="emerald" />);
+    const host = container.querySelector<HTMLElement>(".cj-trace-graph__grid")!.closest<HTMLElement>("[style*='--cj-trace-graph-grid-color']");
+    expect(host?.style.getPropertyValue("--cj-trace-graph-grid-color")).toBe("var(--color-emerald-500)");
+    // An explicit gridTone pins the color over the component tone.
+    rerender(<TraceGraph nodes={nodes} edges={edges} tone="emerald" gridTone="amber" />);
+    const pinned = container.querySelector<HTMLElement>(".cj-trace-graph__grid")!.closest<HTMLElement>("[style*='--cj-trace-graph-grid-color']");
+    expect(pinned?.style.getPropertyValue("--cj-trace-graph-grid-color")).toBe("var(--color-amber-500)");
+  });
+  it("animates the dots with grid.shimmer", () => {
+    const { container } = render(<TraceGraph nodes={nodes} edges={edges} grid={{ shimmer: true }} />);
+    expect(container.querySelector(".cj-trace-graph__grid .cj-grid-background-shimmer")).not.toBeNull();
+  });
   it("floats the camera pill bottom-right and the search chip top-right", () => {
     const { container } = render(<TraceGraph nodes={nodes} edges={edges} />);
     const host = screen.getByRole("application");

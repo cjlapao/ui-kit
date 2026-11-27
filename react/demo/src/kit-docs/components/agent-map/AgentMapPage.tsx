@@ -53,11 +53,15 @@ export default function AgentMapPage() {
   // The map's body Panel on a background of its own tint needs the forced
   // first nesting step before the card reads as a card.
   const [raisedSurface, setRaisedSurface] = useState(false);
-  const [gridTone, setGridTone] = useState<TrueColor>("blue");
+  const [gridTone, setGridTone] = useState<"auto" | TrueColor>("auto");
   const [glowTone, setGlowTone] = useState<TrueColor>("blue");
   const [gridPattern, setGridPattern] = useState<GridBackgroundPattern>("dots");
   const [gridDotSize, setGridDotSize] = useState(1.5);
-  const grid = showGrid ? { pattern: gridPattern, size: gridSize, dotSize: gridDotSize, fade: gridFade, opacity: gridOpacity / 100, fadeStart } : false as const;
+  const [gridShimmer, setGridShimmer] = useState(false);
+  const grid = showGrid ? { pattern: gridPattern, size: gridSize, dotSize: gridDotSize, shimmer: gridShimmer, fade: gridFade, opacity: gridOpacity / 100, fadeStart } : false as const;
+  // Mirror what the map itself resolves for "auto": the panel tone, kit blue
+  // when the card is untinted.
+  const resolvedGridTone = gridTone === "auto" ? (panelTone === "none" ? "blue" : panelTone) : gridTone;
   const visibleProjects = scenario === "empty" ? [] : scenario === "unassigned" ? unassignedProjects : scenario === "inactive" ? inactiveProjects : scenario === "long" ? longTitleProjects : scenario === "busy" ? projects : projects.slice(0, 3);
   return <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-6 px-4 py-8 sm:px-8">
     <PageHeader name="Agent Map" description="Monitor agents across projects, with room to expand without overlapping neighboring projects." />
@@ -94,6 +98,7 @@ export default function AgentMapPage() {
         <ToggleRow label="Show grid" checked={showGrid} onChange={setShowGrid} />
         <ChoiceControl label="Pattern" options={gridBackgroundPatternOptions} value={gridPattern} onChange={value => setGridPattern(value as GridBackgroundPattern)} />
         {gridPattern === "dots" && <Control label={`Dot radius: ${gridDotSize}px`}><Slider ariaLabel="Grid dot radius" min={0.5} max={8} step={0.25} value={gridDotSize} onChange={value => setGridDotSize(value as number)} /></Control>}
+        {gridPattern === "dots" && <ToggleRow label="Grid shimmer" checked={gridShimmer} onChange={setGridShimmer} />}
         <Control label={`Square size: ${gridSize}px`}><Slider ariaLabel="Grid square size" min={12} max={80} value={gridSize} onChange={value => setGridSize(value as number)} /></Control>
         <Control label={`Opacity: ${gridOpacity}%`}><Slider ariaLabel="Grid opacity" min={0} max={100} value={gridOpacity} onChange={value => setGridOpacity(value as number)} /></Control>
         <SelectControl label="Fade" value={gridFade} options={[{ value: "none", label: "None" }, { value: "radial", label: "Radial" }, { value: "vertical", label: "Vertical" }]} onChange={value => setGridFade(value as typeof gridFade)} />
@@ -111,11 +116,11 @@ export default function AgentMapPage() {
         <SurfaceToneControl label="List panels tone" value={listTone} onChange={setListTone} />
       </> },
       { id: "background-tones", title: "Grid and glow tones", controls: <>
-        <Control label="Grid tone"><ColorSwatches selectable size="sm" value={gridTone} onSelect={setGridTone} defaultExpanded /></Control>
+        <Control label="Grid tone"><ToggleRow label="Follow panel tone" checked={gridTone === "auto"} onChange={follow => setGridTone(follow ? "auto" : panelTone === "none" ? "blue" : panelTone)} />{gridTone !== "auto" && <ColorSwatches selectable size="sm" value={gridTone} onSelect={setGridTone} defaultExpanded />}</Control>
         <Control label="Glow tone"><ColorSwatches selectable size="sm" value={glowTone} onSelect={setGlowTone} defaultExpanded /></Control>
       </> },
     ]} />} preview={<div className="w-full" style={{ height: fullHeight ? 640 : undefined }}><AgentMap fullHeight={fullHeight} fullWidth={fullWidth} narrowBelow={narrowBelow} zoomable={zoomable} projects={visibleProjects} expandedProjectId={expanded} onExpandedProjectChange={setExpanded} selectedAgentId={selected} onAgentSelect={agent => setSelected(agent.id)} onSelectionClear={() => setSelected(null)} inspectorTitle={inspectorTitle} scattered={scattered} live={live} grid={grid} panelVariant={panelVariant} raisedSurface={raisedSurface} detailsVariant={detailsVariant} listVariant={listVariant} panelTone={panelTone} detailsTone={detailsTone} listTone={listTone} gridTone={gridTone} glowTone={glowTone} loading={loading} loaderType={loaderType} loadingMessage="Loading fleet…" loaderProgress={loaderType === "progress" ? loaderProgress : undefined} skeletonProjects={skeletonProjects} robotVariant={robotVariant} emptyProjects={customEmpty ? <EmptyState variant="plain" dashed={false} icon={<AiRobot size="md" tone={glowTone ?? "blue"} variant={robotVariant} paused />} iconBackground={false} title={emptyTitle} subtitle={emptySubtitle} /> : undefined} noActiveAgentsMessage={customEmpty && noActiveMessage ? noActiveMessage : undefined} renderAgentDetails={(_agent, project) => <p className="mt-4 text-sm">Project: {project.name}</p>} /></div>} />
-    <section><h2 className="mb-3 text-xl font-semibold">Reusable lattice background</h2><p className="mb-3 max-w-3xl text-sm text-neutral-500 dark:text-neutral-400">The map's lattice is the standalone <Link to="/grid-background" className="font-medium text-blue-600 hover:underline dark:text-blue-400">Grid Background</Link> component, so the strip below mirrors whatever the playground above is set to — lines or dots, size, opacity and fade alike.</p><div className="relative flex h-40 items-center justify-center overflow-hidden rounded-xl border border-neutral-300 dark:border-neutral-700">{grid !== false && <GridBackground {...grid} lineColor={`var(--color-${gridTone}-500)`} />}<span className="relative">The same grid settings can be used independently.</span></div></section>
+    <section><h2 className="mb-3 text-xl font-semibold">Reusable lattice background</h2><p className="mb-3 max-w-3xl text-sm text-neutral-500 dark:text-neutral-400">The map's lattice is the standalone <Link to="/grid-background" className="font-medium text-blue-600 hover:underline dark:text-blue-400">Grid Background</Link> component, so the strip below mirrors whatever the playground above is set to — lines or dots, size, opacity and fade alike.</p><div className="relative flex h-40 items-center justify-center overflow-hidden rounded-xl border border-neutral-300 dark:border-neutral-700">{grid !== false && <GridBackground {...grid} lineColor={`var(--color-${resolvedGridTone}-500)`} />}<span className="relative">The same grid settings can be used independently.</span></div></section>
     <PropsTable props={[
       { name: "projects", type: "readonly AgentMapProject[]", default: "required", description: "Project IDs and agent IDs must be unique. Agents carry a status and current activity." },
       { name: "expandedProjectId / onExpandedProjectChange", type: "string | null / callback", default: "uncontrolled", description: "Control which project is expanded. Projects with 13–20 agents use a focused layer; larger projects use a list." },
@@ -129,19 +134,19 @@ export default function AgentMapPage() {
       { name: "zoomable", type: "boolean", default: "true", description: "Show the zoom pill (Fit, −, %, +) over the map and honor ctrl/⌘ + wheel. Zoom scales the canvas inside a fixed-size frame and keeps the scroll center; the map gains vertical panning while zoomed in." },
       { name: "fullHeight / fullWidth", type: "boolean", default: "false / true", description: "Fill the parent height (which must be defined) or available width." },
       { name: "scattered", type: "boolean", default: "false", description: "Deterministically scatter the project hubs to fill the available area, shrinking them as one group when crowded." },
-      { name: "grid", type: "false | GridBackground settings", default: "radial grid", description: "Configure the map lattice — crossing lines, or dots on their cardinal points — or set false to hide it." },
+      { name: "grid", type: "false | GridBackground settings", default: "radial grid", description: "Configure the map lattice — crossing lines, or dots on their cardinal points — or set false to hide it. grid.shimmer animates the dots." },
       { name: "projects[].agents[].identity", type: "AiRobotIdentity", default: "bop", description: "Choose the AiRobot character displayed for each agent in the map, list, and inspector." },
       { name: "panelVariant / detailsVariant / listVariant", type: "PanelVariant", default: "elevated / elevated / subtle", description: "Set the map, selection, and list panel surfaces independently." },
       { name: "panelTone / detailsTone / listTone", type: "PanelTone", default: "none", description: "Set the tone of each panel surface independently." },
       { name: "raisedSurface", type: "boolean", default: "false", description: "Forwarded to the map's body Panel — forces at least the first nested-panels depth step, the tinted-card-on-matching-background fix." },
-      { name: "gridTone / glowTone", type: "TrueColor", default: '"blue"', description: "Choose independent theme colors for grid lines and ambient glow — blue matches the NetworkGraph accent. grid.lineColor overrides gridTone." },
+      { name: "gridTone / glowTone", type: '"auto" | TrueColor / TrueColor', default: '"auto" / "blue"', description: 'gridTone defaults to "auto" — the lattice follows panelTone, and an untinted map keeps the NetworkGraph blue; an explicit color pins it. glowTone picks the ambient glow color. grid.lineColor overrides gridTone.' },
       { name: "emptyProjects / noActiveAgentsMessage", type: "ReactNode", default: "built-in messages", description: "Override the empty-project view or the message shown when no agents are working." },
       { name: "robotVariant", type: '"outline" | "solid"', default: '"solid"', description: "Style for every robot in the map — agent orbs, list avatars and the built-in empty state." },
       { name: "loading / loaderType", type: "boolean / \"spinner\" | \"progress\" | \"skeleton\"", default: "false / \"spinner\"", description: "Panel-style loading: the spinner and progress overlay pins a Loader over the map (aria-busy marks the region), while skeleton swaps the map for pulsing hub placeholders and hides the counts, legend and inspector." },
       { name: "loadingMessage", type: "string", default: "undefined", description: "Names the loading overlay for screen readers." },
       { name: "loaderProgress", type: "number", default: "undefined", description: "The 0–100 value of the progress bar under loaderType=\"progress\"." },
       { name: "skeletonProjects", type: "number", default: "3", description: "How many hub-shaped placeholders skeleton mode draws." },
-      { name: "GridBackground: pattern / size / lineColor / dotSize / opacity / fade / fadeStart", type: '"grid" | "dots" / number / string / number / number / fade / number', default: '"dots" / 32 / blue-500 / 1.5 / 0.35 / "radial" / 15', description: "The standalone Grid Background component's props, passed through. Dots land on the crossings of the same lattice, so switching pattern keeps the map aligned; gridTone colours either one." },
+      { name: "GridBackground: pattern / size / lineColor / dotSize / shimmer / opacity / fade / fadeStart", type: '"grid" | "dots" / number / string / number / boolean / number / fade / number', default: '"dots" / 32 / tone-following / 1.5 / false / 0.35 / "radial" / 15', description: "The standalone Grid Background component's props, passed through. Dots land on the crossings of the same lattice, so switching pattern keeps the map aligned; gridTone colours either one, and shimmer animates the dots." },
     ]} />
   </div>;
 }

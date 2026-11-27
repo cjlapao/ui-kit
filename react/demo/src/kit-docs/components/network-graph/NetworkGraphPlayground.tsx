@@ -69,7 +69,8 @@ export function NetworkGraphPlayground() {
   const [autoFitOnInspector, setAutoFitOnInspector] = useState(false);
   const [grid, setGrid] = useState(true);
   const [gridPattern, setGridPattern] = useState<GridBackgroundPattern>("dots");
-  const [gridTone, setGridTone] = useState<TrueColor>("blue");
+  const [gridTone, setGridTone] = useState<"auto" | TrueColor>("auto");
+  const [gridShimmer, setGridShimmer] = useState(false);
   const [hoverHighlight, setHoverHighlight] = useState(true);
   const [fullHeight, setFullHeight] = useState(false);
   const [fullWidth, setFullWidth] = useState(true);
@@ -224,14 +225,30 @@ export function NetworkGraphPlayground() {
                           }
                         />
                         <Control label="Grid tone">
-                          <ColorSwatches
-                            selectable
-                            size="sm"
-                            value={gridTone}
-                            onSelect={setGridTone}
-                            defaultExpanded
+                          <ToggleRow
+                            label="Follow parent tone"
+                            checked={gridTone === "auto"}
+                            onChange={(follow) =>
+                              setGridTone(follow ? "auto" : tone === "none" ? "blue" : tone)
+                            }
                           />
+                          {gridTone !== "auto" && (
+                            <ColorSwatches
+                              selectable
+                              size="sm"
+                              value={gridTone}
+                              onSelect={setGridTone}
+                              defaultExpanded
+                            />
+                          )}
                         </Control>
+                        {gridPattern === "dots" && (
+                          <ToggleRow
+                            label="Grid shimmer"
+                            checked={gridShimmer}
+                            onChange={setGridShimmer}
+                          />
+                        )}
                       </>
                     )}
                     <ToggleRow
@@ -418,7 +435,7 @@ export function NetworkGraphPlayground() {
           }
           showLabels={labels}
           highlightedEdgeIds={highlighted}
-          grid={grid ? { pattern: gridPattern } : false}
+          grid={grid ? { pattern: gridPattern, shimmer: gridShimmer } : false}
           gridTone={gridTone}
           hoverHighlight={hoverHighlight}
           disabled={disabled}

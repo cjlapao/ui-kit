@@ -60,7 +60,7 @@ export default function DiagramFlowPage() {
   const [loading, setLoading] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
   const [gridSize, setGridSize] = useState(20);
-  const [grid, setGrid] = useState<DiagramFlowGridProps>({ pattern: 'dots', lineColor: '#a3a3a3', dotSize: .7, opacity: .7, fade: 'none', fadeStart: 15 });
+  const [grid, setGrid] = useState<DiagramFlowGridProps>({ pattern: 'dots', dotSize: .7, opacity: .7, fade: 'none', fadeStart: 15 });
   const [panel, setPanel] = useState<DiagramFlowPanelProps>({ variant: 'outlined', tone: 'none', padding: 'sm' });
   return <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
     <PageHeader name="Diagram Flow" description="Edit workflow diagrams with branches, joins, nested steps, failure loops and application-owned conditions. Real Panel surfaces surround a scrollable canvas." />
@@ -80,11 +80,12 @@ export default function DiagramFlowPage() {
         <ToggleRow label="Show grid" checked={showGrid} onChange={setShowGrid} />
         <SelectControl label="Snap spacing" value={String(gridSize)} options={[10, 20, 30, 40].map(value => ({ label: `${value}px`, value: String(value) }))} onChange={value => setGridSize(Number(value))} />
         <SelectControl label="Pattern" value={grid.pattern ?? 'dots'} options={['dots', 'grid'].map(value => ({ label: value, value }))} onChange={value => setGrid(current => ({ ...current, pattern: value as DiagramFlowGridProps['pattern'] }))} />
-        <SelectControl label="Color" value={grid.lineColor ?? '#a3a3a3'} options={[['Neutral', '#a3a3a3'], ['Blue', '#3b82f6'], ['Emerald', '#10b981'], ['Violet', '#8b5cf6']].map(([label, value]) => ({ label, value }))} onChange={value => setGrid(current => ({ ...current, lineColor: value }))} />
+        <SelectControl label="Color" value={grid.lineColor ?? 'tone'} options={[['Follow tone (auto)', 'tone'], ['Neutral', '#a3a3a3'], ['Blue', '#3b82f6'], ['Emerald', '#10b981'], ['Violet', '#8b5cf6']].map(([label, value]) => ({ label, value }))} onChange={value => setGrid(current => ({ ...current, lineColor: value === 'tone' ? undefined : value }))} />
         <SelectControl label="Dot radius" value={String(grid.dotSize ?? .7)} options={[.5, .7, 1, 1.5, 2].map(value => ({ label: String(value), value: String(value) }))} onChange={value => setGrid(current => ({ ...current, dotSize: Number(value) }))} />
         <SelectControl label="Opacity" value={String(grid.opacity ?? .7)} options={[.2, .4, .7, 1].map(value => ({ label: String(value), value: String(value) }))} onChange={value => setGrid(current => ({ ...current, opacity: Number(value) }))} />
         <SelectControl label="Fade" value={grid.fade ?? 'none'} options={['none', 'radial', 'vertical'].map(value => ({ label: value, value }))} onChange={value => setGrid(current => ({ ...current, fade: value as DiagramFlowGridProps['fade'] }))} />
         <SelectControl label="Fade start" value={String(grid.fadeStart ?? 15)} options={[0, 15, 30, 50, 75].map(value => ({ label: `${value}%`, value: String(value) }))} onChange={value => setGrid(current => ({ ...current, fadeStart: Number(value) }))} />
+        {(grid.pattern ?? 'dots') === 'dots' && <ToggleRow label="Grid shimmer" checked={grid.shimmer ?? false} onChange={shimmer => setGrid(current => ({ ...current, shimmer }))} />}
       </> },
       { id: 'nodes', title: 'Nodes and editing', controls: <>
         <SelectControl label="Node variant" value={panel.variant ?? 'outlined'} options={surfaceVariantOptions} onChange={value => setPanel(current => ({ ...current, variant: value as DiagramFlowPanelProps['variant'] }))} />
@@ -115,7 +116,7 @@ export default function DiagramFlowPage() {
       { name: 'graph / onChange', type: 'DiagramFlowGraph / (graph, operation) => void', description: 'Controlled nodes and connections. Each edit emits a validated graph and an atomic operation; the application persists the result.' },
       { name: 'variant / tone / corner / padding', type: 'PanelProps', default: 'outlined / none / Panel default / none', description: 'The outer canvas is a Panel. Surface options, including glass opacity, vibrancy, raisedSurface, loading and disabled, are forwarded to it. DiagramFlow owns the content, click behavior and scrolling; height and size configure the diagram.' },
       { name: 'connectorStyle / connection.connectorStyle', type: '"bulb" | "arrow"', default: 'bulb', description: 'Choose ConnectionFlow-style terminals or arrowheads. Individual connections can override the diagram default.' },
-      { name: 'grid', type: 'boolean | DiagramFlowGridProps', default: 'true', description: 'Show or customize the GridBackground pattern, color, dot radius, opacity and fade. Lattice spacing always follows gridSize and scales with the diagram.' },
+      { name: 'grid / gridTone', type: 'boolean | DiagramFlowGridProps / "auto" | TrueColor', default: 'true / "auto"', description: 'Show or customize the GridBackground pattern, color, dot radius, shimmer, opacity and fade. gridTone defaults to "auto" — the dots follow the diagram tone, an untinted diagram keeps its neutral gray; grid.lineColor overrides it. Lattice spacing always follows gridSize and scales with the diagram.' },
       { name: 'inspector / inspectorTitle / inspectorWidth / inspectorStackBelow', type: 'boolean / ReactNode / number / number', default: 'false / Inspector / 280 / 320', description: 'Show an animated node inspector on selection. It stacks below the diagram on narrow containers; width is clamped to 180–480 pixels.' },
       { name: 'inspectorVariant / inspectorTone', type: 'Panel variant / surface tone / auto', default: 'auto / auto', description: 'Inspector surface styling; auto inherits the diagram surface.' },
       { name: 'renderInspectorBody / renderInspectorActions', type: '(node, helpers) => ReactNode', description: 'Replace the inspector body or footer. Helpers expose readOnly, updateNode(patch), close() and centerOnNode(). Updates use onChange and undo history; enable editing to apply them.' },

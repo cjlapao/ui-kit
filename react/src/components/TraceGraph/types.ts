@@ -61,12 +61,13 @@ export interface TraceGraphProps extends Omit<PanelProps, "children" | "tone"> {
   showControls?: boolean;
   /**
    * Decorative lattice behind the canvas, mirroring AgentMap's. Default: a
-   * blue dot pattern. Set false to hide it; pass an object to override the
-   * GridBackground settings — `grid.lineColor` overrides `gridTone`.
+   * dot pattern tinted by `gridTone`. Set false to hide it; pass an object
+   * to override the GridBackground settings — `grid.lineColor` overrides
+   * `gridTone`, and `grid.shimmer` animates the dots (dots only).
    */
-  grid?: boolean | Pick<GridBackgroundProps, "pattern" | "size" | "lineColor" | "dotSize" | "opacity" | "fade" | "fadeStart">;
-  /** Theme color of the grid lattice. @default "blue" */
-  gridTone?: TrueColor;
+  grid?: boolean | Pick<GridBackgroundProps, "pattern" | "size" | "lineColor" | "dotSize" | "shimmer" | "opacity" | "fade" | "fadeStart">;
+  /** Theme color of the grid lattice. @default "auto" — follows the component `tone`; an untinted component renders blue. */
+  gridTone?: TrueColor | "auto";
   ariaLabel?: string;
   emptyState?: React.ReactNode;
   /** Copy overrides; all built-in copy is also available in kit.traceGraph. */

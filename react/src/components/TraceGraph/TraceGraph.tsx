@@ -40,7 +40,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
   renderNodeTooltip, renderNodePopover, followMode, defaultFollowMode = "off", onFollowModeChange,
   onViewportChange, onDiagnostics, onRendererChange, renderer = "auto", minZoom = .001, maxZoom = 8,
   animation = true, glow = "all", showLabels = true, showControls = true, ariaLabel, emptyState, labels,
-  grid = true, gridTone = "blue",
+  grid = true, gridTone = "auto",
   sparkles = true, sparkleIntensity = 1, sparkleSpeed = 1, flareSize, pulseScale, junctionGlowIntensity = 1,
   tone = "none", variant = "outlined", corner = "auto", padding = "none", loading = false, disabled = false, ...panelProps
 }, ref) {
@@ -49,6 +49,9 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
   // Decorative lattice, AgentMap's own: false hides it, an object overrides GridBackground.
   const gridEnabled = grid !== false;
   const gridOverrides = typeof grid === "object" ? grid : undefined;
+  // "auto" paints the lattice in the component's own tone; an untinted card
+  // keeps the kit blue, so the historical default render never shifts.
+  const resolvedGridTone = gridTone === "auto" ? (tone === "none" ? "blue" : tone) : gridTone;
   const hostRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), textRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null), searchRef = useRef<HTMLDivElement>(null);
@@ -278,7 +281,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
       <div ref={hostRef} role="application" tabIndex={disabled ? -1 : 0} aria-label={ariaLabel ?? t("kit.traceGraph.name")} aria-describedby={helpId}
         data-trace-renderer={backend} data-follow-mode={follow}
         className="relative touch-none overflow-hidden text-neutral-600 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 dark:text-neutral-300"
-        style={{ height, cursor: disabled ? "default" : hovered ? "pointer" : "grab", ...(gridEnabled ? { "--cj-trace-graph-grid-color": `var(--color-${gridTone}-500)` } : {}) } as React.CSSProperties}
+        style={{ height, cursor: disabled ? "default" : hovered ? "pointer" : "grab", ...(gridEnabled ? { "--cj-trace-graph-grid-color": `var(--color-${resolvedGridTone}-500)` } : {}) } as React.CSSProperties}
         onPointerDown={event => {
           if (disabled || loading || event.button !== 0) return;
           const p = localPoint(event); fingers.current.set(event.pointerId, p);

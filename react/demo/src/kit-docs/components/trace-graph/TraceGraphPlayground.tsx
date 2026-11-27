@@ -12,7 +12,7 @@ export function TraceGraphPlayground() {
   const [turns, setTurns] = useState(6), [count, setCount] = useState(12);
   const [playing, setPlaying] = useState(false), [follow, setFollow] = useState<TraceFollowMode>("off");
   const [animation, setAnimation] = useState(true), [glow, setGlow] = useState<"all" | "active" | "none">("all"), [showLabels, setShowLabels] = useState(true);
-  const [grid, setGrid] = useState(true), [gridPattern, setGridPattern] = useState<GridBackgroundPattern>("dots"), [gridTone, setGridTone] = useState<TrueColor>("blue");
+  const [grid, setGrid] = useState(true), [gridPattern, setGridPattern] = useState<GridBackgroundPattern>("dots"), [gridTone, setGridTone] = useState<"auto" | TrueColor>("auto"), [gridShimmer, setGridShimmer] = useState(false);
   const [corner, setCorner] = useState<TraceGraphProps["corner"]>("auto"), [padding, setPadding] = useState<TraceGraphProps["padding"]>("none");
   const [untinted, setUntinted] = useState(false);
   const [junctionGlowIntensity, setJunctionGlowIntensity] = useState(1);
@@ -62,7 +62,11 @@ export function TraceGraphPlayground() {
     <ToggleRow label="Grid background" checked={grid} onChange={setGrid} />
     {grid && <>
       <ChoiceControl label="Grid pattern" options={[{ label: "Dots", value: "dots" }, { label: "Lines", value: "grid" }]} value={gridPattern} onChange={value => setGridPattern(value as GridBackgroundPattern)} />
-      <Control label="Grid tone"><ColorSwatches selectable size="sm" value={gridTone} onSelect={setGridTone} defaultExpanded /></Control>
+      <Control label="Grid tone">
+        <ToggleRow label="Follow component tone" checked={gridTone === "auto"} onChange={follow => setGridTone(follow ? "auto" : untinted || tone === "none" ? "blue" : tone)} />
+        {gridTone !== "auto" && <ColorSwatches selectable size="sm" value={gridTone} onSelect={setGridTone} defaultExpanded />}
+      </Control>
+      {gridPattern === "dots" && <ToggleRow label="Grid shimmer" checked={gridShimmer} onChange={setGridShimmer} />}
     </>}
     <ToggleRow label="Force Canvas fallback" checked={fallback} onChange={setFallback} />
     <button type="button" className="rounded-md border border-neutral-200 px-3 py-1.5 text-xs text-neutral-700 dark:border-neutral-700 dark:text-neutral-200"
@@ -75,7 +79,7 @@ export function TraceGraphPlayground() {
     <div className="rounded-2xl bg-gradient-to-br from-violet-50/40 via-white to-cyan-50/30 dark:from-violet-950/30 dark:via-neutral-950 dark:to-cyan-950/20">
       <TraceGraph key={`${turns}-${layout}`} ref={ref} {...data} layout={layout} height={440} variant={variant} tone={untinted ? "none" : tone} corner={corner} padding={padding} raisedSurface={raisedSurface}
         followMode={follow} onFollowModeChange={setFollow} animation={animation} glow={glow} showLabels={showLabels}
-        grid={grid ? { pattern: gridPattern } : false} gridTone={gridTone}
+        grid={grid ? { pattern: gridPattern, shimmer: gridShimmer } : false} gridTone={gridTone}
         sparkles={sparkles} sparkleIntensity={sparkleIntensity} sparkleSpeed={sparkleSpeed} pulseScale={pulseScale}
         junctionGlowIntensity={junctionGlowIntensity}
         renderer={fallback ? "canvas" : "auto"} onRendererChange={setBackend}

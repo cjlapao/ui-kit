@@ -68,7 +68,7 @@ export function NetworkGraph({
   showLabels = false,
   showControls = true,
   grid = true,
-  gridTone = "blue",
+  gridTone = "auto",
   hoverHighlight = true,
   fullHeight = false,
   fullWidth = true,
@@ -85,6 +85,9 @@ export function NetworkGraph({
   ...panelProps
 }: NetworkGraphProps) {
   const tone = getSurfaceAccentColor(surfaceTone);
+  // The lattice follows the graph tone unless the caller pins one; an
+  // untinted graph keeps the kit blue, matching the historical default.
+  const resolvedGridTone = gridTone === "auto" ? (surfaceTone === "none" ? "blue" : surfaceTone) : gridTone;
   const t = useKitT();
   const helpId = useId();
   const layoutRef = useRef<HTMLDivElement>(null);
@@ -713,7 +716,7 @@ export function NetworkGraph({
                   : {}),
                 ...(gridEnabled
                   ? {
-                      "--cj-network-graph-grid-color": `var(--color-${gridTone}-500)`,
+                      "--cj-network-graph-grid-color": `var(--color-${resolvedGridTone}-500)`,
                     }
                   : {}),
               } as React.CSSProperties
@@ -834,7 +837,7 @@ export function NetworkGraph({
                   <EmptyState
                     variant="plain"
                     dashed={false}
-                    color={gridTone}
+                    color={resolvedGridTone}
                     icon="NetworkNodes"
                     title={t("kit.networkGraph.empty")}
                     subtitle={t("kit.networkGraph.emptySubtitle")}
@@ -844,7 +847,7 @@ export function NetworkGraph({
                           <Button
                             size="sm"
                             variant="soft"
-                            color={gridTone}
+                            color={resolvedGridTone}
                             onClick={() =>
                               filter(model.groups.map((g) => g.id))
                             }

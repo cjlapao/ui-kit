@@ -202,10 +202,10 @@ export default function NetworkGraphPage() {
           },
           {
             name: "grid / gridTone",
-            type: 'boolean | GridBackground settings / TrueColor',
-            default: 'true ("dots") / "blue"',
+            type: 'boolean | GridBackground settings / "auto" | TrueColor',
+            default: 'true ("dots") / "auto"',
             description:
-              "The decorative lattice behind the canvas, like AgentMap's. Default is a blue dot pattern on the 32px lattice, faded at the edges. Set false to hide it, or pass an object to configure pattern, size, dotSize, lineColor, opacity and fade; grid.lineColor overrides gridTone. It is aria-hidden and never intercepts canvas input.",
+              "The decorative lattice behind the canvas, like AgentMap's. A dot pattern on the 32px lattice, faded at the edges; gridTone defaults to \"auto\" and follows the graph tone, an untinted graph keeps the kit blue. Set false to hide it, or pass an object to configure pattern, size, dotSize, lineColor, shimmer, opacity and fade; grid.lineColor overrides gridTone. It is aria-hidden and never intercepts canvas input.",
           },
           {
             name: "hoverHighlight",

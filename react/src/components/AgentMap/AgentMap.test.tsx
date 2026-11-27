@@ -171,11 +171,26 @@ describe("AgentMap", () => {
     rerender(<AgentMap projects={projects} gridTone="blue" glowTone="rose" grid={{ lineColor: "red" }} />);
     expect((viewport.querySelector('[aria-hidden="true"]') as HTMLElement).style.backgroundImage).toContain("red");
   });
+  it("follows the panel tone with gridTone=auto and pins with an explicit color", () => {
+    const { container, rerender } = render(<AgentMap projects={projects} />);
+    const viewport = () => container.querySelector(".cj-agent-map__viewport") as HTMLElement;
+    // Untinted keeps the kit blue the lattice has always worn.
+    expect(viewport().style.getPropertyValue("--cj-agent-map-grid-color")).toBe("var(--color-blue-500)");
+    rerender(<AgentMap projects={projects} panelTone="sky" />);
+    expect(viewport().style.getPropertyValue("--cj-agent-map-grid-color")).toBe("var(--color-sky-500)");
+    // An explicit gridTone pins the color over the panel tone.
+    rerender(<AgentMap projects={projects} panelTone="sky" gridTone="amber" />);
+    expect(viewport().style.getPropertyValue("--cj-agent-map-grid-color")).toBe("var(--color-amber-500)");
+  });
+  it("animates the lattice dots with grid.shimmer", () => {
+    const { container } = render(<AgentMap projects={projects} grid={{ shimmer: true }} />);
+    expect(container.querySelector(".cj-agent-map__viewport .cj-grid-background-shimmer")).not.toBeNull();
+  });
   it("renders the map lattice as dots by default and lines when asked", () => {
     const { container, rerender } = render(<AgentMap projects={projects} />);
     const lattice = () => (container.querySelector(".cj-agent-map__viewport [aria-hidden='true']") as HTMLElement).style.backgroundImage;
     // NetworkGraph parity: dots on a 32px lattice are the default.
-    expect(lattice()).toContain("radial-gradient(circle at 0 0");
+    expect(lattice()).toContain("radial-gradient(circle at center");
     expect(lattice()).toContain("1.5px");
     rerender(<AgentMap projects={projects} grid={{ pattern: "grid" }} />);
     expect(lattice()).toContain("linear-gradient");

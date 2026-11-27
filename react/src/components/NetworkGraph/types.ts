@@ -131,17 +131,18 @@ export interface NetworkGraphProps extends Pick<
   showControls?: boolean;
   /**
    * Decorative lattice behind the canvas, mirroring AgentMap's. Default: a
-   * blue dot pattern. Set false to hide it; pass an object to override the
-   * GridBackground settings — `grid.lineColor` overrides `gridTone`.
+   * dot pattern tinted by `gridTone`. Set false to hide it; pass an object
+   * to override the GridBackground settings — `grid.lineColor` overrides
+   * `gridTone`, and `grid.shimmer` animates the dots (dots only).
    */
   grid?:
     | boolean
     | Pick<
         GridBackgroundProps,
-        "pattern" | "size" | "lineColor" | "dotSize" | "opacity" | "fade" | "fadeStart"
+        "pattern" | "size" | "lineColor" | "dotSize" | "shimmer" | "opacity" | "fade" | "fadeStart"
       >;
-  /** Theme color of the grid lattice. Default: "blue". */
-  gridTone?: TrueColor;
+  /** Theme color of the grid lattice. Default: "auto" — follows the graph tone; an untinted graph renders blue. */
+  gridTone?: TrueColor | "auto";
   /**
    * Preview-highlight the node under the pointer — a thin tone ring, its
    * label and full opacity even while a selection dims the rest. Purely

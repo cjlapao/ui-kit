@@ -714,7 +714,7 @@ describe("knowledge map grid background", () => {
     expect(grid).not.toBeNull();
     // NetworkGraph's defaults: dots on a 32px lattice, edge-faded, tone ink
     // through the CSS variable the canvas box carries.
-    expect(grid?.style.backgroundImage).toContain("radial-gradient(circle at 0 0");
+    expect(grid?.style.backgroundImage).toContain("radial-gradient(circle at center");
     expect(grid?.style.backgroundImage).toContain("--color-blue-500");
     expect(grid?.style.backgroundImage).toContain("1.5px");
     expect(grid?.style.backgroundSize).toBe("32px 32px");
@@ -735,6 +735,18 @@ describe("knowledge map grid background", () => {
     expect(grid.style.backgroundImage).toContain("linear-gradient");
     expect(grid.style.backgroundSize).toBe("48px 48px");
     expect(grid.style.opacity).toBe("0.1");
+  });
+  it("follows the card tone with gridTone=auto and honors an explicit pin", () => {
+    const { container, rerender } = render(<KnowledgeMap memories={records} tone="teal" />);
+    const box = () => container.querySelector<HTMLElement>(".kit-knowledge-map-grid")!.closest<HTMLElement>("[style*='--kit-knowledge-map-grid-color']");
+    expect(box()?.style.getPropertyValue("--kit-knowledge-map-grid-color")).toBe("var(--color-teal-500)");
+    // An explicit gridTone pins the color over the card's chain accent.
+    rerender(<KnowledgeMap memories={records} tone="teal" gridTone="amber" />);
+    expect(box()?.style.getPropertyValue("--kit-knowledge-map-grid-color")).toBe("var(--color-amber-500)");
+  });
+  it("animates the dots with grid.shimmer", () => {
+    const { container } = render(<KnowledgeMap memories={records} grid={{ shimmer: true }} />);
+    expect(container.querySelector(".kit-knowledge-map-grid .cj-grid-background-shimmer")).not.toBeNull();
   });
 });
 
