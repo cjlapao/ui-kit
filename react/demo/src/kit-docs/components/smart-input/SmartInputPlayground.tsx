@@ -1,408 +1,185 @@
-import { PanelSurfaceControls } from "../../shared/PanelSurfaceControls";
-import type { SurfaceTone } from "@cjlapao/ui-kit";
-import React, { useMemo, useRef, useState } from "react";
-import { ColorSwatches, Panel, SmartInput, SmartValue } from "@cjlapao/ui-kit";
-import type {
-  GlassOpacity,
-  GlassVibrancy,
-  GlowIntensity,
-  InputVariant,
-  PanelSpecularMode,
-  SmartInputSize,
-  SmartVariable,
-  SmartVariableResolution,
-  SmartVariableResolver,
-  SmartViewMode,
-  SurfaceCorner,
-  SurfaceVariant,
-  TrueColor,
-} from "@cjlapao/ui-kit";
+import { useEffect, useRef, useState } from "react";
+import { Panel, SmartInput, SmartValue } from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
+import type { PlaygroundPreviewProps } from "../../shared/playground/schema";
+import { C } from "../../shared/A11ySections";
 import {
-  ChoiceControl,
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import { HueControl } from "../../shared/HueControl";
-import { EventLogControl, useEventLog } from "../../shared/EventLog";
-import {
-  controlSizeOptions,
-  glassOpacityOptions,
-  glassVibrancyOptions,
-  glowIntensityOptions,
-  inputVariantOptions,
-  panelCornerOptions,
-  panelSpecularOptions,
-  SMART_INPUT_SAMPLES,
-  SMART_VARIABLE_GROUPS,
-} from "../../shared/options";
+  FIELD_CLASS,
+  GROUPS,
+  MISSING_REPORT,
+  ROWS_REPORT,
+  STAGE_CLASS,
+  TOKENS_REPORT,
+  VIEW_REPORT,
+  ariaLabelOf,
+  autocompleteOf,
+  cornerOf,
+  customResolverOf,
+  disabledOf,
+  fillToneOf,
+  flagMissingOf,
+  glassOpacityOf,
+  glowOf,
+  hostOf,
+  isGlassHost,
+  missingSentence,
+  multilineOf,
+  panelCornerOf,
+  panelToneOf,
+  panelVariantOf,
+  placeholderOf,
+  resolveWithCustom,
+  rowsOf,
+  seedOf,
+  sizeOf,
+  specularOf,
+  tokensSentence,
+  toneOf,
+  variantOf,
+  vibrancyOf,
+  viewOf,
+  viewSentence,
+} from "./smartInputFixture";
+import { smartInputCode, smartInputConfig } from "./smartInputPlayground";
+import { smartInputCaption } from "./smartInputStage";
 
-const SAMPLE_OPTIONS = [
-  { label: "URL", value: "url" },
-  { label: "Env", value: "env" },
-  { label: "With missing", value: "missing" },
-  { label: "Multiline", value: "multiline" },
-];
+/**
+ * The stage owns the string, exactly as a page would: the fixture seeds it, the
+ * reader types into it and inserts tokens through the kit's own picker, and
+ * every change goes out through `onChange` as a whole new value. The controls
+ * above decide what the field is; they do not hold its text.
+ *
+ * `defaultViewMode` is read once by the component — it seeds the preview and
+ * the eye button owns it from then on — so the field is keyed on it and a change
+ * remounts, which is the only way that prop can be seen to do anything.
+ */
+const Stage = ({ state }: PlaygroundPreviewProps) => {
+  const seed = seedOf(state);
+  const [value, setValue] = useState(seed);
+  const held = useRef(seed);
 
-const VIEW_OPTIONS = [
-  { label: "Tokens", value: "token" },
-  { label: "Values", value: "value" },
-];
+  useEffect(() => {
+    if (held.current === seed) return;
+    held.current = seed;
+    setValue(seed);
+  }, [seed, state]);
 
-/** Matches complete tokens, so the log can tell an edit from an insert. */
-const TOKEN_RE = /\{\{\s*(?:var|env)::[^}]+\}\}/g;
-
-const countTokens = (value: string) => (value.match(TOKEN_RE) ?? []).length;
-
-export const SmartInputPlayground: React.FC = () => {
-  const [sample, setSample] = useState<string>("missing");
-  const [value, setValue] = useState(SMART_INPUT_SAMPLES.missing);
-  const [variant, setVariant] = useState<InputVariant>("flat");
-  const [tone, setTone] = useState<TrueColor>("blue");
-  // The field's own fill hue, for when it should disagree with the tone — the
-  // picker card stays `panelTone`'s and `panelVariant`'s.
-  const [fill, setFill] = useState<TrueColor | undefined>(undefined);
-  const [corner, setCorner] = useState<SurfaceCorner>("auto");
-  const [size, setSize] = useState<SmartInputSize>("md");
-  const [panelTone, setPanelTone] = useState<"auto" | SurfaceTone>("auto");
-  const [panelVariant, setPanelVariant] = useState<"auto" | SurfaceVariant>(
-    "auto",
-  );
-  const [panelCorner, setPanelCorner] = useState<SurfaceCorner>("auto");
-  const [glowIntensity, setGlowIntensity] = useState<GlowIntensity>("subtle");
-  const [defaultView, setDefaultView] = useState<SmartViewMode>("token");
-  const [multiline, setMultiline] = useState(false);
-  const [disabled, setDisabled] = useState(false);
-  const [autocomplete, setAutocomplete] = useState(true);
-  const [flagMissing, setFlagMissing] = useState(true);
-  const [customResolver, setCustomResolver] = useState(false);
-  const [inPanel, setInPanel] = useState(false);
-  const [onGlass, setOnGlass] = useState(false);
-  const [specularMode, setSpecularMode] =
-    useState<PanelSpecularMode>("classic");
-  const [vibrancy, setVibrancy] = useState<GlassVibrancy>("medium");
-  const [glassOpacity, setGlassOpacity] = useState<GlassOpacity>("frosted");
-
-  /**
-   * A caller-supplied resolver. Product rules — derived values, host names,
-   * runtime placeholders — live here rather than in the kit.
-   */
-  const resolve = useMemo<SmartVariableResolver | undefined>(() => {
-    if (!customResolver) return undefined;
-    return (variable: SmartVariable): SmartVariableResolution => {
-      if (variable.source === "deploy" && variable.name === "BUILD_ID") {
-        return { value: "build-4821", state: "resolved" };
-      }
-      if (variable.name === "FEATURE_FLAGS") {
-        return { value: "beta,metrics", state: "resolved" };
-      }
-      const group = SMART_VARIABLE_GROUPS.find(
-        (entry) => entry.id === variable.source,
-      );
-      const definition = group?.variables.find(
-        (entry) => entry.key === variable.name,
-      );
-      if (!definition) return { value: "", state: "missing" };
-      const resolved = definition.value ?? definition.defaultValue ?? "";
-      return resolved
-        ? { value: resolved, state: "resolved" }
-        : { value: "", state: "missing" };
-    };
-  }, [customResolver]);
-
-  const [log, pushLog] = useEventLog();
-  const prev = useRef(value);
-  const handleChange = (next: string) => {
-    const before = prev.current;
-    if (countTokens(next) > countTokens(before))
-      pushLog("token inserted — onChange fired");
-    else if (countTokens(next) < countTokens(before))
-      pushLog("token removed — onChange fired");
-    else if (next !== before) pushLog("text edited — onChange fired");
-    prev.current = next;
-    setValue(next);
-  };
-
+  const custom = customResolverOf(state);
+  const host = hostOf(state);
   const field = (
     <SmartInput
+      key={`field-${viewOf(state)}-${multilineOf(state)}`}
       value={value}
-      onChange={handleChange}
-      groups={SMART_VARIABLE_GROUPS}
-      resolve={resolve}
-      variant={variant}
-      tone={tone}
-      inputFillTone={fill}
-      corner={corner}
-      size={size}
-      panelVariant={panelVariant}
-      panelTone={panelTone}
-      panelCorner={panelCorner}
-      glowIntensity={glowIntensity}
-      defaultViewMode={defaultView}
-      multiline={multiline}
-      disabled={disabled}
-      autocomplete={autocomplete}
-      flagMissing={flagMissing}
-      placeholder="Type a value, or press + to insert a variable"
-      aria-label="Smart value"
+      onChange={setValue}
+      groups={GROUPS}
+      resolve={custom ? resolveWithCustom : undefined}
+      variant={variantOf(state)}
+      tone={toneOf(state)}
+      inputFillTone={fillToneOf(state)}
+      corner={cornerOf(state)}
+      size={sizeOf(state)}
+      glowIntensity={glowOf(state)}
+      panelVariant={panelVariantOf(state)}
+      panelTone={panelToneOf(state)}
+      panelCorner={panelCornerOf(state)}
+      defaultViewMode={viewOf(state)}
+      multiline={multilineOf(state)}
+      rows={rowsOf(state)}
+      disabled={disabledOf(state)}
+      autocomplete={autocompleteOf(state)}
+      flagMissing={flagMissingOf(state)}
+      placeholder={placeholderOf(state) || undefined}
+      aria-label={ariaLabelOf(state) || undefined}
+      className={FIELD_CLASS}
     />
   );
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "content",
-                title: "Content",
-                controls: (
-                  <ChoiceControl
-                    label="Sample value"
-                    options={SAMPLE_OPTIONS}
-                    value={sample}
-                    onChange={(next) => {
-                      setSample(next);
-                      setValue(SMART_INPUT_SAMPLES[next] ?? next);
-                      setMultiline(next === "multiline");
-                    }}
-                  />
-                ),
-              },
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <ChoiceControl
-                      label="Variant"
-                      options={inputVariantOptions}
-                      value={variant}
-                      onChange={(v) => setVariant(v as InputVariant)}
-                    />
-                    {/* Colour is a palette, not a dropdown of colour names. */}
-                    <Control label="Tone">
-                      <ColorSwatches
-                        selectable
-                        size="sm"
-                        value={tone}
-                        onSelect={setTone}
-                        defaultExpanded
-                      />
-                    </Control>
-                    <HueControl
-                      label="Input fill tone"
-                      value={fill}
-                      onChange={setFill}
-                      autoLabel="None — the variant’s own fill"
-                    />
-                    <ChoiceControl
-                      label="Size"
-                      options={controlSizeOptions}
-                      value={size}
-                      onChange={(v) => setSize(v as SmartInputSize)}
-                    />
-                    <SelectControl
-                      label="Corner"
-                      options={panelCornerOptions}
-                      value={corner}
-                      onChange={(v) => setCorner(v as SurfaceCorner)}
-                    />
-                    <PanelSurfaceControls panelVariant={panelVariant} onPanelVariant={setPanelVariant} panelTone={panelTone} onPanelTone={setPanelTone} />
-                    <SelectControl
-                      label="Picker corner"
-                      options={panelCornerOptions}
-                      value={panelCorner}
-                      onChange={(v) => setPanelCorner(v as SurfaceCorner)}
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "preview",
-                title: "Preview",
-                controls: (
-                  <ChoiceControl
-                    label="Preview opens in"
-                    options={VIEW_OPTIONS}
-                    value={defaultView}
-                    onChange={(v) => setDefaultView(v as SmartViewMode)}
-                  />
-                ),
-              },
-              ...(variant === "gradient"
-                ? [
-                    {
-                      id: "glow",
-                      title: "Glow",
-                      controls: (
-                        <ChoiceControl
-                          label="Glow"
-                          options={glowIntensityOptions}
-                          value={glowIntensity}
-                          onChange={(v) => setGlowIntensity(v as GlowIntensity)}
-                        />
-                      ),
-                    },
-                  ]
-                : []),
-              ...(variant === "glass" || onGlass
-                ? [
-                    {
-                      id: "glass",
-                      title: "Glass",
-                      controls: (
-                        <>
-                          <ChoiceControl
-                            label="Specular"
-                            options={panelSpecularOptions}
-                            value={specularMode}
-                            onChange={(v) =>
-                              setSpecularMode(v as PanelSpecularMode)
-                            }
-                          />
-                          <ChoiceControl
-                            label="Vibrancy"
-                            options={glassVibrancyOptions}
-                            value={vibrancy as string}
-                            onChange={(v) => setVibrancy(v as GlassVibrancy)}
-                          />
-                          <ChoiceControl
-                            label="Glass opacity"
-                            options={glassOpacityOptions}
-                            value={glassOpacity as string}
-                            onChange={(v) => setGlassOpacity(v as GlassOpacity)}
-                          />
-                        </>
-                      ),
-                    },
-                  ]
-                : []),
-              {
-                id: "behavior",
-                title: "Behavior",
-                controls: (
-                  <div className="grid grid-cols-1 gap-2">
-                    <ToggleRow
-                      label="Multiline"
-                      checked={multiline}
-                      onChange={setMultiline}
-                    />
-                    <ToggleRow
-                      label="Disabled"
-                      checked={disabled}
-                      onChange={setDisabled}
-                    />
-                    <ToggleRow
-                      label={`Autocomplete on {{`}
-                      checked={autocomplete}
-                      onChange={setAutocomplete}
-                    />
-                    <ToggleRow
-                      label="Flag missing"
-                      checked={flagMissing}
-                      onChange={setFlagMissing}
-                    />
-                    <ToggleRow
-                      label="Custom resolver"
-                      checked={customResolver}
-                      onChange={setCustomResolver}
-                    />
-                  </div>
-                ),
-              },
-              {
-                id: "states",
-                title: "States",
-                controls: (
-                  <>
-                    <ToggleRow
-                      label="In a panel"
-                      checked={inPanel}
-                      onChange={setInPanel}
-                    />
-                    {inPanel && (
-                      <ToggleRow
-                        label="On a glass panel"
-                        checked={onGlass}
-                        onChange={setOnGlass}
-                      />
-                    )}
-                  </>
-                ),
-              },
-            ]}
-          />
-          <EventLogControl
-            log={log}
-            emptyText="No events yet — edit the value."
-          />
-          {customResolver && (
-            <p className="text-xs opacity-70">
-              The custom resolver gives <code>BUILD_ID</code> and{" "}
-              <code>FEATURE_FLAGS</code> values the default lookup cannot know —
-              that is where product rules live. <code>NOT_A_VARIABLE</code>{" "}
-              stays missing either way.
-            </p>
-          )}
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            The log reads the delta the callback carried — a token inserted, a
-            token removed, or the prose around them edited. Both corners run on
-            the theme&rsquo;s corner ladder: the field&rsquo;s <em>auto</em> is
-            the control default (one step looser than a card, so it sits proud
-            of it), the picker&rsquo;s <em>auto</em> the container default — pin
-            either token to break the pair deliberately. This is otherwise the
-            same box as the <code>Input</code> beside it, down to the shared
-            padding scale and focus ring. The <code>gradient</code> variant
-            glows, the <code>glass</code> variant blurs — and the picker card
-            follows the field&rsquo;s surface the way the{" "}
-            <code>DatePicker</code> calendar does, through{" "}
-            <code>panelVariant</code>. Every string — down to <em>1 missing</em>{" "}
-            — rides the catalog.
-          </p>
-        </div>
-      }
-      preview={
-        <div className="w-full space-y-4">
-          {inPanel ? (
-            <Panel
-              // Corner-free: the field is the furniture; a rounded host
-              // hugging a bare input reads as a mistake.
-              corner="none"
-              variant={onGlass ? "liquid-glass" : "outlined"}
-              tone={onGlass ? tone : "neutral"}
-              specularMode={onGlass ? specularMode : "none"}
-              vibrancy={vibrancy}
-              glassOpacity={glassOpacity}
-              padding="md"
-              scrollable={false}
-            >
-              <div className="w-full py-2">{field}</div>
-            </Panel>
-          ) : (
-            <div className="w-full py-2">{field}</div>
-          )}
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide opacity-70">
-              SmartValue — the read-only twin
-            </p>
-            <SmartValue
-              value={value}
-              groups={SMART_VARIABLE_GROUPS}
-              resolve={resolve}
-              tone={tone}
-              flagMissing={flagMissing}
-              alwaysShowToggle
-            />
-          </div>
-          <div className="rounded-lg border border-black/10 p-3 font-mono text-xs break-all dark:border-white/10">
-            {value || <span className="opacity-60">(empty)</span>}
-          </div>
-        </div>
-      }
-    ></PlaygroundPanel>
+    <div data-stage={STAGE_CLASS} className="w-full space-y-4">
+      {host === "none" ? (
+        <div className="w-full py-2">{field}</div>
+      ) : (
+        <Panel
+          // Corner-free: the field is the furniture in this card, and a
+          // rounded host hugging a bare input reads as a mistake.
+          corner="none"
+          variant={isGlassHost(state) ? "liquid-glass" : "outlined"}
+          tone={isGlassHost(state) ? toneOf(state) : "neutral"}
+          specularMode={isGlassHost(state) ? specularOf(state) : "none"}
+          vibrancy={vibrancyOf(state)}
+          glassOpacity={glassOpacityOf(state)}
+          padding="md"
+          scrollable={false}
+        >
+          <div className="w-full py-2">{field}</div>
+        </Panel>
+      )}
+
+      <div>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide opacity-70">
+          SmartValue — the read-only twin
+        </p>
+        <SmartValue
+          value={value}
+          groups={GROUPS}
+          resolve={custom ? resolveWithCustom : undefined}
+          tone={toneOf(state)}
+          flagMissing={flagMissingOf(state)}
+          alwaysShowToggle
+        />
+      </div>
+
+      <p className="text-sm text-neutral-600 dark:text-neutral-300">
+        <span data-report={TOKENS_REPORT} className="font-medium">
+          {tokensSentence(value)}
+        </span>
+        {" · "}
+        <span data-report={MISSING_REPORT}>
+          {missingSentence(value, flagMissingOf(state), custom)}
+        </span>
+        {" · "}
+        <span data-report={VIEW_REPORT}>{viewSentence(viewOf(state))}</span>
+        {multilineOf(state) ? " · " : ""}
+        {multilineOf(state) ? (
+          <span data-report={ROWS_REPORT}>a textarea {rowsOf(state)} lines tall</span>
+        ) : null}
+      </p>
+
+      <pre className="overflow-x-auto rounded-lg border border-black/10 p-3 font-mono text-xs break-all dark:border-white/10">
+        {value || "(empty)"}
+      </pre>
+
+      <p
+        data-stage-caption
+        className="text-sm leading-relaxed text-neutral-500 dark:text-neutral-400"
+      >
+        {smartInputCaption(state, value)}
+      </p>
+    </div>
   );
 };
+
+export function SmartInputPlayground() {
+  const playground = usePlayground(smartInputConfig);
+  return (
+    <Playground
+      playground={playground}
+      code={smartInputCode}
+      preview={Stage}
+      filename="DeployTarget.tsx"
+      hint={
+        <p>
+          The plain string is the value, so the control is always controlled: an
+          insertion, a removal and a keystroke each hand the whole string back,
+          and the tokens live inside it as text the kit never copies. At rest it
+          is one <C>role=&ldquo;button&rdquo;</C> preview; the field only exists
+          while you are editing, and <C>Escape</C> is the only key the field
+          itself answers.
+        </p>
+      }
+    />
+  );
+}
+
+export default SmartInputPlayground;
