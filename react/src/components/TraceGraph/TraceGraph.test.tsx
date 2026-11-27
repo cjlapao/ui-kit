@@ -1,5 +1,5 @@
 import { createRef } from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TraceGraph } from "./TraceGraph";
 import type { TraceGraphHandle } from "./types";
@@ -84,6 +84,36 @@ describe("TraceGraph", () => {
     expect(grid?.style.backgroundImage).not.toContain("radial-gradient(circle at center");
     expect(grid?.style.backgroundSize).toBe("48px 48px");
     expect(grid?.style.opacity).toBe("0.4");
+  });
+  it("floats the camera pill bottom-right and the search chip top-right", () => {
+    const { container } = render(<TraceGraph nodes={nodes} edges={edges} />);
+    const host = screen.getByRole("application");
+    const pill = host.querySelector<HTMLElement>("[data-trace-controls]");
+    expect(pill).not.toBeNull();
+    expect(pill?.className).toContain("bottom-3");
+    expect(within(pill!).getByRole("button", { name: "Fit" })).toBeEnabled();
+    expect(within(pill!).getByRole("button", { name: "Zoom out" })).toBeInTheDocument();
+    expect(within(pill!).getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
+    expect(within(pill!).getByRole("button", { name: "Follow live" })).toHaveAttribute("aria-pressed", "false");
+    expect(pill?.textContent).toMatch(/\d+%/);
+    const chip = host.querySelector<HTMLElement>("[data-trace-search]");
+    expect(chip).not.toBeNull();
+    expect(chip?.className).toContain("top-3");
+    expect(within(chip!).getByRole("textbox", { name: "Find a point" })).toBeInTheDocument();
+    // The old top toolbar and its divider are gone — the graph host fills the body.
+    expect(container.querySelector("[class*='border-b']")).toBeNull();
+  });
+  it("renders no floating chrome with showControls=false", () => {
+    render(<TraceGraph nodes={nodes} edges={edges} showControls={false} />);
+    expect(screen.queryByRole("button", { name: "Fit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Follow live" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Find a point" })).toBeNull();
+  });
+  it("keeps following when wheeling over the pill", () => {
+    render(<TraceGraph nodes={nodes} edges={edges} defaultFollowMode="following" />);
+    const host = screen.getByRole("application"); advance();
+    fireEvent.wheel(host.querySelector("[data-trace-controls] button")!, { deltaY: 100, clientX: 300, clientY: 200 });
+    expect(host).toHaveAttribute("data-follow-mode", "following");
   });
   it("selects by keyboard and renders both consumer detail content and callback", () => {
     const onNodeSelect = vi.fn();

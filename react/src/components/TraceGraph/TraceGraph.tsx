@@ -2,6 +2,7 @@ import React, { forwardRef, useCallback, useEffect, useId, useImperativeHandle, 
 import { createPortal } from "react-dom";
 import Panel from "../Panel";
 import { GridBackground } from "../GridBackground";
+import IconButton from "../IconButton";
 import { useKitT } from "../../i18n";
 import { layoutTraceGraph, TraceHitIndex, type TracePoint, type TraceScene } from "../../../../common/traceGraph/model";
 import { fitTrace, screenPoint, traceNeedsFollow, worldPoint, zoomTraceAt, type TraceFollowMode, type TraceGraphViewport } from "../../../../common/traceGraph/camera";
@@ -50,6 +51,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
   const gridOverrides = typeof grid === "object" ? grid : undefined;
   const hostRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), textRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null), searchRef = useRef<HTMLDivElement>(null);
   const focusDetails = useRef(false);
   const rendererRef = useRef<TraceRenderer | null>(null), frameRef = useRef<number | null>(null);
   const current = useRef({ ...neutralView }), target = useRef({ ...neutralView });
@@ -236,6 +238,10 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
     if (!host) return;
     const wheel = (event: WheelEvent) => {
       if (disabled || loading) return;
+      // The floating pill and search chip own their own gestures: wheeling
+      // over chrome must never zoom the graph underneath it.
+      const target = event.target as Node | null;
+      if (target && (controlsRef.current?.contains(target) || searchRef.current?.contains(target))) return;
       event.preventDefault();
       const box = host.getBoundingClientRect();
       zoomAt(Math.exp(-event.deltaY * (event.deltaMode === 1 ? .03 : .002)), { x: event.clientX - box.left, y: event.clientY - box.top });
@@ -267,25 +273,6 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
     style={tone === "none" && variant === "simple" ? { borderWidth: 0, boxShadow: "none", ...panelProps.style } : panelProps.style}
     corner={corner} padding={padding} loading={loading} disabled={disabled} scrollable={false}>
     <div className="relative min-w-0">
-      {showControls && <div className="flex flex-wrap items-center gap-2 border-b border-neutral-200 p-2 dark:border-neutral-800">
-        <button type="button" className={buttonClass} disabled={disabled || loading} onClick={() => fit()}>{copy("fit")}</button>
-        <button type="button" className={buttonClass} aria-label={copy("zoomOut")} disabled={disabled || loading} onClick={() => zoomAt(.8, { x: size.width / 2, y: size.height / 2 }, true)}>−</button>
-        <span className="text-xs tabular-nums text-neutral-500">{viewLabel}%</span>
-        <button type="button" className={buttonClass} aria-label={copy("zoomIn")} disabled={disabled || loading} onClick={() => zoomAt(1.25, { x: size.width / 2, y: size.height / 2 }, true)}>+</button>
-        <button type="button" className={buttonClass} disabled={disabled || loading} aria-pressed={follow === "following"} onClick={() => follow === "following" ? pause() : resume()}>
-          {follow === "following" ? copy("pause") : follow === "paused" ? copy("resume") : copy("follow")}
-        </button>
-        <div className="relative ml-auto">
-          <input value={query} onChange={event => setQuery(event.target.value)} placeholder={copy("search")} aria-label={copy("search")} disabled={disabled || loading}
-            className="w-44 rounded-md border border-neutral-200 bg-transparent px-2 py-1 text-xs text-neutral-700 dark:border-neutral-700 dark:text-neutral-200" />
-          {!!results.length && <ul className="absolute right-0 top-full z-20 mt-1 max-h-60 w-64 overflow-auto rounded-lg border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-            {results.map(node => <li key={node.id}><button type="button" className="w-full truncate rounded px-2 py-1 text-left text-xs hover:bg-neutral-100 dark:hover:bg-white/10"
-              onClick={() => { choose(node.id); setFocused(node.id); setQuery(""); move(fitTrace([node], size.width, size.height, minZoom, Math.min(2, maxZoom)), true); }}>
-              {node.label ?? node.id}
-            </button></li>)}
-          </ul>}
-        </div>
-      </div>}
       {/* This is a keyboard-operated spatial graph, not a collection of DOM nodes. */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- application handles spatial keyboard/pointer navigation */}
       <div ref={hostRef} role="application" tabIndex={disabled ? -1 : 0} aria-label={ariaLabel ?? t("kit.traceGraph.name")} aria-describedby={helpId}
@@ -347,6 +334,25 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
         <canvas ref={canvasRef} aria-hidden="true" tabIndex={-1} className="pointer-events-none absolute inset-0 h-full w-full" />
         <canvas ref={textRef} aria-hidden="true" tabIndex={-1} className="pointer-events-none absolute inset-0 h-full w-full" />
         {!scene.nodes.length && <div className="absolute inset-0 grid place-items-center text-sm">{emptyState ?? copy("empty")}</div>}
+        {showControls && <div ref={controlsRef} data-trace-controls className="absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white/90 p-1 shadow-sm backdrop-blur dark:border-neutral-700 dark:bg-neutral-900/90" onPointerDown={event => event.stopPropagation()}>
+          <IconButton icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4" /><path d="M15 4h4a1 1 0 0 1 1 1v4" /><path d="M20 15v4a1 1 0 0 1-1 1h-4" /><path d="M9 20H5a1 1 0 0 1-1-1v-4" /></svg>} size="xs" variant="ghost" color="slate" disabled={disabled || loading} srLabel={copy("fit")} tooltip={copy("fit")} onClick={() => fit()} />
+          <IconButton icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>} size="xs" variant="ghost" color="slate" disabled={disabled || loading || viewLabel <= minZoom * 100} srLabel={copy("zoomOut")} tooltip={copy("zoomOut")} onClick={() => zoomAt(.8, { x: size.width / 2, y: size.height / 2 }, true)} />
+          <span className="min-w-[3.5ch] px-1 text-center text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400">{viewLabel}%</span>
+          <IconButton icon="Add" size="xs" variant="ghost" color="slate" disabled={disabled || loading || viewLabel >= maxZoom * 100} srLabel={copy("zoomIn")} tooltip={copy("zoomIn")} onClick={() => zoomAt(1.25, { x: size.width / 2, y: size.height / 2 }, true)} />
+          <IconButton icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg>} size="xs" variant="ghost" color="slate" disabled={disabled || loading} aria-pressed={follow === "following"} srLabel={follow === "following" ? copy("pause") : follow === "paused" ? copy("resume") : copy("follow")} tooltip={follow === "following" ? copy("pause") : follow === "paused" ? copy("resume") : copy("follow")} onClick={() => follow === "following" ? pause() : resume()} />
+        </div>}
+        {showControls && <div ref={searchRef} data-trace-search className="absolute right-3 top-3 z-10" onPointerDown={event => event.stopPropagation()}>
+          <div className="rounded-lg border border-neutral-200 bg-white/90 p-1 shadow-sm backdrop-blur dark:border-neutral-700 dark:bg-neutral-900/90">
+            <input value={query} onChange={event => setQuery(event.target.value)} placeholder={copy("search")} aria-label={copy("search")} disabled={disabled || loading}
+              className="w-44 rounded-md bg-transparent px-2 py-1 text-xs text-neutral-700 focus:outline-none dark:text-neutral-200" />
+          </div>
+          {!!results.length && <ul className="absolute right-0 top-full z-20 mt-1 max-h-60 w-64 overflow-auto rounded-lg border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+            {results.map(node => <li key={node.id}><button type="button" className="w-full truncate rounded px-2 py-1 text-left text-xs hover:bg-neutral-100 dark:hover:bg-white/10"
+              onClick={() => { choose(node.id); setFocused(node.id); setQuery(""); move(fitTrace([node], size.width, size.height, minZoom, Math.min(2, maxZoom)), true); }}>
+              {node.label ?? node.id}
+            </button></li>)}
+          </ul>}
+        </div>}
       </div>
       <p id={helpId} className="sr-only">{copy("help")}</p>
       <div role="status" className="sr-only" aria-live="polite">{focused ? scene.byId.get(focused)?.label ?? focused : selected?.label ?? `${scene.nodes.length} · ${scene.edges.length}`}</div>
