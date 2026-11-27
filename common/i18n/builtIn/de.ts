@@ -96,7 +96,7 @@ export const DE_KIT_CATALOG: MessageCatalog = {
       name: "Ablaufgraph", fit: "Einpassen", zoomIn: "Vergrößern", zoomOut: "Verkleinern",
       search: "Punkt suchen", follow: "Live folgen", resume: "Weiter folgen", pause: "Folgen pausieren",
       details: "Details anzeigen", close: "Details schließen", empty: "Noch keine Aktivität",
-      help: "Zum Verschieben ziehen; zum Zoomen scrollen oder zwei Finger verwenden. Pfeiltasten wechseln Punkte; Pos1 und Ende springen; Enter öffnet Details; Escape schließt sie. Manuelle Kamerabewegung pausiert das Folgen.",
+      help: "Zum Verschieben ziehen; zum Zoomen Strg + Mausrad oder zwei Finger verwenden. Pfeiltasten wechseln Punkte; Pos1 und Ende springen; Enter öffnet Details; Escape schließt sie. Manuelle Kamerabewegung pausiert das Folgen.",
     },
     diagramFlow: {
       more: "{count} weitere anzeigen",

@@ -130,7 +130,7 @@ export const EN_KIT_CATALOG: MessageCatalog = {
       name: "Trace graph", fit: "Fit", zoomIn: "Zoom in", zoomOut: "Zoom out",
       search: "Find a point", follow: "Follow live", resume: "Resume following", pause: "Pause following",
       details: "Show details", close: "Close details", empty: "No activity yet",
-      help: "Drag to pan; scroll or pinch to zoom. Arrow keys browse points; Home and End jump; Enter opens details; Escape closes. Manual camera movement pauses following.",
+      help: "Drag to pan; Ctrl + scroll or pinch to zoom. Arrow keys browse points; Home and End jump; Enter opens details; Escape closes. Manual camera movement pauses following.",
     },
     diagramFlow: {
       more: "Show {count} more",

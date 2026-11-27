@@ -255,6 +255,9 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
       // over chrome must never zoom the graph underneath it.
       const target = event.target as Node | null;
       if (target && (controlsRef.current?.contains(target) || searchRef.current?.contains(target))) return;
+      // NetworkGraph parity: plain wheels scroll the page; zoom needs the
+      // keyboard (Ctrl/⌘, and trackpad pinch arrives as a ctrl wheel).
+      if (!event.ctrlKey) return;
       event.preventDefault();
       const box = host.getBoundingClientRect();
       zoomAt(Math.exp(-event.deltaY * (event.deltaMode === 1 ? .03 : .002)), { x: event.clientX - box.left, y: event.clientY - box.top });

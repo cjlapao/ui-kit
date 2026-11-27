@@ -97,7 +97,7 @@ export const FR_KIT_CATALOG: MessageCatalog = {
       name: "Graphe de traces", fit: "Ajuster", zoomIn: "Zoom avant", zoomOut: "Zoom arrière",
       search: "Rechercher un point", follow: "Suivre en direct", resume: "Reprendre le suivi", pause: "Suspendre le suivi",
       details: "Afficher les détails", close: "Fermer les détails", empty: "Aucune activité",
-      help: "Glissez pour déplacer; défilez ou pincez pour zoomer. Les flèches parcourent les points; Début et Fin accèdent aux extrémités; Entrée ouvre les détails; Échap les ferme. Un déplacement manuel suspend le suivi.",
+      help: "Glissez pour déplacer; Ctrl + molette ou pincez pour zoomer. Les flèches parcourent les points; Début et Fin accèdent aux extrémités; Entrée ouvre les détails; Échap les ferme. Un déplacement manuel suspend le suivi.",
     },
     diagramFlow: {
       more: "Afficher {count} de plus",

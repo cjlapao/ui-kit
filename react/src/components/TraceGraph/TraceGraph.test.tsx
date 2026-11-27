@@ -126,7 +126,7 @@ describe("TraceGraph", () => {
   it("keeps following when wheeling over the pill", () => {
     render(<TraceGraph nodes={nodes} edges={edges} defaultFollowMode="following" />);
     const host = screen.getByRole("application"); advance();
-    fireEvent.wheel(host.querySelector("[data-trace-controls] button")!, { deltaY: 100, clientX: 300, clientY: 200 });
+    fireEvent.wheel(host.querySelector("[data-trace-controls] button")!, { deltaY: 100, ctrlKey: true, clientX: 300, clientY: 200 });
     expect(host).toHaveAttribute("data-follow-mode", "following");
   });
   it("selects by keyboard and renders both consumer detail content and callback", () => {
@@ -146,11 +146,24 @@ describe("TraceGraph", () => {
     const onFollowModeChange = vi.fn();
     render(<TraceGraph nodes={nodes} edges={edges} defaultFollowMode="following" onFollowModeChange={onFollowModeChange} />);
     const graph = screen.getByRole("application"); advance();
-    fireEvent.wheel(graph, { deltaY: 100, clientX: 300, clientY: 200 });
+    fireEvent.wheel(graph, { deltaY: 100, ctrlKey: true, clientX: 300, clientY: 200 });
     expect(graph).toHaveAttribute("data-follow-mode", "paused");
     expect(onFollowModeChange).toHaveBeenLastCalledWith("paused");
     fireEvent.click(screen.getByRole("button", { name: "Resume following" }));
     expect(graph).toHaveAttribute("data-follow-mode", "following");
+  });
+  it("leaves a plain wheel to the page and captures ctrl + wheel, like the network graph", () => {
+    render(<TraceGraph nodes={nodes} edges={edges} defaultFollowMode="following" />);
+    const graph = screen.getByRole("application"); advance();
+    const pill = graph.querySelector("[data-trace-controls]")!;
+    const zoomBefore = pill.textContent;
+    // Plain wheel: not captured — the page keeps the gesture and the graph is inert.
+    expect(fireEvent.wheel(graph, { deltaY: 100, clientX: 300, clientY: 200 })).toBe(true);
+    expect(graph).toHaveAttribute("data-follow-mode", "following");
+    expect(pill.textContent).toBe(zoomBefore);
+    // Ctrl + wheel (or pinch): captured, zooms and pauses following.
+    expect(fireEvent.wheel(graph, { deltaY: -100, ctrlKey: true, clientX: 300, clientY: 200 })).toBe(false);
+    expect(graph).toHaveAttribute("data-follow-mode", "paused");
   });
   it("keeps selection independent of follow until a manual focus command", () => {
     const ref = createRef<TraceGraphHandle>();

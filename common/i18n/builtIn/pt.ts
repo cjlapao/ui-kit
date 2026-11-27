@@ -96,7 +96,7 @@ export const PT_KIT_CATALOG: MessageCatalog = {
       name: "Grafo de execução", fit: "Ajustar", zoomIn: "Ampliar", zoomOut: "Reduzir",
       search: "Procurar um ponto", follow: "Seguir em direto", resume: "Retomar seguimento", pause: "Pausar seguimento",
       details: "Mostrar detalhes", close: "Fechar detalhes", empty: "Ainda sem atividade",
-      help: "Arraste para mover; desloque ou use dois dedos para ampliar. As setas percorrem os pontos; Home e End saltam; Enter abre detalhes; Escape fecha. Mover a câmara manualmente pausa o seguimento.",
+      help: "Arraste para mover; Ctrl + roda do rato ou dois dedos para ampliar. As setas percorrem os pontos; Home e End saltam; Enter abre detalhes; Escape fecha. Mover a câmara manualmente pausa o seguimento.",
     },
     diagramFlow: {
       more: "Mostrar mais {count}",
