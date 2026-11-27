@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **42 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 42 on the engine · 94 legacy `PlaygroundPanel` · 1 inline · 6 without one.
-- Standard sections: API 83 · Screen reader 73 · Keyboard 72 · i18n 70.
+- **143 pages** in the side menu, **43 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 43 on the engine · 93 legacy `PlaygroundPanel` · 1 inline · 6 without one.
+- Standard sections: API 83 · Screen reader 74 · Keyboard 73 · i18n 71.
 - Honest controls: 0 pages still wear a source citation as a control's label · 2 pages print a default the props do not document.
-- Tests: 42 pages have one · examples missing on 10 pages.
+- Tests: 43 pages have one · examples missing on 10 pages.
 
 ### Layout — 24/24 done
 
@@ -164,7 +164,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Tabs](tabs/TabsPage.tsx) | `tabs` | 🟢 engine | 31 fields | ✅ | ✅ | ✅ | ✅ | 7 | `tabsPreview.test.tsx` `tabsSnippet.test.ts` |
 | ✅ | [User Avatar](user-avatar/UserAvatarPage.tsx) | `user-avatar` | 🟢 engine | 15 fields | ✅ | ✅ | ✅ | ✅ | 4 | `userAvatarPreview.test.tsx` `userAvatarSnippet.test.ts` |
 
-### Forms — 4/27 done
+### Forms — 5/27 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -172,7 +172,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [File Upload](file-upload/FileUploadPage.tsx) | `file-upload` | 🟢 engine | 32 fields | ✅ | ✅ | ✅ | ✅ | 4 | `fileUploadPreview.test.tsx` `fileUploadSnippet.test.ts` |
 | ✅ | [Input](input/InputPage.tsx) | `input` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 9 | `inputPreview.test.tsx` `inputSnippet.test.ts` |
 | ✅ | [Slug Input](slug-input/SlugInputPage.tsx) | `slug-input` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 3 | `slugPreview.test.tsx` `slugSnippet.test.ts` |
-| ☐ | [Filter Bar](filter-bar/FilterBarPage.tsx) | `filter-bar` | 🟡 panel | — | ✅ | ⬜ | ⬜ | ⬜ | 4 | — |
+| ✅ | [Filter Bar](filter-bar/FilterBarPage.tsx) | `filter-bar` | 🟢 engine | 39 fields | ✅ | ✅ | ✅ | ✅ | 4 | `filterBarPreview.test.tsx` `filterBarSnippet.test.ts` |
 | ☐ | [Search Bar](searchbar/SearchBarPage.tsx) | `searchbar` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 7 | — |
 | ☐ | [Textarea](textarea/TextareaPage.tsx) | `textarea` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 6 | — |
 | ☐ | [Form](form/FormPage.tsx) | `form` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 5 | — |
