@@ -1,269 +1,161 @@
-import React, { useState } from "react";
-import {
-  ColorSwatches,
-  DEFAULT_GLOW_INTENSITY,
-  Input,
-  Panel,
-} from "@cjlapao/ui-kit";
+import { useState } from "react";
+import { FieldRow, Input, type InputProps } from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
 import type {
-  GlassOpacity,
-  GlassVibrancy,
-  GlowIntensity,
-  InputSize,
-  InputValidationStatus,
-  InputVariant,
-  PanelSpecularMode,
-  TrueColor,
-} from "@cjlapao/ui-kit";
+  PlaygroundPreviewProps,
+  PlaygroundState,
+} from "../../shared/playground/schema";
+import { Kbd } from "../../shared/A11ySections";
+import { inputCode, inputConfig } from "./inputPlayground";
+import { stageCaption } from "./inputStage";
 import {
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import { HueControl } from "../../shared/HueControl";
-import { EventLogControl, useEventLog } from "../../shared/EventLog";
-import { ChoiceControl } from "../../shared/PlaygroundPanel";
-import {
-  controlSizeOptions,
-  glassOpacityOptions,
-  glassVibrancyOptions,
-  glowIntensityOptions,
-  inputValidationOptions,
-  inputVariantOptions,
-  panelSpecularOptions,
-} from "../../shared/options";
+  READOUT_ACTION,
+  READOUT_TYPED,
+  STAGE_CLASS,
+  UNTYPED,
+  actionWord,
+  defaultValueOf,
+  fillToneOf,
+  glowOf,
+  hasTrailingAction,
+  isDisabled,
+  isFullHeight,
+  isInRow,
+  isReadOnly,
+  isRequired,
+  isUnstyled,
+  leadingIconOf,
+  linesOf,
+  maxLengthOf,
+  resetKeyOf,
+  sizeOf,
+  statusOf,
+  textOf,
+  toneOf,
+  trailingIconOf,
+  trailingLabelOf,
+  typeOf,
+  variantOf,
+} from "./inputFixture";
 
-export const InputPlayground: React.FC = () => {
-  const [variant, setVariant] = useState<InputVariant>("flat");
-  const [size, setSize] = useState<InputSize>("md");
-  const [tone, setTone] = useState<TrueColor>("blue");
-  // The fill's own hue, for when it should disagree with the tone — focus,
-  // ring and glow keep following `tone`; only the fill comes over here.
-  // `undefined` is the honest default: the fill follows the tone today.
-  const [fillTone, setFillTone] = useState<TrueColor | undefined>(
-    undefined,
+/**
+ * The Input playground.
+ *
+ * One field, mounted the way the snippet mounts it: seeded with `defaultValue` and
+ * uncontrolled, so the reader can actually type in it and the two readouts below
+ * report what the browser handed back — the text the field holds, and whether the
+ * trailing glyph was pressed. Nothing here validates, submits or uploads: the field
+ * is the control, and everything above it in a form belongs to the caller.
+ */
+
+interface SpecimenProps {
+  state: PlaygroundState;
+}
+
+const on = (value: boolean): boolean | undefined => (value ? true : undefined);
+
+/** One specimen: the field plus the two readouts that report what it handed back. */
+function Specimen({ state }: SpecimenProps) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const [lastAction, setLastAction] = useState<string | null>(null);
+  const inRow = isInRow(state);
+
+  const field = (
+    <Input
+      defaultValue={defaultValueOf(state)}
+      type={typeOf(state)}
+      placeholder={textOf(state, "placeholder")}
+      name={textOf(state, "name")}
+      maxLength={maxLengthOf(state)}
+      readOnly={on(isReadOnly(state))}
+      required={on(isRequired(state))}
+      disabled={on(isDisabled(state))}
+      size={sizeOf(state) as InputProps["size"]}
+      lines={linesOf(state)}
+      variant={variantOf(state) as InputProps["variant"]}
+      tone={toneOf(state) as InputProps["tone"]}
+      fillTone={fillToneOf(state) as InputProps["fillTone"]}
+      glowIntensity={glowOf(state) as InputProps["glowIntensity"]}
+      gradientFrom={textOf(state, "gradientFrom")}
+      gradientTo={textOf(state, "gradientTo")}
+      validationStatus={statusOf(state) as InputProps["validationStatus"]}
+      leadingIcon={leadingIconOf(state)}
+      trailingIcon={trailingIconOf(state)}
+      onTrailingIconClick={
+        hasTrailingAction(state) ? () => setLastAction(actionWord(state)) : undefined
+      }
+      trailingIconLabel={trailingLabelOf(state)}
+      unstyled={on(isUnstyled(state))}
+      fullHeight={on(isFullHeight(state))}
+      className={textOf(state, "className")}
+      inputClassName={textOf(state, "inputClassName")}
+      aria-label={textOf(state, "ariaLabel")}
+      onChange={(event) => setTyped(event.target.value)}
+    />
   );
-  const [validationStatus, setValidationStatus] =
-    useState<InputValidationStatus>("none");
-  const [glowIntensity, setGlowIntensity] = useState<GlowIntensity>(
-    DEFAULT_GLOW_INTENSITY,
-  );
-  const [placeholder, setPlaceholder] = useState("ada@example.com");
-  const [value, setValue] = useState("");
-  const [leading, setLeading] = useState(false);
-  const [trailing, setTrailing] = useState(false);
-  const [clickableTrailing, setClickableTrailing] = useState(false);
-  const [disabled, setDisabled] = useState(false);
-  const [onGlass, setOnGlass] = useState(false);
-  const [specularMode, setSpecularMode] =
-    useState<PanelSpecularMode>("classic");
-  const [vibrancy, setVibrancy] = useState<GlassVibrancy>("medium");
-  const [glassOpacity, setGlassOpacity] = useState<GlassOpacity>("frosted");
-  const [log, pushLog] = useEventLog();
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Variant"
-                      options={inputVariantOptions}
-                      value={variant}
-                      onChange={(value) => setVariant(value as InputVariant)}
-                    />
-                    <div className="grid grid-cols-2 gap-3">
-                      <ChoiceControl
-                        label="Size"
-                        options={controlSizeOptions}
-                        value={size}
-                        onChange={(value) => setSize(value as InputSize)}
-                      />
-                      <SelectControl
-                        label="Validation"
-                        options={inputValidationOptions}
-                        value={validationStatus}
-                        onChange={(value) =>
-                          setValidationStatus(value as InputValidationStatus)
-                        }
-                      />
-                    </div>
-                    {/* Colour is a palette, not a dropdown of colour names. */}
-                    <Control label="Tone">
-                      <ColorSwatches
-                        selectable
-                        size="sm"
-                        value={tone}
-                        onSelect={setTone}
-                        defaultExpanded
-                      />
-                    </Control>
-                    {/* The fill may wear a hue the states do not — pick it
-                      from colour as well. "None" is the variant's own resting
-                      fill: the tone's hue for `glass` and `ghost`, white for the
-                      rest, which is what every field did before this prop. */}
-                    <HueControl
-                      label="Fill tone"
-                      value={fillTone}
-                      onChange={setFillTone}
-                      autoLabel="None — the variant’s own fill"
-                    />
-                    <Control label="Placeholder">
-                      <Input
-                        size="sm"
-                        value={placeholder}
-                        onChange={(event) => setPlaceholder(event.target.value)}
-                      />
-                    </Control>
-                  </>
-                ),
-              },
-              ...(variant === "gradient"
-                ? [
-                    {
-                      id: "glow",
-                      title: "Glow",
-                      controls: (
-                        <SelectControl
-                          label="Glow intensity"
-                          options={glowIntensityOptions}
-                          value={glowIntensity}
-                          onChange={(value) =>
-                            setGlowIntensity(value as GlowIntensity)
-                          }
-                        />
-                      ),
-                    },
-                  ]
-                : []),
-              ...(onGlass
-                ? [
-                    {
-                      id: "glass",
-                      title: "Glass",
-                      controls: (
-                        <>
-                          <ChoiceControl
-                            label="Specular"
-                            options={panelSpecularOptions}
-                            value={specularMode}
-                            onChange={(v) =>
-                              setSpecularMode(v as PanelSpecularMode)
-                            }
-                          />
-                          <ChoiceControl
-                            label="Vibrancy"
-                            options={glassVibrancyOptions}
-                            value={vibrancy as string}
-                            onChange={(v) => setVibrancy(v as GlassVibrancy)}
-                          />
-                          <ChoiceControl
-                            label="Glass opacity"
-                            options={glassOpacityOptions}
-                            value={glassOpacity as string}
-                            onChange={(v) => setGlassOpacity(v as GlassOpacity)}
-                          />
-                        </>
-                      ),
-                    },
-                  ]
-                : []),
-              {
-                id: "options",
-                title: "Options",
-                controls: (
-                  <div className="grid grid-cols-2 gap-2">
-                    <ToggleRow
-                      label="Leading icon"
-                      checked={leading}
-                      onChange={setLeading}
-                    />
-                    <ToggleRow
-                      label="Trailing icon"
-                      checked={trailing}
-                      onChange={setTrailing}
-                    />
-                    <ToggleRow
-                      label="Trailing is a button"
-                      checked={clickableTrailing}
-                      onChange={setClickableTrailing}
-                    />
-                    <ToggleRow
-                      label="Disabled"
-                      checked={disabled}
-                      onChange={setDisabled}
-                    />
-                    <ToggleRow
-                      label="On a glass panel"
-                      checked={onGlass}
-                      onChange={setOnGlass}
-                    />
-                  </div>
-                ),
-              },
-            ]}
-          />
-          <EventLogControl
-            log={log}
-            emptyText="No events yet — click the action icon."
-          />
-          <p className="text-xs opacity-70">
-            The surface sits on the field&apos;s wrapper, not the{" "}
-            <code>&lt;input&gt;</code> — same structure as{" "}
-            <strong>SearchBar</strong>, so icons are flex siblings. The focus
-            ring is <code>ring-inset</code>: an outer ring is painted outside
-            the border box and any scrolling ancestor clips it. Keys and
-            semantics are the native <code>&lt;input&gt;</code>&rsquo;s; the
-            action button gets a translated name when you do not give it one.
-          </p>
-        </div>
-      }
-      preview={
-        <div className="w-full">
-          <Panel
-            variant={onGlass ? "liquid-glass" : "outlined"}
-            tone={onGlass ? tone : "neutral"}
-            specularMode={onGlass ? specularMode : "none"}
-            vibrancy={vibrancy}
-            glassOpacity={glassOpacity}
-            padding="md"
-          >
-            <div className="flex w-full flex-col gap-3">
-              <Input
-                variant={variant}
-                size={size}
-                tone={tone}
-                fillTone={fillTone}
-                validationStatus={validationStatus}
-                glowIntensity={glowIntensity}
-                placeholder={placeholder}
-                value={value}
-                onChange={(event) => setValue(event.target.value)}
-                leadingIcon={leading ? "Search" : undefined}
-                trailingIcon={trailing ? "Info" : undefined}
-                onTrailingIconClick={
-                  trailing && clickableTrailing
-                    ? () => {
-                        setValue("");
-                        pushLog("action icon clicked — field cleared");
-                      }
-                    : undefined
-                }
-                trailingIconLabel="Clear the field"
-                disabled={disabled}
-              />
-            </div>
-          </Panel>
-        </div>
-      }
-    ></PlaygroundPanel>
+    <>
+      {inRow ? <FieldRow gap="md">{field}</FieldRow> : field}
+      <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
+        <span className="font-medium text-neutral-700 dark:text-neutral-200">
+          onChange last heard:{" "}
+        </span>
+        <span data-report={READOUT_TYPED}>
+          {typed === null ? UNTYPED : `“${typed}”`}
+        </span>
+      </p>
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        <span className="font-medium text-neutral-700 dark:text-neutral-200">
+          onTrailingIconClick last heard:{" "}
+        </span>
+        <span data-report={READOUT_ACTION}>
+          {lastAction === null
+            ? hasTrailingAction(state)
+              ? "nothing yet — the button has not been pressed"
+              : "there is no trailing button to press"
+            : lastAction}
+        </span>
+      </p>
+    </>
   );
-};
+}
+
+function Stage({ state }: PlaygroundPreviewProps) {
+  return (
+    <div className={`${STAGE_CLASS} w-full max-w-xl`}>
+      <Specimen key={resetKeyOf(state)} state={state} />
+      <p
+        data-stage-caption
+        className="mt-3 max-w-3xl text-xs leading-5 text-neutral-500 dark:text-neutral-400"
+      >
+        {stageCaption(state)}
+      </p>
+    </div>
+  );
+}
+
+export function InputPlayground() {
+  const playground = usePlayground(inputConfig);
+
+  return (
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={inputCode}
+      filename="Input.tsx"
+      hint={
+        <p className="text-xs leading-5 text-neutral-500 dark:text-neutral-400">
+          The field is a real <code>&lt;input&gt;</code>, so type in it: <Kbd>Tab</Kbd>{" "}
+          reaches it, every other key belongs to the browser’s own editing, and the
+          trailing glyph is a button only when it was given something to do. The
+          specimen is uncontrolled — what you type stays in the browser, which is why
+          changing the text it opens with starts a new field.
+        </p>
+      }
+    />
+  );
+}
+
+export default InputPlayground;
