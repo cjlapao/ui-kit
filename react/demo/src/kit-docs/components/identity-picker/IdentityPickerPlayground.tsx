@@ -1,99 +1,134 @@
-import { SurfaceToneSwatches } from "../../shared/SurfaceToneControl";
-import { HueControl } from "../../shared/HueControl";
-import type { SurfaceTone, TrueColor } from "@cjlapao/ui-kit";
-import { useState } from "react";
-import { FileUpload, IdentityPicker, type ButtonVariant, type ButtonWeight, type ControlSize, type IdentityMode, type IdentityValue, type SurfaceCorner, type SurfacePadding, type SurfaceVariant} from "@cjlapao/ui-kit";
-import { Control, PlaygroundPanel, SelectControl, ToggleRow } from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import { EventLogControl, useEventLog } from "../../shared/EventLog";
-import { buttonVariantOptions, buttonWeightOptions, controlSizeOptions, panelCornerOptions, panelPaddingOptions, surfaceVariantOptions } from "../../shared/options";
+import React, { useState } from "react";
+import { IdentityPicker } from "@cjlapao/ui-kit";
+import type {
+  ControlSize,
+  IdentityValue,
+  SurfaceCorner,
+  SurfacePadding,
+  SurfaceTone,
+  SurfaceVariant,
+  TrueColor,
+} from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
+import type { PlaygroundPreviewProps } from "../../shared/playground/schema";
+import { Kbd } from "../../shared/A11ySections";
+import {
+  identityPickerCode,
+  identityPickerConfig,
+} from "./identityPickerPlayground";
+import {
+  flag,
+  identityOf,
+  isImageKind,
+  modesOf,
+  passed,
+} from "./identityPickerFixture";
+import {
+  emittedText,
+  READOUT_VALUE,
+  resetKeyOf,
+  STAGE_CLASS,
+  stageCaption,
+} from "./identityPickerStage";
 
-const IDENTITY_MODE_ORDER: IdentityMode[] = ["emoji", "image", "monogram"];
-const MODE_TOGGLE_LABELS: Record<IdentityMode, string> = { emoji: "Emoji", image: "Image upload", monogram: "Monogram" };
-// The avatar rides the shared control scale, with an explicit rung back to following `size`.
-const iconSizeOptions = [{ label: "Follow size", value: "auto" }, ...controlSizeOptions];
-
-/** Shared playground controls keep both upload components on the same scales. */
-export function IdentityPickerPlayground({ fileOnly = false }: { fileOnly?: boolean }) {
-  const [variant, setVariant] = useState<SurfaceVariant>("outlined");
-  const [tone, setTone] = useState<SurfaceTone>("none");
-  const [corner, setCorner] = useState<SurfaceCorner>("rounded-md");
-  const [padding, setPadding] = useState<SurfacePadding>("sm");
-  // The card on a background of its own tint needs the forced first nesting
-  // step before the eye can find it — both upload components take it.
-  const [raisedSurface, setRaisedSurface] = useState(false);
-  // The three fields inside the card (search, category, initials) may wear a fill hue
-  // and an accent the card itself does not. `undefined` leaves each on the card's own.
-  const [inputTone, setInputTone] = useState<TrueColor | undefined>(undefined);
-  const [inputFillTone, setInputFillTone] = useState<TrueColor | undefined>(undefined);
-  const [size, setSize] = useState<ControlSize>("md");
-  // `auto` leaves the avatar on the component's own ladder — the prop's documented default.
-  const [iconSize, setIconSize] = useState<ControlSize | "auto">("auto");
-  // The avatar's other lever: an image identity can shed the tone wash and the hairline.
-  const [bareImagePreview, setBareImagePreview] = useState(false);
-  const [compact, setCompact] = useState(true);
-  const [disabled, setDisabled] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
-  const [multiple, setMultiple] = useState(false);
-  // The browse action's own look. `auto`/undefined are decisions, not blanks: they leave
-  // each on FileUpload's default — soft, normal weight, and the card's tone as the accent.
-  const [browseVariant, setBrowseVariant] = useState<ButtonVariant | "auto">("auto");
-  const [browseWeight, setBrowseWeight] = useState<ButtonWeight | "auto">("auto");
-  const [browseColor, setBrowseColor] = useState<TrueColor | undefined>(undefined);
-  const [browseFullWidth, setBrowseFullWidth] = useState(false);
-  const [accept, setAccept] = useState("all");
-  const [offer, setOffer] = useState<Record<IdentityMode, boolean>>({ emoji: true, image: true, monogram: true });
-  const [identity, setIdentity] = useState<IdentityValue>({ type: "emoji", emoji: "⚡" });
-  const [files, setFiles] = useState<File[]>([]);
-  const [log, pushLog] = useEventLog();
-  // Canonical order regardless of the order the toggles were flipped in.
-  const modes = IDENTITY_MODE_ORDER.filter(mode => offer[mode]);
-  const surface = { variant, tone, corner, padding, raisedSurface, size, compact, disabled, loading, error: error ? "An example validation error. Please choose another file." : undefined };
-  return <PlaygroundPanel controls={<div className="space-y-3"><ControlAccordion groups={[
-    { id: "core", title: "Core", controls: <>
-      <ToggleRow label="Compact layout" checked={compact} onChange={setCompact} />
-      <SelectControl label="Variant" options={surfaceVariantOptions} value={variant} onChange={value => setVariant(value as SurfaceVariant)} />
-      <SelectControl label="Size" options={controlSizeOptions} value={size} onChange={value => setSize(value as ControlSize)} />
-      {/* The avatar rides its own rung of the same ladder; the upload-only playground has no preview to grow. */}
-      {fileOnly ? null : <>
-        <SelectControl label="Icon size" options={iconSizeOptions} value={iconSize} onChange={value => setIconSize(value as ControlSize | "auto")} />
-        {/* Only an image identity reads bare — an emoji and a monogram keep the wash that seats them. */}
-        <ToggleRow label="Bare image preview" checked={bareImagePreview} onChange={setBareImagePreview} />
-        <p className="text-xs text-neutral-500">Shows once the value is an image — open Upload image and choose a file, or see the example below.</p>
-      </>}
-      <Control label="Tone"><SurfaceToneSwatches value={tone} onSelect={setTone} /></Control>
-      {/* The card's tone paints the card, tiles, chips and tabs; this moves only the fill of the fields nested inside it. Hidden on the upload-only playground, which has no fields. */}
-      {fileOnly ? null : <>
-        <HueControl label="Input tone" value={inputTone} onChange={setInputTone} autoLabel="Auto — the card's accent" />
-        <HueControl label="Input fill tone" value={inputFillTone} onChange={setInputFillTone} autoLabel="None — the variant’s own fill" />
-      </>}
-      <SelectControl label="Corner" options={panelCornerOptions} value={corner} onChange={value => setCorner(value as SurfaceCorner)} />
-      <SelectControl label="Padding" options={panelPaddingOptions} value={padding} onChange={value => setPadding(value as SurfacePadding)} />
-      <ToggleRow label="Raised surface" checked={raisedSurface} onChange={setRaisedSurface} />
-    </> },
-    ...(fileOnly ? [] : [{ id: "modes", title: "Modes", controls: <>
-      {IDENTITY_MODE_ORDER.map(mode => <ToggleRow key={mode} label={MODE_TOGGLE_LABELS[mode]} checked={offer[mode]} onChange={checked => setOffer(current => ({ ...current, [mode]: checked }))} />)}
-      <p className="text-xs text-neutral-500">One mode drops the tab bar; none leaves just the preview and reset.</p>
-    </> }]),
-    ...(fileOnly ? [{ id: "browse", title: "Browse button", controls: <>
-      <SelectControl label="Variant" options={[{ label: "Auto — soft", value: "auto" }, ...buttonVariantOptions]} value={browseVariant} onChange={value => setBrowseVariant(value as ButtonVariant | "auto")} />
-      <SelectControl label="Weight" options={[{ label: "Auto — normal", value: "auto" }, ...buttonWeightOptions]} value={browseWeight} onChange={value => setBrowseWeight(value as ButtonWeight | "auto")} />
-      <HueControl label="Color" value={browseColor} onChange={setBrowseColor} autoLabel="Auto — the card’s tone" />
-      <ToggleRow label="Full width" checked={browseFullWidth} onChange={setBrowseFullWidth} />
-      <p className="text-xs text-neutral-500">Size, the disabled/loading lock and the click that opens the picker stay the component’s own.</p>
-    </> }] : []),
-    { id: "states", title: "States", controls: <><ToggleRow label="Disabled" checked={disabled} onChange={setDisabled} /><ToggleRow label="Loading" checked={loading} onChange={setLoading} /><ToggleRow label="Error" checked={error} onChange={setError} /></> },
-    ...(fileOnly ? [{ id: "files", title: "Files", controls: <>
-      <ToggleRow label="Multiple files" checked={multiple} onChange={setMultiple} />
-      <SelectControl label="Accept" value={accept} onChange={setAccept} options={[{value:"all",label:"Any file"},{value:"image/*",label:"Images"},{value:"application/pdf",label:"PDF"}]} />
-      <p className="text-xs text-neutral-500">Maximum 5 MB per file and 4 files. Multiple selection appends files.</p>
-    </> }] : []),
-  ]} /><p className="text-xs text-neutral-500">Selection stays local. The app owns upload requests and persisted values.</p></div>}
-    preview={<div className="w-full max-w-2xl space-y-4">{fileOnly
-      ? <FileUpload {...surface} browseButton={{ ...(browseVariant === "auto" ? null : { variant: browseVariant }), ...(browseWeight === "auto" ? null : { weight: browseWeight }), ...(browseColor ? { color: browseColor } : {}), fullWidth: browseFullWidth }} value={files} onChange={value => { setFiles(value); pushLog(`onChange → ${value.map(file => file.name).join(", ") || "empty"}`); }} onReject={value => pushLog(`onReject → ${value.map(item => item.code).join(", ")}`)} multiple={multiple} accept={accept === "all" ? undefined : accept} maxSize={5 * 1024 * 1024} maxFiles={4} />
-      : <IdentityPicker {...surface} name="Project Atlas" modes={modes} iconSize={iconSize === "auto" ? undefined : iconSize} bareImagePreview={bareImagePreview} inputTone={inputTone} inputFillTone={inputFillTone} value={identity} onChange={value => { setIdentity(value); pushLog(`onChange → ${value?.type ?? "reset"}`); }} onReject={value => pushLog(`onReject → ${value.map(item => item.code).join(", ")}`)} />}
-      <p className="text-xs text-neutral-500">{fileOnly ? `Selected: ${files.length} file(s)` : `Value: ${identity === null ? "null" : identity.type === "emoji" ? identity.emoji : identity.type === "monogram" ? identity.text : identity.file?.name ?? identity.src}`}</p>
-      <EventLogControl log={log} />
-    </div>} />;
+/**
+ * Identity Picker on the playground engine.
+ *
+ * The card is uncontrolled here, which is how an app uses it: `defaultValue`
+ * seeds it and the app keeps whatever `onChange` hands back. The readout under
+ * the card *is* that kept value — the same object the Code view prints as
+ * `IDENTITY` — and it starts again when the reader reseeds the card, because a
+ * card seeded with another identity is another card.
+ *
+ * A prop the snippet leaves out because it is the component’s own default is
+ * `undefined` here too, except where the stage passes the default itself and the
+ * two are indistinguishable to the component (`variant="outlined"`, all three
+ * modes, `compact`): those are the card’s documented starting point, not a
+ * decision the reader made.
+ */
+export function IdentityPickerPlayground() {
+  const playground = usePlayground(identityPickerConfig);
+  return (
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={identityPickerCode}
+      filename="IdentityPicker.tsx"
+      hint={
+        <p className="text-xs text-neutral-500 dark:text-neutral-400">
+          Tick the kinds your app supports, then choose the identity the card
+          starts on: the header avatar, the tiles, the dropzone and the initials
+          field all answer that one value. Once an emoji tile has focus,{" "}
+          <Kbd>ArrowRight</Kbd> and <Kbd>ArrowDown</Kbd> walk the grid,{" "}
+          <Kbd>Home</Kbd> and <Kbd>End</Kbd> jump to its ends. Switch to Code for
+          the <code>&lt;IdentityPicker /&gt;</code> these settings make, including
+          the <code>IDENTITY</code> object it is really mounting.
+        </p>
+      }
+    />
+  );
 }
+
+/** The live card, the value it handed back, and the caption describing both. */
+const Stage: React.FC<PlaygroundPreviewProps> = ({ state }) => {
+  const [emitted, setEmitted] = useState<IdentityValue | undefined>(undefined);
+  const resetKey = resetKeyOf(state);
+  // Stage furniture, not a specimen prop: the readout reports the card the reader
+  // is looking at, and a card seeded with another identity is another card.
+  const [seen, setSeen] = useState(resetKey);
+  if (seen !== resetKey) {
+    setSeen(resetKey);
+    setEmitted(undefined);
+  }
+
+  const title = passed(state, "copyTitle");
+  const className = passed(state, "className");
+
+  return (
+    <div className={`${STAGE_CLASS} w-full`}>
+      <div className="w-full max-w-2xl">
+        <IdentityPicker
+          key={resetKey}
+          defaultValue={identityOf(state)}
+          name={String(state.name ?? "")}
+          modes={modesOf(state)}
+          compact={state.compact !== false}
+          variant={String(state.variant ?? "outlined") as SurfaceVariant}
+          tone={String(state.tone ?? "none") as SurfaceTone}
+          size={String(state.size ?? "md") as ControlSize}
+          iconSize={passed(state, "iconSize") as ControlSize | undefined}
+          padding={passed(state, "padding") as SurfacePadding | undefined}
+          corner={passed(state, "corner") as SurfaceCorner | undefined}
+          raisedSurface={flag(state, "raisedSurface") || undefined}
+          bareImagePreview={flag(state, "bareImagePreview")}
+          inputTone={passed(state, "inputTone") as TrueColor | undefined}
+          inputFillTone={passed(state, "inputFillTone") as TrueColor | undefined}
+          disabled={flag(state, "disabled")}
+          loading={flag(state, "loading")}
+          error={passed(state, "error")}
+          labels={title ? { title } : undefined}
+          className={className}
+          onChange={setEmitted}
+        />
+      </div>
+
+      <p className="mt-3 text-xs text-neutral-500" data-report={READOUT_VALUE}>
+        Last identity this card handed back{" "}
+        <strong className="font-semibold text-neutral-700 dark:text-neutral-200">
+          {emittedText(emitted)}
+        </strong>
+      </p>
+      <p className="mt-1 text-xs text-neutral-500" data-stage-caption>
+        {stageCaption(state)}
+      </p>
+      {isImageKind(state) ? (
+        <p className="mt-1 text-xs text-neutral-400">
+          The image travels as a saved <code>src</code>, which is what an app that
+          has already uploaded a mark hands back; a <code>File</code> cannot be
+          kept in a playground.
+        </p>
+      ) : null}
+    </div>
+  );
+};

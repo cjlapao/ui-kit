@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **38 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 38 on the engine · 98 legacy `PlaygroundPanel` · 1 inline · 6 without one.
-- Standard sections: API 83 · Screen reader 71 · Keyboard 70 · i18n 68.
+- **143 pages** in the side menu, **39 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 39 on the engine · 97 legacy `PlaygroundPanel` · 1 inline · 6 without one.
+- Standard sections: API 83 · Screen reader 72 · Keyboard 71 · i18n 69.
 - Honest controls: 0 pages still wear a source citation as a control's label · 2 pages print a default the props do not document.
-- Tests: 38 pages have one · examples missing on 12 pages.
+- Tests: 39 pages have one · examples missing on 11 pages.
 
 ### Layout — 24/24 done
 
@@ -164,11 +164,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Tabs](tabs/TabsPage.tsx) | `tabs` | 🟢 engine | 31 fields | ✅ | ✅ | ✅ | ✅ | 7 | `tabsPreview.test.tsx` `tabsSnippet.test.ts` |
 | ✅ | [User Avatar](user-avatar/UserAvatarPage.tsx) | `user-avatar` | 🟢 engine | 15 fields | ✅ | ✅ | ✅ | ✅ | 4 | `userAvatarPreview.test.tsx` `userAvatarSnippet.test.ts` |
 
-### Forms — 0/27 done
+### Forms — 1/27 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
-| ☐ | [Identity Picker](identity-picker/IdentityPickerPage.tsx) | `identity-picker` | 🟡 panel | — | ✅ | ⬜ | ⬜ | ⬜ | 0 | — |
+| ✅ | [Identity Picker](identity-picker/IdentityPickerPage.tsx) | `identity-picker` | 🟢 engine | 22 fields | ✅ | ✅ | ✅ | ✅ | 4 | `identityPickerPreview.test.tsx` `identityPickerSnippet.test.ts` |
 | ☐ | [File Upload](file-upload/FileUploadPage.tsx) | `file-upload` | 🟡 panel | — | ✅ | ⬜ | ⬜ | ⬜ | 0 | — |
 | ☐ | [Input](input/InputPage.tsx) | `input` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 9 | — |
 | ☐ | [Slug Input](slug-input/SlugInputPage.tsx) | `slug-input` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 3 | — |

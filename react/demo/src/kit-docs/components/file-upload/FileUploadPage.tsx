@@ -2,11 +2,11 @@ import { FileUpload } from "@cjlapao/ui-kit";
 import { PageHeader } from "../../shared/PageHeader";
 import { ExampleCard } from "../../shared/ExampleCard";
 import { PropsTable } from "../../shared/A11ySections";
-import { IdentityPickerPlayground } from "../identity-picker/IdentityPickerPlayground";
+import { UploadPlaygroundPanel } from "./UploadPlaygroundPanel";
 export default function FileUploadPage() {
   return <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8">
     <PageHeader name="File Upload" description="A local file-selection component with drag/drop, native browse, validation, image previews and removal. Upload requests stay app-owned. Returns File[] instead of an identity value." />
-    <IdentityPickerPlayground fileOnly />
+    <UploadPlaygroundPanel />
     <ExampleCard title="Multiple attachments" description="Choose files repeatedly to append, or drop a batch. Each rejected file reports its reason; valid files are retained." filename="Attachments.tsx" code={'<FileUpload multiple maxFiles={4} maxSize={5 * 1024 * 1024}\n  onChange={(files) => setAttachments(files)} />'}><div className="w-full max-w-xl"><FileUpload multiple maxFiles={4} maxSize={5 * 1024 * 1024} /></div></ExampleCard>
     <ExampleCard title="Browse action styling" description="browseButton accepts the Button styling allowlist — variant, color (tone), weight, leading/trailing icons, glass and tooltip. Size, the disabled/loading lock and the click that opens the picker stay with FileUpload; className merges with the compact row's own classes." filename="BrowseButton.tsx" code={'<FileUpload tone="indigo" browseButton={{ variant: "solid", color: "indigo", weight: "semibold", leadingIcon: "Attached" }} />\n<FileUpload compact browseButton={{ variant: "outline", color: "emerald", tooltip: "PNG or SVG, up to 5 MB" }} />'}><div className="w-full max-w-xl space-y-4"><FileUpload tone="indigo" browseButton={{ variant: "solid", color: "indigo", weight: "semibold", leadingIcon: "Attached" }} /><FileUpload compact browseButton={{ variant: "outline", color: "emerald", tooltip: "PNG or SVG, up to 5 MB" }} /></div></ExampleCard>
     <PropsTable props={[
