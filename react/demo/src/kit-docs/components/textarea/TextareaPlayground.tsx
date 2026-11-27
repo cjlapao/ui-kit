@@ -1,274 +1,184 @@
-import React, { useState } from "react";
+import { type ChangeEventHandler, useState } from "react";
 import {
-  ColorSwatches,
-  DEFAULT_GLOW_INTENSITY,
   Panel,
   Textarea,
+  type GlassOpacity,
+  type GlassVibrancy,
+  type GlowIntensity,
+  type InputVariant,
+  type PanelSpecularMode,
+  type TextareaResize,
+  type TextareaValidationStatus,
+  type TrueColor,
 } from "@cjlapao/ui-kit";
-import type {
-  ControlSize,
-  GlassOpacity,
-  GlassVibrancy,
-  GlowIntensity,
-  InputVariant,
-  PanelSpecularMode,
-  TextareaResize,
-  TextareaValidationStatus,
-  TrueColor,
-} from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
+import type { PlaygroundState } from "../../shared/playground/schema";
+import { Kbd } from "../../shared/A11ySections";
+import { textareaCode, textareaConfig } from "./textareaPlayground";
+import { stageCaption } from "./textareaStage";
 import {
-  ChoiceControl,
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import { HueControl } from "../../shared/HueControl";
-import {
-  controlSizeOptions,
-  glassOpacityOptions,
-  glassVibrancyOptions,
-  glowIntensityOptions,
-  inputValidationOptions,
-  inputVariantOptions,
-  panelSpecularOptions,
-} from "../../shared/options";
+  COUNTER_REPORT,
+  DESCRIBED_REPORT,
+  DRIFT_REPORT,
+  PANEL_CLASS,
+  STAGE_CLASS,
+  counterReadout,
+  describedReadout,
+  driftReadout,
+  fillToneOf,
+  fillsWidth,
+  glassOpacityOf,
+  glowIntensityOf,
+  gradientFromOf,
+  gradientToOf,
+  helpTextOf,
+  isControlled,
+  isDisabled,
+  isGradient,
+  isReadOnly,
+  labelOf,
+  limitOf,
+  onGlassPanel,
+  panelOf,
+  placeholderOf,
+  resetKeyOf,
+  resizeOf,
+  showsCount,
+  sizeOf,
+  specularOf,
+  statusOf,
+  textOfState,
+  toneOf,
+  variantOf,
+  vibrancyOf,
+} from "./textareaFixture";
 
-const resizeOptions = [
-  { label: "None", value: "none" },
-  { label: "Vertical", value: "vertical" },
-  { label: "Horizontal", value: "horizontal" },
-  { label: "Both", value: "both" },
-];
+/* -------------------------------------------------------------------------- *
+ * The live stage.
+ *
+ * A Textarea shows three things the kit owns — the label, the hint and the
+ * counter — and the counter is the only one of them that can lie. It is computed
+ * from `value ?? defaultValue`, so a field the page does not control keeps
+ * printing the length it was handed, however much has been typed since. The
+ * stage says both numbers out loud rather than smoothing that over.
+ * -------------------------------------------------------------------------- */
 
-const helpByStatus: Record<TextareaValidationStatus, string> = {
-  none: "Markdown is supported.",
-  error: "This field is required.",
-  success: "Looks good.",
-};
+const asVariant = (value: string): InputVariant => value as InputVariant;
+const asSize = (value: string): "xs" | "sm" | "md" | "lg" | "xl" =>
+  value as "xs" | "sm" | "md" | "lg" | "xl";
+const asResize = (value: string): TextareaResize => value as TextareaResize;
+const asStatus = (value: string): TextareaValidationStatus =>
+  value as TextareaValidationStatus;
+const asGlow = (value: string): GlowIntensity => value as GlowIntensity;
+const asSpecular = (value: string): PanelSpecularMode => value as PanelSpecularMode;
+const asVibrancy = (value: string): GlassVibrancy => value as GlassVibrancy;
+const asOpacity = (value: string): GlassOpacity => value as GlassOpacity;
+const asHue = (value: string | undefined): TrueColor | undefined =>
+  value === undefined ? undefined : (value as TrueColor);
 
-export const TextareaPlayground: React.FC = () => {
-  const [variant, setVariant] = useState<InputVariant>("elevated");
-  const [size, setSize] = useState<ControlSize>("md");
-  const [tone, setTone] = useState<TrueColor>("blue");
-  // The fill's own hue, for when it should disagree with the tone — focus and
-  // ring keep following `tone`; only the fill comes over here. `undefined` is
-  // the honest default: the fill follows the tone today.
-  const [fillTone, setFillTone] = useState<TrueColor | undefined>(
-    undefined,
+const Specimen = ({ state }: { state: PlaygroundState }) => {
+  // What the reader has actually got into the field. The kit is told about this
+  // only when the page holds the value, which is the whole difference between
+  // a counter that moves and a counter that repeats itself.
+  const [typed, setTyped] = useState(textOfState(state));
+  const controlled = isControlled(state);
+  const limit = limitOf(state);
+  const panel = panelOf(state) !== "plain";
+  const glass = onGlassPanel(state);
+
+  const onType: ChangeEventHandler<HTMLTextAreaElement> = (event) =>
+    setTyped(event.target.value);
+  const wiring = controlled
+    ? { value: typed, onChange: onType }
+    : { defaultValue: textOfState(state), onChange: onType };
+
+  const field = (
+    <Textarea
+      label={labelOf(state) || undefined}
+      helpText={helpTextOf(state) || undefined}
+      placeholder={placeholderOf(state) || undefined}
+      variant={asVariant(variantOf(state))}
+      size={asSize(sizeOf(state))}
+      tone={asHue(toneOf(state))}
+      fillTone={asHue(fillToneOf(state))}
+      validationStatus={asStatus(statusOf(state))}
+      resize={asResize(resizeOf(state))}
+      maxLength={limit ?? undefined}
+      showCount={showsCount(state)}
+      fullWidth={fillsWidth(state)}
+      disabled={isDisabled(state)}
+      readOnly={isReadOnly(state)}
+      glowIntensity={isGradient(state) ? asGlow(glowIntensityOf(state)) : undefined}
+      gradientFrom={gradientFromOf(state) || undefined}
+      gradientTo={gradientToOf(state) || undefined}
+      {...wiring}
+    />
   );
-  const [glowIntensity, setGlowIntensity] =
-    useState<GlowIntensity>(DEFAULT_GLOW_INTENSITY);
-  const [validationStatus, setValidationStatus] =
-    useState<TextareaValidationStatus>("none");
-  const [resize, setResize] = useState<TextareaResize>("vertical");
-  const [showLabel, setShowLabel] = useState(true);
-  const [showHelp, setShowHelp] = useState(true);
-  const [showCount, setShowCount] = useState(true);
-  const [disabled, setDisabled] = useState(false);
-  const [onGlass, setOnGlass] = useState(false);
-  const [specularMode, setSpecularMode] =
-    useState<PanelSpecularMode>("classic");
-  const [vibrancy, setVibrancy] = useState<GlassVibrancy>("medium");
-  const [glassOpacity, setGlassOpacity] = useState<GlassOpacity>("frosted");
-  const [value, setValue] = useState("");
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Variant"
-                      options={inputVariantOptions}
-                      value={variant}
-                      onChange={(v) => setVariant(v as InputVariant)}
-                    />
-                    <ChoiceControl
-                      label="Size"
-                      options={controlSizeOptions}
-                      value={size}
-                      onChange={(v) => setSize(v as ControlSize)}
-                    />
-                    {/* Colour is a palette, not a dropdown of colour names. */}
-                    <Control label="Tone">
-                      <ColorSwatches
-                        selectable
-                        size="sm"
-                        value={tone}
-                        onSelect={setTone}
-                        defaultExpanded
-                      />
-                    </Control>
-                    {/* The fill may wear a hue the states do not — pick it
-                      from colour as well. "None" is the variant's own resting
-                      fill: the tone's hue for `glass` and `ghost`, white for the
-                      rest, which is what every field did before this prop. */}
-                    <HueControl
-                      label="Fill tone"
-                      value={fillTone}
-                      onChange={setFillTone}
-                      autoLabel="None — the variant’s own fill"
-                    />
-                  </>
-                ),
-              },
-              ...(variant === "gradient"
-                ? [
-                    {
-                      id: "glow",
-                      title: "Glow",
-                      controls: (
-                        <SelectControl
-                          label="Glow intensity"
-                          options={glowIntensityOptions}
-                          value={glowIntensity}
-                          onChange={(v) =>
-                            setGlowIntensity(v as GlowIntensity)
-                          }
-                        />
-                      ),
-                    },
-                  ]
-                : []),
-              ...(onGlass
-                ? [
-                    {
-                      id: "glass",
-                      title: "Glass",
-                      controls: (
-                        <>
-                          <ChoiceControl
-                            label="Specular"
-                            options={panelSpecularOptions}
-                            value={specularMode}
-                            onChange={(v) =>
-                              setSpecularMode(v as PanelSpecularMode)
-                            }
-                          />
-                          <ChoiceControl
-                            label="Vibrancy"
-                            options={glassVibrancyOptions}
-                            value={vibrancy as string}
-                            onChange={(v) => setVibrancy(v as GlassVibrancy)}
-                          />
-                          <ChoiceControl
-                            label="Glass opacity"
-                            options={glassOpacityOptions}
-                            value={glassOpacity as string}
-                            onChange={(v) => setGlassOpacity(v as GlassOpacity)}
-                          />
-                        </>
-                      ),
-                    },
-                  ]
-                : []),
-              {
-                id: "content",
-                title: "Content",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Validation"
-                      options={inputValidationOptions}
-                      value={validationStatus}
-                      onChange={(v) =>
-                        setValidationStatus(v as TextareaValidationStatus)
-                      }
-                    />
-                    <ChoiceControl
-                      label="Resize"
-                      options={resizeOptions}
-                      value={resize}
-                      onChange={(v) => setResize(v as TextareaResize)}
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "states",
-                title: "States",
-                controls: (
-                  <div className="grid grid-cols-1 gap-2">
-                    <ToggleRow
-                      label="Label"
-                      checked={showLabel}
-                      onChange={setShowLabel}
-                    />
-                    <ToggleRow
-                      label="Help text"
-                      checked={showHelp}
-                      onChange={setShowHelp}
-                    />
-                    <ToggleRow
-                      label="Character count"
-                      checked={showCount}
-                      onChange={setShowCount}
-                    />
-                    <ToggleRow
-                      label="Disabled"
-                      checked={disabled}
-                      onChange={setDisabled}
-                    />
-                    <ToggleRow
-                      label="On a glass panel"
-                      checked={onGlass}
-                      onChange={setOnGlass}
-                    />
-                  </div>
-                ),
-              },
-            ]}
-          />
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            The counter is digits-only <code>used/maxLength</code> and turns
-            rose at the limit; help text is <em>wired</em> to the field with{" "}
-            <code>aria-describedby</code> and its colour follows the validation
-            state, so the error says <em>why</em> in the screen reader&rsquo;s
-            announcement, not just in the border colour. No event log here —
-            the only callbacks are the native <code>onChange</code> /{" "}
-            <code>onFocus</code> the <code>&lt;textarea&gt;</code> already
-            speaks.
-          </p>
-        </div>
-      }
-      preview={
-        <div className="w-full max-w-sm">
-          <Panel
-            variant={onGlass ? "liquid-glass" : "outlined"}
-            tone={onGlass ? tone : "neutral"}
-            specularMode={onGlass ? specularMode : "none"}
-            vibrancy={vibrancy}
-            glassOpacity={glassOpacity}
-            padding="md"
-          >
-            <Textarea
-              size={size}
-              variant={variant}
-              tone={tone}
-              fillTone={fillTone}
-              validationStatus={validationStatus}
-              resize={resize}
-              disabled={disabled}
-              label={showLabel ? "Description" : undefined}
-              helpText={showHelp ? helpByStatus[validationStatus] : undefined}
-              showCount={showCount}
-              maxLength={200}
-              glowIntensity={glowIntensity}
-              value={value}
-              onChange={(event) => setValue(event.target.value)}
-              placeholder="Enter your text here…"
-            />
-          </Panel>
-        </div>
+    <div className="flex w-full flex-col">
+      {panel ? (
+        <Panel
+          className={PANEL_CLASS}
+          variant={glass ? "liquid-glass" : "outlined"}
+          tone={glass ? "slate" : "neutral"}
+          corner="rounded-md"
+          padding="sm"
+          specularMode={glass ? asSpecular(specularOf(state)) : "none"}
+          vibrancy={asVibrancy(vibrancyOf(state))}
+          glassOpacity={glass ? asOpacity(glassOpacityOf(state)) : undefined}
+        >
+          {field}
+        </Panel>
+      ) : (
+        field
+      )}
+      <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
+        <span
+          data-report={COUNTER_REPORT}
+          className="font-medium text-neutral-700 dark:text-neutral-200"
+        >
+          {counterReadout(state, typed)}
+        </span>
+        {" · "}
+        <span data-report={DRIFT_REPORT}>{driftReadout(state, typed)}</span>
+        {" · "}
+        <span data-report={DESCRIBED_REPORT}>{describedReadout(state)}</span>
+      </p>
+    </div>
+  );
+};
+
+const Stage = ({ state }: { state: PlaygroundState }) => (
+  <div className={`${STAGE_CLASS} w-full max-w-xl`}>
+    <Specimen key={resetKeyOf(state)} state={state} />
+    <p
+      data-stage-caption
+      className="mt-4 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400"
+    >
+      {stageCaption(state)}
+    </p>
+  </div>
+);
+
+export function TextareaPlayground() {
+  const playground = usePlayground(textareaConfig);
+  return (
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={textareaCode}
+      filename="Textarea.tsx"
+      hint={
+        <p>
+          Type into the field and watch the counter under it. Hand the value to
+          the field instead of holding it, and the counter stops listening —
+          <Kbd>Enter</Kbd> only ever makes a newline here; nothing is submitted.
+        </p>
       }
     />
   );
-};
+}
+
+export default TextareaPlayground;
