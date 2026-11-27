@@ -52,8 +52,11 @@ fixture data that made it, so the reader can see where the content came from.
   belongs in the `PropsTable` row, the hint and the accessibility topics, where the
   reader is already being pointed at source. A knob labelled
   `tagLimit — 0 shows every pill (:44,:139)` is a line number wearing a name.
-  `shared/playground/labelHygiene.test.ts` fails the suite over it, and `npm run
-  audit` counts the pages that still do it.
+  Hiding the reference inside a parenthetical does not launder it either: a comma
+  piece that is a line reference, or that ends in one, condemns the group — so
+  `Tooltip delay (ms, :91,:335)` fails where `Tooltip delay (ms)` passes, and the
+  guard keeps the unit. `shared/playground/labelHygiene.test.ts` fails the suite
+  over it, and `npm run audit` counts the pages that still do it.
 - A data source is declared once and used twice: `emit: "literal"` prints the
   resolved value, `emit: "source"` prints the generator itself, and `note`
   becomes the comment above the `const`. **The preview must consume the value

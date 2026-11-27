@@ -44,9 +44,9 @@ import {
 
 /**
  * One description of every lever this page offers: the control, the value it
- * edits, and the line of source it owes the reader. Line citations in a label are
- * the line in `react/src/components/InfoRow.tsx` that was read to write the row —
- * the controls column is documentation, so it cites.
+ * edits, and the prop it writes. Labels, notes and group titles are reader text, so
+ * they carry no line citations — those belong in the page's `PropsTable`, its hint
+ * and its accessibility topics.
  */
 
 const SIZE_OPTIONS = ["xs", "sm", "md", "lg", "xl"].map((size) => ({

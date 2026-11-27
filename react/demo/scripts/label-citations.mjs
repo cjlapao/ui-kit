@@ -8,10 +8,11 @@
  * hint and the a11y topics, where the reader is already being pointed at source,
  * not in the label of a knob they are trying to use.
  *
- * The test is deliberately narrow: a parenthesised run whose every comma-separated
- * piece is a line reference. `(best 3)`, `(100%)` and `(200 px)` are content and
- * stay; `(:44,:139)`, `(Button.tsx:166,:305)` and `(Menu:191-192,:498)` are
- * scaffolding and go.
+ * The test is one piece of a parenthesised run is enough: a comma-separated piece
+ * that *is* a line reference, or that ends in one. `(best 3)`, `(100%)`, `(ms)` and
+ * `(200 px)` are content and stay; `(:44,:139)`, `(Button.tsx:166,:305)` and — the
+ * case the all-pieces rule let through — `(ms, :91,:335)` are scaffolding and go,
+ * because a reader has no `react/src` checkout to open from inside a knob label.
  */
 
 /** One parenthesised group, innermost, no nesting. */
@@ -21,14 +22,25 @@ const GROUP = /\(([^()]*)\)/g;
 const LINE_REF =
   /^(?:(?:[A-Za-z0-9_.-]+\.tsx?:|[A-Za-z][A-Za-z0-9]*:)?\s*:?\d+(?:\s*-\s*\d+)?|~\d+)$/u;
 
-/** True when the whole group is nothing but line references. */
-const looksLikeLines = (inner) => {
-  const body = inner.trim();
-  if (body === "") return false;
-  return body
-    .split(",")
-    .every((piece) => LINE_REF.test(piece.trim()) || /^\d+\s*-\s*\d+$/u.test(piece.trim()));
+/** A piece that trails off into a line reference: `common/…/gradient.ts:149`. */
+const TRAILING_REF = /(?:\.tsx?|[A-Za-z0-9_])[:~]\d+(?:\s*-\s*\d+)?$/u;
+
+/** True when one comma-separated piece is (or ends in) a line reference. */
+const isCitationPiece = (piece) => {
+  const body = piece.trim();
+  return body !== "" && (LINE_REF.test(body) || TRAILING_REF.test(body));
 };
+
+/** True when the group carries a citation, beside other words or not. */
+const looksLikeLines = (inner) => inner.split(",").some(isCitationPiece);
+
+/** The group's non-citation pieces, re-joined; empty when the group was all refs. */
+const keptPieces = (inner) =>
+  inner
+    .split(",")
+    .map((piece) => piece.trim())
+    .filter((piece) => piece !== "" && !isCitationPiece(piece))
+    .join(", ");
 
 /** True when `text` carries at least one source citation. */
 export const hasCitation = (text) =>
@@ -36,9 +48,11 @@ export const hasCitation = (text) =>
 
 /** `text` with every citation group removed and the dangling punctuation tidied. */
 export const stripCitations = (text) => {
-  const stripped = String(text).replace(GROUP, (group, inner) =>
-    looksLikeLines(inner) ? " " : group,
-  );
+  const stripped = String(text).replace(GROUP, (group, inner) => {
+    if (!looksLikeLines(inner)) return group;
+    const kept = keptPieces(inner);
+    return kept === "" ? " " : ` (${kept})`;
+  });
   if (stripped === String(text)) return stripped;
   return stripped
     .replace(/\(\s*\)/g, " ")

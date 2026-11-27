@@ -165,7 +165,7 @@ export const gradientBackdropConfig: PlaygroundConfig = {
       constName: "THEME",
       prop: "theme",
       label: "The custom theme",
-      note: "the side you hid is not in here: the component derives it (deriveDarkColor / deriveLightColor, common/backdrop/gradient.ts:149,156)",
+      note: "the side you hid is not in here: the component derives it (deriveDarkColor / deriveLightColor)",
       // Not a literal: it is a nested object, and which of its two keys exists
       // is what the reader is demonstrating. `value` feeds the stage, `source`
       // feeds the Code view, both from `themeFor`.

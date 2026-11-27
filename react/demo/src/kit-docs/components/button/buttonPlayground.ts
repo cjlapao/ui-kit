@@ -36,9 +36,10 @@ import {
 
 /**
  * One description of every lever this page offers: the control, the value it
- * edits, and the line of source it owes the reader. Line citations in a label are
- * the line in `react/src/components/Button.tsx` that was read to write the row —
- * the controls column is documentation, so it cites.
+ * edits, and the prop it writes. Labels, notes and group titles are reader text —
+ * a toggle's label is its `aria-label` — so they carry no line citations; the
+ * lines in `react/src/components/Button.tsx` each row was read from belong in the
+ * page's `PropsTable`, its hint and its accessibility topics.
  *
  * Array order is the order the snippet prints its attributes in; `group` only
  * decides which accordion section the control sits in.
@@ -183,7 +184,7 @@ export const buttonConfig: PlaygroundConfig = {
       kind: "text",
       id: "label",
       prop: null,
-      label: "Label (children, :82,:268-273,:324)",
+      label: "Label (children)",
       group: "content",
       default: LABEL_DEFAULT,
       emit: () => null,
@@ -344,7 +345,7 @@ export const buttonConfig: PlaygroundConfig = {
       kind: "number",
       id: "tooltipDelay",
       prop: "tooltipDelay",
-      label: "Tooltip delay (ms, :91,:335)",
+      label: "Tooltip delay (ms)",
       group: "tooltip",
       default: TOOLTIP_DELAY_DEFAULT,
       docDefault: TOOLTIP_DELAY_DEFAULT,
