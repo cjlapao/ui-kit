@@ -1218,7 +1218,7 @@ export const infiniteScrollLayoutOptions = toOptions([
 
 // ── Tabs ─────────────────────────────────────────────────────────────────────
 
-export const tabsVariantOptions: MultiToggleOption[] = [
+export const tabsVariantOptions = [
   { label: "Underline", value: "underline" },
   { label: "Soft", value: "soft" },
   { label: "Pill", value: "pill" },
@@ -1228,15 +1228,17 @@ export const tabsVariantOptions: MultiToggleOption[] = [
   { label: "Liquid glass", value: "liquid-glass" },
 ];
 
-// Tabs take the whole control scale — the same five steps as Button.
-export const tabsSizeOptions: MultiToggleOption[] = [...controlSizeOptions];
+// Tabs take the whole control scale — the same five steps as Button. Untyped on
+// purpose, like every other list here: the playground schema wants both members
+// required, and an inferred `{ label; value }[]` still satisfies MultiToggle.
+export const tabsSizeOptions = controlSizeOptions;
 
-export const tabsOrientationOptions: MultiToggleOption[] = [
+export const tabsOrientationOptions = [
   { label: "Horizontal", value: "horizontal" },
   { label: "Vertical", value: "vertical" },
 ];
 
-export const tabsJustifyOptions: MultiToggleOption[] = [
+export const tabsJustifyOptions = [
   { label: "Start", value: "start" },
   { label: "Center", value: "center" },
   { label: "End", value: "end" },
@@ -1244,7 +1246,7 @@ export const tabsJustifyOptions: MultiToggleOption[] = [
 ];
 
 /** Corner radius for the glass / liquid-glass tab pills (the kit only exports the type). */
-export const tabsRadiusOptions: MultiToggleOption[] = [
+export const tabsRadiusOptions = [
   { label: "None", value: "none" },
   { label: "Xs", value: "xs" },
   { label: "Sm", value: "sm" },

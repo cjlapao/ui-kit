@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **36 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 36 on the engine · 100 legacy `PlaygroundPanel` · 1 inline · 6 without one.
+- **143 pages** in the side menu, **37 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 37 on the engine · 99 legacy `PlaygroundPanel` · 1 inline · 6 without one.
 - Standard sections: API 83 · Screen reader 71 · Keyboard 70 · i18n 68.
 - Honest controls: 0 pages still wear a source citation as a control's label · 2 pages print a default the props do not document.
-- Tests: 36 pages have one · examples missing on 12 pages.
+- Tests: 37 pages have one · examples missing on 12 pages.
 
 ### Layout — 24/24 done
 
@@ -147,7 +147,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Split View](split-view/SplitViewPage.tsx) | `split-view` | 🟢 engine | 34 fields | ✅ | ✅ | ✅ | ✅ | 4 | `splitViewPreview.test.tsx` `splitViewSnippet.test.ts` |
 | ✅ | [Info Row](info-row/InfoRowPage.tsx) | `info-row` | 🟢 engine | 39 fields | ✅ | ✅ | ✅ | ✅ | 7 | `infoRowPreview.test.tsx` `infoRowSnippet.test.ts` |
 
-### Basics — 10/12 done
+### Basics — 11/12 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -161,7 +161,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Dropdown Button](dropdown-button/DropdownButtonPage.tsx) | `dropdown-button` | 🟢 engine | 21 fields | ✅ | ✅ | ✅ | ✅ | 4 | `dropdownButtonPreview.test.tsx` `dropdownButtonSnippet.test.ts` |
 | ✅ | [Icon Button](icon-button/IconButtonPage.tsx) | `icon-button` | 🟢 engine | 28 fields | ✅ | ✅ | ✅ | ✅ | 6 | `iconButtonPreview.test.tsx` `iconButtonSnippet.test.ts` |
 | ✅ | [Expandable Button](expandable-button/ExpandableButtonPage.tsx) | `expandable-button` | 🟢 engine | 40 fields | ✅ | ✅ | ✅ | ✅ | 8 | `expandableButtonPreview.test.tsx` `expandableButtonSnippet.test.ts` |
-| ☐ | [Tabs](tabs/TabsPage.tsx) | `tabs` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 6 | — |
+| ✅ | [Tabs](tabs/TabsPage.tsx) | `tabs` | 🟢 engine | 31 fields | ✅ | ✅ | ✅ | ✅ | 7 | `tabsPreview.test.tsx` `tabsSnippet.test.ts` |
 | ☐ | [User Avatar](user-avatar/UserAvatarPage.tsx) | `user-avatar` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 3 | — |
 
 ### Forms — 0/27 done
