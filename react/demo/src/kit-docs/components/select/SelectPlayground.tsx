@@ -1,315 +1,346 @@
-import React, { useState } from "react";
-import { ColorSwatches, Panel, Select } from "@cjlapao/ui-kit";
-import type {
-  GlowIntensity,
-  SelectSize,
-  SelectValidationStatus,
-  SelectVariant,
-  SurfaceCorner,
-  TrueColor,
-} from "@cjlapao/ui-kit";
+import { useEffect, useRef, useState } from "react";
+import { Select } from "@cjlapao/ui-kit";
+import type { SelectProps } from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
+import type { PlaygroundPreviewProps } from "../../shared/playground/schema";
+import { C } from "../../shared/A11ySections";
 import {
-  ChoiceControl,
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import { HueControl } from "../../shared/HueControl";
-import { EventLogControl, useEventLog } from "../../shared/EventLog";
-import {
-  controlSizeOptions,
-  glowIntensityOptions,
-  inputValidationOptions,
-  inputVariantOptions,
-  panelCornerOptions,
-} from "../../shared/options";
+  BOX_REPORT,
+  CLICK_REPORT,
+  REGIONS,
+  SELECT_CLASS,
+  STAGE_CLASS,
+  SUBMIT_REPORT,
+  VALUE_REPORT,
+  ariaLabelOf,
+  closeOnSelectOf,
+  cornerOf,
+  disabledOf,
+  fillToneOf,
+  glowOf,
+  gradientFromOf,
+  gradientToOf,
+  hideCaretOf,
+  isControlled,
+  isGradient,
+  isMultiple,
+  leadingIconOf,
+  linesOf,
+  nameOf,
+  placeholderOf,
+  presetOf,
+  selectCaption,
+  selectedOf,
+  sizeOf,
+  statusOf,
+  toneOf,
+  unstyledOf,
+  variantOf,
+} from "./selectFixture";
+import { selectCode, selectConfig } from "./selectPlayground";
 
-const Caption: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <span className="text-[11px] font-semibold uppercase tracking-wide opacity-60">
-    {children}
-  </span>
-);
+/**
+ * The stage hands the select the same props the Code view prints, then stops
+ * describing them from memory: every line under the box is read off the elements
+ * the kit drew — the control's own `value` and `selectedIndex`, which element
+ * carries the border and the radius, whether a caret glyph is in the tree at all,
+ * and what a real `FormData` built from the live form says.
+ *
+ * That last one is why the stage wraps the field in a `form`: a select's whole
+ * contribution to a page is a name and a value, and the only honest way to say
+ * what a submit carries is to build one.
+ */
 
-const REGIONS = [
-  "eu-west-1",
-  "eu-west-2",
-  "eu-central-1",
-  "us-east-1",
-  "us-east-2",
-  "us-west-1",
-  "us-west-2",
-  "ca-central-1",
-  "ap-south-1",
-  "ap-southeast-1",
-  "ap-northeast-1",
-  "sa-east-1",
-];
+interface Notes {
+  submit: string;
+  value: string;
+  box: string;
+  click: string;
+}
 
-export const SelectPlayground: React.FC = () => {
-  const [variant, setVariant] = useState<SelectVariant>("flat");
-  const [size, setSize] = useState<SelectSize>("md");
-  const [tone, setTone] = useState<TrueColor>("blue");
-  // The fill's own hue, for when it should disagree with the tone — focus,
-  // caret and the picker's own colours keep following `tone`; only the fill
-  // comes over here. `undefined` is the honest default: the fill follows the
-  // tone today.
-  const [fillTone, setFillTone] = useState<TrueColor | undefined>(
-    undefined,
-  );
-  const [corner, setCorner] = useState<SurfaceCorner | "auto">("auto");
-  const [glowIntensity, setGlowIntensity] = useState<GlowIntensity>("subtle");
-  const [validationStatus, setValidationStatus] =
-    useState<SelectValidationStatus>("none");
-  const [value, setValue] = useState("");
-  const [multiValue, setMultiValue] = useState<string[]>([]);
-  const [leadingIcon, setLeadingIcon] = useState(false);
-  const [placeholder, setPlaceholder] = useState(true);
-  const [hideCaret, setHideCaret] = useState(false);
-  const [closeOnSelect, setCloseOnSelect] = useState(false);
-  const [multiple, setMultiple] = useState(false);
-  const [disabled, setDisabled] = useState(false);
-  const [inPanel, setInPanel] = useState(false);
-  const [onGlass, setOnGlass] = useState(false);
-  const [log, pushLog] = useEventLog();
+const EMPTY: Notes = { submit: "", value: "", box: "", click: "" };
 
-  const readout = multiple
-    ? multiValue.length
-      ? multiValue.map((region) => `region[]=${region}`).join("&")
-      : "— nothing selected —"
-    : value
-      ? `region=${value}`
-      : "— no selection —";
+const quote = (value: string): string => `“${value}”`;
 
-  const handleChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    if (multiple) {
-      const next = Array.from(
-        event.target.selectedOptions,
-        (option) => option.value,
-      );
-      setMultiValue(next);
-      pushLog(next.length ? next.join(", ") : "cleared");
-    } else {
-      setValue(event.target.value);
-      pushLog(event.target.value || "cleared");
+const Stage = ({ state }: PlaygroundPreviewProps) => {
+  const many = isMultiple(state);
+  const controlled = isControlled(state);
+  const seed = selectedOf(state);
+  const key = [
+    presetOf(state),
+    String(many),
+    String(unstyledOf(state)),
+    placeholderOf(state),
+  ].join("|");
+
+  const [held, setHeld] = useState<string[]>(seed);
+  const [, setTick] = useState(0);
+  const [lastClick, setLastClick] = useState<string | null>(null);
+  const seeded = useRef(key);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const selectRef = useRef<HTMLSelectElement | null>(null);
+  const submitRef = useRef<HTMLSpanElement | null>(null);
+  const valueRef = useRef<HTMLSpanElement | null>(null);
+  const boxRef = useRef<HTMLSpanElement | null>(null);
+  const clickRef = useRef<HTMLSpanElement | null>(null);
+
+  // What the page holds changes only with the preset; the reader's own picks are
+  // the stage's to keep, and an uncontrolled field belongs to the browser.
+  useEffect(() => {
+    if (seeded.current === key) return;
+    seeded.current = key;
+    setHeld(seed);
+    setLastClick(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const bump = () => setTick((n) => n + 1);
+
+  /**
+   * Read the field as it stands in the DOM. This runs *after* a commit, never
+   * during one: a render's own body still sees the elements as the previous pass
+   * left them, and a report written from that would describe the field the reader
+   * has just changed rather than the one now on screen.
+   */
+  const readNotes = (): Notes => {
+    const notes: Notes = { ...EMPTY };
+    const el = selectRef.current;
+    if (el) {
+      // ── What the control itself answers. ────────────────────────────────────
+      const invalid = el.getAttribute("aria-invalid");
+      const invalidClause = invalid
+        ? `; it also says aria-invalid="${invalid}" on itself`
+        : "";
+      if (many) {
+        const chosen = Array.from(el.selectedOptions).map((option) =>
+          quote(option.textContent ?? ""),
+        );
+        notes.value = chosen.length
+          ? `the control answers ${chosen.length} ${chosen.length === 1 ? "row" : "rows"} — ${chosen.join(", ")}${invalidClause}`
+          : `the control answers no rows at all${invalidClause}`;
+      } else if (el.value === "") {
+        notes.value = `the control answers the empty string — the hidden placeholder option is the one showing, which is what the kit's own defaultValue="" seed buys${invalidClause}`;
+      } else {
+        const shown = el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
+        notes.value = `the control answers ${quote(el.value)}${
+          shown ? `, the option labelled ${quote(shown.textContent ?? "")}` : ""
+        } — number ${el.selectedIndex + 1} of ${el.options.length} in the list${invalidClause}`;
+      }
+
+      // ── Who wears the surface. ──────────────────────────────────────────────
+      const wrapper = el.closest<HTMLElement>(`[class~="${SELECT_CLASS}"]`);
+      if (wrapper) {
+        const wrapperRadius =
+          /\brounded(-\S+)?\b/.exec(wrapper.className)?.[0] ?? "no radius";
+        const controlRadius =
+          /\brounded(-\S+)?\b/.exec(el.className)?.[0] ?? "no radius";
+        const caret = wrapper.querySelector<HTMLElement>('[class~="ml-2"]');
+        const scroller =
+          el.parentElement !== wrapper
+            ? el.closest<HTMLElement>('[class~="max-h-[18rem]"]')
+            : null;
+        const caretNote = caret
+          ? "the caret is the kit’s own glyph, marked pointer-events-none so a click on it lands on the wrapper instead of vanishing"
+          : many
+            ? "no caret is drawn: a list of rows has no popup to point at"
+            : "no caret is drawn, and appearance-none has already hidden the platform’s";
+        const scrollNote = many
+          ? scroller
+            ? "; the rows are capped at 18rem by the kit’s own ScrollArea, so the frame owns the scrollbar"
+            : "; the rows are left to the platform’s own scrollbar"
+          : "";
+        notes.box = unstyledOf(state)
+          ? `unstyled left the wrapper bare — ${wrapperRadius} on it and ${controlRadius} on the control, with no border or fill on either${scrollNote}`
+          : `the surface is on the wrapper: ${wrapperRadius} there and ${controlRadius} on the control underneath, which wears no border and no fill because appearance-none leaves it transparent; ${caretNote}${scrollNote}`;
+      } else {
+        notes.box = "the stage cannot find the field’s wrapper";
+      }
     }
+
+    // ── What a submit would carry, from a real FormData. ──────────────────────
+    if (formRef.current) {
+      const entries = Array.from(new FormData(formRef.current).entries());
+      const body = entries
+        .map(([field, value]) => `${field}=${String(value)}`)
+        .join("&");
+      const tail = disabledOf(state)
+        ? " — a disabled control is left out of a submit entirely"
+        : nameOf(state) === ""
+          ? " — the field has no name, so nothing of it can ever arrive"
+          : many
+            ? " — no row is ticked"
+            : "";
+      notes.submit = entries.length
+        ? `a submit would carry ${body}`
+        : `a submit carries nothing at all${tail}`;
+    }
+
+    // ── Whether the last click reached the popup. ─────────────────────────────
+    notes.click =
+      lastClick ??
+      (many || disabledOf(state)
+        ? "nothing has been clicked, and there is nothing to open here"
+        : "nothing has been clicked yet — the caret and the padding sit outside the control");
+
+    return notes;
   };
 
-  const field = (
-    <Select
-      variant={variant}
-      size={size}
-      tone={tone}
-      fillTone={fillTone}
-      corner={corner}
-      glowIntensity={glowIntensity}
-      validationStatus={validationStatus}
-      disabled={disabled}
-      multiple={multiple}
-      leadingIcon={leadingIcon ? "Globe" : undefined}
-      hideCaret={hideCaret}
-      closeOnSelect={closeOnSelect}
-      placeholder={placeholder ? "Choose a region" : undefined}
-      value={multiple ? multiValue : value}
-      onChange={handleChange}
-      aria-label="Region"
-    >
-      {REGIONS.map((region) => (
-        <option key={region} value={region}>
-          {region}
-        </option>
-      ))}
-    </Select>
-  );
+  useEffect(() => {
+    const notes = readNotes();
+    if (submitRef.current) submitRef.current.textContent = notes.submit;
+    if (valueRef.current) valueRef.current.textContent = notes.value;
+    if (boxRef.current) boxRef.current.textContent = notes.box;
+    if (clickRef.current) clickRef.current.textContent = notes.click;
+    // Every render re-reads the DOM, which is the point: the reports are never
+    // computed from the state the stage believes it asked for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+
+  const props: SelectProps = {
+    size: sizeOf(state),
+    variant: variantOf(state),
+    tone: toneOf(state),
+    fillTone: fillToneOf(state),
+    corner: cornerOf(state),
+    validationStatus: statusOf(state),
+    disabled: disabledOf(state),
+    multiple: many,
+    unstyled: unstyledOf(state),
+    hideCaret: hideCaretOf(state),
+    closeOnSelect: closeOnSelectOf(state),
+    leadingIcon: leadingIconOf(state) || undefined,
+    placeholder: placeholderOf(state) || undefined,
+    name: nameOf(state) || undefined,
+    "aria-label": ariaLabelOf(state) || undefined,
+    className: SELECT_CLASS,
+    onFocus: bump,
+    onBlur: bump,
+  };
+  if (isGradient(state)) {
+    props.glowIntensity = glowOf(state);
+    props.gradientFrom = gradientFromOf(state) || undefined;
+    props.gradientTo = gradientToOf(state) || undefined;
+  }
+  const lines = linesOf(state);
+  if (lines) props.lines = lines;
+  if (controlled) {
+    props.value = many ? held : held[0] ?? "";
+    props.onChange = (event) => {
+      setHeld(
+        many
+          ? Array.from(event.target.selectedOptions, (option) => option.value)
+          : [event.target.value],
+      );
+      bump();
+    };
+  } else {
+    props.onChange = () => bump();
+  }
+
+  // Mirrors the component's own rule for a wrapper click: only a click that did
+  // not land on the control, in a field that has a popup and can answer, is
+  // handed to showPicker().
+  const onStageClick = (event: React.MouseEvent<HTMLElement>) => {
+    const node = selectRef.current;
+    if (!node) return;
+    if (node.contains(event.target as Node)) {
+      setLastClick(
+        "that click landed on the control itself, so the platform opened the popup on its own",
+      );
+    } else if (many) {
+      setLastClick(
+        "a list of rows has no popup, so the kit leaves the click exactly as it is",
+      );
+    } else if (disabledOf(state)) {
+      setLastClick("a frozen field opens nothing, and the kit does not try");
+    } else {
+      const canShowPicker =
+        typeof (node as HTMLSelectElement & { showPicker?: () => void }).showPicker ===
+        "function";
+      setLastClick(
+        canShowPicker
+          ? "that click landed outside the control — on the caret or the padding — and the kit handed it to the control’s own showPicker()"
+          : "that click landed outside the control, and where the platform has no showPicker the kit falls back to focusing the control rather than losing the click",
+      );
+    }
+    bump();
+  };
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <ChoiceControl
-                      label="Variant"
-                      options={inputVariantOptions}
-                      value={variant}
-                      onChange={(v) => setVariant(v as SelectVariant)}
-                    />
-                    <ChoiceControl
-                      label="Size"
-                      options={controlSizeOptions}
-                      value={size}
-                      onChange={(v) => setSize(v as SelectSize)}
-                    />
-                    {/* Colour is a palette, not a dropdown of colour names. */}
-                    <Control label="Tone">
-                      <ColorSwatches
-                        selectable
-                        size="sm"
-                        value={tone}
-                        onSelect={setTone}
-                        defaultExpanded
-                      />
-                    </Control>
-                    {/* The fill may wear a hue the states do not — pick it
-                      from colour as well. "None" is the variant's own resting
-                      fill: the tone's hue for `glass` and `ghost`, white for the
-                      rest, which is what every field did before this prop. */}
-                    <HueControl
-                      label="Fill tone"
-                      value={fillTone}
-                      onChange={setFillTone}
-                      autoLabel="None — the variant’s own fill"
-                    />
-                    <SelectControl
-                      label="Corner"
-                      options={panelCornerOptions}
-                      value={corner}
-                      onChange={(v) => setCorner(v as SurfaceCorner | "auto")}
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "options",
-                title: "Options",
-                controls: (
-                  <div className="grid grid-cols-2 gap-2">
-                    <ToggleRow
-                      label="Leading icon"
-                      checked={leadingIcon}
-                      onChange={setLeadingIcon}
-                    />
-                    <ToggleRow
-                      label="Placeholder"
-                      checked={placeholder}
-                      onChange={setPlaceholder}
-                    />
-                    <ToggleRow
-                      label="Hide caret"
-                      checked={hideCaret}
-                      onChange={setHideCaret}
-                    />
-                    <ToggleRow
-                      label="Multiple"
-                      checked={multiple}
-                      onChange={setMultiple}
-                    />
-                    <ToggleRow
-                      label="Close on select"
-                      checked={closeOnSelect}
-                      onChange={setCloseOnSelect}
-                    />
-                    <ToggleRow
-                      label="Disabled"
-                      checked={disabled}
-                      onChange={setDisabled}
-                    />
-                  </div>
-                ),
-              },
-              {
-                id: "states",
-                title: "States",
-                controls: (
-                  <>
-                    <ChoiceControl
-                      label="Validation"
-                      options={inputValidationOptions}
-                      value={validationStatus}
-                      onChange={(v) =>
-                        setValidationStatus(v as SelectValidationStatus)
-                      }
-                    />
-                    <div className="mt-2 grid grid-cols-2 gap-2">
-                      <ToggleRow
-                        label="In a panel"
-                        checked={inPanel}
-                        onChange={setInPanel}
-                      />
-                      <ToggleRow
-                        label="On a glass panel"
-                        checked={onGlass}
-                        onChange={(v) => {
-                          setOnGlass(v);
-                          if (v) setInPanel(true);
-                        }}
-                      />
-                    </div>
-                  </>
-                ),
-              },
-              ...(variant === "gradient" || onGlass
-                ? [
-                    {
-                      id: "glow",
-                      title: "Glow",
-                      controls: (
-                        <ChoiceControl
-                          label="Intensity"
-                          options={glowIntensityOptions}
-                          value={glowIntensity}
-                          onChange={(v) => setGlowIntensity(v as GlowIntensity)}
-                        />
-                      ),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-          <p className="text-xs opacity-70">
-            The surface sits on the field&apos;s wrapper, not the{" "}
-            <code>&lt;select&gt;</code> — same structure as{" "}
-            <strong>Input</strong>, so the caret and leading icon are flex
-            siblings. The <code>&lt;option&gt;</code> elements carry their own
-            fill: the native dropdown is painted by the platform from the
-            select&apos;s background, which is now transparent.
-          </p>
-          <EventLogControl
-            log={log}
-            emptyText="No events yet — pick an option."
-          />
+    <div data-stage={STAGE_CLASS} className="w-full space-y-4">
+      <form
+        ref={formRef}
+        onSubmit={(event) => event.preventDefault()}
+        onClick={onStageClick}
+        onKeyDown={bump}
+        className="flex w-full max-w-sm flex-col items-start gap-3 py-2"
+      >
+        <div className="flex w-full flex-col gap-1">
+          {/* The same option list the Code view prints, so the stage and the
+              snippet describe one field. */}
+          <Select ref={selectRef} key={key} {...props}>
+            {REGIONS.map((region) => (
+              <option key={region} value={region}>
+                {region}
+              </option>
+            ))}
+          </Select>
         </div>
-      }
-      preview={
-        <div className="w-full">
-          {inPanel ? (
-            <Panel
-              // Corner-free: the control is the furniture; a rounded host
-              // hugging a bare control reads as a mistake.
-              corner="none"
-              variant={onGlass ? "liquid-glass" : "outlined"}
-              tone={onGlass ? tone : "neutral"}
-              padding="md"
-              scrollable={false}
-            >
-              <Body readout={readout}>{field}</Body>
-            </Panel>
-          ) : (
-            <Body readout={readout}>{field}</Body>
-          )}
-        </div>
-      }
-    />
+        <button
+          type="submit"
+          className="rounded-lg border border-neutral-300 px-3 py-1 text-xs dark:border-neutral-700"
+        >
+          Submit
+        </button>
+      </form>
+
+      <div className="flex flex-col gap-1 text-sm text-neutral-600 dark:text-neutral-300">
+        <span data-report={SUBMIT_REPORT} ref={submitRef} className="font-medium" />
+        <span data-report={VALUE_REPORT} ref={valueRef} />
+        <span data-report={BOX_REPORT} ref={boxRef} />
+        <span data-report={CLICK_REPORT} ref={clickRef} />
+      </div>
+
+      <p
+        data-stage-caption
+        className="text-sm leading-relaxed text-neutral-500 dark:text-neutral-400"
+      >
+        {selectCaption(state)}
+        {many
+          ? " Tick two rows and read the submit line again: an array arrives as one entry per row, which is why the name on the field matters more here than anywhere else on the page."
+          : ""}
+      </p>
+
+      <p className="text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
+        Pick an option with the mouse or the keyboard — the popup, the arrows and the
+        type-ahead are the platform&rsquo;s, which is the whole point of a{" "}
+        <C>&lt;select&gt;</C>. The kit adds the box, the caret and one seed nobody
+        thinks to pass.
+      </p>
+    </div>
   );
 };
 
-const Body: React.FC<{
-  readout: string;
-  children: React.ReactNode;
-}> = ({ readout, children }) => (
-  <div className="flex w-full max-w-sm flex-col gap-4 py-2">
-    {children}
-    <div className="flex flex-col gap-2">
-      <Caption>What a form submit would carry</Caption>
-      <code className="rounded-lg bg-black/5 px-3 py-2 text-xs dark:bg-white/10">
-        {readout}
-      </code>
-    </div>
-  </div>
-);
+export function SelectPlayground() {
+  const playground = usePlayground(selectConfig);
+  return (
+    <Playground
+      playground={playground}
+      code={selectCode}
+      preview={Stage}
+      filename="RegionSelect.tsx"
+      hint={
+        <p>
+          The four lines under the box are read off what the kit drew: the live
+          form&rsquo;s own <C>FormData</C>, the control&rsquo;s value and which option
+          it points at, who wears the surface, and where the last click went. Empty
+          the <C>name</C> control, or switch to a list, and the lines change because
+          the field really changed.
+        </p>
+      }
+    />
+  );
+}
+
+export default SelectPlayground;

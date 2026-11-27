@@ -120,6 +120,11 @@ const DOC_ENTITIES: Record<string, string> = {
   rsquo: "\u2019",
   lsquo: "\u2018",
   ldquo: "\u201c",
+  // A prop table quotes: `value=""` and `tone ?? color ?? "blue"` are the plainest
+  // way to name an attribute's value, and a table that prints `&quot;` instead of a
+  // quote character is a table nobody trusts. Every page that needed one has been
+  // writing this entity and living with the literal since.
+  quot: '"',
   rdquo: "\u201d",
   mdash: "\u2014",
   ndash: "\u2013",
