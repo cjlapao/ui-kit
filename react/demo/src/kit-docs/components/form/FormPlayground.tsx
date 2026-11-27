@@ -1,347 +1,224 @@
-import { SurfaceToneSwatches } from "../../shared/SurfaceToneControl";
-import type { SurfaceTone } from "@cjlapao/ui-kit";
-import React, { useState } from "react";
-import {
-  Button,
-  FormField,
-  FormLayout,
-  FormSection,
-  Input,
-  Panel,
-  Select,
-  Textarea,
-} from "@cjlapao/ui-kit";
+import { FormField, FormLayout, FormSection, Input, Button } from "@cjlapao/ui-kit";
 import type {
   ControlSize,
   FormFieldLayout,
-  InputVariant,
   FormFieldValidationStatus,
+  FormFieldWidth,
   FormLayoutAlign,
   FormLayoutColumns,
   GlassOpacity,
   GlassVibrancy,
   PanelSpecularMode,
   PanelVariant,
+  SurfaceCorner,
+  SurfaceTone,
 } from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
+import type { PlaygroundState } from "../../shared/playground/schema";
+import { C, Kbd } from "../../shared/A11ySections";
+import { formCode, formConfig } from "./formPlayground";
+import { stageCaption } from "./formStage";
 import {
-  ChoiceControl,
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import {
-  controlSizeOptions,
-  glassOpacityOptions,
-  glassVibrancyOptions,
-  inputValidationOptions,
-  inputVariantOptions,
-  panelSpecularOptions,
-  surfaceVariantOptions,
-} from "../../shared/options";
+  alignOf,
+  columnsOf,
+  cornerOf,
+  FIRST_PLACEHOLDER,
+  FOOTER_CANCEL,
+  LABEL_ACTION,
+  FOOTER_SAVE,
+  GLASS_AUTO,
+  GRID_REPORT,
+  NOTES_REPORT,
+  SECOND_LABEL,
+  SECOND_PLACEHOLDER,
+  SECTION_CLASS,
+  STAGE_CLASS,
+  WIRING_REPORT,
+  childOf,
+  errorOf,
+  fieldCount,
+  fieldDescriptionOf,
+  fieldLayoutOf,
+  fieldSizeOf,
+  glassOpacityOf,
+  gapOf,
+  gridReadout,
+  helpTextOf,
+  hintOf,
+  isRequired,
+  isWrapped,
+  labelForOf,
+  labelOf,
+  notesReadout,
+  onGlassSection,
+  optionalLabelOf,
+  paddingOf,
+  raisesSurface,
+  sectionDescriptionOf,
+  sectionToneOf,
+  sectionVariantOf,
+  showError,
+  showsFooter,
+  showsLabelAction,
+  specularOf,
+  statusChoiceOf,
+  titleOf,
+  verticalPaddingOf,
+  vibrancyOf,
+  widthOf,
+  wiringReadout,
+} from "./formFixture";
 
-const columnOptions = [
-  { label: "1", value: "1" },
-  { label: "2", value: "2" },
-  { label: "3", value: "3" },
-  { label: "4", value: "4" },
-];
+/* -------------------------------------------------------------------------- *
+ * The live stage.
+ *
+ * Three components, one of which touches the control. The stage therefore has to
+ * be able to fail in the way real forms fail: choose "a div wrapped around it"
+ * and FormField clones its id, its descriptions, aria-invalid and aria-required
+ * onto the div — the input underneath is left nameless, exactly as it is in the
+ * consumer JSX that writes it that way. The readouts under the section say what
+ * the wiring claims; the preview tests read what the elements actually carry.
+ * -------------------------------------------------------------------------- */
 
-const alignOptions = [
-  { label: "Start", value: "start" },
-  { label: "Center", value: "center" },
-  { label: "Stretch", value: "stretch" },
-];
+const asVariant = (value: string): PanelVariant => value as PanelVariant;
+const asTone = (value: string): SurfaceTone => value as SurfaceTone;
+const asCorner = (value: string): SurfaceCorner => value as SurfaceCorner;
+const asSize = (value: string): ControlSize => value as ControlSize;
+const asColumns = (value: number): FormLayoutColumns => value as FormLayoutColumns;
+const asAlign = (value: string): FormLayoutAlign => value as FormLayoutAlign;
+const asFieldLayout = (value: string): FormFieldLayout => value as FormFieldLayout;
+const asWidth = (value: string): FormFieldWidth => value as FormFieldWidth;
+const asStatus = (value: string): FormFieldValidationStatus | undefined =>
+  value === "auto" ? undefined : (value as FormFieldValidationStatus);
+const asSpecular = (value: string): PanelSpecularMode | undefined =>
+  value === GLASS_AUTO ? undefined : (value as PanelSpecularMode);
+const asVibrancy = (value: string): GlassVibrancy | undefined =>
+  value === GLASS_AUTO ? undefined : (value as GlassVibrancy);
+const asOpacity = (value: string): GlassOpacity | undefined =>
+  value === GLASS_AUTO ? undefined : (value as GlassOpacity);
 
-const fieldLayoutOptions = [
-  { label: "Stacked", value: "stacked" },
-  { label: "Inline", value: "inline" },
-];
+/** A glass lever the page never touched reads as Panel's own, off glass too. */
+const glassValue = (state: PlaygroundState, read: (s: PlaygroundState) => string): string =>
+  onGlassSection(state) ? read(state) : GLASS_AUTO;
 
-export const FormPlayground: React.FC = () => {
-  const [variant, setVariant] = useState<PanelVariant>("elevated");
-  const [tone, setTone] = useState<SurfaceTone>("none");
-  const [padding, setPadding] = useState<ControlSize>("md");
-  // When the section lands on a panel wearing its own tint, the forced first
-  // nesting step is what gives the card its edge back.
-  const [raisedSurface, setRaisedSurface] = useState(false);
-  const [columns, setColumns] = useState<FormLayoutColumns>(2);
-  const [align, setAlign] = useState<FormLayoutAlign>("start");
-  const [fieldLayout, setFieldLayout] = useState<FormFieldLayout>("stacked");
-  const [validationStatus, setValidationStatus] =
-    useState<FormFieldValidationStatus>("none");
-  const [required, setRequired] = useState(true);
-  const [showHint, setShowHint] = useState(true);
-  const [controlVariant, setControlVariant] =
-    useState<InputVariant>("elevated");
-  const [inPanel, setInPanel] = useState(false);
-  const [onGlass, setOnGlass] = useState(false);
-  const [specularMode, setSpecularMode] =
-    useState<PanelSpecularMode>("classic");
-  const [vibrancy, setVibrancy] = useState<GlassVibrancy>("medium");
-  const [glassOpacity, setGlassOpacity] = useState<GlassOpacity>("frosted");
-
-  const isLiquidGlass = (inPanel && onGlass) || variant === "liquid-glass";
-
-  const fieldCommon = {
-    layout: fieldLayout,
-    width: "full" as const,
-    required,
-    validationStatus,
-    hint: showHint ? "Shown under the control." : undefined,
-    error:
-      validationStatus === "error" ? "This field needs attention." : undefined,
-  };
-
-  const section = (
-    <FormSection
-      variant={variant}
-      tone={tone}
-      padding={padding}
-      raisedSurface={raisedSurface}
-      specularMode={isLiquidGlass ? specularMode : undefined}
-      vibrancy={isLiquidGlass ? vibrancy : undefined}
-      glassOpacity={isLiquidGlass ? glassOpacity : undefined}
-      title="Account details"
-      description="These are shown on your public profile."
-      footer={
-        <div className="flex justify-end gap-3">
-          <Button variant="outline" color="neutral" size="sm">
-            Cancel
+const Specimen = ({ state }: { state: PlaygroundState }) => {
+  const control = <Input placeholder={FIRST_PLACEHOLDER} />;
+  const first = (
+    <FormField
+      label={labelOf(state) || undefined}
+      labelFor={labelForOf(state) || undefined}
+      description={fieldDescriptionOf(state) || undefined}
+      hint={hintOf(state) || undefined}
+      helpText={helpTextOf(state) || undefined}
+      error={errorOf(state) || undefined}
+      validationStatus={asStatus(statusChoiceOf(state))}
+      required={isRequired(state)}
+      optionalLabel={optionalLabelOf(state) || undefined}
+      labelAction={
+        showsLabelAction(state) ? (
+          <Button variant="ghost" color="neutral" size="xs">
+            {LABEL_ACTION}
           </Button>
-          <Button variant="solid" color="blue" size="sm">
-            Save changes
-          </Button>
-        </div>
+        ) : undefined
       }
+      layout={asFieldLayout(fieldLayoutOf(state))}
+      size={asSize(fieldSizeOf(state))}
+      width={asWidth(widthOf(state))}
     >
-      <FormLayout columns={columns} align={align}>
-        <FormField {...fieldCommon} label="First name">
-          <Input variant={controlVariant} placeholder="Ada" />
-        </FormField>
-        <FormField {...fieldCommon} label="Last name">
-          <Input variant={controlVariant} placeholder="Lovelace" />
-        </FormField>
-        <FormField
-          {...fieldCommon}
-          label="Email"
-          description="We only use this for account notices."
-        >
-          <Input
-            type="email"
-            variant={controlVariant}
-            placeholder="ada@example.com"
-          />
-        </FormField>
-        <FormField {...fieldCommon} label="Role" optionalLabel="Optional">
-          <Select variant={controlVariant} defaultValue="engineer">
-            <option value="engineer">Engineer</option>
-            <option value="designer">Designer</option>
-            <option value="manager">Manager</option>
-          </Select>
-        </FormField>
-      </FormLayout>
-      <FormLayout columns={1} align={align}>
-        <FormField
-          {...fieldCommon}
-          label="Bio"
-          helpText="Markdown is supported."
-        >
-          <Textarea
-            variant={controlVariant}
-            resize="vertical"
-            size="sm"
-            placeholder="Tell us about yourself"
-          />
-        </FormField>
-      </FormLayout>
-    </FormSection>
+      {isWrapped(state) ? <div>{control}</div> : control}
+    </FormField>
+  );
+
+  const second = (
+    <FormField label={SECOND_LABEL} width="full">
+      <Input placeholder={SECOND_PLACEHOLDER} />
+    </FormField>
   );
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Section surface"
-                      options={surfaceVariantOptions}
-                      value={variant}
-                      onChange={(v) => setVariant(v as PanelVariant)}
-                    />
-                    {/* Colour is a palette, not a dropdown of colour names. */}
-                    <Control label="Section tone">
-                      <SurfaceToneSwatches value={tone} onSelect={setTone} />
-                    </Control>
-                    <ChoiceControl
-                      label="Section padding"
-                      options={controlSizeOptions}
-                      value={padding}
-                      onChange={(v) => setPadding(v as ControlSize)}
-                    />
-                    <ToggleRow
-                      label="Raised surface"
-                      checked={raisedSurface}
-                      onChange={setRaisedSurface}
-                    />
-                  </>
-                ),
-              },
-              ...(isLiquidGlass
-                ? [
-                    {
-                      id: "glass",
-                      title: "Glass",
-                      controls: (
-                        <>
-                          <ChoiceControl
-                            label="Specular"
-                            options={panelSpecularOptions}
-                            value={specularMode}
-                            onChange={(v) =>
-                              setSpecularMode(v as PanelSpecularMode)
-                            }
-                          />
-                          <ChoiceControl
-                            label="Vibrancy"
-                            options={glassVibrancyOptions}
-                            value={vibrancy as string}
-                            onChange={(v) => setVibrancy(v as GlassVibrancy)}
-                          />
-                          <ChoiceControl
-                            label="Glass opacity"
-                            options={glassOpacityOptions}
-                            value={glassOpacity as string}
-                            onChange={(v) => setGlassOpacity(v as GlassOpacity)}
-                          />
-                        </>
-                      ),
-                    },
-                  ]
-                : []),
-              {
-                id: "controls",
-                title: "Controls",
-                controls: (
-                  <SelectControl
-                    label="Field surface"
-                    options={inputVariantOptions}
-                    value={controlVariant}
-                    onChange={(v) => setControlVariant(v as InputVariant)}
-                  />
-                ),
-              },
-
-              {
-                id: "layout",
-                title: "Layout",
-                controls: (
-                  <>
-                    <ChoiceControl
-                      label="Columns"
-                      options={columnOptions}
-                      value={String(columns)}
-                      onChange={(v) =>
-                        setColumns(Number(v) as FormLayoutColumns)
-                      }
-                    />
-                    <ChoiceControl
-                      label="Row alignment"
-                      options={alignOptions}
-                      value={align}
-                      onChange={(v) => setAlign(v as FormLayoutAlign)}
-                    />
-                    <ChoiceControl
-                      label="Field layout"
-                      options={fieldLayoutOptions}
-                      value={fieldLayout}
-                      onChange={(v) => setFieldLayout(v as FormFieldLayout)}
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "states",
-                title: "States",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Validation"
-                      options={inputValidationOptions}
-                      value={validationStatus}
-                      onChange={(v) =>
-                        setValidationStatus(v as FormFieldValidationStatus)
-                      }
-                    />
-                    <div className="grid grid-cols-1 gap-2">
-                      <ToggleRow
-                        label="Required"
-                        checked={required}
-                        onChange={setRequired}
-                      />
-                      <ToggleRow
-                        label="Hints"
-                        checked={showHint}
-                        onChange={setShowHint}
-                      />
-                      <ToggleRow
-                        label="In a panel"
-                        checked={inPanel}
-                        onChange={setInPanel}
-                      />
-                      {inPanel && (
-                        <ToggleRow
-                          label="On a glass panel"
-                          checked={onGlass}
-                          onChange={setOnGlass}
-                        />
-                      )}
-                    </div>
-                  </>
-                ),
-              },
-            ]}
-          />
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            No event log: the form primitives fire nothing — they are wiring,
-            not widgets. What they own is the <em>association</em>: the label
-            points at the control&rsquo;s id, and hint, description and error
-            ride along in <code>aria-describedby</code> (an <code>error</code>{" "}
-            also sets <code>aria-invalid</code> even if you forget to say{" "}
-            <code>validationStatus</code>). The <em>events</em> belong to
-            whichever control sits inside — see Input and Select.
-          </p>
-        </div>
+    <FormSection
+      className={SECTION_CLASS}
+      title={titleOf(state) || undefined}
+      description={sectionDescriptionOf(state) || undefined}
+      footer={
+        showsFooter(state) ? (
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" color="neutral" size="sm">
+              {FOOTER_CANCEL}
+            </Button>
+            <Button variant="solid" color="blue" size="sm">
+              {FOOTER_SAVE}
+            </Button>
+          </div>
+        ) : undefined
       }
-      preview={
-        <div className="w-full">
-          {inPanel ? (
-            <Panel
-              // Corner-free: the FormSection inside is the rounded card, and a
-              // rounded host hugging it with a double radius reads as a mistake.
-              corner="none"
-              variant={onGlass ? "liquid-glass" : "outlined"}
-              tone={onGlass ? tone : "neutral"}
-              specularMode={onGlass ? specularMode : "none"}
-              vibrancy={vibrancy}
-              glassOpacity={glassOpacity}
-              padding="md"
-              scrollable={false}
-            >
-              {section}
-            </Panel>
-          ) : (
-            <div className="flex w-full flex-col gap-6">{section}</div>
-          )}
-        </div>
+      padding={asSize(paddingOf(state))}
+      variant={asVariant(sectionVariantOf(state))}
+      tone={asTone(sectionToneOf(state))}
+      corner={asCorner(cornerOf(state))}
+      raisedSurface={raisesSurface(state)}
+      glassOpacity={asOpacity(glassValue(state, glassOpacityOf))}
+      vibrancy={asVibrancy(glassValue(state, vibrancyOf))}
+      specularMode={asSpecular(glassValue(state, specularOf))}
+    >
+      <FormLayout
+        columns={asColumns(columnsOf(state))}
+        align={asAlign(alignOf(state))}
+        gap={asSize(gapOf(state))}
+        verticalPadding={asSize(verticalPaddingOf(state))}
+      >
+        {first}
+        {fieldCount(state) === 2 ? second : null}
+      </FormLayout>
+    </FormSection>
+  );
+};
+
+const Stage = ({ state }: { state: PlaygroundState }) => (
+  <div className={`${STAGE_CLASS} w-full max-w-2xl`}>
+    <Specimen
+      key={`${childOf(state)}|${String(fieldCount(state))}|${labelForOf(state)}|${String(
+        showError(state),
+      )}`}
+      state={state}
+    />
+    <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
+      <span data-report={WIRING_REPORT} className="font-medium text-neutral-700 dark:text-neutral-200">
+        {wiringReadout(state)}
+      </span>
+      {" · "}
+      <span data-report={NOTES_REPORT}>{notesReadout(state)}</span>
+      {" · "}
+      <span data-report={GRID_REPORT}>{gridReadout(state)}</span>
+    </p>
+    <p
+      data-stage-caption
+      className="mt-4 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400"
+    >
+      {stageCaption(state)}
+    </p>
+  </div>
+);
+
+export function FormPlayground() {
+  const playground = usePlayground(formConfig);
+  return (
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={formCode}
+      filename="AccountForm.tsx"
+      hint={
+        <p>
+          <Kbd>Tab</Kbd> reaches the fields in DOM order, which puts a label-row
+          action <em>before</em> the field it acts on. Nothing here submits: the
+          kit draws no <C>&lt;form&gt;</C>, no submit button and no validation of
+          its own.
+        </p>
       }
     />
   );
-};
+}
+
+export default FormPlayground;
