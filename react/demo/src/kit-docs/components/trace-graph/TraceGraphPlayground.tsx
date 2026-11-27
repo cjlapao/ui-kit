@@ -1,7 +1,7 @@
 import { SurfaceToneSwatches } from "../../shared/SurfaceToneControl";
 import type { SurfaceTone } from "@cjlapao/ui-kit";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { TraceGraph, type TraceGraphProps, type TraceGraphHandle, type TraceGraphNode, type TraceFollowMode, type TraceGraphLayout, type SurfaceVariant} from "@cjlapao/ui-kit";
+import { ColorSwatches, TraceGraph, type TraceGraphProps, type TraceGraphHandle, type TraceGraphNode, type TraceFollowMode, type TraceGraphLayout, type SurfaceVariant, type GridBackgroundPattern, type TrueColor } from "@cjlapao/ui-kit";
 import { ChoiceControl, Control, PlaygroundPanel, ToggleRow } from "../../shared/PlaygroundPanel";
 import { surfaceVariantOptions } from "../../shared/options";
 import { createTraceFixture } from "./fixture";
@@ -12,6 +12,7 @@ export function TraceGraphPlayground() {
   const [turns, setTurns] = useState(6), [count, setCount] = useState(12);
   const [playing, setPlaying] = useState(false), [follow, setFollow] = useState<TraceFollowMode>("off");
   const [animation, setAnimation] = useState(true), [glow, setGlow] = useState<"all" | "active" | "none">("all"), [showLabels, setShowLabels] = useState(true);
+  const [grid, setGrid] = useState(true), [gridPattern, setGridPattern] = useState<GridBackgroundPattern>("dots"), [gridTone, setGridTone] = useState<TrueColor>("blue");
   const [corner, setCorner] = useState<TraceGraphProps["corner"]>("auto"), [padding, setPadding] = useState<TraceGraphProps["padding"]>("none");
   const [untinted, setUntinted] = useState(false);
   const [junctionGlowIntensity, setJunctionGlowIntensity] = useState(1);
@@ -58,6 +59,11 @@ export function TraceGraphPlayground() {
     <Control label={`Spark speed · ${sparkleSpeed}×`}><input aria-label="Spark speed" className="w-full" type="range" min="0" max="4" step="0.1" value={sparkleSpeed} onChange={event => setSparkleSpeed(Number(event.target.value))} /></Control>
     <Control label={`Pulse size · ${Math.round(pulseScale * 100)}% of dot`}><input aria-label="Pulse size" className="w-full" type="range" min="0" max="6" step="0.1" value={pulseScale} onChange={event => setPulseScale(Number(event.target.value))} /></Control>
     <ToggleRow label="Labels on zoom" checked={showLabels} onChange={setShowLabels} />
+    <ToggleRow label="Grid background" checked={grid} onChange={setGrid} />
+    {grid && <>
+      <ChoiceControl label="Grid pattern" options={[{ label: "Dots", value: "dots" }, { label: "Lines", value: "grid" }]} value={gridPattern} onChange={value => setGridPattern(value as GridBackgroundPattern)} />
+      <Control label="Grid tone"><ColorSwatches selectable size="sm" value={gridTone} onSelect={setGridTone} defaultExpanded /></Control>
+    </>}
     <ToggleRow label="Force Canvas fallback" checked={fallback} onChange={setFallback} />
     <button type="button" className="rounded-md border border-neutral-200 px-3 py-1.5 text-xs text-neutral-700 dark:border-neutral-700 dark:text-neutral-200"
       onClick={() => { setPlaying(false); setCount(1); setFollow("following"); setSelected(null); }}>Restart at origin</button>
@@ -69,6 +75,7 @@ export function TraceGraphPlayground() {
     <div className="rounded-2xl bg-gradient-to-br from-violet-50/40 via-white to-cyan-50/30 dark:from-violet-950/30 dark:via-neutral-950 dark:to-cyan-950/20">
       <TraceGraph key={`${turns}-${layout}`} ref={ref} {...data} layout={layout} height={440} variant={variant} tone={untinted ? "none" : tone} corner={corner} padding={padding} raisedSurface={raisedSurface}
         followMode={follow} onFollowModeChange={setFollow} animation={animation} glow={glow} showLabels={showLabels}
+        grid={grid ? { pattern: gridPattern } : false} gridTone={gridTone}
         sparkles={sparkles} sparkleIntensity={sparkleIntensity} sparkleSpeed={sparkleSpeed} pulseScale={pulseScale}
         junctionGlowIntensity={junctionGlowIntensity}
         renderer={fallback ? "canvas" : "auto"} onRendererChange={setBackend}

@@ -52,6 +52,39 @@ describe("TraceGraph", () => {
     expect(container.firstElementChild).toHaveStyle({ borderWidth: "0px", boxShadow: "none", margin: "4px" });
     expect(spies.setScene.mock.calls[spies.setScene.mock.calls.length - 1][1]).toEqual(expect.objectContaining({ tone: "blue" }));
   });
+  const lattice = (container: HTMLElement) => container.querySelector<HTMLElement>(".cj-trace-graph__grid > div");
+  it("paints a blue dot lattice behind the canvas by default", () => {
+    const { container } = render(<TraceGraph nodes={nodes} edges={edges} />);
+    const grid = lattice(container);
+    expect(grid).not.toBeNull();
+    // Dots, on the same 32px lattice as AgentMap's map, faded at the edges.
+    expect(grid?.style.backgroundImage).toContain("radial-gradient(circle at center");
+    expect(grid?.style.backgroundImage).toContain("--color-blue-500");
+    expect(grid?.style.backgroundImage).toContain("1.5px");
+    expect(grid?.style.backgroundSize).toBe("32px 32px");
+    expect(grid?.style.opacity).toBe("0.35");
+    expect(grid?.style.maskImage).toContain("radial-gradient");
+    expect(grid?.getAttribute("aria-hidden")).toBe("true");
+    // The canvases paint above the lattice: it is the host's first child.
+    expect(container.querySelector("canvas")?.previousElementSibling).toBe(container.querySelector(".cj-trace-graph__grid"));
+  });
+  it("hides with grid=false and follows gridTone", () => {
+    const { container, rerender } = render(<TraceGraph nodes={nodes} edges={edges} grid={false} />);
+    expect(container.querySelector(".cj-trace-graph__grid")).toBeNull();
+    rerender(<TraceGraph nodes={nodes} edges={edges} gridTone="emerald" />);
+    // The tone lands on the graph host as the CSS variable the dots consume.
+    const host = container.querySelector<HTMLElement>(".cj-trace-graph__grid")!.closest<HTMLElement>("[style*='--cj-trace-graph-grid-color']");
+    expect(host).not.toBeNull();
+    expect(host?.style.getPropertyValue("--cj-trace-graph-grid-color")).toBe("var(--color-emerald-500)");
+  });
+  it("accepts GridBackground overrides", () => {
+    const { container } = render(<TraceGraph nodes={nodes} edges={edges} grid={{ pattern: "grid", size: 48, dotSize: 3, opacity: 0.4 }} />);
+    const grid = lattice(container);
+    expect(grid?.style.backgroundImage).toContain("linear-gradient");
+    expect(grid?.style.backgroundImage).not.toContain("radial-gradient(circle at center");
+    expect(grid?.style.backgroundSize).toBe("48px 48px");
+    expect(grid?.style.opacity).toBe("0.4");
+  });
   it("selects by keyboard and renders both consumer detail content and callback", () => {
     const onNodeSelect = vi.fn();
     render(<TraceGraph nodes={nodes} edges={edges} onNodeSelect={onNodeSelect} renderNodePopover={node => <p>Details for {node.label}</p>} />);

@@ -1,5 +1,7 @@
 import type React from "react";
 import type { PanelProps } from "../Panel";
+import type { GridBackgroundProps } from "../GridBackground";
+import type { TrueColor } from "../../theme/Theme";
 import type { TraceDiagnostic, TraceGraphEdge, TraceGraphLayout, TraceGraphNode } from "../../../../common/traceGraph/model";
 import type { TraceFollowMode, TraceGraphViewport } from "../../../../common/traceGraph/camera";
 export type { TraceDiagnostic, TraceGraphEdge, TraceGraphLayout, TraceGraphNode, TraceGraphStatus } from "../../../../common/traceGraph/model";
@@ -57,6 +59,14 @@ export interface TraceGraphProps extends Omit<PanelProps, "children" | "tone"> {
   flareSize?: number;
   showLabels?: boolean;
   showControls?: boolean;
+  /**
+   * Decorative lattice behind the canvas, mirroring AgentMap's. Default: a
+   * blue dot pattern. Set false to hide it; pass an object to override the
+   * GridBackground settings — `grid.lineColor` overrides `gridTone`.
+   */
+  grid?: boolean | Pick<GridBackgroundProps, "pattern" | "size" | "lineColor" | "dotSize" | "opacity" | "fade" | "fadeStart">;
+  /** Theme color of the grid lattice. @default "blue" */
+  gridTone?: TrueColor;
   ariaLabel?: string;
   emptyState?: React.ReactNode;
   /** Copy overrides; all built-in copy is also available in kit.traceGraph. */

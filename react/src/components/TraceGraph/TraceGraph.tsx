@@ -1,6 +1,7 @@
 import React, { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Panel from "../Panel";
+import { GridBackground } from "../GridBackground";
 import { useKitT } from "../../i18n";
 import { layoutTraceGraph, TraceHitIndex, type TracePoint, type TraceScene } from "../../../../common/traceGraph/model";
 import { fitTrace, screenPoint, traceNeedsFollow, worldPoint, zoomTraceAt, type TraceFollowMode, type TraceGraphViewport } from "../../../../common/traceGraph/camera";
@@ -38,11 +39,15 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
   renderNodeTooltip, renderNodePopover, followMode, defaultFollowMode = "off", onFollowModeChange,
   onViewportChange, onDiagnostics, onRendererChange, renderer = "auto", minZoom = .001, maxZoom = 8,
   animation = true, glow = "all", showLabels = true, showControls = true, ariaLabel, emptyState, labels,
+  grid = true, gridTone = "blue",
   sparkles = true, sparkleIntensity = 1, sparkleSpeed = 1, flareSize, pulseScale, junctionGlowIntensity = 1,
   tone = "none", variant = "outlined", corner = "auto", padding = "none", loading = false, disabled = false, ...panelProps
 }, ref) {
   const t = useKitT(), helpId = useId();
   const copy = (key: keyof NonNullable<TraceGraphProps["labels"]>) => labels?.[key] ?? t(LABEL_KEYS[key]);
+  // Decorative lattice, AgentMap's own: false hides it, an object overrides GridBackground.
+  const gridEnabled = grid !== false;
+  const gridOverrides = typeof grid === "object" ? grid : undefined;
   const hostRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), textRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const focusDetails = useRef(false);
@@ -286,7 +291,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
       <div ref={hostRef} role="application" tabIndex={disabled ? -1 : 0} aria-label={ariaLabel ?? t("kit.traceGraph.name")} aria-describedby={helpId}
         data-trace-renderer={backend} data-follow-mode={follow}
         className="relative touch-none overflow-hidden text-neutral-600 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 dark:text-neutral-300"
-        style={{ height, cursor: disabled ? "default" : hovered ? "pointer" : "grab" }}
+        style={{ height, cursor: disabled ? "default" : hovered ? "pointer" : "grab", ...(gridEnabled ? { "--cj-trace-graph-grid-color": `var(--color-${gridTone}-500)` } : {}) } as React.CSSProperties}
         onPointerDown={event => {
           if (disabled || loading || event.button !== 0) return;
           const p = localPoint(event); fingers.current.set(event.pointerId, p);
@@ -338,6 +343,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
           else if (event.key === "+" || event.key === "=") zoomAt(1.25, { x: size.width / 2, y: size.height / 2 }, true);
           else if (event.key === "-") zoomAt(.8, { x: size.width / 2, y: size.height / 2 }, true);
         }}>
+        {gridEnabled && <GridBackground className="cj-trace-graph__grid" pattern="dots" size={32} lineColor="var(--cj-trace-graph-grid-color, var(--color-blue-500, #3b82f6))" dotSize={1.5} opacity={0.35} fade="radial" {...gridOverrides} />}
         <canvas ref={canvasRef} aria-hidden="true" tabIndex={-1} className="pointer-events-none absolute inset-0 h-full w-full" />
         <canvas ref={textRef} aria-hidden="true" tabIndex={-1} className="pointer-events-none absolute inset-0 h-full w-full" />
         {!scene.nodes.length && <div className="absolute inset-0 grid place-items-center text-sm">{emptyState ?? copy("empty")}</div>}
