@@ -203,7 +203,7 @@ export const TABS_PROPS: PropDoc[] = [
     type: "not spread",
     default: "—",
     description:
-      "There is no pass-through: `TabsProps` extends nothing, and the component takes no `...rest` (:74-116,:363-387), so an unknown prop is dropped in silence. The four `*ClassName` props are the only escape hatches: nothing Tabs renders carries a `data-*` attribute, and `styles.css` has no rule that reads the component — the only `[role="tablist"]` / `[role="tab"]` rules in it are scoped under `.kit-terminal-tabs` (styles.css:1501-1506), a class Terminal paints and Tabs never does. Tabs’ own root class is a bare `tabs` (:547) that no stylesheet defines.",
+      "There is no pass-through: `TabsProps` extends nothing, and the component takes no `...rest` (:74-116,:363-387), so an unknown prop is dropped in silence. The four `*ClassName` props are the only escape hatches: nothing Tabs renders carries a `data-*` attribute, and `styles.css` has no rule that reads the component — the only `[role\"tablist\"]` / `[role\"tab\"]` rules in it are scoped under `.kit-terminal-tabs` (styles.css:1501-1506), a class Terminal paints and Tabs never does. Tabs’ own root class is a bare `tabs` (:547) that no stylesheet defines.",
   },
 ];
 
