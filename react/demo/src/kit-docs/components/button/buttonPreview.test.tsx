@@ -108,9 +108,9 @@ const typeInto = (
   fireEvent.change(input, { target: { value } });
 };
 
-const LABEL = "Label (children, :82,:268-273,:324)";
+const LABEL = "Label (children)";
 const TOOLTIP = "Tooltip";
-const TOOLTIP_DELAY = "Tooltip delay (ms, :91,:335)";
+const TOOLTIP_DELAY = "Tooltip delay (ms)";
 
 /** The open, ready-to-use playground. */
 const open = (): ReturnType<typeof render> => {
