@@ -127,7 +127,7 @@ export const pagedPanelCode = ({
       h.const(LOADING_CONST, {
         source: h.jsx(LOADING_CARD, { names: FIXTURE_NAMES }),
         label: "a caller's own loading treatment",
-        note: "the one prop that replaces skeleton, spinner and progress in a single blow (:50-51,:264-265)",
+        note: "the one prop that replaces skeleton, spinner and progress in a single blow",
       }),
     );
   }
@@ -137,7 +137,7 @@ export const pagedPanelCode = ({
       h.const(EMPTY_CONST, {
         source: h.jsx(EMPTY_BLOCK, { names: FIXTURE_NAMES }),
         label: "a caller's own empty block",
-        note: "supplies neither icon nor translated title — the kit's EmptyState does both (:294-305)",
+        note: "supplies neither icon nor translated title — the kit's EmptyState does both",
       }),
     );
   }

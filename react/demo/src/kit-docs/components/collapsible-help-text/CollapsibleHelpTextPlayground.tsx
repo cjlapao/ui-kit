@@ -78,7 +78,7 @@ export const collapsibleHelpCode = ({
       h.const("renderMarkdown", {
         source: RENDER_MARKDOWN_BODY,
         label: "Markdown for the copy",
-        note: "it receives the truncated summary, not the full text (:150-151)",
+        note: "it receives the truncated summary, not the full text",
       }),
     );
   }

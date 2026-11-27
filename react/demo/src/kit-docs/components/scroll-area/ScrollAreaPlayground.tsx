@@ -120,7 +120,7 @@ export const scrollAreaCode = ({
       h.const("VIRTUAL", {
         source: `{ contentSize: ${VIRTUAL.contentSize}, viewportSize: ${VIRTUAL.viewportSize}, offset: 0, onScroll: (next) => {} }`,
         label: "the engine's own measurements — pixels, or rows, or any logical unit",
-        note: "the host keeps the offset and the wheel and keyboard handlers (:29-34,:37-38); the kit only draws the bar for them",
+        note: "the host keeps the offset and the wheel and keyboard handlers; the kit only draws the bar for them",
       }),
     );
   }

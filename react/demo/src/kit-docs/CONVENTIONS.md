@@ -46,6 +46,14 @@ fixture data that made it, so the reader can see where the content came from.
   — a documented default the page deliberately does not open on, or sample copy a
   card cannot render without — say why on that field. A prop with no documented
   default gets `alwaysEmit` (Toast's `color`).
+- A field's `label`, its `note` and a group's `title` are **reader text**: they are
+  what the controls column prints, and for a toggle the `label` is the switch's
+  `aria-label`, so it is spoken too. They carry no source citations — `(:44,:139)`
+  belongs in the `PropsTable` row, the hint and the accessibility topics, where the
+  reader is already being pointed at source. A knob labelled
+  `tagLimit — 0 shows every pill (:44,:139)` is a line number wearing a name.
+  `shared/playground/labelHygiene.test.ts` fails the suite over it, and `npm run
+  audit` counts the pages that still do it.
 - A data source is declared once and used twice: `emit: "literal"` prints the
   resolved value, `emit: "source"` prints the generator itself, and `note`
   becomes the comment above the `const`. **The preview must consume the value

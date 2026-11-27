@@ -307,7 +307,7 @@ export const collapsibleHelpConfig: PlaygroundConfig = {
       // that decides whether the component renders a toggle (:277).
       // State-independent on purpose: a note that described the long paragraph
       // while the short one was on screen would be a lie in the Code view.
-      note: "the trigger exists only while this string is longer than `maxLength`; the summary then cuts on a word boundary (:277,52-62)",
+      note: "the trigger exists only while this string is longer than `maxLength`; the summary then cuts on a word boundary",
       emit: "source",
       value: (state) => copyFor(state),
       source: (state) => JSON.stringify(copyFor(state)),
@@ -316,7 +316,7 @@ export const collapsibleHelpConfig: PlaygroundConfig = {
       id: "children",
       prop: null,
       label: "Extra content",
-      note: "rendered outside the collapsed branch (:234-244), so it never hides",
+      note: "rendered outside the collapsed branch, so it never hides",
       emit: "literal",
       value: (state) =>
         (state.withChildren ?? false) === true ? CHILDREN_TEXT : "",

@@ -299,7 +299,7 @@ export const splitViewCode = ({
       h.const("PANEL_HEADER_PROPS", {
         source: panelHeaderPropsSource(hasHeaderDetails(state)),
         label: "the built-in header's slots",
-        note: "every slot may also be a function of the active row (:722-730)",
+        note: "every slot may also be a function of the active row",
       }),
     );
   }

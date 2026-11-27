@@ -423,7 +423,7 @@ export const accordionConfig: PlaygroundConfig = {
       prop: "items",
       constName: "ITEMS",
       label: "Rows",
-      note: "the fixture the preview renders — every row field here is optional but id, title and content (:29-40)",
+      note: "the fixture the preview renders — every row field here is optional but id, title and content",
       emit: "source",
       value: itemsSource,
       source: itemsSource,

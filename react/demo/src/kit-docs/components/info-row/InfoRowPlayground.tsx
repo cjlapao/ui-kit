@@ -217,7 +217,7 @@ export const infoRowCode = ({ state, h }: PlaygroundCodeContext): string => {
       h.const("STATUS_NODE", {
         source: h.jsx(STATUS_NODE, { names: SLOT_NAMES }),
         label: "a ReactNode value",
-        note: "nothing to put on a clipboard, so no copy button (:328,:436)",
+        note: "nothing to put on a clipboard, so no copy button",
       }),
     );
   }
@@ -226,7 +226,7 @@ export const infoRowCode = ({ state, h }: PlaygroundCodeContext): string => {
       h.const("BODY", {
         source: h.jsx(BODY_NODE, { names: SLOT_NAMES }),
         label: "the disclosure's content",
-        note: "app content — its clicks and keys never fold the row (:858-864)",
+        note: "app content — its clicks and keys never fold the row",
       }),
     );
   }

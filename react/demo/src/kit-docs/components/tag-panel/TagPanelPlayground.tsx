@@ -123,7 +123,7 @@ export const tagPanelCode = ({
       h.const(ACTIONS_CONST, {
         source: h.jsx(HEADER_ACTIONS, { names: FIXTURE_NAMES }),
         label: "the right side of the header",
-        note: "any node — the panel only hands it to Section (:54,:220)",
+        note: "any node — the panel only hands it to Section",
       }),
     );
     imports.add("Button");
@@ -134,7 +134,7 @@ export const tagPanelCode = ({
       h.const(EMPTY_CONST, {
         source: h.jsx(EMPTY_BLOCK, { names: FIXTURE_NAMES }),
         label: "a caller's own empty block",
-        note: "replaces the translated EmptyState entirely, copy included (:50,:242-248)",
+        note: "replaces the translated EmptyState entirely, copy included",
       }),
     );
     imports.add("CustomIcon");

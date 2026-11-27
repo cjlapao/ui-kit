@@ -214,7 +214,7 @@ export const buttonCode = ({ state, h }: PlaygroundCodeContext): string => {
         }),
         label: "children that are not a string",
         note:
-          "an icon-only button with these children still announces the catalog's name — the sr-only fallback reads a string only (:268-273,:322)",
+          "an icon-only button with these children still announces the catalog's name — the sr-only fallback reads a string only",
       }),
     );
     children = "{LABEL}";

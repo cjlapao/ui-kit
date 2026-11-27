@@ -13,6 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { hasCitation } from "./label-citations.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEMO = path.resolve(HERE, "..");
@@ -53,6 +54,23 @@ function fieldDeviations(source) {
     off += 1;
     return { id: match[1], default: grab("default"), docDefault: grab("docDefault") };
   });
+}
+
+/**
+ * The text a control is *named* by — `label:`, `note:`, a group's `title:` —
+ * in a page's own playground sources. A source citation here is scaffolding
+ * leaking into the controls column; `shared/playground/labelHygiene.test.ts`
+ * fails the suite over it, this reports it in the table.
+ */
+function printedCitations(source) {
+  const strings = ["label", "note", "title"].flatMap((key) =>
+    [
+      ...source.matchAll(
+        new RegExp(`\\b${key}:\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|'((?:[^'\\\\]|\\\\.)*)')`, "g"),
+      ),
+    ].map((match) => match[1] ?? match[2] ?? ""),
+  );
+  return strings.filter(hasCitation);
 }
 
 const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
@@ -110,6 +128,7 @@ const pages = blocks.map((block) => {
     playground,
     playgroundFiles: [...files].map((f) => path.basename(f)),
     fields: (playgroundSrc.match(/kind:\s*"/g) ?? []).length,
+    labelCitations: printedCitations(playgroundSrc),
     deviations: deviations.filter(
       (f) => f.default !== null && f.docDefault !== null && f.default !== f.docDefault,
     ),
@@ -155,7 +174,9 @@ for (const category of CATS) {
   for (const p of list) {
     const schema =
       p.playground === "engine"
-        ? `${p.fields} fields${p.deviations.length ? ` · ⚠ ${p.deviations.length} default` : ""}`
+        ? `${p.fields} fields${p.deviations.length ? ` · ⚠ ${p.deviations.length} default` : ""}${
+            p.labelCitations.length ? ` · ⚠ ${p.labelCitations.length} citation` : ""
+          }`
         : "—";
     lines.push(
       `| ${done.has(p.slug) ? "✅" : "☐"} | [${p.name}](${p.page.replace("components/", "")}) | \`${p.slug}\` | ${MARK[p.playground]} | ${schema} | ${tick(p.api)} | ${tick(p.screenReader)} | ${tick(p.keyboard)} | ${tick(p.i18n)} | ${p.examples} | ${p.tests.length ? p.tests.map((t) => `\`${t}\``).join(" ") : "—"} |`,
@@ -168,6 +189,7 @@ const summary = [
   `- **${pages.length} pages** in the side menu, **${completed} fully done** — run \`npm --prefix react/demo run audit\` after every conversion to refresh this table.`,
   `- Playground: ${count((p) => p.playground === "engine")} on the engine · ${count((p) => p.playground === "panel")} legacy \`PlaygroundPanel\` · ${count((p) => p.playground === "inline")} inline · ${count((p) => p.playground === "none")} without one.`,
   `- Standard sections: API ${count((p) => p.api)} · Screen reader ${count((p) => p.screenReader)} · Keyboard ${count((p) => p.keyboard)} · i18n ${count((p) => p.i18n)}.`,
+  `- Honest controls: ${count((p) => p.labelCitations.length)} pages still wear a source citation as a control's label · ${count((p) => p.deviations.length)} pages print a default the props do not document.`,
   `- Tests: ${count((p) => p.tests.length)} pages have one · examples missing on ${count((p) => !p.examples)} pages.`,
 ].join("\n");
 

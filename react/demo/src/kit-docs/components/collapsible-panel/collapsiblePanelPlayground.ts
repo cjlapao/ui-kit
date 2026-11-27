@@ -374,7 +374,7 @@ export const collapsiblePanelConfig: PlaygroundConfig = {
       label: "Header actions",
       // Not Panel's `PanelAction[]`: this is a ReactNode, and it is the reason
       // the header is a div with a button role rather than a <button> (:112).
-      note: "clicks and key presses inside it are stopped from toggling the panel (:156-166)",
+      note: "clicks and key presses inside it are stopped from toggling the panel",
       emit: "source",
       value: () => ACTIONS_JSX,
       source: () => ACTIONS_JSX,
@@ -384,7 +384,7 @@ export const collapsiblePanelConfig: PlaygroundConfig = {
       id: "children",
       prop: null,
       label: "Panel content",
-      note: "collapsed, this region is inert rather than display: none (:203-207)",
+      note: "collapsed, this region is inert rather than display: none",
       emit: "source",
       value: (state: PlaygroundState) =>
         (state.content ?? "short") === "long" ? longBodyJsx() : shortBodyJsx(),

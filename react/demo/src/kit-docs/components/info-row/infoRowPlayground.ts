@@ -66,7 +66,7 @@ export const infoRowData = [
     prop: "subItems",
     label: "the secondary lines stacked under the main one",
     note:
-      "the third is a boolean and paints the catalog's Yes; the fourth has neither text nor value and paints nothing (:810-814)",
+      "the third is a boolean and paints the catalog's Yes; the fourth has neither text nor value and paints nothing",
     value: () => SUB_ITEMS,
     emit: "source" as const,
     source: () => SUB_ITEMS_SOURCE,

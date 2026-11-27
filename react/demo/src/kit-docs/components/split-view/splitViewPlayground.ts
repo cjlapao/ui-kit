@@ -167,7 +167,7 @@ export const splitViewData: PlaygroundDataSource[] = [
     prop: "items",
     label: "the rows the list renders",
     note:
-      "`hidden` rows stay in the array and never paint (:98-99,:573); a row without `panel` falls back to `panelEmptyState` (:1532)",
+      "`hidden` rows stay in the array and never paint; a row without `panel` falls back to `panelEmptyState`",
     value: () => CAPSULES,
     /*
      * Rows carry markup — a `panel`, a `subContent`, an `actions` button — and a

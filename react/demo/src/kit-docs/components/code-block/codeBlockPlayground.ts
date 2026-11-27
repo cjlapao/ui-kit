@@ -286,7 +286,7 @@ export const codeBlockConfig: PlaygroundConfig = {
       prop: "value",
       label: "The source being displayed",
       // Must stay state-independent: the emitter prints it as one comment.
-      note: "Copied verbatim by the copy button (:101), trailing newline included.",
+      note: "Copied verbatim by the copy button, trailing newline included.",
       constName: "SOURCE",
       emit: "source",
       value: (state) => sourceText(state),

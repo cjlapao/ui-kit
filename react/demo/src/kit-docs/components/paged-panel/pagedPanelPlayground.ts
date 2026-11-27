@@ -106,7 +106,7 @@ export const pagedPanelData: PlaygroundDataSource[] = [
     constName: "PAGES",
     prop: "pages",
     label: "One card per region — the panel shows one at a time",
-    note: "an empty array is what makes the empty state: total is 0, so no nav (:175,:294)",
+    note: "an empty array is what makes the empty state: total is 0, so no nav",
     emit: "source",
     // The preview and this line read the same `pagesOf`, so the cards printed
     // are the cards mounted (:1-99 of `pagedPanelFixture.tsx`).
@@ -119,7 +119,7 @@ export const pagedPanelData: PlaygroundDataSource[] = [
     constName: "TITLES",
     prop: "title",
     label: "One title per page — the array must match the pages",
-    note: "title[current] is read per page (:343), so with no pages there is no title to show",
+    note: "title[current] is read per page, so with no pages there is no title to show",
     emit: "literal",
     value: (state: PlaygroundState) => titlesFor(state),
     when: showsTitles,
@@ -250,7 +250,7 @@ export const pagedPanelConfig: PlaygroundConfig = {
     },
     {
       id: "emptyMessage",
-      label: 'emptyMessage — the kit says "No data available." (:352)',
+      label: "emptyMessage — the kit says \"No data available.\"",
       group: "states",
       kind: "text",
       prop: "emptyMessage",

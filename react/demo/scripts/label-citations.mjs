@@ -43,6 +43,8 @@ export const stripCitations = (text) => {
   return stripped
     .replace(/\(\s*\)/g, " ")
     .replace(/[ \t]{2,}/g, " ")
+    // A removed group can leave its punctuation off by a space: `paint ; a row`.
+    .replace(/\s+([,.;:])/g, "$1")
     .replace(/\s+([—–·:,])\s*$/u, "")
     .replace(/\s*[-—–·:,]\s*$/u, "")
     .replace(/[ \t]{2,}/g, " ")

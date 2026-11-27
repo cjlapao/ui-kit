@@ -184,7 +184,7 @@ export const smartGridCode = ({
       h.const(EDIT_REPORT_CONST, {
         source: EDIT_REPORT_HANDLER_SOURCE,
         label: "the host's own reaction",
-        note: "fires whether or not isEditMode is controlled (:1289-1295)",
+        note: "fires whether or not isEditMode is controlled",
       }),
     );
   }

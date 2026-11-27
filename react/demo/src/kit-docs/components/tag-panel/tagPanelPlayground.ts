@@ -107,7 +107,7 @@ export const tagPanelData: PlaygroundDataSource[] = [
     label: "The caller's own entries — four fields per tag are read, the rest ignored",
     // The same array the preview mounts: the printed entries *are* the pills
     // above, tone, outline variant, leading glyph and all (:203-212,:251-260).
-    note: "an empty array is the empty state; there is no empty prop to set (:238)",
+    note: "an empty array is the empty state; there is no empty prop to set",
     emit: "source",
     value: (state: PlaygroundState) => tagsFor(state),
     source: (state: PlaygroundState, h) =>
@@ -191,7 +191,7 @@ export const tagPanelConfig: PlaygroundConfig = {
     },
     {
       id: "emptyMessage",
-      label: 'emptyMessage — the kit says "No tags" (:246, en.ts:386)',
+      label: "emptyMessage — the kit says \"No tags\"",
       group: "content",
       kind: "text",
       prop: "emptyMessage",

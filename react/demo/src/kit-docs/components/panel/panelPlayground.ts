@@ -564,7 +564,7 @@ export const panelConfig: PlaygroundConfig = {
       prop: "actions",
       constName: "ACTIONS",
       label: "The card's own buttons",
-      note: "Panel renders each entry as a Button (:1190); your handler goes in onClick",
+      note: "Panel renders each entry as a Button; your handler goes in onClick",
       emit: "source",
       value: () => actionsFor(),
       when: hasActions,

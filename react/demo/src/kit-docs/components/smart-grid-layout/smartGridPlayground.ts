@@ -131,7 +131,7 @@ export const smartGridData: PlaygroundDataSource[] = [
     prop: "items",
     label: "the catalogue of tiles the layout may place",
     note:
-      "what exists, not what is on screen — the entry no row names is what “Add Item” offers (:40-51)",
+      "what exists, not what is on screen — the entry no row names is what “Add Item” offers",
     value: (state) => tilesFor(state),
     /*
      * An item's `render` is a function, and a function has no literal: the array
@@ -150,7 +150,7 @@ export const smartGridData: PlaygroundDataSource[] = [
     prop: "defaultLayout",
     label: "the layout the app shipped with",
     note:
-      "rows name tiles by id, never by position; the last entry is left unplaced on purpose (:78-88)",
+      "rows name tiles by id, never by position; the last entry is left unplaced on purpose",
     value: (state) => layoutOf(tileCount(state), layoutChoice(state) === "sections"),
     emit: "literal",
   },
