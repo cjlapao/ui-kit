@@ -30,7 +30,7 @@ Inside the keyboard-operated `hostRef` div — before the two canvases so plain 
 />
 ```
 
-and set `--cj-trace-graph-grid-color: var(--color-<gridTone>-500)` on the host's inline style, the same mechanism AgentMap and NetworkGraph use. The lattice is static and decorative: `GridBackground` already renders `aria-hidden` and `pointer-events: none`, so hit-testing, pointer capture, the camera, and the renderer are untouched. Defaults match AgentMap's map: dots, 32 px lattice, 1.5 px dots, 35 % opacity, radial fade.
+and, only when the lattice is enabled, merge `--cj-trace-graph-grid-color: var(--color-<gridTone>-500)` into the host's existing inline style (`height`, `cursor`), the same mechanism AgentMap and NetworkGraph use. The lattice is static and decorative: `GridBackground` already renders `aria-hidden` and `pointer-events: none`, so hit-testing, pointer capture, the camera, and the renderer are untouched. Defaults match AgentMap's map: dots, 32 px lattice, 1.5 px dots, 35 % opacity, radial fade.
 
 ## Tests
 
