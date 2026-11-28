@@ -1,10 +1,9 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import SmartValue from "./SmartValue";
 import { SmartValueParts, SmartVariableBadge } from "./SmartVariableParts";
 import TruncatedText from "./TruncatedText";
-import VariablePicker from "./VariablePicker";
-import { CONTROL_SIZES, TRUE_COLORS } from "../theme/Theme";
+import { TRUE_COLORS } from "../theme/Theme";
 import type { SmartVariableGroup } from "../types/Variables";
 
 // The token syntax is `{{type::source::key}}`, and definitions key off `key`.
@@ -95,28 +94,6 @@ describe("TruncatedText", () => {
     expect(container.querySelector("span.truncate")).not.toBeNull();
   });
 });
-
-describe("VariablePicker", () => {
-  it("takes the shared control scale", () => {
-    // Was a component-local `sm | md | lg`.
-    for (const size of CONTROL_SIZES) {
-      const { unmount } = render(
-        <VariablePicker groups={GROUPS} onSelect={vi.fn()} size={size} />,
-      );
-      expect(screen.getByText("Insert variable")).toBeTruthy();
-      unmount();
-    }
-  });
-
-  it("says so when there are no groups at all", () => {
-    render(<VariablePicker groups={[]} onSelect={vi.fn()} />);
-    expect(screen.getByText("No variables available.")).toBeTruthy();
-  });
-
-  it("selects a variable", () => {
-    const onSelect = vi.fn();
-    render(<VariablePicker groups={GROUPS} onSelect={onSelect} />);
-    fireEvent.click(screen.getByText("REGION"));
-    expect(onSelect).toHaveBeenCalled();
-  });
-});
+// The card behaviour that lived here ("Insert variable" title, the shared
+// control scale, the empty card, row selection) now belongs to `VariableMenu`
+// and travels with it in `VariableMenu.test.tsx`.

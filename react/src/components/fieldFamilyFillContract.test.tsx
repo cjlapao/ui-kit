@@ -37,6 +37,7 @@ import SmartInput from "./SmartInput";
 import TagPicker, { type TagPickerItem } from "./TagPicker";
 import Textarea from "./Textarea";
 import { VariablePicker } from "./VariablePicker";
+import { VariableMenu } from "./VariableMenu";
 import {
   CapsuleBlueprintValueType,
   type CapsuleBlueprintParameter,
@@ -230,6 +231,18 @@ const ROWS: Row[] = [
     name: "VariablePicker",
     draw: () => (
       <VariablePicker
+        groups={GROUPS}
+        tone={TONE}
+        inputFillTone={HUE}
+      />
+    ),
+  },
+  {
+    // The card holds a field of its own — the docked SearchBar — and that
+    // fill used to be covered through the old card-shaped picker.
+    name: "VariableMenu (its search field)",
+    draw: () => (
+      <VariableMenu
         groups={GROUPS}
         onSelect={vi.fn()}
         tone={TONE}

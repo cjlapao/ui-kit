@@ -1,300 +1,295 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { VariablePicker } from "./VariablePicker";
-import { POPUP_ROW_WASH } from "../theme/Theme";
 import type { SmartVariableGroup } from "../types/Variables";
 
 const GROUPS: SmartVariableGroup[] = [
   {
     id: "app",
     label: "App",
-    variables: [{ key: "REGION", value: "eu-west-1" }],
+    variables: [
+      { key: "REGION", label: "Region", value: "eu-west-1" },
+      { key: "KEY", label: "API key", value: "abc", secret: true },
+    ],
   },
 ];
 
-const card = (container: HTMLElement) => container.firstChild as HTMLElement;
+const PLACEHOLDER = "Enter a value or pick a variable…";
+const REGION_TOKEN = "{{ var::app::REGION }}";
 
-describe("VariablePicker (surfaces)", () => {
-  it("is a lifted card by default", () => {
-    const { container } = render(
-      <VariablePicker groups={GROUPS} onSelect={() => {}} />,
-    );
-    expect(card(container).className).toContain("shadow-xl");
-    expect(card(container).className).not.toContain("backdrop-blur");
+const browse = () => screen.getByRole("button", { name: "Browse variables" });
+const displayButton = () =>
+  screen.getByRole("button", { name: (n) => !/Browse|Clear/.test(n) });
+const combobox = () => screen.getByRole("combobox") as HTMLInputElement;
+
+/** Enter edit mode the way a pointer does: press the field's text. */
+const enterEdit = () => {
+  fireEvent.click(displayButton());
+};
+
+const options = () => screen.queryAllByRole("option");
+
+describe("VariablePicker (display states)", () => {
+  it("shows a placeholder when empty", () => {
+    render(<VariablePicker groups={GROUPS} />);
+    expect(screen.getByText(PLACEHOLDER)).toBeInTheDocument();
   });
 
-  it("takes any container surface, not just its own one", () => {
+  it("renders a literal value as plain field text, not a chip", () => {
     const { container } = render(
-      <VariablePicker groups={GROUPS} variant="outlined" onSelect={() => {}} />,
+      <VariablePicker groups={GROUPS} value="plain text" />,
     );
-    expect(card(container).className).toContain("border");
-    expect(card(container).className).not.toContain("shadow-xl");
+    expect(screen.getByText("plain text")).toBeInTheDocument();
+    // No token furniture on a literal.
+    expect(container.textContent).not.toContain("var::");
   });
 
-  it("pulls its search box into the glass when the card is glass", () => {
-    // The pairing rule from the other side: an input inside glass is glass.
-    // A flat search box on a blurred card is a slab punched through it.
+  it("renders a full token as a ref with its resolved value after it", () => {
     const { container } = render(
-      <VariablePicker groups={GROUPS} variant="glass" onSelect={() => {}} />,
+      <VariablePicker
+        groups={GROUPS}
+        value={REGION_TOKEN}
+        resolve={(v) =>
+          v.name === "REGION"
+            ? { state: "resolved" as const, value: "eu-west-1" }
+            : { state: "missing" as const, value: "" }
+        }
+      />,
     );
-    expect(card(container).className).toContain("backdrop-blur-xl");
-    expect(
-      container.querySelectorAll('[class*="backdrop-blur"]').length,
-    ).toBeGreaterThanOrEqual(2);
+    expect(container.textContent).toContain("REGION");
+    expect(screen.getByText("= eu-west-1")).toBeInTheDocument();
   });
 
-  it("scrolls its rows with the kit ScrollArea, not a native bar", () => {
-    // No more `overflow-y-auto` div with a browser-default scrollbar (or a
-    // `-webkit-` hope) — the rows scroll on the same overlay bars every
-    // other kit surface uses, capped at the picker's 16rem.
+  it("masks secrets after the chip, whatever the resolver says", () => {
     const { container } = render(
-      <VariablePicker groups={GROUPS} onSelect={() => {}} />,
+      <VariablePicker
+        groups={GROUPS}
+        value="{{ var::app::KEY }}"
+        resolve={() => ({ state: "resolved" as const, value: "abc" })}
+      />,
     );
-    expect(
-      container.querySelector('[data-slot="scrollarea"][class*="max-h-64"]'),
-    ).not.toBeNull();
-    expect(container.querySelector(".overflow-y-auto")).toBeNull();
+    expect(screen.getByText("= ••••••")).toBeInTheDocument();
+    expect(container.textContent).not.toContain("= abc");
   });
 
-  it("rides the shared corner scale like every other card", () => {
-    const { container } = render(
-      <VariablePicker groups={GROUPS} onSelect={() => {}} />,
-    );
-    // auto → the theme's container corner (`rounded-md` token → rounded-2xl).
-    expect(card(container).className).toContain("rounded-2xl");
-    const { container: pinned } = render(
-      <VariablePicker groups={GROUPS} corner="none" onSelect={() => {}} />,
-    );
-    expect(card(pinned).className).toContain("rounded-none");
-  });
-});
-
-describe("VariablePicker (behaviours)", () => {
-  const GROUPS: SmartVariableGroup[] = [
-    {
-      id: "app",
-      label: "App",
-      tone: "violet",
-      variables: [
-        { key: "REGION", label: "Region", value: "eu-west-1" },
-        { key: "KEY", label: "API key", value: "abc", secret: true },
-      ],
-    },
-    { id: "secrets", label: "Vault", variables: [] },
-  ];
-
-  const search = () => screen.getByPlaceholderText("Search variables...");
-
-  it("titles the card and honours a custom title", () => {
-    render(<VariablePicker groups={GROUPS} onSelect={() => {}} />);
-    expect(screen.getByText("Insert variable")).toBeInTheDocument();
+  it("flags an unknown token but keeps it committable", () => {
     render(
       <VariablePicker
         groups={GROUPS}
-        title="Dock a token"
-        onSelect={() => {}}
+        // The field never blocks: the caller's string is the truth.
+        value="{{ var::app::NOPE }}"
+        onChange={() => {}}
       />,
     );
-    expect(screen.getByText("Dock a token")).toBeInTheDocument();
+    expect(screen.getByText("= not found")).toBeInTheDocument();
   });
 
-  it("renders one tab per group with a live count badge", () => {
-    render(<VariablePicker groups={GROUPS} onSelect={() => {}} />);
-    expect(screen.getByRole("tab", { name: /App/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Vault/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: /Vault/ }));
-    expect(screen.getByText("No vault variables.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: /App/ }));
-    expect(screen.getByText("Region")).toBeInTheDocument();
-  });
-
-  it("filters across tabs, updating the badges and the empty message", async () => {
-    render(<VariablePicker groups={GROUPS} onSelect={() => {}} />);
-    fireEvent.change(search(), { target: { value: "KEY" } });
-    await waitFor(() =>
-      expect(screen.queryByText("Region")).not.toBeInTheDocument(),
+  it("text that merely contains a token is still a literal", () => {
+    const { container } = render(
+      <VariablePicker groups={GROUPS} value={`hello ${REGION_TOKEN}`} />,
     );
-    expect(screen.getByText("API key")).toBeInTheDocument();
-    fireEvent.change(search(), { target: { value: "nothing" } });
-    await waitFor(() =>
-      expect(
-        screen.getAllByText(/Nothing matches .nothing./).length,
-      ).toBeGreaterThan(0),
+    // Prose-with-tokens is SmartInput's job — this field prints it raw.
+    expect(screen.getByText(`hello ${REGION_TOKEN}`)).toBeInTheDocument();
+    expect(container.querySelector('[class*="text-[10px]"]')).toBeNull();
+  });
+});
+
+describe("VariablePicker (commits)", () => {
+  it("typing is not a commit — Enter is", () => {
+    const onChange = vi.fn();
+    render(<VariablePicker groups={GROUPS} value="" onChange={onChange} />);
+    enterEdit();
+    fireEvent.change(combobox(), { target: { value: "abc" } });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(combobox(), { key: "Enter" });
+    expect(onChange).toHaveBeenCalledWith("abc");
+  });
+
+  it("Tab commits the draft like blur does", () => {
+    const onChange = vi.fn();
+    render(<VariablePicker groups={GROUPS} value="" onChange={onChange} />);
+    enterEdit();
+    fireEvent.change(combobox(), { target: { value: " typed " } });
+    fireEvent.keyDown(combobox(), { key: "Tab" });
+    expect(onChange).toHaveBeenCalledWith("typed");
+  });
+
+  it("an outside press commits the draft", () => {
+    const onChange = vi.fn();
+    render(<VariablePicker groups={GROUPS} value="" onChange={onChange} />);
+    enterEdit();
+    fireEvent.change(combobox(), { target: { value: "away" } });
+    fireEvent.pointerDown(document.body);
+    expect(onChange).toHaveBeenCalledWith("away");
+  });
+
+  it("an unchanged draft commits nothing", () => {
+    const onChange = vi.fn();
+    render(<VariablePicker groups={GROUPS} value="same" onChange={onChange} />);
+    enterEdit();
+    fireEvent.keyDown(combobox(), { key: "Enter" });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("typed token-shaped text commits as a ref — and says so", () => {
+    const onChange = vi.fn();
+    const onSelectVariable = vi.fn();
+    render(
+      <VariablePicker
+        groups={GROUPS}
+        value=""
+        onChange={onChange}
+        onSelectVariable={onSelectVariable}
+      />,
+    );
+    enterEdit();
+    fireEvent.change(combobox(), { target: { value: REGION_TOKEN } });
+    fireEvent.keyDown(combobox(), { key: "Enter" });
+    expect(onChange).toHaveBeenCalledWith(REGION_TOKEN);
+    expect(onSelectVariable).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "REGION", source: "app" }),
     );
   });
 
-  it("rows wash neutral on hover - not their group tone", () => {
-    render(<VariablePicker groups={GROUPS} onSelect={() => {}} />);
-    const row = screen.getByRole("button", { name: /Region/ });
-    const classes = row.className.split(" ");
-    expect(classes).toEqual(expect.arrayContaining(POPUP_ROW_WASH.hover.split(" ")));
-    // The focus-visible ring legitimately carries the group's violet;
-    // only a violet HOVER wash would be the tone-tinted-menu bug.
+  it("Escape reverts the draft instead of committing it", () => {
+    const onChange = vi.fn();
+    render(<VariablePicker groups={GROUPS} value="kept" onChange={onChange} />);
+    enterEdit();
+    fireEvent.change(combobox(), { target: { value: "discarded" } });
+    fireEvent.keyDown(combobox(), { key: "Escape" });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByText("kept")).toBeInTheDocument();
+  });
+
+  it("the clear button commits an empty value", () => {
+    const onChange = vi.fn();
+    render(<VariablePicker groups={GROUPS} value="gone" onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(onChange).toHaveBeenCalledWith("");
+  });
+});
+
+describe("VariablePicker (attached card, combobox)", () => {
+  it("the caret opens the card unfiltered, SearchBar off", () => {
+    render(<VariablePicker groups={GROUPS} value="xyz-typed-text" />);
+    fireEvent.click(browse());
+    // A typed value must never dead-end the browse list.
+    expect(options()).toHaveLength(2);
     expect(
-      classes.some((c) => c.startsWith("hover:") && c.includes("violet")),
+      screen.queryByPlaceholderText("Search variables..."),
+    ).not.toBeInTheDocument();
+    expect(browse().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("typing in the field is the one query — it filters the rows live", () => {
+    render(<VariablePicker groups={GROUPS} value="" />);
+    enterEdit();
+    fireEvent.change(combobox(), { target: { value: "KEY" } });
+    const rows = options();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain("API key");
+    expect(combobox().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("ArrowDown arms the cursor, Enter picks the row — ref commit both ways", () => {
+    const onChange = vi.fn();
+    const onSelectVariable = vi.fn();
+    render(
+      <VariablePicker
+        groups={GROUPS}
+        value=""
+        onChange={onChange}
+        onSelectVariable={onSelectVariable}
+      />,
+    );
+    fireEvent.click(browse());
+    // A mouse-opened list carries no cursor…
+    expect(screen.getAllByRole("option")[0].getAttribute("data-active")).toBeNull();
+    fireEvent.keyDown(browse(), { key: "ArrowDown" });
+    expect(screen.getAllByRole("option")[0].getAttribute("data-active")).toBe(
+      "true",
+    );
+    fireEvent.keyDown(browse(), { key: "Enter" });
+    expect(onChange).toHaveBeenCalledWith(REGION_TOKEN);
+    expect(onSelectVariable).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "REGION" }),
+    );
+  });
+
+  it("clicking a row commits the ref", () => {
+    const onChange = vi.fn();
+    const onSelectVariable = vi.fn();
+    render(
+      <VariablePicker
+        groups={GROUPS}
+        value=""
+        onChange={onChange}
+        onSelectVariable={onSelectVariable}
+      />,
+    );
+    fireEvent.click(browse());
+    fireEvent.click(screen.getByRole("option", { name: /Region/ }));
+    expect(onChange).toHaveBeenCalledWith(REGION_TOKEN);
+    expect(onSelectVariable).toHaveBeenCalled();
+  });
+
+  it("the mouse never parks the cursor on a clicked row", () => {
+    render(<VariablePicker groups={GROUPS} value="" />);
+    fireEvent.click(browse());
+    const region = screen.getByRole("option", { name: /Region/ });
+    fireEvent.click(region);
+    // The commit closed the card; reopening shows no cursor.
+    expect(options()).toHaveLength(0);
+    fireEvent.click(browse());
+    expect(
+      screen
+        .getAllByRole("option")
+        .some((o) => o.getAttribute("data-active") === "true"),
     ).toBe(false);
   });
 
-  it("selects the variable object", () => {
-    const onSelect = vi.fn();
-    render(<VariablePicker groups={GROUPS} onSelect={onSelect} />);
-    fireEvent.click(screen.getByRole("button", { name: /Region/ }));
-    expect(onSelect).toHaveBeenCalledWith(
-      expect.objectContaining({
-        fullToken: "{{ var::app::REGION }}",
-        name: "REGION",
-      }),
-    );
+  it("Escape closes the card without committing", () => {
+    const onChange = vi.fn();
+    render(<VariablePicker groups={GROUPS} value="stays" onChange={onChange} />);
+    fireEvent.click(browse());
+    expect(options()).toHaveLength(2);
+    fireEvent.keyDown(browse(), { key: "Escape" });
+    expect(options()).toHaveLength(0);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("shows resolved values - masked for secrets, rose when missing", () => {
-    const resolve = vi.fn((v) =>
-      v.name === "KEY"
-        ? { state: "resolved" as const, value: v.value ?? "" }
-        : { state: "missing" as const, value: "" },
-    );
-    render(
-      <VariablePicker groups={GROUPS} onSelect={() => {}} resolve={resolve} />,
-    );
-    // Secrets never print their value.
-    expect(screen.getByText("••••••")).toBeInTheDocument();
-    const missing = screen.getByText("—");
-    expect(missing.className.split(" ")).toContain("text-rose-500");
-  });
-
-  it("says so when there are no groups at all", () => {
-    render(<VariablePicker groups={[]} onSelect={() => {}} />);
-    expect(screen.getByText("No variables available.")).toBeInTheDocument();
-  });
-
-  it("closes from the header button", () => {
-    const onClose = vi.fn();
-    render(
-      <VariablePicker groups={GROUPS} onSelect={() => {}} onClose={onClose} />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(onClose).toHaveBeenCalled();
-  });
-
-  it("Escape closes when the search box is empty, and defers to its clear otherwise", async () => {
-    const onClose = vi.fn();
-    render(
-      <VariablePicker groups={GROUPS} onSelect={() => {}} onClose={onClose} />,
-    );
-    fireEvent.keyDown(screen.getByText("Insert variable"), {
-      key: "Escape",
-    });
-    expect(onClose).toHaveBeenCalledTimes(1);
-    onClose.mockClear();
-    fireEvent.change(search(), { target: { value: "REGION" } });
-    // Wait for the debounced onSearch to land in the picker's own state -
-    // the input's value runs ahead of it.
-    await waitFor(() =>
-      expect(screen.queryByText("API key")).not.toBeInTheDocument(),
-    );
-    // Text in the box: Escape belongs to SearchBar's clear, not to us.
-    fireEvent.keyDown(screen.getByText("Insert variable"), {
-      key: "Escape",
-    });
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("prefills from initialSearch", () => {
-    render(
-      <VariablePicker
-        groups={GROUPS}
-        initialSearch="KEY"
-        onSelect={() => {}}
-      />,
-    );
-    expect(search().getAttribute("value")).toBe("KEY");
-    expect(screen.getByText("API key")).toBeInTheDocument();
-    expect(screen.queryByText("Region")).not.toBeInTheDocument();
-  });
-
-  it("localises title, close and empty text", () => {
-    render(
-      <I18nProvider locales={{}} locale="de" detect={false} storageKey={null}>
-        <VariablePicker
-          groups={GROUPS}
-          onSelect={() => {}}
-          onClose={() => {}}
-        />
-      </I18nProvider>,
-    );
-    expect(screen.getByText("Variable einfügen")).toBeInTheDocument();
+  it("the listbox ids chain: combobox → controls → listbox → options", () => {
+    render(<VariablePicker groups={GROUPS} value="" />);
+    fireEvent.click(browse());
+    expect(browse().getAttribute("aria-controls")).toBe("vp-list");
     expect(
-      screen.getByRole("button", { name: "Schließen" }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: /Vault/ }));
-    expect(screen.getByText("Keine vault-Variablen.")).toBeInTheDocument();
+      document.querySelector('#vp-list[role="listbox"]'),
+    ).not.toBeNull();
+    expect(options()[0].id).toBe("vp-list-option-0");
   });
 });
 
-describe("VariablePicker — optionHoverTone (popup row wash)", () => {
-  const GROUPS: SmartVariableGroup[] = [
-    {
-      id: "app",
-      label: "App",
-      variables: [{ key: "REGION", label: "Region", value: "eu-west-1" }],
-    },
-  ];
-  const row = () => screen.getByRole("button", { name: /Region/ });
-
-  it("unconfigured rows wear the neutral constant, nothing toned", () => {
-    render(<VariablePicker groups={GROUPS} onSelect={() => {}} />);
-    const classes = row().className.split(" ");
-    expect(classes).toEqual(
-      expect.arrayContaining(POPUP_ROW_WASH.hover.split(" ")),
-    );
-    expect(row().className).not.toMatch(/-500\/15/);
+describe("VariablePicker (field family)", () => {
+  it("disables everything, caret included", () => {
+    render(<VariablePicker groups={GROUPS} value="locked" disabled />);
+    expect(browse().hasAttribute("disabled")).toBe(true);
+    expect(
+      screen.queryByRole("button", { name: "Clear" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("optionHoverTone paints the row under the pointer", () => {
+  it("localises placeholder and browse", () => {
     render(
-      <VariablePicker
-        groups={GROUPS}
-        optionHoverTone="rose"
-        onSelect={() => {}}
-      />,
-    );
-    expect(row().className.split(" ")).toEqual(
-      expect.arrayContaining([
-        "hover:bg-rose-500/15",
-        "dark:hover:bg-rose-500/20",
-      ]),
+      <I18nProvider locales={{}} locale="de" detect={false} storageKey={null}>
+        <VariablePicker groups={GROUPS} />
+      </I18nProvider>,
     );
     expect(
-      row().className.split(" ").filter((c) => c.startsWith("hover:bg-")).length,
-    ).toBe(1);
-  });
-
-  it('"selected" follows the effective row tone', () => {
-    const plain = render(
-      <VariablePicker groups={GROUPS} optionHoverTone="selected" onSelect={() => {}} />,
-    );
-    expect(row().className.split(" ")).toEqual(
-      expect.arrayContaining([
-        "hover:bg-blue-500/15",
-        "dark:hover:bg-blue-500/20",
-      ]),
-    );
-    plain.unmount();
-    // Per-group colour rides the badge and the tab; `optionHoverTone` is the
-    // caller overruling on purpose, so the row wash follows the group hue.
-    render(
-      <VariablePicker
-        groups={[{ ...GROUPS[0], tone: "violet" }]}
-        optionHoverTone="selected"
-        onSelect={() => {}}
-      />,
-    );
-    expect(row().className.split(" ")).toEqual(
-      expect.arrayContaining([
-        "hover:bg-violet-500/15",
-        "dark:hover:bg-violet-500/20",
-      ]),
-    );
+      screen.getByText("Wert eingeben oder Variable auswählen…"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Variablen durchsuchen" }),
+    ).toBeInTheDocument();
   });
 });

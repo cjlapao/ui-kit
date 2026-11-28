@@ -75,6 +75,8 @@ import {
   Textarea,
   Toggle,
   Tree,
+  VariableMenu,
+  VariablePicker,
 } from "../components";
 import Panel from "../components/Panel";
 import { Table } from "../components/Table";
@@ -286,6 +288,28 @@ const FIXTURES: Fixture[] = [
       />
     ),
   },
+  {
+    name: "VariablePicker (field, ref value)",
+    render: () => (
+      <VariablePicker
+        groups={[
+          { id: "app", label: "App", variables: [{ key: "REGION", value: "x" }] },
+        ]}
+        value="{{ var::app::REGION }}"
+      />
+    ),
+  },
+  {
+    name: "VariableMenu (card)",
+    render: () => (
+      <VariableMenu
+        groups={[
+          { id: "app", label: "App", variables: [{ key: "REGION", value: "x" }] },
+        ]}
+        onSelect={noop}
+      />
+    ),
+  },
   { name: "DatePicker (closed)", render: () => <DatePicker value={undefined} onChange={noop} /> },
   {
     name: "Tree (items, labelled)",
@@ -422,6 +446,12 @@ const FIXTURES: Fixture[] = [
     ),
   },
   { name: "InfoRow (label, value)", render: () => <InfoRow label="Region" value="us-east-1" /> },
+  {
+    name: "InfoRow (pill value)",
+    render: () => (
+      <InfoRow label="State" value="current" showAsPill pillTone="emerald" />
+    ),
+  },
   {
     name: "DetailItemCard (title, description)",
     render: () => <DetailItemCard title="CPU" description="42% average" />,

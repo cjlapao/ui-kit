@@ -841,6 +841,11 @@ export {
   type VariablePickerProps,
 } from "./VariablePicker";
 export {
+  default as VariableMenu,
+  filterGroupVariables,
+  type VariableMenuProps,
+} from "./VariableMenu";
+export {
   default as KeyValueArrayField,
   type KeyValueArrayFieldProps,
   type KeyValueArrayFieldVariant,

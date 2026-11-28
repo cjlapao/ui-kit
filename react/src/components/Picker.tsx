@@ -1,17 +1,10 @@
-import React, {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import classNames from "classnames";
 import { ScrollArea } from "./ScrollArea";
 import { useFieldRow } from "../contexts/FieldRowContext";
 import { useMenuPopupZIndex } from "../contexts/MenuPopupContext";
+import { useAnchoredPopupPosition } from "../hooks/useAnchoredPopupPosition";
 import { useKitT } from "../i18n";
 import Pill from "./Pill";
 import Panel from "./Panel";
@@ -90,52 +83,16 @@ const toneTokens: Record<
   }
 >;
 
-// ── Shared positioning helpers (mirrors DropdownMenu) ─────────────────────────
-
-type RectBounds = {
-  top: number;
-  right: number;
-  bottom: number;
-  left: number;
-  width: number;
-  height: number;
-};
-
-const viewportBounds = (): RectBounds => ({
-  top: 0,
-  left: 0,
-  right: window.innerWidth,
-  bottom: window.innerHeight,
-  width: window.innerWidth,
-  height: window.innerHeight,
-});
-
-// The boundary is the viewport, full stop - the same finding the DatePicker's
-// overlay hook documents: this dropdown is a PORTALED popup, a <body> child,
-// so nothing in the field's clipping chain (a scrollable Panel, a modal's
-// overflow container) can clip it. Walking that chain and clamping against it
-// only pretended the popup had to stay inside - inside a panel host it
-// parked the popup over the field instead of below it. The chain walk was an
-// in-flow idiom (DropdownMenu keeps it for exactly that reason); a portal has
-// no chain to honour.
-
-const resolveZIndex = (anchor: HTMLElement): number => {
-  let node: HTMLElement | null = anchor;
-  let highest: number | null = null;
-  while (node && node !== document.body) {
-    const z = getComputedStyle(node).zIndex;
-    if (z && z !== "auto") {
-      const n = Number(z);
-      if (Number.isFinite(n))
-        highest = highest === null ? n : Math.max(highest, n);
-    }
-    node = node.parentElement;
-  }
-  return Math.max(1, (highest ?? 20) + 1);
-};
+// The popup's viewport clamp and z-ladder live in `useAnchoredPopupPosition`
+// - the shared hook that grew from this file's own copy of that math, and
+// which `Combobox`/`Table` already ride. The boundary is the viewport, full
+// stop: this dropdown is a PORTALED popup, a <body> child, so nothing in the
+// field's clipping chain (a scrollable Panel, a modal's overflow container)
+// can clip it, and clamping against that chain only pretends the popup had
+// to stay inside - inside a panel host it parks the popup over the field
+// instead of below it.
 
 const PORTAL_ROOT = typeof document !== "undefined" ? document.body : null;
-const MAX_DROPDOWN_HEIGHT = 280;
 
 // ── Public types ──────────────────────────────────────────────────────────────
 
@@ -364,9 +321,6 @@ const Picker: React.FC<PickerProps> = ({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [filterActive, setFilterActive] = useState(true);
-  const [style, setStyle] = useState<React.CSSProperties>();
-  const [computedMaxHeight, setComputedMaxHeight] =
-    useState(MAX_DROPDOWN_HEIGHT);
   // Highlighted option for keyboard navigation (ArrowUp/Down, Home/End,
   // Enter) — -1 = none. Announced through the search input's
   // aria-activedescendant (combobox pattern).
@@ -476,106 +430,17 @@ const Picker: React.FC<PickerProps> = ({
 
   // ── Portal positioning ────────────────────────────────────────────────────
 
-  const updatePosition = useCallback(() => {
-    if (!open || !triggerRef.current || !dropdownRef.current) return;
-
-    const anchorRect = triggerRef.current.getBoundingClientRect();
-    const menuRect = dropdownRef.current.getBoundingClientRect();
-    // `getBoundingClientRect` reports the transformed box; the popup is
-    // measured mid-animation too, so prefer the honest layout size (the
-    // DatePicker's hook learned this the same way).
-    const menuWidth = dropdownRef.current.offsetWidth || menuRect.width;
-    const menuHeight = dropdownRef.current.offsetHeight || menuRect.height;
-    const boundary = viewportBounds();
-    const zIndex = Math.max(resolveZIndex(triggerRef.current), menuPopupZ ?? 0);
-    const offset = 4;
-    const minMargin = 8;
-
-    const computedWidth = Math.min(
-      Math.max(anchorRect.width, menuWidth),
-      boundary.width - minMargin * 2,
-    );
-    const computedHeight = menuHeight;
-
-    const belowTop = anchorRect.bottom + offset;
-    const aboveTop = anchorRect.top - offset - computedHeight;
-
-    const overflowFor = (top: number) =>
-      Math.max(0, boundary.top + minMargin - top) +
-      Math.max(0, top + computedHeight - (boundary.bottom - minMargin));
-
-    const isTopSide = overflowFor(aboveTop) < overflowFor(belowTop);
-    const rawTop = isTopSide ? aboveTop : belowTop;
-    const clampedTop = Math.min(
-      Math.max(rawTop, boundary.top + minMargin),
-      Math.max(
-        boundary.top + minMargin,
-        boundary.bottom - computedHeight - minMargin,
-      ),
-    );
-
-    const availableSpace = isTopSide
-      ? Math.max(120, anchorRect.top - offset - (boundary.top + minMargin))
-      : Math.max(120, boundary.bottom - minMargin - belowTop);
-    const nextMaxHeight = Math.min(MAX_DROPDOWN_HEIGHT, availableSpace);
-
-    const startLeft = anchorRect.left;
-    const clampedLeft = Math.min(
-      Math.max(startLeft, boundary.left + minMargin),
-      Math.max(
-        boundary.left + minMargin,
-        boundary.right - computedWidth - minMargin,
-      ),
-    );
-
-    setComputedMaxHeight(Math.max(120, nextMaxHeight));
-    setStyle({
-      position: "fixed",
-      top: clampedTop,
-      left: clampedLeft,
-      width: computedWidth,
-      zIndex,
-    });
-  }, [open, menuPopupZ]);
-
-  useLayoutEffect(() => {
-    updatePosition();
-  }, [updatePosition]);
-
-  useEffect(() => {
-    if (!open) {
-      setStyle(undefined);
-      return;
-    }
-
-    let frame = 0;
-    const schedule = () => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        updatePosition();
-        frame = 0;
-      });
-    };
-
-    window.addEventListener("resize", schedule);
-    window.addEventListener("scroll", schedule, true);
-    const ro =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(schedule)
-        : undefined;
-    if (ro) {
-      if (triggerRef.current) ro.observe(triggerRef.current);
-      if (dropdownRef.current) ro.observe(dropdownRef.current);
-    }
-    schedule();
-
-    return () => {
-      if (frame) cancelAnimationFrame(frame);
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("scroll", schedule, true);
-      ro?.disconnect();
-    };
-  }, [open, updatePosition]);
+  // The kit's shared viewport clamp — the math this file used to carry as a
+  // local copy, now extracted and shared with `Combobox`/`Table`. The "stack"
+  // z-ladder and the SideMenu popup floor are exactly what that local math
+  // computed; the migration moved the code, not the behaviour.
+  const { style, maxHeight: computedMaxHeight } = useAnchoredPopupPosition({
+    open,
+    anchorRef: triggerRef,
+    popupRef: dropdownRef,
+    zIndexLadder: "stack",
+    zIndexFloor: menuPopupZ ?? 0,
+  });
 
   // ── Click-outside & Escape ────────────────────────────────────────────────
 

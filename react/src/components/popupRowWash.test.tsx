@@ -23,7 +23,7 @@ import Combobox from "./Combobox";
 import DropdownMenu, { type DropdownMenuOption } from "./DropdownMenu";
 import Picker from "./Picker";
 import TagPicker, { type TagPickerItem } from "./TagPicker";
-import { VariablePicker } from "./VariablePicker";
+import { VariableMenu } from "./VariableMenu";
 import { POPUP_ROW_WASH } from "../theme/Theme";
 import type { SmartVariableGroup } from "../types/Variables";
 
@@ -179,9 +179,11 @@ const ROWS: Row[] = [
     every: false,
   },
   {
-    name: "VariablePicker",
+    // The variable card, now that `VariableMenu` is the card and
+    // `VariablePicker` the field that wears it.
+    name: "VariableMenu",
     draw: () => (
-      <VariablePicker
+      <VariableMenu
         groups={GROUPS}
         onSelect={vi.fn()}
         variant="simple"

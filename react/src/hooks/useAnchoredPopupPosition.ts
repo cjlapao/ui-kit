@@ -36,7 +36,19 @@ const viewportBounds = (): RectBounds => ({
   height: window.innerHeight,
 });
 
-const resolveZIndex = (anchor: HTMLElement): number => {
+/**
+ * The kit's two z-ladders, kept exactly as each family has always computed
+ * them so migrating a component never moves its popup's layer:
+ * - `"layer"` — `(highest ?? 0) + 20`. The popup joins the anchor's layer
+ *   plus a fixed page above it. `Combobox`/`Table` were born on this.
+ * - `"stack"` — `Math.max(1, (highest ?? 20) + 1)`. One step above the
+ *   highest z on the chain, so a popup never out-ranks a modal three
+ *   parents up by a whole twenty. `Picker`/`TagPicker` were written against
+ *   this ladder; they migrate here, not the other way around.
+ */
+type ZIndexLadder = "layer" | "stack";
+
+const resolveZIndex = (anchor: HTMLElement, ladder: ZIndexLadder): number => {
   let node: HTMLElement | null = anchor;
   let highest: number | null = null;
   while (node && node !== document.body) {
@@ -50,7 +62,7 @@ const resolveZIndex = (anchor: HTMLElement): number => {
   }
   // A portal leaves its anchor's stacking context behind, so the popup has
   // to carry the highest z-index on the anchor's chain with it.
-  return (highest ?? 0) + 20;
+  return ladder === "stack" ? Math.max(1, (highest ?? 20) + 1) : (highest ?? 0) + 20;
 };
 
 export interface AnchoredPopupPosition {
@@ -68,6 +80,9 @@ export const useAnchoredPopupPosition = ({
   popupRef,
   maxHeight: maxHeightCap = 280,
   matchAnchorWidth = true,
+  zIndexLadder = "layer",
+  zIndexFloor,
+  heightWhenUnmeasured,
 }: {
   open: boolean;
   anchorRef: RefObject<HTMLElement | null>;
@@ -76,6 +91,20 @@ export const useAnchoredPopupPosition = ({
   maxHeight?: number;
   /** Grow to the anchor's width when the anchor is wider (fields do). */
   matchAnchorWidth?: boolean;
+  /** The z computation the component has always used — see `ZIndexLadder`. */
+  zIndexLadder?: ZIndexLadder;
+  /**
+   * Never sit below this z-index — the SideMenu popup tier. `Picker` reads
+   * `useMenuPopupZIndex()` and passes it through, keeping popups out of the
+   * page content column when anchored inside the (z-less) docked aside.
+   */
+  zIndexFloor?: number;
+  /**
+   * Height to assume for the flip decision while the popup has no measured
+   * height yet (TagPicker opens above on a tight bottom edge, conservatively).
+   * Unset measures honestly (0 until the first layout).
+   */
+  heightWhenUnmeasured?: number;
 }): AnchoredPopupPosition => {
   const [style, setStyle] = useState<CSSProperties | undefined>(undefined);
   const [contentMaxHeight, setContentMaxHeight] = useState(maxHeightCap);
@@ -90,7 +119,9 @@ export const useAnchoredPopupPosition = ({
     const menuWidth = popupRef.current.offsetWidth || menuRect.width;
     const menuHeight = popupRef.current.offsetHeight || menuRect.height;
     const boundary = viewportBounds();
-    const zIndex = resolveZIndex(anchorRef.current);
+    const zBase = resolveZIndex(anchorRef.current, zIndexLadder);
+    const zIndex =
+      zIndexFloor != null ? Math.max(zBase, zIndexFloor) : zBase;
     const offset = 4;
     const minMargin = 8;
 
@@ -98,7 +129,10 @@ export const useAnchoredPopupPosition = ({
       Math.max(matchAnchorWidth ? anchorRect.width : 0, menuWidth),
       boundary.width - minMargin * 2,
     );
-    const computedHeight = menuHeight;
+    // An unmeasured popup is not a zero-height one: callers that flip
+    // conservatively pass the cap, callers that measure honestly pass
+    // nothing and take 0 until the first real layout.
+    const computedHeight = menuHeight || heightWhenUnmeasured || 0;
 
     const belowTop = anchorRect.bottom + offset;
     const aboveTop = anchorRect.top - offset - computedHeight;
@@ -139,7 +173,16 @@ export const useAnchoredPopupPosition = ({
       width: computedWidth,
       zIndex,
     });
-  }, [open, anchorRef, popupRef, maxHeightCap, matchAnchorWidth]);
+  }, [
+    open,
+    anchorRef,
+    popupRef,
+    maxHeightCap,
+    matchAnchorWidth,
+    zIndexLadder,
+    zIndexFloor,
+    heightWhenUnmeasured,
+  ]);
 
   useLayoutEffect(() => {
     updatePosition();

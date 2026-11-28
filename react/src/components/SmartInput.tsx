@@ -10,7 +10,7 @@ import React, {
 import classNames from "classnames";
 import { createPortal } from "react-dom";
 import IconButton from "./IconButton";
-import { VariablePicker } from "./VariablePicker";
+import { VariableMenu } from "./VariableMenu";
 import { SmartValueParts, type SmartViewMode } from "./SmartVariableParts";
 import { useKitT } from "../i18n";
 import { useFieldRow } from "../contexts/FieldRowContext";
@@ -588,7 +588,7 @@ export const SmartInput: React.FC<SmartInputProps> = ({
               zIndex: 9999,
             }}
           >
-            <VariablePicker
+            <VariableMenu
               groups={groups}
               resolve={resolver}
               tone={tone}

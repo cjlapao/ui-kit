@@ -592,6 +592,10 @@ export const PT_KIT_CATALOG: MessageCatalog = {
       searchPlaceholder: "Buscar variáveis...",
       noVariables: "Nenhuma variável disponível.",
       close: "Fechar",
+      placeholder: "Introduza um valor ou escolha uma variável…",
+      loading: "A carregar variáveis…",
+      clear: "Limpar",
+      browse: "Explorar variáveis",
     },
     dynamicformfield: {
       helpTitle: "O que é isto?",

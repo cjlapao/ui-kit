@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useRef } from "react";
 import MDEditor, { commands } from "@uiw/react-md-editor";
 import classNames from "classnames";
-import { VariablePicker } from "./VariablePicker";
+import { VariableMenu } from "./VariableMenu";
 import { createPortal } from "react-dom";
 import {
   SMART_VAR_REGEX,
@@ -388,7 +388,7 @@ const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     [],
   );
 
-  // `VariablePicker` is group-driven now. This editor still takes the older
+  // `VariableMenu` is group-driven. This editor still takes the older
   // `globalParameters` / `serviceNames` props, so they are adapted here.
   const pickerGroups = useMemo(
     () =>
@@ -482,7 +482,7 @@ const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
               zIndex: 9999,
             }}
           >
-            <VariablePicker
+            <VariableMenu
               onSelect={handleSelectVariable}
               onClose={() => setShowPicker(false)}
               groups={pickerGroups}
