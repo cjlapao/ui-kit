@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **78 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 78 on the engine · 58 legacy `PlaygroundPanel` · 1 inline · 6 without one.
-- Standard sections: API 91 · Screen reader 84 · Keyboard 84 · i18n 83.
-- Honest controls: 0 pages still wear a source citation as a control's label · 10 pages print a default the props do not document.
-- Tests: 78 pages have one · examples missing on 8 pages.
+- **143 pages** in the side menu, **79 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 79 on the engine · 57 legacy `PlaygroundPanel` · 1 inline · 6 without one.
+- Standard sections: API 92 · Screen reader 85 · Keyboard 85 · i18n 84.
+- Honest controls: 0 pages still wear a source citation as a control's label · 11 pages print a default the props do not document.
+- Tests: 79 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/24 done
 
@@ -196,7 +196,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Dynamic Form Field](dynamic-form-field/DynamicFormFieldPage.tsx) | `dynamic-form-field` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 3 | `dynamicFormFieldPreview.test.tsx` `dynamicFormFieldSnippet.test.ts` |
 | ✅ | [Combobox](combobox/ComboboxPage.tsx) | `combobox` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 5 | `comboboxPreview.test.tsx` `comboboxSnippet.test.ts` |
 
-### Data — 14/31 done
+### Data — 15/31 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -214,7 +214,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Color Swatches](color-swatches/ColorSwatchesPage.tsx) | `color-swatches` | 🟢 engine | 12 fields | ✅ | ✅ | ✅ | ✅ | 5 | `colorSwatchesPreview.test.tsx` `colorSwatchesSnippet.test.ts` |
 | ✅ | [Custom Color Swatches](custom-color-swatches/CustomColorSwatchesPage.tsx) | `custom-color-swatches` | 🟢 engine | 15 fields | ✅ | ✅ | ✅ | ✅ | 5 | `customColorSwatchesPreview.test.tsx` `customColorSwatchesSnippet.test.ts` |
 | ✅ | [Avatar Group](avatar-group/AvatarGroupPage.tsx) | `avatar-group` | 🟢 engine | 9 fields | ✅ | ✅ | ✅ | ✅ | 6 | `avatarGroupSnippet.test.ts` |
-| ☐ | [Breakdown Card](breakdown-card/BreakdownCardPage.tsx) | `breakdown-card` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 2 | — |
+| ✅ | [Breakdown Card](breakdown-card/BreakdownCardPage.tsx) | `breakdown-card` | 🟢 engine | 15 fields · ⚠ 3 default | ✅ | ✅ | ✅ | ✅ | 5 | `breakdownCardPreview.test.tsx` `breakdownCardSnippet.test.ts` |
 | ☐ | [Chat](chat/ChatPage.tsx) | `chat` | 🔴 none | — | ⬜ | ⬜ | ⬜ | ⬜ | 4 | — |
 | ☐ | [Activity Feed](activity-feed/ActivityFeedPage.tsx) | `activity-feed` | 🟡 panel | — | ✅ | ⬜ | ⬜ | ⬜ | 4 | — |
 | ☐ | [Infinite Scroll Panel](infinite-scroll-panel/InfiniteScrollPanelPage.tsx) | `infinite-scroll-panel` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 3 | — |
