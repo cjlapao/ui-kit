@@ -1,7 +1,24 @@
-import React from "react";
+import {
+  A11ySection,
+  A11yTopic,
+  C,
+  Kbd,
+  KeyboardSupportTable,
+  PropsTable,
+} from "../../shared/A11ySections";
 import { PageHeader } from "../../shared/PageHeader";
 import { ExampleCard } from "../../shared/ExampleCard";
 import { WorkflowTrackerPlayground } from "./WorkflowTrackerPlayground";
+import {
+  WORKFLOW_ACTION_PROPS,
+  WORKFLOW_DATA_PROPS,
+  WORKFLOW_LABEL_PROPS,
+  WORKFLOW_PART_PROPS,
+  WORKFLOW_PROPS_TITLE,
+  WORKFLOW_STEP_PROPS,
+  WORKFLOW_SUBSTEP_PROPS,
+  WORKFLOW_TRACKER_PROPS,
+} from "./workflowTrackerFixture";
 import VendorOnboarding from "./examples/VendorOnboarding";
 import vendorOnboardingCode from "./examples/VendorOnboarding.tsx?raw";
 import ReleasePipeline from "./examples/ReleasePipeline";
@@ -18,90 +35,248 @@ import LockedStages from "./examples/LockedStages";
 import lockedStagesCode from "./examples/LockedStages.tsx?raw";
 import SubStepCap from "./examples/SubStepCap";
 import subStepCapCode from "./examples/SubStepCap.tsx?raw";
-import { PropsTable } from "../../shared/A11ySections";
 
-export const WorkflowTrackerPage: React.FC = () => (
+export const WorkflowTrackerPage = () => (
   <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
     <PageHeader
       name="Workflow Tracker"
-      description="A pipeline tracker driven by one data object: a status timeline rail, a detail panel for the active step with sub-steps, a scrollable details card under it for caller-supplied content, quick-action buttons for gate-type steps, and roll-up cards for progress, flagged and skipped steps. Usable as a whole or panel-by-panel through the standalone parts."
+      description="A pipeline in one object. Hand it an array of steps and it derives everything else — the percentage, the four tallies, the sub-step counters, the flagged and skipped roll-ups — so there is no second copy of the truth to keep in sync. What it draws is a status timeline rail, the active step&rsquo;s card with its sub-step table, a card beneath for whatever the caller attaches as details, and quiet buttons for the steps that gate something. Three props decide how much of that is real: rows are only buttons when the page says what selecting one does, sub-steps are only buttons when it says what selecting one of those does, and an action is only ever a button once it knows what pressing it would achieve. Without them the tracker is a read-only view of a pipeline, which is what most of them are."
     />
+
     <WorkflowTrackerPlayground />
-    <section className="flex flex-col gap-5">
-      <h2 className="text-xs font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">
-        Examples
-      </h2>
-      <ExampleCard
-        title="Vendor onboarding"
-        description="The bundled sampleWorkflow: a live pipeline with a blocked step, an attention flag and an in-progress step whose sub-steps fill the detail panel. Rows are buttons — the parent owns `data.activeStepId`."
-        code={vendorOnboardingCode}
-        filename="VendorOnboarding.tsx"
-      >
-        <VendorOnboarding />
-      </ExampleCard>
-      <ExampleCard
-        title="Release pipeline"
-        description="The same data shape in another domain — a CI release pipeline with running sub-steps, a skipped stage, an attention flag and a blocked approval."
-        code={releasePipelineCode}
-        filename="ReleasePipeline.tsx"
-      >
-        <ReleasePipeline />
-      </ExampleCard>
-      <ExampleCard
-        title="Step details card"
-        description="A step's `details` node renders in its own card below the step card, framed by the tracker and wrapped in a `ScrollArea`. The `approve` gate uses `actions` + `onStepAction` for its Approve/Decline quick actions — quiet `xs` soft buttons in the rail row and the step card header. `fillHeight` (see the playground) stretches the details card to the viewport bottom so the page never scrolls."
-        code={detailsCardCode}
-        filename="DetailsCard.tsx"
-      >
-        <DetailsCard />
-      </ExampleCard>
-      <ExampleCard
-        title="Composable parts"
-        description="The composite is a layout of three parts the kit also exports on its own: `WorkflowTrackerRail`, `WorkflowTrackerStepDetails` and `WorkflowTrackerDetails`. Each derives from the same `data` object and stays stateless — one parent-owned `activeStepId` keeps them in sync wherever they are drawn."
-        code={composablePartsCode}
-        filename="ComposableParts.tsx"
-      >
-        <ComposableParts />
-      </ExampleCard>
-      <ExampleCard
-        title="Collapsible standalone rail"
-        description="Use `collapsible` for an animated compact rail, with `defaultCollapsed` for internal state or `collapsed` + `onCollapsedChange` for controlled state. `fillHeight` fills a parent with a defined height and scrolls the timeline internally. Set `style.width` to customize the expanded width. Select a status node in either mode to update the details. `renderStepPopover(step)` supplies custom hover/focus content when collapsed; `stepPopoverProps` customizes its presentation. `renderControls={({ collapsed }) => ...}` adds a separately scrolling footer below the steps, with compact and expanded layouts. Put its heading in `renderControlsHeader` so the title stays fixed above the scrolling content. In a height-constrained rail it starts at 30% of the steps/footer space. Enable `footerResizable` to drag the divider or resize with ArrowUp/ArrowDown, Home and End. Use `defaultFooterHeight` for initial sizing, or `footerHeight` + `onFooterHeightChange` for controlled percentages (10–80). Without fillHeight the sections keep their natural document flow. The compact header retains the progress percentage. Set side='left' or side='right' to round the content-facing corners, mirror the toggle and place step popovers toward the body; corner sets the radius. Compact status tiles highlight only on hover and use smaller, flat status icons."
-        code={collapsibleRailCode}
-        filename="CollapsibleRail.tsx"
-      >
-        <CollapsibleRail />
-      </ExampleCard>
-      <ExampleCard
-        title="Capped sub-steps"
-        description="`maxVisibleSubSteps` caps the rail's nested box; the rest fold away behind `subStepLoadMode`. `scroll` (default) turns the box into a `ScrollArea` capped at the height of the first page — the kit's shared infinite-scroll watch reveals the next rows as you near the fold, so the rail never grows. `button` reveals one page per click behind a counting `Show N more` / `Show less` tail. `subStepOrder` decides which end the first page keeps: `reverse` (default) opens on the newest tail and reveals the past (scroll up / Show more), `forward` opens on the oldest head and reveals the future. Labels truncate to one line. The step detail panel's table is never capped."
-        code={subStepCapCode}
-        filename="SubStepCap.tsx"
-      >
-        <SubStepCap />
-      </ExampleCard>
-      <ExampleCard
-        title="States"
-        description="Empty steps show the built-in placeholder; `loading` swaps the rail and cards for skeletons."
-        code={statesCode}
-        filename="States.tsx"
-      >
-        <States />
-      </ExampleCard>
-      <ExampleCard title="Lock future stages" description="disableFutureSteps prevents not_started stages from being selected or previewed. step.disabled explicitly locks any stage. Neither responds to hover or keyboard focus, in expanded or collapsed mode."
-        code={lockedStagesCode} filename="LockedStages.tsx"><LockedStages /></ExampleCard>
-    </section>
-    <PropsTable props={[
-      { name: "renderControlsHeader", type: "({ collapsed }) => ReactNode", description: "WorkflowTrackerRail: render a fixed footer title or header above the controls scroll area. Header and controls receive the same collapse state; only renderControls content scrolls." },
-      { name: "footerResizable", type: "boolean", default: "false", description: "WorkflowTrackerRail: enable a pointer- and keyboard-accessible horizontal separator between the steps and renderControls footer. Requires fillHeight (or cardScrollable in a constrained layout) and footer content." },
-      { name: "defaultFooterHeight / footerHeight / onFooterHeightChange", type: "number / number / (percent: number) => void", default: "30 / uncontrolled", description: "Footer share of available steps/footer height, in percent. Bounded to 10–80 so both independently scrolling sections remain usable. Controlled sizing can reset or persist the user's choice. Collapse and loading preserve footer content and size." },
-      { name: "footerLabel / footerResizeLabel", type: "string", default: "Workflow footer / Resize workflow footer", description: "WorkflowTrackerRail: accessible names for the footer scroll region and resizing separator." },
-      { name: "disableFutureSteps", type: "boolean", default: "false", description: "WorkflowTracker and WorkflowTrackerRail: disable stages with normalized status not_started. Running, completed, skipped, blocked and attention stages remain available unless explicitly disabled." },
-      { name: "step.disabled", type: "boolean", default: "false", description: "Disable an individual stage regardless of status. Disables rail selection, hover/focus previews and rail quick actions. The status remains visible; controlled activeStepId is not changed." },
-      { name: "maxVisibleSubSteps", type: "number", default: "all", description: "WorkflowTracker and WorkflowTrackerRail: sub-steps the rail's nested box shows before the rest fold away. Unset, or set past the count, every sub-step renders. The step detail panel's table is never capped." },
-      { name: "subStepLoadMode", type: '"scroll" | "button"', default: '"scroll"', description: 'How rows past maxVisibleSubSteps are revealed. "scroll" caps the nested box at the height of the first page and scrolls inside a ScrollArea, the shared infinite-scroll watch revealing the next rows near the fold (it degrades to the button without an IntersectionObserver). "button" reveals one page per click behind a Show N more / Show less tail, localized via the showMore/showLess labels — showMore carries a {count} placeholder.' },
-      { name: "subStepOrder", type: '"reverse" | "forward"', default: '"reverse"', description: 'Which end of the list the first page keeps. "reverse" is the live-tail reading: the newest sub-steps stay visible, the box opens at the bottom, and both tails reveal the past (scroll up / Show more); rows appended by a live run keep the reader pinned at the bottom. "forward" is the chronological reading — the oldest head first, tails revealing the future.' },
-      { name: "raisedSurface", type: "boolean", default: "false", description: "Forwards to each card's Panel — forces at least the first nested-panels depth step, so a tinted card stays visible on a matching background (the tinted-card-on-matching-background fix). See Panel's `raisedSurface`." },
-    ]} />
+
+    <PropsTable title={WORKFLOW_PROPS_TITLE} props={WORKFLOW_TRACKER_PROPS} />
+    <PropsTable title="The one object the whole family reads" props={WORKFLOW_DATA_PROPS} />
+    <PropsTable title="One step" props={WORKFLOW_STEP_PROPS} />
+    <PropsTable title="One sub-step" props={WORKFLOW_SUBSTEP_PROPS} />
+    <PropsTable title="One quick action" props={WORKFLOW_ACTION_PROPS} />
+    <PropsTable title="Every string the tracker says out loud" props={WORKFLOW_LABEL_PROPS} />
+    <PropsTable title="The parts, and the knobs only the standalone rail has" props={WORKFLOW_PART_PROPS} />
+
+    <ExampleCard
+      title="Vendor onboarding"
+      description="The bundled sampleWorkflow: a live pipeline with a blocked step, an attention flag and an in-progress step whose sub-steps fill the detail panel. Rows are buttons — the parent owns `data.activeStepId`, so selecting a step is a state the page keeps and hands back, not one the tracker grows."
+      code={vendorOnboardingCode}
+      filename="VendorOnboarding.tsx"
+    >
+      <VendorOnboarding />
+    </ExampleCard>
+    <ExampleCard
+      title="Release pipeline"
+      description="The same data shape in another domain — a CI pipeline with running sub-steps, a skipped stage, an attention flag and a blocked approval. Nothing in the component knows what a release is: `eyebrow`, `title` and every step label are the caller&rsquo;s words, and the layout is the same one the onboarding view uses."
+      code={releasePipelineCode}
+      filename="ReleasePipeline.tsx"
+    >
+      <ReleasePipeline />
+    </ExampleCard>
+    <ExampleCard
+      title="Step details card"
+      description="A step&rsquo;s `details` node renders in its own card below the step card, framed by the tracker and wrapped in a `ScrollArea` whose accessible name comes from `labels.details`. The tracker supplies the frame and nothing inside it, so the node keeps its own headings, lists and padding — and when a step has no details there is no card at all, not an empty shell. The `approve` gate shows why `actions` need `onStepAction`: without the callback there is no Approve or Decline to click."
+      code={detailsCardCode}
+      filename="DetailsCard.tsx"
+    >
+      <DetailsCard />
+    </ExampleCard>
+    <ExampleCard
+      title="Composable parts"
+      description="The composite is a layout of parts the kit also exports on its own: `WorkflowTrackerRail`, `WorkflowTrackerStepDetails`, `WorkflowTrackerDetails` and `WorkflowTrackerRollups`. Each derives from the same `data` object and stays stateless, so one parent-owned `activeStepId` keeps them in sync wherever they are drawn — side by side here, or a rail in a sidebar and the rest in the page body."
+      code={composablePartsCode}
+      filename="ComposableParts.tsx"
+    >
+      <ComposableParts />
+    </ExampleCard>
+    <ExampleCard
+      title="Collapsible standalone rail"
+      description="The rail on its own, in a fixed-height column beside a scrolling step card. `collapsible` gives it an animated toggle to a 56px column of status tiles — `defaultCollapsed` for internal state, `collapsed` plus `onCollapsedChange` for the page&rsquo;s own; `motion` chooses between sweeping the rail&rsquo;s width and sweeping its content, and both are instant under `prefers-reduced-motion`. `side` docks it left or right, `style.width` sets the expanded width, `renderStepPopover` supplies hover and focus content for a tile and `stepPopoverProps` customises the popup. `renderControls` adds a footer with its own scroll area and `renderControlsHeader` a heading that stays fixed above it — here, a list of orchestrated agents that rebuilds itself from the `collapsed` it is handed. `footerResizable` puts a pointer- and keyboard-dragged separator between the two sections, bounded to 10–80 % of their shared height, sized initially by `defaultFooterHeight` and held by `footerHeight` plus `onFooterHeightChange`. `fillHeight` is what makes the two scroll regions real: without it the sections keep their natural document flow."
+      code={collapsibleRailCode}
+      filename="CollapsibleRail.tsx"
+    >
+      <CollapsibleRail />
+    </ExampleCard>
+    <ExampleCard
+      title="Capped sub-steps"
+      description="`maxVisibleSubSteps` caps the rail&rsquo;s nested box; the rest fold away behind `subStepLoadMode`. `scroll` — the default — caps the box at the height of the first page and hands it to a `ScrollArea`, the kit&rsquo;s shared infinite-scroll watch revealing the next rows as the reader nears the fold, so the rail never grows; it degrades to the button where no `IntersectionObserver` exists. `button` reveals one page per click behind a counting `Show {count} more` tail with a `Show less` to fold it back. `subStepOrder` decides which end the first page keeps: `reverse` is the live-tail reading, opening at the bottom and revealing the past, `forward` opens on the oldest head and reveals the future. Labels truncate to one line, and the step card&rsquo;s table is never capped — the rail is the column running out of room."
+      code={subStepCapCode}
+      filename="SubStepCap.tsx"
+    >
+      <SubStepCap />
+    </ExampleCard>
+    <ExampleCard
+      title="States"
+      description="Two states a pipeline reaches more often than anyone plans for. With no steps the rail shows the kit&rsquo;s own placeholder and the step card shows its separate one, because a workflow that has not started still has to explain itself; `emptyState` replaces the rail&rsquo;s block wholesale. With `loading` the header, the rail and the step card each swap for a skeleton shaped like themselves, the details card and the roll-ups step out entirely, and `aria-busy` says so."
+      code={statesCode}
+      filename="States.tsx"
+    >
+      <States />
+    </ExampleCard>
+    <ExampleCard
+      title="Lock future stages"
+      description="`disableFutureSteps` prevents `not_started` stages from being selected or previewed, and `step.disabled` locks one named stage whatever its status. Neither responds to hover or keyboard focus — the row keeps its colour, its `data-disabled` and its place in the list, and simply stops answering, which is a different thing from deleting a stage the reader still wants to see coming."
+      code={lockedStagesCode}
+      filename="LockedStages.tsx"
+    >
+      <LockedStages />
+    </ExampleCard>
+
+    <A11ySection>
+      <A11yTopic title="Screen reader">
+        <p>
+          The rail is a real list: an <C>ol</C> of <C>li</C> elements, with{" "}
+          <C>aria-current=&quot;step&quot;</C> on whichever one the data named active — so
+          a reader hears which stage the pipeline is on without having to know that the
+          card to its right was rendered for it. A locked stage keeps its place and gets{" "}
+          <C>data-disabled</C> plus <C>aria-disabled</C>; it is never{" "}
+          <C>aria-hidden</C>, because a stage that has not happened yet is information.
+          The status glyph beside each label is an <C>aria-hidden</C> svg: the label and
+          the status name carry the meaning, and the shape is decoration.
+        </p>
+        <p>
+          Whether a row is a control is the page&rsquo;s doing, not the kit&rsquo;s. With{" "}
+          <C>onStepSelect</C> every row is a <C>button</C>; without it the rows are plain
+          elements, and a collapsed rail&rsquo;s tiles are the one exception — they take{" "}
+          <C>tabIndex=0</C> so the popover a keyboard reader needs can be summoned, while
+          a disabled tile is left out of the order entirely. Quick actions are never
+          children of a row: each step&rsquo;s buttons sit in a <C>role=&quot;group&quot;</C>{" "}
+          named by <C>labels.quickActions</C>, as a sibling of the row inside the same{" "}
+          <C>li</C>, which is what keeps a button out of a button.
+        </p>
+        <p>
+          The percentage is a <C>role=&quot;progressbar&quot;</C> named by{" "}
+          <C>labels.progress</C>, with <C>aria-valuemin</C>, <C>aria-valuemax</C>,{" "}
+          <C>aria-valuenow</C> and an <C>aria-valuetext</C> of the same number with a
+          percent sign. It is withheld while loading and while the workflow is empty — a
+          bar reporting 0 % of nothing would be a number a reader could act on. The four
+          tallies underneath are text separated by <C>aria-hidden</C> dots, and the whole
+          row disappears in those same two states rather than announcing four zeroes.
+        </p>
+        <p>
+          Loading is announced rather than shown: <C>aria-busy</C> goes on the rail and on
+          the composite root, and the rail&rsquo;s skeleton root is <C>aria-hidden</C> so
+          the pulsing bars are not read as content. In the sub-step tail, the spinner sits
+          in a <C>role=&quot;status&quot;</C> slot and a failed page pairs its note with a
+          link that retries — the only string in the family no <C>labels</C> key reaches.
+          The details card&rsquo;s content is wrapped in <C>role=&quot;region&quot;</C>{" "}
+          named by <C>labels.details</C>, and the standalone rail adds a footer{" "}
+          <C>role=&quot;region&quot;</C> named by <C>footerLabel</C>, whose separator is a{" "}
+          <C>role=&quot;separator&quot;</C> with <C>aria-controls</C> and a percentage in{" "}
+          <C>aria-valuenow</C>.
+        </p>
+      </A11yTopic>
+
+      <A11yTopic title="Keyboard support">
+        <p>
+          One keyboard affordance exists in this family, and it belongs to the standalone
+          rail rather than the composite: the separator between the steps and a footer the
+          composite never draws. Everything else is native behaviour the component leans
+          on rather than reimplements, which is worth saying plainly because a tracker that
+          looked like a tab list would be a lie.
+        </p>
+        <KeyboardSupportTable
+          bindings={[
+            {
+              keys: ["ArrowUp", "ArrowDown", "Home", "End"],
+              action: (
+                <>
+                  on the footer separator, and nowhere else: <Kbd>ArrowUp</Kbd> adds 5 %
+                  and <Kbd>ArrowDown</Kbd> takes the same 5 % back, <Kbd>Shift</Kbd> turns
+                  either step into 10 %, <Kbd>Home</Kbd> jumps to 10 % and <Kbd>End</Kbd>{" "}
+                  to 80 %, all of it clamped to that 10–80 band so neither section can be
+                  crushed to nothing. The separator is a <C>div</C> with{" "}
+                  <C>role=&quot;separator&quot;</C>,{" "}
+                  <C>aria-orientation=&quot;horizontal&quot;</C> and{" "}
+                  <C>tabIndex=0</C>, so it is reached with <Kbd>Tab</Kbd> like any other
+                  control. It exists only on <C>WorkflowTrackerRail</C>, and only once{" "}
+                  <C>footerResizable</C> meets <C>fillHeight</C> and a footer worth
+                  resizing — the one the rail builds from <C>renderControls</C>. The
+                  composite passes none of those, so the composite never shows it.
+                </>
+              ),
+            },
+            {
+              keys: ["Tab", "Shift+Tab"],
+              action: (
+                <>
+                  the only keys that reach the tracker through the composite. A step row
+                  joins the order when <C>onStepSelect</C> makes it a button, a collapsed
+                  tile joins it on its own, quick actions and the sub-step rows follow when
+                  their handlers exist, and the tail button appears with the folded rows.
+                  With none of those props the rail has no tab stop at all, which is the
+                  honest shape of a view that cannot be acted on.
+                </>
+              ),
+            },
+            {
+              keys: ["Enter", "Space"],
+              action: (
+                <>
+                  activate whatever is focused, because the tracker uses real{" "}
+                  <C>button</C> elements rather than divs with roles. It binds nothing
+                  itself: there is no <C>onKeyDown</C> anywhere in the family outside the
+                  footer hook, so a key that works here works because the element under it
+                  is a button.
+                </>
+              ),
+            },
+            {
+              keys: ["—"],
+              action: (
+                <>
+                  nothing else is reserved. There is no <Kbd>Escape</Kbd> binding, no
+                  arrow-key roving tabindex down the rail, no <C>role=&quot;tab&quot;</C>{" "}
+                  pair to imitate a stepper, and no key that moves the active step — that
+                  is <C>onStepSelect</C> and a re-render, a call rather than a shortcut.
+                </>
+              ),
+            },
+          ]}
+        />
+      </A11yTopic>
+
+      <A11yTopic title="Internationalization">
+        <p>
+          Every string this component can produce of its own lives in one object,{" "}
+          <C>labels</C>: the progress heading, the four tallies, <C>Step</C> and{" "}
+          <C>of</C>, <C>Elapsed</C>, the owner/started/SLA field names, the sub-step
+          heading and its three counters, both roll-up titles, the LIVE pill, the empty
+          placeholder and its subtitle, the no-step line, the details region&rsquo;s name,
+          the quick-actions group&rsquo;s name, and the eight <C>statuses</C> names.{" "}
+          <C>resolveLabels</C> merges a passed object key by key over the defaults, and{" "}
+          <C>statuses</C> is partial on purpose, so overriding the two words a workflow
+          actually uses leaves the other six in English rather than undefined. <C>step</C>{" "}
+          and <C>of</C> are separate keys precisely because word order is not universal.
+          Everything from <C>data</C> — titles, step labels, badges, meta lines — was
+          already the caller&rsquo;s.
+        </p>
+        <p>
+          Two honest exceptions. The retry link in a failed sub-step tail reads{" "}
+          <C>Try again</C>, hard-coded, sitting beside the localised <C>loadMoreError</C>{" "}
+          line it belongs to — a page that must translate it has to render its own tail.
+          And the standalone rail&rsquo;s four names — <C>footerLabel</C>,{" "}
+          <C>footerResizeLabel</C>, <C>expandLabel</C>, <C>collapseLabel</C> — are props
+          with English defaults rather than <C>labels</C> keys, so the composite, which
+          draws neither footer nor toggle, has no way to rename them either. Separators and
+          joins are component-owned too: <C>&nbsp;·&nbsp;</C> between the LIVE pill&rsquo;s
+          word and its qualifier, <C>&nbsp;·&nbsp;</C> between tally items,{" "}
+          <C>&nbsp;—&nbsp;</C> between a sub-step&rsquo;s note and its label, and a bare{" "}
+          <C>—</C> where a duration is missing. <C>showMore</C> carries a{" "}
+          <C>&#123;count&#125;</C> placeholder the component replaces with a number, so a
+          translation may move it anywhere in the sentence but must keep it.
+        </p>
+        <p>
+          There is no <C>Intl</C> call and no <C>dir</C> or <C>rtl:</C> variant anywhere in
+          the family, which is consistent rather than careless: every date, time and
+          duration arrives from the caller as a finished string — <C>startedAt</C>,{" "}
+          <C>elapsed</C>, <C>duration</C>, <C>meta</C> — so the locale was decided upstream
+          and the kit would only corrupt it by re-formatting. What the kit does own is
+          room. The layout hangs on container queries, so copy that doubles in length
+          rewraps inside the card rather than bursting the grid; step labels and sub-step
+          labels truncate, the tallies hold one line with tabular figures, and the quick
+          actions wrap instead of overflowing. The playground&rsquo;s German and Japanese
+          presets hand over a complete <C>labels</C> object at once, which is the fastest
+          way to see what a translation costs this layout before a user does.
+        </p>
+      </A11yTopic>
+    </A11ySection>
   </div>
 );
 
