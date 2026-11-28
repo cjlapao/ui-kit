@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **82 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 82 on the engine · 55 legacy `PlaygroundPanel` · 1 inline · 5 without one.
-- Standard sections: API 95 · Screen reader 88 · Keyboard 88 · i18n 87.
+- **143 pages** in the side menu, **83 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 83 on the engine · 54 legacy `PlaygroundPanel` · 1 inline · 5 without one.
+- Standard sections: API 96 · Screen reader 89 · Keyboard 89 · i18n 88.
 - Honest controls: 0 pages still wear a source citation as a control's label · 11 pages print a default the props do not document.
-- Tests: 82 pages have one · examples missing on 8 pages.
+- Tests: 83 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/24 done
 
@@ -196,7 +196,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Dynamic Form Field](dynamic-form-field/DynamicFormFieldPage.tsx) | `dynamic-form-field` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 3 | `dynamicFormFieldPreview.test.tsx` `dynamicFormFieldSnippet.test.ts` |
 | ✅ | [Combobox](combobox/ComboboxPage.tsx) | `combobox` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 5 | `comboboxPreview.test.tsx` `comboboxSnippet.test.ts` |
 
-### Data — 18/31 done
+### Data — 19/31 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -219,7 +219,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ☐ | [Activity Feed](activity-feed/ActivityFeedPage.tsx) | `activity-feed` | 🟡 panel | — | ✅ | ⬜ | ⬜ | ⬜ | 4 | — |
 | ✅ | [Infinite Scroll Panel](infinite-scroll-panel/InfiniteScrollPanelPage.tsx) | `infinite-scroll-panel` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 5 | `infiniteScrollPanelPreview.test.tsx` `infiniteScrollPanelSnippet.test.ts` |
 | ✅ | [Detail Item Card](detail-item-card/DetailItemCardPage.tsx) | `detail-item-card` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 5 | `detailItemCardPreview.test.tsx` `detailItemCardSnippet.test.ts` |
-| ☐ | [Carousel](carousel/CarouselPage.tsx) | `carousel` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 7 | — |
+| ✅ | [Carousel](carousel/CarouselPage.tsx) | `carousel` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 9 | `carouselPreview.test.tsx` `carouselSnippet.test.ts` |
 | ☐ | [Stack Carousel](stack-carousel/StackCarouselPage.tsx) | `stack-carousel` | 🟡 panel | — | ✅ | ⬜ | ✅ | ✅ | 1 | — |
 | ☐ | [Trace Graph](trace-graph/TraceGraphPage.tsx) | `trace-graph` | 🟡 panel | — | ✅ | ⬜ | ✅ | ✅ | 2 | — |
 | ☐ | [Stat Card](stat-card/StatCardPage.tsx) | `stat-card` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 12 | — |
