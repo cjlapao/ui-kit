@@ -594,51 +594,73 @@ function Preview({ state, data }: { state: PlaygroundState; data: Record<string,
       cta.onDismiss ? { ...cta, onDismiss: () => setDismissed((d) => [...d, cta.slug]) } : cta,
     );
   const drawer = on(state.mobilePreview);
+  const side = str(state.side, "left");
+
+  const menu = (
+    <SideMenu
+      variant={str(state.variant, "sidebar") as never}
+      side={side as never}
+      color={str(state.color, "blue") as TrueColor}
+      collapsible={str(state.collapsible, "none") as never}
+      flush={state.flush !== false}
+      openOnHover={on(state.openOnHover)}
+      hoverTransitionMs={Number(state.hoverTransitionMs ?? 250)}
+      responsive={state.responsive !== false}
+      fullHeight={on(state.fullHeight)}
+      noise={on(state.noise)}
+      noiseScale={state.noiseScale === "auto" ? undefined : Number(state.noiseScale)}
+      search={on(state.search)}
+      searchScope={str(state.searchScope, "all") as never}
+      loading={on(state.loading)}
+      loaderType={str(state.loaderType, "skeleton") as never}
+      skeletonLines={Number(state.skeletonLines ?? 4)}
+      footerDetailsVariant={
+        state.footerDetailsVariant === "none"
+          ? undefined
+          : (str(state.footerDetailsVariant, "outlined") as never)
+      }
+      footerDetailsTone={str(state.footerDetailsTone, "none") as never}
+      raisedSurface={on(state.raisedSurface)}
+      items={items}
+      ctas={on(state.ctaCards) ? ctas : undefined}
+      footerDetails={on(state.showDetails) ? (data.footerDetails as SideMenuDetailItem[]) : undefined}
+      topItem={on(state.topItem) ? TOP_FIXTURE : undefined}
+      footerItem={on(state.footerItem) ? FOOTER_FIXTURE : undefined}
+      footer={<SideMenuIconButton label="Settings">⚙</SideMenuIconButton>}
+      mobileOpen={drawer ? mobileOpen : undefined}
+      onCloseMobile={drawer ? () => setMobileOpen(false) : undefined}
+    />
+  );
 
   return (
-    <div className="relative flex h-[30rem] items-stretch justify-start overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-950">
-      <SideMenu
-        variant={str(state.variant, "sidebar") as never}
-        side={str(state.side, "left") as never}
-        color={str(state.color, "blue") as TrueColor}
-        collapsible={str(state.collapsible, "none") as never}
-        flush={state.flush !== false}
-        openOnHover={on(state.openOnHover)}
-        hoverTransitionMs={Number(state.hoverTransitionMs ?? 250)}
-        responsive={state.responsive !== false}
-        fullHeight={on(state.fullHeight)}
-        noise={on(state.noise)}
-        noiseScale={state.noiseScale === "auto" ? undefined : Number(state.noiseScale)}
-        search={on(state.search)}
-        searchScope={str(state.searchScope, "all") as never}
-        loading={on(state.loading)}
-        loaderType={str(state.loaderType, "skeleton") as never}
-        skeletonLines={Number(state.skeletonLines ?? 4)}
-        footerDetailsVariant={
-          state.footerDetailsVariant === "none"
-            ? undefined
-            : (str(state.footerDetailsVariant, "outlined") as never)
-        }
-        footerDetailsTone={str(state.footerDetailsTone, "none") as never}
-        raisedSurface={on(state.raisedSurface)}
-        items={items}
-        ctas={on(state.ctaCards) ? ctas : undefined}
-        footerDetails={on(state.showDetails) ? (data.footerDetails as SideMenuDetailItem[]) : undefined}
-        topItem={on(state.topItem) ? TOP_FIXTURE : undefined}
-        footerItem={on(state.footerItem) ? FOOTER_FIXTURE : undefined}
-        footer={<SideMenuIconButton label="Settings">⚙</SideMenuIconButton>}
-        mobileOpen={drawer ? mobileOpen : undefined}
-        onCloseMobile={drawer ? () => setMobileOpen(false) : undefined}
-      />
-      {drawer ? (
-        <button
-          type="button"
-          onClick={() => setMobileOpen(true)}
-          className="m-3 self-start rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-        >
-          Open menu
-        </button>
-      ) : null}
+    // The menu docked to the page it belongs to, not floating in a void: a gradient
+    // backdrop with a content column of placeholder blocks opposite it. Those blocks are
+    // what `loading` has to replace, why `fullHeight` has a column to stretch against,
+    // and why `side` is worth a control at all — the only way to see a right-docked rail
+    // is to have something on the left it docks away from.
+    //
+    // No border-radius on the frame: the flush variants (sidebar, inset, glass) run to
+    // the container edge, and a rounded clip would make their corners read as rounded.
+    // Only the detached variants (floating, floating-glass) carry their own radius.
+    <div className="h-[30rem] w-full overflow-hidden bg-gradient-to-br from-indigo-100 via-neutral-50 to-rose-100 dark:from-slate-900 dark:via-neutral-950 dark:to-indigo-950">
+      <div className="flex h-full">
+        {side === "left" ? menu : null}
+        <div className="min-w-0 flex-1 space-y-3 p-6">
+          {drawer ? (
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="block rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-900"
+            >
+              Open menu
+            </button>
+          ) : null}
+          <div className="h-20 rounded-lg bg-white/60 dark:bg-neutral-800/60" />
+          <div className="h-14 rounded-lg bg-white/40 dark:bg-neutral-800/40" />
+          <div className="h-14 rounded-lg bg-white/40 dark:bg-neutral-800/40" />
+        </div>
+        {side === "right" ? menu : null}
+      </div>
     </div>
   );
 }
