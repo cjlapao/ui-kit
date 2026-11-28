@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **58 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 58 on the engine · 78 legacy `PlaygroundPanel` · 1 inline · 6 without one.
+- **143 pages** in the side menu, **59 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 59 on the engine · 77 legacy `PlaygroundPanel` · 1 inline · 6 without one.
 - Standard sections: API 83 · Screen reader 74 · Keyboard 74 · i18n 72.
 - Honest controls: 0 pages still wear a source citation as a control's label · 7 pages print a default the props do not document.
-- Tests: 58 pages have one · examples missing on 10 pages.
+- Tests: 59 pages have one · examples missing on 10 pages.
 
 ### Layout — 24/24 done
 
@@ -164,7 +164,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Tabs](tabs/TabsPage.tsx) | `tabs` | 🟢 engine | 31 fields | ✅ | ✅ | ✅ | ✅ | 7 | `tabsPreview.test.tsx` `tabsSnippet.test.ts` |
 | ✅ | [User Avatar](user-avatar/UserAvatarPage.tsx) | `user-avatar` | 🟢 engine | 15 fields | ✅ | ✅ | ✅ | ✅ | 4 | `userAvatarPreview.test.tsx` `userAvatarSnippet.test.ts` |
 
-### Forms — 20/27 done
+### Forms — 21/27 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -188,7 +188,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Select](select/SelectPage.tsx) | `select` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 5 | `selectPreview.test.tsx` `selectSnippet.test.ts` |
 | ✅ | [Input Group](input-group/InputGroupPage.tsx) | `input-group` | 🟢 engine | 19 fields | ✅ | ✅ | ✅ | ✅ | 4 | `inputGroupPreview.test.tsx` `inputGroupSnippet.test.ts` |
 | ✅ | [Password Input](password-input/PasswordInputPage.tsx) | `password-input` | 🟢 engine | 21 fields | ✅ | ✅ | ✅ | ✅ | 3 | `passwordInputPreview.test.tsx` `passwordInputSnippet.test.ts` |
-| ☐ | [Multi Toggle](multi-toggle/MultiTogglePage.tsx) | `multi-toggle` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 6 | — |
+| ✅ | [Multi Toggle](multi-toggle/MultiTogglePage.tsx) | `multi-toggle` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 6 | `multiTogglePreview.test.tsx` `multiToggleSnippet.test.ts` |
 | ☐ | [Icon Toggle Group](icon-toggle-group/IconToggleGroupPage.tsx) | `icon-toggle-group` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 4 | — |
 | ☐ | [Picker](picker/PickerPage.tsx) | `picker` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 6 | — |
 | ☐ | [Tag Picker](tag-picker/TagPickerPage.tsx) | `tag-picker` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 4 | — |
