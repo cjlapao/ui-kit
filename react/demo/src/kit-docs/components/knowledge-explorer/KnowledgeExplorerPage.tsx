@@ -1,116 +1,268 @@
+import {
+  A11yCode,
+  A11ySection,
+  A11yTopic,
+  KeyboardSupportTable,
+  PropsTable,
+} from "../../shared/A11ySections";
 import { PageHeader } from "../../shared/PageHeader";
 import { ExampleCard } from "../../shared/ExampleCard";
-import { A11ySection, A11yTopic, A11yCode, KeyboardSupportTable, PropsTable } from "../../shared/A11ySections";
 import { KnowledgeExplorerPlayground } from "./KnowledgeExplorerPlayground";
+import { EXPLORER_PROPS, LIBRARY_PROPS, MAP_PROPS } from "./knowledgeExplorerFixture";
+import Workspace from "./examples/Workspace";
+import workspaceCode from "./examples/Workspace.tsx?raw";
 import Standalone from "./examples/Standalone";
 import standaloneCode from "./examples/Standalone.tsx?raw";
-import MapOverview from "./examples/MapOverview";
-import mapCode from "./examples/MapOverview.tsx?raw";
-import Harness from "./examples/Harness";
-import harnessCode from "./examples/Harness.tsx?raw";
+import Actions from "./examples/Actions";
+import actionsCode from "./examples/Actions.tsx?raw";
+import Unprojected from "./examples/Unprojected";
+import unprojectedCode from "./examples/Unprojected.tsx?raw";
+import DockAndStack from "./examples/DockAndStack";
+import dockAndStackCode from "./examples/DockAndStack.tsx?raw";
 
 export default function KnowledgeExplorerPage() {
-  return <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
-    <PageHeader name="Knowledge Explorer" description="A memory library first. Compose readable lessons, a quiet spatial map, and source details—or use each component on its own." />
-    <KnowledgeExplorerPlayground />
-    <ExampleCard title="Independent pieces, shared selection" description="MemoryCard, MemoryLibrary, KnowledgeMap, and MemoryDetail need no provider or explorer — and the library's own parts (MemoryToolbar, MemoryFilterBar, MemoryGrid) compose by hand with every click event landing on your component. These illustrative supplied coordinates demonstrate a projection contract; they are not real embeddings." code={standaloneCode} filename="Standalone.tsx"><Standalone /></ExampleCard>
-    <ExampleCard title="Coding harness · memories and actions" description="Selecting a memory exposes its evidence in the inspector. Pin and archive callbacks update this demo's local records. Agent traces belong to the standalone TraceGraph component." code={harnessCode} filename="Harness.tsx"><Harness /></ExampleCard>
-    <ExampleCard title="Map alone · density fixture" description="A standalone map with 600 or 3,000 generated records. Inspect cluster glow, pan/zoom, and the NetworkGraph-style checkbox legend that filters the topics. This is a density fixture, not a frame-rate guarantee." code={mapCode} filename="MapOverview.tsx"><MapOverview /></ExampleCard>
-    <A11ySection>
-      <A11yTopic title="Screen reader"><p>Native selection buttons expose pressed state. The filter bar is a labeled group whose search trigger, filter menus and chips all carry accessible names. Explorer regions have accessible names. Canvas help describes keyboard navigation, and every legend checkbox — the tri-state Select all included — carries its cluster's accessible name. Loading states expose busy and status announcements.</p><A11yCode code={'<MemoryLibrary memories={memories} aria-label="Project lessons" />\n<KnowledgeMap memories={memories} aria-label="Project knowledge" />'} /></A11yTopic>
-      <A11yTopic title="Keyboard Support"><KeyboardSupportTable bindings={[
-        { keys: ["Tab"], action: "Move among inputs, selection buttons, actions, and map controls." },
-        { keys: ["Enter / Space"], action: "Activate native buttons and the legend checkboxes." },
-        { keys: ["Arrow keys"], action: "Pan when the map canvas has focus." },
-        { keys: ["+ / −"], action: "Zoom when the map canvas has focus." },
-        { keys: ["Home"], action: "Fit the map when its canvas has focus." },
-        { keys: ["Escape"], action: "Clear map selection when its canvas has focus." },
-      ]} /></A11yTopic>
-      <A11yTopic title="Map navigation"><p>Cards use native selection buttons with independent action buttons. Map controls support fit and zoom. Focus the canvas and use arrows to pan, +/− to zoom, Home to fit, and Escape to clear selection. The topic filter is the legend's checkbox group — a tri-state Select all plus one labeled Checkbox per cluster with its count — the same control as the NetworkGraph communities legend, shared with the library's topic facet. The explorer carries no header switch — the library's map button and the map's library pill hand the single main-column view over in place; the inspector — present only while a memory is selected — docks beside it and moves under it when the width runs out. There is no continuous animation.</p></A11yTopic>
-      <A11yTopic title="Similarity and evidence"><p>Without points, the map uses stable illustrative topic placement; distance does not measure similarity. Supply a projection from your backend when available. Dashed lines show only explicit relationships and their labels appear when either endpoint is selected. Retrieval counts measure access, not usefulness. Sources and feedback remain separate evidence.</p></A11yTopic>
-      <A11yTopic title="Internationalization"><p>Your application owns embedding generation, persistence, remote search, and record updates. Consumer-supplied card actions render through the Panel's actions slot and receive the record on click — nothing mutates without the consumer's own handler. Source URLs accept HTTP, HTTPS, root-relative paths, and anchors; unsafe URLs remain plain text. Built-in controls use kit.knowledge in all five locales, with labels overrides. Record content is consumer-owned plain text; renderContent can supply rich content. Controls follow document direction and use logical text alignment. Spatial coordinates remain unchanged in RTL; arrow keys pan in screen directions.</p></A11yTopic>
-    </A11ySection>
-    <PropsTable title="Shared selection and surface options" props={[
-      { name: "selectedId / defaultSelectedId / onSelectionChange", type: "string | null / string | null / (id) => void", default: "undefined / null", description: "Library, map, and explorer. Controlled selection wins; defaults seed independent local state." },
-      { name: "labels", type: "KnowledgeLabels", description: "Override control text, kinds.lesson and other kind keys, and statuses.active and other status keys." },
-      { name: "PanelProps", type: 'Omit<PanelProps, "children" | "onSelect">', default: 'tone="blue", variant="elevated", padding="none"', description: "Surface props style the active view panel. The family floors to the kit's default blue — panels ignite and kind badges, source links and controls ink in it; an explicit tone=\"none\" stays fully untinted. The inspector follows the panel's tone, variant and corner by default, and uses the standard Panel padding. Its title stays pinned while its body, including sources, scrolls together." },
-      { name: "loading / loaderType / loaderProgress", type: 'boolean / "skeleton" | "spinner" | "progress" / number', default: 'false / "skeleton" / undefined', description: "Show a loading state in the library or map. Skeleton previews cards, map dots or the filter bar's own pieces; spinner and progress use the Panel overlay — and the library's filter bar mirrors the body, pinned overlay and all, on the same type and fill." },
-    ]} />
-    <PropsTable title="MemoryCard and MemoryDetail" props={[
-      { name: "MemoryCard: memory", type: "MemoryRecord", description: "Required record. id/title/summary/kind are required. topic, scope, status, pinned, sources, content, relatedIds, usage, and metadata are optional." },
-      { name: "MemoryCard: layout / selected / highlighted", type: '"compact" | "expanded" / boolean / boolean', default: '"expanded" / false / false', description: "Compact reduces spacing and hides retrieval counts. Selection is Panel's own active rim — a tone-tinted inset that ignites in the library's tone — and stays independent of the retrieval marker." },
-      { name: "MemoryCard: onSelect", type: "(memory: MemoryRecord) => void", description: "Adds a native selection button. No callback renders a noninteractive summary." },
-      { name: "MemoryDetail: memory", type: "MemoryRecord | null", description: "Missing records render a selection prompt. content is plain text by default." },
-      { name: "MemoryDetail: relatedMemories / onRelatedSelect", type: "readonly MemoryRecord[] / (id: string) => void", default: "[]", description: "Explicit related records with optional navigation; labels remain readable without a callback." },
-      { name: "MemoryDetail: renderContent", type: "(memory: MemoryRecord) => ReactNode", description: "Replace plain-text full content with consumer-owned rendering." },
-      { name: "MemoryDetail: renderBody", type: "(memory: MemoryRecord) => ReactNode", description: "Replace the whole default body inside the inspector's scroll area — the pinned title and the panel's uniform padding inset stay the shell's job, and the custom body carries no padding of its own." },
-      { name: "MemoryDetail: fullHeight", type: "boolean", default: "false", description: "Companion of KnowledgeMap's fullHeight: the card fills a host-given height — a stretched row beside the map — and the scroll body lifts the standalone 26rem cap, scrolling inside its own card the way the explorer's docked inspector does. Without a defined-height host it stays content-sized." },
-      { name: "actions", type: "MemoryCardAction[]", description: "The card and detail action buttons, on the library, explorer, card and detail. Each entry is one kit Button — the consumer picks its type (variant), size, color and icons — and receives the record on click. label, pressed and hidden may be per-record functions, so one shared array still reads each card (Pin/Unpin, Archive dropped once archived). Card buttons render through the Panel's own actions slot, never firing selection; an empty or omitted array shows no row." },
-    ]} />
-    <PropsTable title="MemoryLibrary" props={[
-      { name: "memories", type: "readonly MemoryRecord[]", description: "Records to present. Default status is active when absent." },
-      { name: "query / defaultQuery / onQueryChange", type: "string / string / (query) => void", default: 'undefined / ""', description: "Controlled or uncontrolled search, edited by the filter bar's SearchBar. Whitespace-separated search terms must all match." },
-      { name: "filters / defaultFilters / onFiltersChange", type: "MemoryFilters / MemoryFilters / (filters) => void", default: "undefined / {}", description: "Optional arrays of kinds, statuses, and topics — OR within a facet, AND across. The filter bar's Clear all empties the facets; the search field clears itself." },
-      { name: "showSearch", type: "boolean", default: "true", description: "Show the filter bar's search section. Hiding it removes the field but keeps the query — the section returns with its text intact." },
-      { name: "showFilterBar", type: "boolean", default: "true", description: "Show the whole filter section — the SearchBar and the Type/Status/Topic menus together. Off, the library starts at the view row; the query and filters survive the hide." },
-      { name: "remote", type: "boolean", default: "false", description: "Display supplied records without local search/filtering; callbacks allow the app to fetch results." },
-      { name: "view / defaultView / onViewChange", type: '"cards" | "list" / "cards" | "list" / (view) => void', default: 'undefined / "cards"', description: "Controlled or uncontrolled presentation." },
-      { name: "onShowMap", type: "() => void", description: "Adds a third button to the view toggle — the kit Path glyph, an action at the end of the track rather than a selectable mode: the cards/list value is untouched. Wire it to the host's show-the-map action; omit it for a library with no map alongside." },
-      { name: "groupByTopic", type: "boolean", default: "true", description: "Group records by topic in first-appearance order; missing topics use Other." },
-      { name: "highlightedIds", type: "readonly string[]", default: "[]", description: "Show a retrieval marker separately from selected memory." },
-      { name: "renderMemory", type: "(memory, { selected, highlighted, select }) => ReactNode", description: "Replace default cards. Consumer owns the accessibility of custom content." },
-      { name: "emptyState", type: "ReactNode", description: "Replace empty/no-results content. Loading always uses a loading state." },
-      { name: "maxHeight", type: "number | string", description: "Caps the results body in a ScrollArea (px or any CSS length). Search, filters and the count stay pinned above; unset, results grow freely." },
-      { name: "fullHeight", type: "boolean", default: "false", description: "Companion of KnowledgeMap's and MemoryDetail's fullHeight: the card fills a host-given height — a stretched row beside them — with the filter bar and view row keeping their size and the results scrolling inside the rest. Scroll-mode paging watches its sentinel there; a maxHeight cap wins when both are given. Without a defined-height host the card stays content-sized." },
-      { name: "hasMore / onLoadMore / loadMode", type: "boolean / () => void | Promise<void> / \"scroll\" | \"button\"", default: "false / undefined / \"scroll\"", description: "Incremental loading, the same shape ActivityFeed uses. Infinite scroll needs a scroller to watch — a maxHeight cap or fullHeight; a plain uncapped library degrades to the Load-more button." },
-      { name: "limit", type: "number", description: "Caps how many records are shown. When the visible set reaches it the paging tail stops — no sentinel watch, no button — and a quiet note (kit.knowledge.limitReached, interpolating {count}) says at most how many are shown." },
-      { name: "rootMargin / minItems / scrollResetKey / onError", type: "number / number / string | number / (error) => void", default: "320 / 0 / undefined", description: "Sentinel lookahead, under-fill fill target, dataset-replacement reset, and page-failure notice alongside the inline retry tail." },
-      { name: "loadMoreLabel", type: "string", description: "Overrides the button tail text; built-in copy uses kit.knowledge.loadMore." },
-      { name: "size", type: "ControlSize", default: '"sm"', description: "Shared control scale for the filter bar and the view row beneath it." },
-      { name: "controlsTone", type: 'TrueColor | "auto"', default: '"auto"', description: "Tone the filter bar's chips and buttons and the paging tails wear. \"auto\" follows the card's own tone, falling back to the kit's default blue on an untinted panel — the same floor Spinner, Progress and ActivityFeed controls sit on." },
-      { name: "searchTone / searchVariant", type: 'TrueColor | "auto" / InputVariant | "auto"', default: '"auto"', description: "Per-control overrides for the search field. Variant \"auto\" takes the card's variant when it names a valid Input surface, otherwise \"flat\"." },
-      { name: "viewTone / viewVariant", type: 'TrueColor | "auto" / SurfaceVariant | "auto"', default: '"auto"', description: "Per-control overrides for the view toggle. Variant \"auto\" follows the card's own variant, so the track reads as a slice of the panel." },
-    ]} />
-    <PropsTable title="KnowledgeMap" props={[
-      { name: "memories / points", type: "readonly MemoryRecord[] / readonly KnowledgePoint[]", description: "Points reference memoryId and finite x/y, with optional clusterId. An explicit empty points array produces an empty map." },
-      { name: "relationships", type: "readonly KnowledgeRelationship[]", default: "[]", description: "id/source/target/label for explicit relations. Endpoints reference memory ids. Missing endpoints are skipped." },
-      { name: "highlightedIds", type: "readonly string[]", default: "[]", description: "Additional memory rings independent of selection." },
-      { name: "selectedTopic / onTopicSelect", type: "readonly string[] | null / (topics: string[]) => void", description: "The enabled topic set — the legend's checkbox state. null means every cluster is on; an array lights exactly those and dims the rest on the canvas; the callback shows the legend itself — the NetworkGraph communities legend with its tri-state Select all — unless showLegend opts out." },
-      { name: "legendPosition", type: '"auto" | "right" | "bottom"', default: '"auto"', description: "Where the topic legend sits — NetworkGraph's own contract: auto docks right at 600px of room and falls below when the map is narrower, watched by a ResizeObserver; the placement is recorded as data-legend-position. A list longer than its column scrolls in the kit's ScrollArea, and the column always finishes above the camera pill's corner." },
-      { name: "showLegend", type: "boolean", default: "true", description: "Renders the topic legend at all — the legend appears whenever onTopicSelect is passed; false hides it, and any enabled set keeps filtering the canvas while the consumer owns its own control." },
-      { name: "showTitleDivider", type: "boolean", default: "false", description: "Draws the hairline between the KNOWLEDGE MAP title and the canvas. Off by default — the elevated panel's own edge is already enough separation." },
-      { name: "height / glow", type: "number / boolean", default: "360 / true", description: "Canvas height in CSS pixels, minimum 120. Optional static cluster halos." },
-      { name: "fullHeight", type: "boolean", default: "false", description: "Fill the height of a parent with a defined height, overriding height — the NetworkGraph contract. The panel stretches with the parent and the canvas is measured live to fill it." },
-      { name: "showControls", type: "boolean", default: "true", description: "The camera pill at the card's bottom-right corner — fit, the zoom steps, the percent readout and a reset that clears selection, the NetworkGraph cluster's own approach. It anchors to the map layout, not the canvas box, so it keeps the true corner even when the legend docks in the right column; the legend ends above the zone it owns. Ghost IconButtons wear the map control chain's tone." },
-      { name: "onShowLibrary", type: "() => void", description: "Appends a ViewRows button to the camera pill's end — the map's way back to the library, an action rather than a camera control. Wire it to the host's show-the-library action; omit it for a map standing alone." },
-      { name: "hoverHighlight", type: "boolean", default: "true", description: "The graph's passive hover preview: the point under the pointer gets a soft cluster-tone rim, its title label and full opacity even while the topic filter dims the rest. Never selects, fires no callbacks — set false for a static canvas." },
-      { name: "grid / gridTone", type: 'boolean | Pick<GridBackgroundProps, "pattern" | "size" | "lineColor" | "dotSize" | "shimmer" | "opacity" | "fade" | "fadeStart"> / "auto" | TrueColor', default: "true / \"auto\"", description: "The lattice behind the canvas, NetworkGraph's own: a dot pattern (32px, edge-faded); gridTone defaults to \"auto\" and follows the card's control-chain accent, an untinted card keeps the kit blue. false hides it; an object overrides the GridBackground settings — grid.lineColor overrides gridTone, grid.shimmer animates the dots." },
-      { name: "autoRevealSelected", type: "boolean", default: "true", description: "When a memory is selected — or the selected point falls out of sight while the inspector dock animates — ease the canvas so the point comes into view (300ms ease-out, no zoom change): centered when autoCenterSelected, otherwise by the shortest pan that brings it just into view. Like the network graph, a zoomed map holds its viewport across container resizes, so opening the dock can push the selection out of view for this reveal to act on; at the fit pose the map keeps auto-fitting itself. Honors prefers-reduced-motion; any wheel, drag, key or camera-pill gesture cancels an in-flight reveal." },
-      { name: "autoCenterSelected", type: "boolean", default: "true", description: "Have autoRevealSelected center on the selected point instead of panning by the minimum needed to show it — the network graph's autoCenterSelected. Only applies together with autoRevealSelected." },
-      { name: "autoFitOnInspector", type: "boolean", default: "false", description: "Additionally animate a fit of the whole scene into the shrunken canvas box when the selection opens the inspector, then run the reveal. Changes the zoom level, so it is opt-in." },
-      { name: "onDiagnostics", type: "(diagnostics: readonly KnowledgeDiagnostic[]) => void", description: "Reports duplicate ids, invalid coordinates, unknown memories, and missing relation endpoints." },
-    ]} />
-    <PropsTable title="KnowledgeExplorer" props={[
-      { name: "memories / points / relationships", type: "MemoryRecord[] / KnowledgePoint[] / KnowledgeRelationship[] (readonly)", description: "Records and optional map geometry. Map positions remain stable while searching/filtering." },
-      { name: "view / defaultView / onViewChange", type: '"library" | "map" / same / (view) => void', default: 'undefined / "library"', description: "The main column holds exactly one view — the map or the library, never both — and there is no header switch to pick them: the two views hand each other over in place, the library's view toggle growing a Path-glyph map button and the map's camera pill a ViewRows library button, both flipping this state. Each button hides itself when the other view is disabled." },
-      { name: "inspector", type: "boolean", default: "true", description: "The memory detail column on the right of whichever view is showing — common to both, and NetworkGraph's rule: it appears only while a memory is selected (the mounted column collapses and turns inert otherwise), docks beside the view while the component is at least the main view's floor wide (a width switch on the main component alone — the inspector column never counts), and moves down under the view below that width. While the explorer is loading it never shows — the column unmounts, even with a memory selected, so the busy view is the only story." },
-      { name: "inspectorWidth / inspectorMinMainWidth / inspectorStackBelow", type: "number / number / number", default: "340 (clamped 180–480) / 360 / undefined", description: "Inspector column width — it never moves the dock/stack breakpoint. The switch is width alone, measured on the main component: the inspector docks while the component is at least inspectorMinMainWidth (the view column's floor) wide and moves under the view below it; inspectorStackBelow replaces that comparison outright." },
-      { name: "fullHeight", type: "boolean", default: "false", description: "Fill the height of a parent with a defined height, the NetworkGraph contract: the header keeps its size, the view panel stretches to the parent — library results scroll inside the card, the map canvas fills it — and the docked inspector fills the same grid area, so both columns always end on one line." },
-      { name: "raisedSurface", type: "boolean", default: "false", description: "Rides the shared surface bag that paints whichever view panel is showing — forces its first nested-panels depth step, for a tinted card on a matching background." },
-      { name: "inspectorTone / inspectorVariant / inspectorPadding / inspectorCorner", type: 'SurfaceTone | "auto" / SurfaceVariant | "auto" / SurfacePadding | "auto" / SurfaceCorner | "auto"', default: '"auto"', description: "Inspector surface overrides. Auto follows the main panel's tone, variant and corner; auto padding uses the Panel default. While docked the inspector matches the view panel's height." },
-      { name: "inspectorTitle", type: "ReactNode", default: 'copy("inspector") — "Inspector"', description: "The eyebrow above the selected memory's title inside the inspector card, mirroring NetworkGraph's inspectorTitle. Standalone MemoryDetail exposes the same slot as title (absent means no eyebrow)." },
-      { name: "query / defaultQuery / onQueryChange", type: "string / string / callback", default: 'undefined / ""', description: "Shared library search and matching-map highlights." },
-      { name: "filters / defaultFilters / onFiltersChange", type: "MemoryFilters / MemoryFilters / callback", default: "undefined / {}", description: "Shared library filters and map topic context." },
-      { name: "regions", type: "Partial<Record<KnowledgeRegion, boolean>>", description: "Hide library, map, or detail (the inspector) by setting false. Disabling one of the two views also removes it from the switch." },
-      { name: "library", type: "MemoryScrollProps & MemoryControlsProps & { groupByTopic, renderMemory, emptyState, showSearch, showFilterBar }", description: "Scroll, paging and filter/view options for the explorer's library view — maxHeight, hasMore, onLoadMore, loadMode, limit, showSearch, showFilterBar, size, and the tone/variant chain. Same semantics as MemoryLibrary." },
-      { name: "map", type: "KnowledgeMapSurfaceProps", description: "height (or fullHeight to fill the stretched view column), glow, the camera pill (showControls), the hover preview (hoverHighlight), the canvas lattice (grid, gridTone), the selection choreography (autoRevealSelected, autoCenterSelected, autoFitOnInspector) and the map control chain (controlsTone, size) for the explorer's map view. Its panel surface is the shared one — the explorer's surface props paint whichever view is showing." },
-      { name: "renderRegion", type: "Partial<Record<KnowledgeRegion, (context) => ReactNode>>", description: "Replace any enabled region. Context includes selectedMemory, selectedId/selectMemory, query/setQuery, and filters/setFilters. Library and map are replaced whole; the detail override is narrower — it owns only the inspector's body, rendered inside the MemoryDetail shell, so the panel, the pinned title and the scroll area stay the shell's job and their uniform inset wraps the custom body." },
-    ]} />
-    <PropsTable title="The library's standalone parts" props={[
-      { name: "MemoryToolbar", type: "view / onViewChange / onShowMap / resultsLabel + MemoryControlsProps (less search)", description: "The view row under the filter bar: the results count on the left (aria-live, omit resultsLabel for a bare row) and the kit IconToggleGroup right-aligned — the cards/list switch as IconButtons on one track, wearing the kit ViewGrid/ViewRows glyphs with their labels as accessible names and tooltips; with onShowMap a third Path-glyph button joins the track as a way into the map view, never a selectable mode. The aggregator composes the same parts it exports, so a part on its own renders identically to the same region in MemoryLibrary. cardTone/cardVariant are what \"auto\" resolves against when standalone." },
-      { name: "MemoryFilterBar", type: "filters / onFiltersChange / memories + query, onQueryChange, showSearch, showResultCount, size, tone, searchTone, variant", description: "The kit FilterBar for the whole filter section: its SearchBar is the library's search field (switch it off with showSearch), and Type, Status and Topic menus multi-select from the records with chips and Clear all. Named Bar so the MemoryFilters filter-state type stays unambiguous at the package edge." },
-      { name: "MemoryGrid", type: "records / view / groupByTopic / selectedId / onSelect / highlightedIds / renderMemory + actions", description: "The results body: topic-grouped MemoryCards with the click events exposed for direct integration (onSelect receives the record; the actions array rides to each card)." },
-      { name: "MemoryScrollTail / MemoryLimitNote / MemoryLoadMore", type: "sentinelRef, error, isLoadingMore, onRetry, tone / limit / onLoadMore, label, tone, cardVariant", description: "The three paging tails — sentinel with spinner/retry for scroll mode, the limit note, and the explicit Load-more button. MemoryLibrary wires them with useInfiniteScroll." },
-    ]} />
-  </div>;
+  return (
+    <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
+      <PageHeader
+        name="Knowledge Explorer"
+        description="One array of memories in, and a workspace out: a library that groups the records under their topics, a canvas that places them, and a detail column that reads whichever one is selected. All three are the same data seen three ways, so the selection is shared and the two views hand each other over in place — the library&rsquo;s Show map button and the map&rsquo;s Show library pill, never a third switch. The inspector column is a second grid track rather than an overlay: it exists only while a memory is chosen, docks beside the view while there is width for it, and moves under the view when there is not."
+      />
+
+      <KnowledgeExplorerPlayground />
+
+      <PropsTable props={EXPLORER_PROPS} />
+      <PropsTable title="What library={{…}} holds" props={LIBRARY_PROPS} />
+      <PropsTable title="What map={{…}} holds" props={MAP_PROPS} />
+
+      <ExampleCard
+        title="A workspace nobody controls"
+        description="The uncontrolled path the playground is not showing: defaultView names the opening view, defaultSelectedId names the opening memory, and the component keeps both from there. Every button in the two views works without a line of page state."
+        filename="Workspace.tsx"
+        code={workspaceCode}
+      >
+        <Workspace />
+      </ExampleCard>
+
+      <ExampleCard
+        title="The parts the aggregator is made of"
+        description="MemoryFilterBar, MemoryToolbar, MemoryGrid and MemoryDetail are exported because they are what MemoryLibrary renders. Here each part&rsquo;s state is plainly the page&rsquo;s own, and the kit&rsquo;s filterMemories does the matching."
+        filename="Standalone.tsx"
+        code={standaloneCode}
+      >
+        <Standalone />
+      </ExampleCard>
+
+      <ExampleCard
+        title="One action row, read per record"
+        description="actions is your own array of kit buttons. label, pressed and hidden may be functions of the record, so one shared array still says Pin or Unpin, keeps the press state, and drops Archive for a record already archived — and pressing one never moves the selection."
+        filename="Actions.tsx"
+        code={actionsCode}
+      >
+        <Actions />
+      </ExampleCard>
+
+      <ExampleCard
+        title="With a projection, and without one"
+        description="The same four records with and without points. Omit them and the kit&rsquo;s topic hash places the canvas, which the screen-reader description then says is illustrative; supply them and it says distances approximate similarity instead. onDiagnostics reports anything the scene dropped."
+        filename="Unprojected.tsx"
+        code={unprojectedCode}
+      >
+        <Unprojected />
+      </ExampleCard>
+
+      <ExampleCard
+        title="The inspector&rsquo;s switch, on a ruler you set"
+        description="Four host widths against one floor. The column docks while the measured width reaches the main column&rsquo;s floor plus its own width, and stacks under the view below it — and inspectorWidth never moves that comparison, only inspectorMinMainWidth does."
+        filename="DockAndStack.tsx"
+        code={dockAndStackCode}
+      >
+        <DockAndStack />
+      </ExampleCard>
+
+      <A11ySection>
+        <A11yTopic title="Screen reader">
+          <p>
+            Nothing in this family is a div with a click handler. Each card&rsquo;s select button
+            is a real <code>&lt;button&gt;</code> carrying <code>aria-pressed</code>, so the
+            chosen record reads as pressed rather than coloured (MemoryCard.tsx:33); the
+            results count is an <code>aria-live</code> line above the grid rather than a count
+            the reader has to hunt for (MemoryToolbar.tsx:39); the loading treatments are{" "}
+            <code>role="status"</code> regions whose accessible name is the loading copy itself,
+            in the library and on the canvas alike (MemoryLibrary.tsx:70-76,
+            KnowledgeMap.tsx:338); and each empty state is a <code>status</code> region with
+            its own sentence, so &ldquo;nothing yet&rdquo; and &ldquo;nothing matches&rdquo; are
+            different announcements (MemoryLibrary.tsx:77, KnowledgeMap.tsx:362). The topic legend
+            is a real <code>fieldset</code> whose <code>&lt;legend&gt;</code> is the topic copy,
+            holding a tri-state Select all and one checkbox per cluster with its name
+            (KnowledgeMap.tsx:316-325). The canvas is <code>role="img"</code> named by the map
+            copy and described by a paragraph that spells out the gestures, including whether the
+            distances mean anything at all (KnowledgeMap.tsx:339, 389).
+          </p>
+          <p>
+            The explorer&rsquo;s own regions are named <code>section</code>s — each carries an
+            <code>aria-label</code> read from the copy table, and the detail&rsquo;s scroll area repeats
+            it as its own label — so moving between the two views is something a reader can hear
+            rather than infer from a layout (KnowledgeExplorer.tsx:131, 137, MemoryDetail.tsx:25).
+            The unopened inspector is not merely invisible: the whole column is <code>inert</code>,
+            which keeps its buttons out of the tab order instead of leaving them to be stumbled
+            into (KnowledgeExplorer.tsx:137). Selection
+            is carried by the panel&rsquo;s own active rim, not by an outline anyone has to see
+            (knowledge.css:53).
+          </p>
+          <A11yCode
+            code={
+              '<KnowledgeExplorer\n  memories={memories}\n  labels={{ empty: "Nothing recorded yet.", selectMemory: "Pick a memory." }}\n/>'
+            }
+          />
+        </A11yTopic>
+
+        <A11yTopic title="Keyboard support">
+          <p>
+            Everything except the canvas is a native control, so it is already in the tab order:
+            the search field, the facet menus, the cards&rsquo; select buttons, the legend
+            checkboxes, the view buttons and the camera pill. The canvas is the one element the
+            component has to take the keys for itself, and it does — it is{" "}
+            <code>tabIndex={0}</code> unless the workspace is loading or disabled, and these are
+            its bindings, quoted from the handler (KnowledgeMap.tsx:339-349).
+          </p>
+          <KeyboardSupportTable
+            bindings={[
+              {
+                keys: ["Tab"],
+                action: (
+                  <>
+                    Moves through the filter bar, the view row, the cards, the legend checkboxes
+                    and the camera pill; reaches the canvas between the map title and its pill
+                    (KnowledgeMap.tsx:339).
+                  </>
+                ),
+              },
+              {
+                keys: ["Enter", "Space"],
+                action: (
+                  <>
+                    Activates any of those native controls — a card&rsquo;s select button, a
+                    legend checkbox including the tri-state Select all, a camera pill button
+                    (MemoryCard.tsx:33, KnowledgeMap.tsx:316-325, 375-385).
+                  </>
+                ),
+              },
+              {
+                keys: ["←", "→", "↑", "↓"],
+                action: (
+                  <>
+                    With the canvas focused: pans 32px in that direction, clamped so the scene
+                    moves the camera the same 32px a drag step moves it (KnowledgeMap.tsx:348).
+                  </>
+                ),
+              },
+              {
+                keys: ["+", "="],
+                action: (
+                  <>
+                    With the canvas focused: zooms in by a factor of 1.3, the same step as the
+                    pill&rsquo;s zoom button (KnowledgeMap.tsx:203-215, 344).
+                  </>
+                ),
+              },
+              {
+                keys: ["-"],
+                action: (
+                  <>
+                    With the canvas focused: zooms out by the same factor (KnowledgeMap.tsx:345).
+                  </>
+                ),
+              },
+              {
+                keys: ["Home"],
+                action: (
+                  <>
+                    With the canvas focused: returns the camera to its initial pose — the fit view
+                    you started with, committed the same way a pill button commits it
+                    (KnowledgeMap.tsx:346, 376).
+                  </>
+                ),
+              },
+              {
+                keys: ["Escape"],
+                action: (
+                  <>
+                    With the canvas focused: clears the selection, which takes the inspector
+                    column collapsed and inert again (KnowledgeMap.tsx:347,
+                    KnowledgeExplorer.tsx:76-77, 137).
+                  </>
+                ),
+              },
+            ]}
+          />
+          <p>
+            Those nine keys are the whole keyboard surface: the handler runs only for them and
+            calls <code>preventDefault</code> so the page does not scroll under the reader&rsquo;s
+            arrows, and every other key arrives unhandled (KnowledgeMap.tsx:341-343). Pointer
+            drags pan too, but they are not the only way — the map&rsquo;s own help paragraph says
+            so, in the description a screen reader hears (KnowledgeMap.tsx:389). Focus is never
+            hidden: the family&rsquo;s single focus rule draws a 2px ring with a 3px offset on
+            buttons, inputs, selects, summaries and the canvas alike (knowledge.css:11).
+          </p>
+        </A11yTopic>
+
+        <A11yTopic title="Contrast and motion">
+          <p>
+            Tint is decoration and never the only carrier of state: a selected card is a pressed
+            button as well as a panel with an active rim (MemoryCard.tsx:33), a filtered-out
+            cluster is unchecked in the legend as well as dimmed on the canvas
+            (KnowledgeMap.tsx:125, 139, 316-325), and the lattice behind the canvas is decoration only —
+            it is skipped entirely when the reader has asked for reduced motion, along with the
+            the camera's easing too (KnowledgeMap.tsx:211, 268-272, 337-338). An untinted
+            card does not fall to a colourless control: the action row, the legend, the camera
+            pill and the lattice all floor on the kit&rsquo;s default blue through the shared
+            control chain (shared.tsx:91-100).
+          </p>
+        </A11yTopic>
+
+        <A11yTopic title="Internationalization">
+          <p>
+            This family has no hard-coded English: every string the library, the map, the cards
+            and the detail render goes through one copy hook, keyed by name and read from the{" "}
+            <code>kit.knowledge.*</code> namespace of the active locale — including the per-kind
+            and per-status labels, so a record of kind <code>lesson</code> reads Lesson in English
+            and the catalog&rsquo;s own word in the other four locales
+            (shared.tsx:10-58, 72-74, common/i18n/builtIn/en.ts:52-114). The catalog is the
+            source, not a paraphrase: <code>kit.knowledge.map</code> is &ldquo;Knowledge map&rdquo;
+            in English and &ldquo;Wissenskarte&rdquo; in German
+            (common/i18n/builtIn/de.ts:19-20), and the strings the playground quotes — the
+            inspector&rsquo;s &ldquo;Inspector&rdquo; eyebrow, &ldquo;Select a memory to read its
+            details.&rdquo;, &ldquo;Retrieval counts measure access, not usefulness.&rdquo;,
+            &ldquo;Other&rdquo; for an untitled group — are that catalog&rsquo;s values
+            (common/i18n/builtIn/en.ts:56, 69, 80, 92).
+          </p>
+          <p>
+            <code>labels</code> overrides any key for one instance, which is how you rename the
+            whole family&rsquo;s vocabulary without touching a locale file. The one line you can name
+            on its own is the inspector&rsquo;s eyebrow, through <code>inspectorTitle</code> — while the
+            column&rsquo;s accessible name stays the catalog&rsquo;s <code>details</code> word, so a renamed
+            heading never silently renames the region for a screen reader
+            (KnowledgeExplorer.tsx:125, 137). Two of those strings
+            carry claims the component must keep honouring: <code>limitReached</code> interpolates{" "}
+            <code>{"{count}"}</code> and says <em>at most</em> how many are shown, because{" "}
+            <code>limit</code> bounds presentation and not the data
+            (MemoryLibrary.tsx:42-43, 79), and the two map notes — the illustrative topic
+            layout, and the projected-distance sentence — are chosen by whether you supplied{" "}
+            <code>points</code> at all, so they cannot flatter an unprojected canvas
+            (KnowledgeMap.tsx:389).
+          </p>
+          <p>
+            Record content is yours: it renders as plain text through the card&rsquo;s summary and
+            the detail&rsquo;s body unless you replace it with <code>renderMemory</code>,{" "}
+            <code>renderContent</code> or <code>renderBody</code>, and your own content is then
+            your own to translate. Source labels are your strings too, and an unsafe{" "}
+            <code>href</code> stays plain text rather than becoming a link (MemoryDetail.tsx:32-35,
+            common/knowledge/model.ts:49-56). Controls follow document direction the way the
+            primitives they are built from do; the canvas does not mirror — arrow keys pan in
+            screen directions, and coordinates are the ones you supplied.
+          </p>
+        </A11yTopic>
+      </A11ySection>
+    </div>
+  );
 }
