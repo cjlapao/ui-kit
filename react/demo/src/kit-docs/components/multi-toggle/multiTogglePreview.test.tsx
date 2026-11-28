@@ -661,6 +661,78 @@ describe("what the stage says about itself", () => {
   });
 });
 
+// ── The permission row: the tone queues, the selection spends ───────────────
+
+describe("the permission row and its tones", () => {
+  const permissionRow = (): View => {
+    const view = open();
+    choose(view, "shape", "permission");
+    return view;
+  };
+
+  it("queues three answers with permanent dots, read straight off the DOM", () => {
+    const view = permissionRow();
+    expect(radios(view)).toHaveLength(3);
+    const dots = track(view).querySelectorAll<HTMLElement>(
+      '[role="radio"] [data-multi-toggle-dot]',
+    );
+    expect(dots).toHaveLength(3);
+    expect(dots[0].getAttribute("data-multi-toggle-dot")).toBe("green");
+    expect(dots[1].getAttribute("data-multi-toggle-dot")).toBe("red");
+    expect(dots[2].getAttribute("data-multi-toggle-dot")).toBe("amber");
+    // The dot is the segment's first child — the queue leads, then glyph, then word.
+    const denyDot = segment(view, "Deny").querySelector<HTMLElement>(
+      "[data-multi-toggle-dot]",
+    );
+    expect(denyDot).not.toBeNull();
+    expect(denyDot?.parentElement?.firstElementChild).toBe(denyDot);
+    // And the stage says so in the indicator's own report.
+    expect(report(view, INDICATOR_REPORT)).toContain("segments queue a dot");
+    expect(report(view, INDICATOR_REPORT)).toContain("“Deny” in red");
+  });
+
+  it("starts on Ask wearing amber and recrosses the pill when the answer changes", () => {
+    const view = permissionRow();
+    expect(checkedLabel(view)).toBe("Ask");
+    const face = pillFace(view);
+    expect(face.className).toContain("border-amber-300");
+    expect(face.className).toContain("multi-toggle-indicator-fill");
+    // The pill left the group's blue behind; the track never wore it anyway.
+    expect(face.className).not.toMatch(/border-blue-\d{3}/);
+    clickSegment(view, "Deny");
+    expect(checkedLabel(view)).toBe("Deny");
+    expect(pillFace(view).className).toContain("border-red-300");
+    expect(report(view, INDICATOR_REPORT)).toContain("the chosen option’s own");
+  });
+
+  it("selects through its own control and gates the day-row controls out", () => {
+    const view = permissionRow();
+    expect(has(view, "value")).toBe(false);
+    expect(has(view, "hideQuarter")).toBe(false);
+    expect(has(view, "disableMonth")).toBe(false);
+    expect(has(view, "permissionValue")).toBe(true);
+    // Three choices render as a segmented row, so the button is named in full.
+    choose(view, "permissionValue", "Allow — a green yes");
+    expect(checkedLabel(view)).toBe("Allow");
+    expect(pillFace(view).className).toContain("border-green-300");
+    // The day-row controls are back the moment the day-row vocabulary is.
+    choose(view, "shape", "plain");
+    expect(has(view, "value")).toBe(true);
+    expect(has(view, "permissionValue")).toBe(false);
+  });
+
+  it("keeps one tab stop under tones, and explains the queue in the caption", () => {
+    const view = permissionRow();
+    const stops = radios(view).filter((node) => node.tabIndex === 0);
+    expect(stops).toHaveLength(1);
+    expect(stops[0].getAttribute("aria-checked")).toBe("true");
+    const caption = captionOf(view);
+    expect(caption).toContain("“Allow” queues green");
+    expect(caption).toContain("“Deny” queues red");
+    expect(caption).toContain("“Ask” is checked the pill, its label and the focus ring all wear amber");
+  });
+});
+
 // ── The page's own account of itself ─────────────────────────────────────────
 
 

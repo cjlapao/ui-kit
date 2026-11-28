@@ -9,6 +9,7 @@ import {
   TRUE_COLORS,
   getMultiToggleVariantTokens,
   getSurfaceVariantClasses,
+  getTrueColorDotClass,
 } from "../theme/Theme";
 
 const OPTIONS = [
@@ -405,6 +406,179 @@ describe("MultiToggle hidden options", () => {
     const measuring = w.find('[aria-hidden="true"]');
     expect(measuring.exists()).toBe(true);
     expect(measuring.findAll(":scope > div")).toHaveLength(2);
+    w.unmount();
+  });
+});
+
+describe("MultiToggle option tone", () => {
+  // A per-option `tone` queues what a segment does — green Allow, red Deny,
+  // amber Ask — and *owns the active state* while selected: pill, active
+  // ink and focus ring follow it; the track and hover stay group-toned.
+  const TONED = [
+    { value: "a", label: "Alpha" },
+    { value: "b", label: "Beta", tone: "green" as const },
+    { value: "c", label: "Gamma", tone: "red" as const },
+  ];
+
+  it("queues each toned option with a dot and nothing for the tone-less ones", () => {
+    const w = mountToggle({ options: TONED, tone: "blue" });
+    const dots = w.findAll("[data-multi-toggle-dot]");
+    expect(dots).toHaveLength(2);
+    expect(dots[0].attributes("data-multi-toggle-dot")).toBe("green");
+    expect(dots[1].attributes("data-multi-toggle-dot")).toBe("red");
+    // The kit's shared dot vocabulary — 500 light / 400 dark, no halo.
+    expect(dots[0].classes().join(" ")).toContain(getTrueColorDotClass("green"));
+    w.unmount();
+  });
+
+  it("renders no dot at all when no option carries a tone", () => {
+    // The byte-identical rule: today's callers must see nothing new.
+    const w = mountToggle();
+    expect(w.findAll("[data-multi-toggle-dot]")).toHaveLength(0);
+    w.unmount();
+  });
+
+  it("seats the dot as the segment's first child, ahead of icon and label", () => {
+    const w = mountToggle({ options: TONED, modelValue: "b" });
+    const button = radios(w)[1].element as HTMLElement;
+    const dot = button.querySelector<HTMLElement>("[data-multi-toggle-dot]");
+    expect(dot).not.toBeNull();
+    expect(dot?.parentElement?.firstElementChild).toBe(dot);
+    w.unmount();
+  });
+
+  it("paints every indicator mode with the selected option's own tone", () => {
+    for (const indicator of ["solid", "soft", "tonal"] as const) {
+      const w = mountToggle({
+        indicator,
+        tone: "blue",
+        modelValue: "b",
+        options: TONED,
+      });
+      const pill = w.get(".pointer-events-none > span").classes().join(" ");
+      // The tone swaps in for the group tone; the mode keeps its identity.
+      expect(pill).toMatch(/border-green-\d{3}/);
+      expect(pill).not.toMatch(/border-blue-\d{3}/);
+      // The fill class is where the colour crossfade hangs (CSS contract).
+      expect(pill).toContain("multi-toggle-indicator-fill");
+      w.unmount();
+    }
+  });
+
+  it("follows the option tone into the ink and off the track", () => {
+    const w = mountToggle({ tone: "blue", modelValue: "b", options: TONED });
+    // Active ink: the option's green, not the group's blue.
+    const greenInk = getMultiToggleVariantTokens("green").activeText.split(
+      " ",
+    )[0];
+    expect(w.html()).toContain(greenInk);
+    // Track: still the group's surface classes, untouched by the option.
+    for (const cls of getSurfaceVariantClasses("subtle", "blue").split(" ")) {
+      if (cls) expect(w.element.className).toContain(cls);
+    }
+    // Hover stays group-toned too.
+    expect(radios(w)[0].classes()).toContain(
+      getMultiToggleVariantTokens("blue").hover.split(" ")[0],
+    );
+    w.unmount();
+  });
+
+  it("falls back to the group tone for a tone-less selection or value", () => {
+    // Selecting the untone `a` keeps the group's violet pill…
+    const untone = mountToggle({ tone: "violet", modelValue: "a", options: TONED });
+    expect(
+      untone.get(".pointer-events-none > span").classes().join(" "),
+    ).toMatch(/border-violet-\d{3}/);
+    untone.unmount();
+    // …and so does a value matching nothing.
+    const unmatched = mountToggle({
+      tone: "violet",
+      modelValue: "zzz",
+      options: TONED,
+    });
+    expect(
+      unmatched.get(".pointer-events-none > span").classes().join(" "),
+    ).toMatch(/border-violet-\d{3}/);
+    unmatched.unmount();
+  });
+
+  it("lets accentTone win the ink while the option keeps the pill", () => {
+    // The documented precedence: an explicit accent still re-colours the
+    // active label; the option's tone owns everything else.
+    const w = mountToggle({
+      tone: "blue",
+      accentTone: "orange",
+      modelValue: "b",
+      options: TONED,
+    });
+    expect(
+      w.get(".pointer-events-none > span").classes().join(" "),
+    ).toMatch(/border-green-\d{3}/);
+    const orangeInk = getMultiToggleVariantTokens("orange").activeText.split(
+      " ",
+    )[0];
+    const greenInk = getMultiToggleVariantTokens("green").activeText.split(
+      " ",
+    )[0];
+    expect(w.html()).toContain(orangeInk);
+    expect(w.html()).not.toContain(greenInk);
+    w.unmount();
+  });
+
+  it("ignores tone on separators and drops dots for hidden options", () => {
+    const w = mountToggle({
+      options: [
+        { value: "s", type: "separator", tone: "red" } as never,
+        { value: "a", label: "Alpha", tone: "green" },
+        { value: "b", label: "Beta", tone: "red", hidden: true },
+        { value: "c", label: "Gamma" },
+      ],
+      modelValue: "a",
+    });
+    const dots = w.findAll("[data-multi-toggle-dot]");
+    expect(dots).toHaveLength(1);
+    expect(dots[0].attributes("data-multi-toggle-dot")).toBe("green");
+    w.unmount();
+  });
+
+  it("jumps a toned selection back in already wearing its tone", async () => {
+    const options = (hidden: boolean) => [
+      { value: "a", label: "Alpha" },
+      { value: "b", label: "Beta", tone: "green" as const, hidden },
+      { value: "c", label: "Gamma" },
+    ];
+    const w = mountToggle({ options: options(true), modelValue: "b" });
+    const indicator = w.find(".multi-toggle-indicator").element as HTMLElement;
+    expect(indicator.style.getPropertyValue("--mt-opacity")).toBe("0");
+
+    await w.setProps({ options: options(false) });
+    // One jump frame — colour included must not fade across the teleport —
+    // and it lands wearing the option's tone, not the group's.
+    expect(indicator.getAttribute("data-mt-jump")).toBe("");
+    expect(indicator.style.getPropertyValue("--mt-opacity")).toBe("1");
+    expect((indicator.firstElementChild as HTMLElement).className).toMatch(
+      /border-green-\d{3}/,
+    );
+    await new Promise((resolve) =>
+      window.requestAnimationFrame(() =>
+        window.requestAnimationFrame(() => resolve(undefined)),
+      ),
+    );
+    w.unmount();
+  });
+
+  it("leaves selection and the keyboard untouched by tones", async () => {
+    // Geometry, roving tabindex and clicks are tone-blind.
+    const w = mountToggle({ options: TONED, modelValue: "a" });
+    expect(radios(w).map((r) => r.attributes("tabindex"))).toEqual([
+      "0",
+      "-1",
+      "-1",
+    ]);
+    await radios(w)[1].trigger("click");
+    expect(w.emitted("update:modelValue")?.[0]).toEqual(["b"]);
+    await radios(w)[0].trigger("keydown", { key: "End" });
+    expect(w.emitted("update:modelValue")?.[1]).toEqual(["c"]);
     w.unmount();
   });
 });

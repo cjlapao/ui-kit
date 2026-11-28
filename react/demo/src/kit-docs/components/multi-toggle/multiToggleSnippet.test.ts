@@ -27,7 +27,7 @@ import variantsCode from "./examples/Variants.tsx?raw";
  *   • at rest the tag is the smallest honest call — an options list, the selection
  *     and the listener that makes it movable — because every surface prop already
  *     sits where the reader is looking;
- *   • the four controls that decide *who is in the row* are shape controls, not
+ *   • the five controls that decide *who is in the row* are shape controls, not
  *     attributes: the options they describe are printed as the array the caller
  *     would write, and the controls themselves never leave an attribute behind;
  *   • a control whose label names a prop moves that attribute and only it, and the
@@ -139,11 +139,12 @@ describe("Multi Toggle snippet — the smallest honest call", () => {
 });
 
 describe("Multi Toggle snippet — the row is a list, not an attribute", () => {
-  it("leaves the four shape controls out of the tag entirely", () => {
+  it("leaves the five shape controls out of the tag entirely", () => {
     const shapes = MULTI_TOGGLE_FIELDS.filter((field) => field.prop === null);
     expect(shapes.map((field) => field.id).sort()).toEqual([
       "disableMonth",
       "hideQuarter",
+      "permissionValue",
       "shape",
       "value",
     ]);
@@ -151,6 +152,9 @@ describe("Multi Toggle snippet — the row is a list, not an attribute", () => {
     expect(attributesOf(element({ hideQuarter: true }))).toEqual(AT_REST);
     expect(attributesOf(element({ disableMonth: true }))).toEqual(AT_REST);
     expect(attributesOf(element({ shape: "icons" }))).toEqual(AT_REST);
+    expect(
+      attributesOf(element({ shape: "permission", permissionValue: "deny" })),
+    ).toEqual(AT_REST);
   });
 
   it("writes the hidden option into the array rather than onto the group", () => {
@@ -188,6 +192,67 @@ describe("Multi Toggle snippet — the row is a list, not an attribute", () => {
     expect(text).toContain('label: "The month we are standing in"');
     expect(text).toContain("// A narrow parent is what the truncation is for");
     expect(snippet({ shape: "plain" })).not.toContain("// A narrow parent");
+  });
+});
+
+describe("Multi Toggle snippet — the permission row and its tones", () => {
+  it("prints three answers, each permanently queued by its tone", () => {
+    const text = element({ shape: "permission" });
+    expect(text).toContain(
+      '{ value: "allow", label: "Allow", icon: "Check", tone: "green" }',
+    );
+    expect(text).toContain(
+      '{ value: "deny", label: "Deny", icon: "Blocked", tone: "red" }',
+    );
+    expect(text).toContain(
+      '{ value: "ask", label: "Ask", icon: "Help", tone: "amber" }',
+    );
+    // No separators, no hidden entries, no day vocabulary in sight.
+    expect(text).not.toContain("separator");
+    expect(text).not.toContain('"quarter"');
+  });
+
+  it("starts on Ask and moves with the permission control, not the day one", () => {
+    expect(snippet({ shape: "permission" })).toContain(
+      'const [value, setValue] = useState("ask");',
+    );
+    expect(
+      snippet({ shape: "permission", permissionValue: "deny" }),
+    ).toContain('const [value, setValue] = useState("deny");');
+    // The day-row `value` control has no say over the permission row…
+    expect(
+      snippet({ shape: "permission", value: "quarter" }),
+    ).toContain('const [value, setValue] = useState("ask");');
+  });
+
+  it("puts each vocabulary behind its own shape gate", () => {
+    const visible = (state: PlaygroundState): string[] =>
+      MULTI_TOGGLE_FIELDS.filter((field) => !field.when || field.when(state)).map(
+        (field) => field.id,
+      );
+    // Under the permission row the day-row controls are gone, and its own
+    // control appears — a control that cannot be seen cannot be set, which is
+    // how the printed `value` can never name a segment the row lacks.
+    expect(visible({ shape: "permission" })).toContain("permissionValue");
+    expect(visible({ shape: "permission" })).not.toContain("value");
+    expect(visible({ shape: "permission" })).not.toContain("hideQuarter");
+    expect(visible({ shape: "permission" })).not.toContain("disableMonth");
+    // And the reverse: the permission control is invisible on every day row.
+    expect(visible({ shape: "plain" })).toContain("value");
+    expect(visible({ shape: "plain" })).not.toContain("permissionValue");
+  });
+
+  it("says what the queue means, and only on the row that has one", () => {
+    const caption = multiToggleCaption(
+      Object.assign(seeds(), { shape: "permission" }) as PlaygroundState,
+    );
+    expect(caption).toContain("“Allow” queues green");
+    expect(caption).toContain("“Deny” queues red");
+    expect(caption).toContain("“Ask” queues amber");
+    // The default selection spends its tone on the active state…
+    expect(caption).toContain("“Ask” is checked the pill, its label and the focus ring all wear amber");
+    // …while a day row talks about none of this.
+    expect(multiToggleCaption(seeds())).not.toContain("queues");
   });
 });
 

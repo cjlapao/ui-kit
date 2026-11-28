@@ -67,6 +67,7 @@ export const SHAPES = {
   icons: "icons",
   split: "split",
   long: "long",
+  permission: "permission",
 } as const;
 
 export const SHAPE_LABELS: Record<string, string> = {
@@ -74,9 +75,35 @@ export const SHAPE_LABELS: Record<string, string> = {
   [SHAPES.icons]: "A glyph on every segment",
   [SHAPES.split]: "Two groups, one hairline",
   [SHAPES.long]: "Labels too long for the row",
+  [SHAPES.permission]: "Allow / Deny / Ask, each toned",
 };
 
 export const DEFAULT_SHAPE: string = SHAPES.plain;
+
+/**
+ * The permission row: one vocabulary where each segment *means* something, so
+ * per-option `tone` has a job. Green yes, red no, amber "decide later" — each
+ * segment keeps its dot, and the chosen one lends its tone to the pill, the
+ * active ink and the focus ring while the track stays on the group's tone.
+ */
+export const PERMISSION_VALUES = ["allow", "deny", "ask"] as const;
+export const PERMISSION_LABELS: Record<string, string> = {
+  allow: "Allow",
+  deny: "Deny",
+  ask: "Ask",
+};
+export const PERMISSION_TONES: Record<string, TrueColor> = {
+  allow: "green",
+  deny: "red",
+  ask: "amber",
+};
+/** Registry names, so the glyphs scale with `size` like everything else. */
+const PERMISSION_ICONS: Record<string, string> = {
+  allow: "Check",
+  deny: "Blocked",
+  ask: "Help",
+};
+export const DEFAULT_PERMISSION: string = "ask";
 
 // ── Readers ─────────────────────────────────────────────────────────────────
 
@@ -96,8 +123,13 @@ const whole = (state: PlaygroundState, id: string): number => {
 export const shapeOf = (state: PlaygroundState): string =>
   String(state.shape ?? DEFAULT_SHAPE);
 
+export const isPermissionShape = (state: PlaygroundState): boolean =>
+  shapeOf(state) === SHAPES.permission;
+
 export const valueOf = (state: PlaygroundState): string =>
-  String(state.value ?? DEFAULT_VALUE);
+  isPermissionShape(state)
+    ? String(state.permissionValue ?? DEFAULT_PERMISSION)
+    : String(state.value ?? DEFAULT_VALUE);
 
 export const hidesOne = (state: PlaygroundState): boolean =>
   state.hideQuarter === true;
@@ -156,6 +188,16 @@ export const hasSeparator = (state: PlaygroundState): boolean =>
  */
 export const optionsOf = (state: PlaygroundState): MultiToggleOption[] => {
   const shape = shapeOf(state);
+  if (shape === SHAPES.permission) {
+    // Three answers, each permanently queued by its tone — the dot is never
+    // contingent on selection, only the pill's colour is.
+    return PERMISSION_VALUES.map((value) => ({
+      value,
+      label: PERMISSION_LABELS[value],
+      icon: PERMISSION_ICONS[value],
+      tone: PERMISSION_TONES[value],
+    }));
+  }
   const list: MultiToggleOption[] = [];
   for (const value of VALUES) {
     const label =
@@ -174,7 +216,7 @@ export const optionsOf = (state: PlaygroundState): MultiToggleOption[] => {
 
 /** The values the arrow keys can actually reach. */
 export const reachableValues = (state: PlaygroundState): string[] =>
-  VALUES.filter(
+  (isPermissionShape(state) ? [...PERMISSION_VALUES] : [...VALUES]).filter(
     (value) =>
       !(value === HIDDEN_VALUE && hidesOne(state)) &&
       !(value === DISABLED_VALUE && disablesOne(state)) &&
@@ -185,17 +227,40 @@ export const reachableValues = (state: PlaygroundState): string[] =>
 
 const quote = (value: string): string => `“${value}”`;
 
+const labelFor = (state: PlaygroundState, value: string): string =>
+  (isPermissionShape(state) ? PERMISSION_LABELS[value] : SHORT_LABELS[value]) ??
+  value;
+
 const selectionSentence = (state: PlaygroundState): string => {
-  const hidden = hidesOne(state)
+  const permission = isPermissionShape(state);
+  const hidden = !permission && hidesOne(state)
     ? `, with ${quote(SHORT_LABELS[HIDDEN_VALUE])} out of the row entirely`
     : "";
-  const disabled = disablesOne(state)
+  const disabled = !permission && disablesOne(state)
     ? ` and ${quote(SHORT_LABELS[DISABLED_VALUE])} dimmed in place`
     : "";
   const locked = disabledOf(state) ? ", and the whole group is disabled" : "";
   return `the row is holding ${quote(
-    SHORT_LABELS[valueOf(state)] ?? valueOf(state),
+    labelFor(state, valueOf(state)),
   )}${hidden}${disabled}${locked}`;
+};
+
+/**
+ * The one sentence the permission row exists to teach: dots queue, the
+ * selection spends. Written from the fixture because it is the fixture's
+ * promise; the stage separately reads the worn tone off the pill's classes.
+ */
+const permissionSentence = (state: PlaygroundState): string => {
+  if (!isPermissionShape(state)) return "";
+  const queue = PERMISSION_VALUES.map(
+    (value) =>
+      `${quote(PERMISSION_LABELS[value])} queues ${PERMISSION_TONES[value]}`,
+  ).join(", ");
+  const chosen = labelFor(state, valueOf(state));
+  const worn = PERMISSION_TONES[valueOf(state)] ?? "the group’s";
+  return `each segment queues what it does — ${queue} — and while ${quote(
+    chosen,
+  )} is checked the pill, its label and the focus ring all wear ${worn}, while the track stays on the group’s`;
 };
 
 const trackSentence = (state: PlaygroundState): string => {
@@ -261,5 +326,8 @@ export const multiToggleCaption = (state: PlaygroundState): string =>
     selectionSentence(state),
     trackSentence(state),
     labelsSentence(state),
+    permissionSentence(state),
     wordsSentence(state),
-  ].join(". ");
+  ]
+    .filter(Boolean)
+    .join(". ");

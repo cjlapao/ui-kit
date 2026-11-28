@@ -19,6 +19,7 @@ import {
   hasSeparator,
   hidesOne,
   indicatorOf,
+  isPermissionShape,
   multiToggleCaption,
   onlyActiveLabelOf,
   optionsOf,
@@ -28,6 +29,7 @@ import {
   sizeOf,
   springDurationOf,
   springOf,
+  toneOf,
   truncateOf,
   valueOf,
   variantOf,
@@ -155,6 +157,33 @@ const Stage = ({ state, set }: PlaygroundPreviewProps) => {
     const duration = track.style.getPropertyValue("--mt-spring-duration");
     const withdrawn = hidesOne(state) && valueOf(state) === "quarter";
     const jumped = pill?.hasAttribute("data-mt-jump");
+    // The queue, read as the browser sees it: one dot per toned segment,
+    // permanent, and the pill wearing one tone right now — the selected
+    // option's own when it has one, the group's otherwise.
+    const dots = track.querySelectorAll<HTMLElement>(
+      '[role="radio"] [data-multi-toggle-dot]',
+    );
+    const worn = pill
+      ?.querySelector<HTMLElement>(".multi-toggle-indicator-fill")
+      ?.className.match(/border-([a-z]+)-\d{3}/)?.[1];
+    const dotClause = dots.length
+      ? `; ${String(dots.length)} segments queue a dot of their own — ${Array.from(
+          dots,
+        )
+          .map(
+            (dot) =>
+              `${quote(
+                textOf(dot.closest('[role="radio"]') ?? dot),
+              )} in ${dot.getAttribute("data-multi-toggle-dot")}`,
+          )
+          .join(", ")}, and the pill is wearing ${
+          worn ?? "no colour rule at all"
+        }${
+          worn && worn !== (toneOf(state) ?? "blue")
+            ? " — the chosen option’s own, because a toned option owns the active state while it is selected"
+            : ""
+        }`
+      : "";
     notes.indicator = pill
       ? `the pill is a <span> pinned to the track at ${
           offset || "an offset the layout has still to work out"
@@ -172,7 +201,7 @@ const Stage = ({ state, set }: PlaygroundPreviewProps) => {
           jumped
             ? ", and this render carries the jump flag: it appeared where it had to be rather than sliding there"
             : ""
-        }`
+        }${dotClause}`
       : "no pill is drawn at all";
 
     // ── The labels. ─────────────────────────────────────────────────────────
@@ -260,7 +289,9 @@ const Stage = ({ state, set }: PlaygroundPreviewProps) => {
       if (keyRef.current) {
         keyRef.current = { ...keyRef.current, from: before ? textOf(before) : "(nothing)" };
       }
-      set("value", next);
+      // The permission row keeps its selection in its own state variable —
+      // one vocabulary per shape, so no control ever names a missing segment.
+      set(isPermissionShape(state) ? "permissionValue" : "value", next);
     },
     disabled: disabledOf(state),
     size: sizeOf(state),
@@ -363,6 +394,10 @@ export function MultiTogglePlayground() {
           segment and watch the two answers separate — the value stays{" "}
           <C>quarter</C> in the Code view, while <C>--mt-opacity</C> drops to 0 because
           the component will not park the pill over a segment that has left the row.
+          Then switch <C>options</C> to <C>Allow / Deny / Ask, each toned</C>: every
+          segment keeps a permanent dot of its own <C>tone</C>, and whichever answer is
+          checked lends that tone to the pill, its label and the focus ring — while the
+          track and every other segment&rsquo;s hover stay on the group&rsquo;s tone.
         </p>
       }
     />

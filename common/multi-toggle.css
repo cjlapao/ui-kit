@@ -37,8 +37,26 @@
   transition: none;
 }
 
+/* The painted layer of the pill. Tailwind class swaps animate — a transition
+   follows the *computed* value, whatever changed it — so an option `tone`
+   crossfades here while the spring carries the pill, rather than snapping at
+   either end of the travel. The colour fade is deliberately shorter than the
+   spring's travel: the tone should settle just before the pill does. */
+.multi-toggle-indicator .multi-toggle-indicator-fill {
+  transition-property: background-color, border-color, box-shadow;
+  transition-duration: 0.25s;
+  transition-timing-function: ease;
+}
+
+/* The jump contract covers colour too: a pill re-appearing lands in its new
+   tone, it does not fade into it from the tone it died in. */
+.multi-toggle-indicator[data-mt-jump] .multi-toggle-indicator-fill {
+  transition: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .multi-toggle .multi-toggle-indicator {
+  .multi-toggle .multi-toggle-indicator,
+  .multi-toggle .multi-toggle-indicator .multi-toggle-indicator-fill {
     transition: none;
   }
 }

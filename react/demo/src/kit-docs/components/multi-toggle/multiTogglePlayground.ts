@@ -11,9 +11,13 @@ import type {
 import type { MultiToggleOption, TrueColor } from "@cjlapao/ui-kit";
 import { controlSizeOptions, surfaceVariantOptions } from "../../shared/options";
 import {
+  DEFAULT_PERMISSION,
   DEFAULT_VALUE,
+  PERMISSION_LABELS,
+  PERMISSION_VALUES,
   SHAPE_LABELS,
   hasSeparator,
+  isPermissionShape,
   optionsOf,
   shapeOf,
   valueOf,
@@ -23,9 +27,12 @@ import {
  * The controls for the Multi Toggle page.
  *
  * `options` is the prop that decides everything here, and it is a list rather than
- * a value, so the page drives it as a *shape*: the four option sets share one value
- * vocabulary, which means the `value` control can always name a segment that exists
- * — until `hidden` takes one away, which is the case worth watching.
+ * a value, so the page drives it as a *shape*: the four day-row shapes share one
+ * value vocabulary, which means the `value` control can always name a segment that
+ * exists — until `hidden` takes one away, which is the case worth watching. The
+ * fifth shape is the permission row, and it lives in its own Allow / Deny / Ask
+ * vocabulary with a `tone` on every segment — which is exactly why its selection
+ * control, and not the day-row one, is what shows while it is up.
  */
 
 /** The shared surfaces, with what each one is made of. */
@@ -112,6 +119,9 @@ export const multiToggleConfig: PlaygroundConfig = {
       kind: "choice",
       prop: null,
       default: DEFAULT_VALUE,
+      // The permission row keeps its own selection control — its vocabulary
+      // is Allow / Deny / Ask, not the day-to-year one.
+      when: (state) => !isPermissionShape(state),
       // The builder prints this as the state variable, not as a literal.
       options: [
         { value: "day", label: "Day" },
@@ -122,12 +132,29 @@ export const multiToggleConfig: PlaygroundConfig = {
       ],
     },
     {
+      id: "permissionValue",
+      label: "value — which answer is checked (and wears its tone)",
+      group: "members",
+      kind: "choice",
+      prop: null,
+      default: DEFAULT_PERMISSION,
+      when: isPermissionShape,
+      options: PERMISSION_VALUES.map((value) => ({
+        value,
+        label: `${PERMISSION_LABELS[value]} — ${
+          value === "allow" ? "a green yes" : value === "deny" ? "a red no" : "an amber maybe"
+        }`,
+      })),
+    },
+    {
       id: "hideQuarter",
       label: "hidden — take Quarter out of the row altogether",
       group: "members",
       kind: "toggle",
       prop: null,
       default: false,
+      // A row of three answers has no Quarter to take out.
+      when: (state) => !isPermissionShape(state),
     },
     {
       id: "disableMonth",
@@ -136,6 +163,7 @@ export const multiToggleConfig: PlaygroundConfig = {
       kind: "toggle",
       prop: null,
       default: false,
+      when: (state) => !isPermissionShape(state),
     },
 
     // ── The track. ──────────────────────────────────────────────────────────
@@ -366,7 +394,13 @@ export const multiToggleConfig: PlaygroundConfig = {
 export const MULTI_TOGGLE_FIELDS = multiToggleConfig.fields;
 
 /** The props the Code view prints by hand, so `h.props` must not print them too. */
-const BUILDER_OWNED = new Set(["shape", "value", "hideQuarter", "disableMonth"]);
+const BUILDER_OWNED = new Set([
+  "shape",
+  "value",
+  "permissionValue",
+  "hideQuarter",
+  "disableMonth",
+]);
 
 /** One option object, printed the way the caller would write it. */
 const optionLiteral = (option: MultiToggleOption): string => {
@@ -376,6 +410,7 @@ const optionLiteral = (option: MultiToggleOption): string => {
     parts.push(`label: ${JSON.stringify(String(option.label))}`);
   }
   if (option.icon) parts.push(`icon: ${JSON.stringify(option.icon)}`);
+  if (option.tone) parts.push(`tone: ${JSON.stringify(option.tone)}`);
   if (option.width !== undefined) parts.push(`width: ${JSON.stringify(option.width)}`);
   if (option.disabled) parts.push("disabled: true");
   if (option.hidden) parts.push("hidden: true");

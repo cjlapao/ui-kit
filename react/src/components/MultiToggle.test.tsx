@@ -8,6 +8,7 @@ import {
   TRUE_COLORS,
   getMultiToggleVariantTokens,
   getSurfaceVariantClasses,
+  getTrueColorDotClass,
 } from "../theme/Theme";
 
 const OPTIONS = [
@@ -73,6 +74,204 @@ describe("MultiToggle", () => {
       const active =
         getMultiToggleVariantTokens("orange").activeText.split(" ")[0];
       expect(container.innerHTML).toContain(active);
+    });
+  });
+
+  describe("option tone", () => {
+    // A per-option `tone` queues what a segment does — green Allow, red Deny,
+    // amber Ask — and *owns the active state* while selected: pill, active
+    // ink and focus ring follow it; the track and hover stay group-toned.
+    const TONED = [
+      { value: "a", label: "Alpha" },
+      { value: "b", label: "Beta", tone: "green" as const },
+      { value: "c", label: "Gamma", tone: "red" as const },
+    ];
+
+    it("queues each toned option with a dot and nothing for the tone-less ones", () => {
+      const { container } = setup({ options: TONED, tone: "blue" });
+      const dots = container.querySelectorAll<HTMLElement>(
+        "[data-multi-toggle-dot]",
+      );
+      expect(dots).toHaveLength(2);
+      expect(dots[0].getAttribute("data-multi-toggle-dot")).toBe("green");
+      expect(dots[1].getAttribute("data-multi-toggle-dot")).toBe("red");
+      // The kit's shared dot vocabulary — 500 light / 400 dark, no halo.
+      expect(dots[0].className).toContain(getTrueColorDotClass("green"));
+    });
+
+    it("renders no dot at all when no option carries a tone", () => {
+      // The byte-identical rule: today's callers must see nothing new.
+      const { container } = setup();
+      expect(
+        container.querySelectorAll("[data-multi-toggle-dot]").length,
+      ).toBe(0);
+    });
+
+    it("seats the dot as the segment's first child, ahead of icon and label", () => {
+      setup({ options: TONED, value: "b" });
+      const activeRadio = screen.getAllByRole("radio")[1];
+      const dot = activeRadio.querySelector<HTMLElement>(
+        "[data-multi-toggle-dot]",
+      );
+      expect(dot).not.toBeNull();
+      expect(dot?.parentElement?.firstElementChild).toBe(dot);
+    });
+
+    it("paints every indicator mode with the selected option's own tone", () => {
+      for (const indicator of MULTI_TOGGLE_INDICATORS) {
+        const { container, unmount } = setup({
+          indicator,
+          tone: "blue",
+          value: "b",
+          options: TONED,
+        });
+        const pill = container.querySelector<HTMLElement>(
+          ".pointer-events-none > span",
+        )!;
+        // The tone swaps in for the group tone; the mode keeps its identity.
+        expect(pill.className).toMatch(/border-green-\d{3}/);
+        expect(pill.className).not.toMatch(/border-blue-\d{3}/);
+        // The fill class is where the colour crossfade hangs (CSS contract).
+        expect(pill.className).toContain("multi-toggle-indicator-fill");
+        unmount();
+      }
+    });
+
+    it("follows the option tone into the ink and off the track", () => {
+      const { container } = setup({
+        tone: "blue",
+        value: "b",
+        options: TONED,
+      });
+      // Active ink: the option's green, not the group's blue.
+      const greenInk = getMultiToggleVariantTokens("green").activeText.split(
+        " ",
+      )[0];
+      expect(container.innerHTML).toContain(greenInk);
+      // Track: still the group's surface classes, untouched by the option.
+      const group = container.querySelector<HTMLElement>(
+        '[role="radiogroup"]',
+      )!;
+      for (const cls of getSurfaceVariantClasses("subtle", "blue").split(
+        " ",
+      )) {
+        if (cls) expect(group.className).toContain(cls);
+      }
+      // Hover stays group-toned too.
+      const inactive = screen.getAllByRole("radio")[0];
+      expect(inactive.className).toContain(
+        getMultiToggleVariantTokens("blue").hover.split(" ")[0],
+      );
+    });
+
+    it("falls back to the group tone for a tone-less selection or value", () => {
+      // Selecting the untone `a` keeps the group's violet pill…
+      const { container: untone, unmount } = setup({
+        tone: "violet",
+        value: "a",
+        options: TONED,
+      });
+      const pill = untone.querySelector<HTMLElement>(
+        ".pointer-events-none > span",
+      )!;
+      expect(pill.className).toMatch(/border-violet-\d{3}/);
+      unmount();
+      // …and so does a value matching nothing.
+      const { container: unmatched } = setup({
+        tone: "violet",
+        value: "zzz",
+        options: TONED,
+      });
+      const orphan = unmatched.querySelector<HTMLElement>(
+        ".pointer-events-none > span",
+      )!;
+      expect(orphan.className).toMatch(/border-violet-\d{3}/);
+    });
+
+    it("lets accentTone win the ink while the option keeps the pill", () => {
+      // The documented precedence: an explicit accent still re-colours the
+      // active label; the option's tone owns everything else.
+      const { container } = setup({
+        tone: "blue",
+        accentTone: "orange",
+        value: "b",
+        options: TONED,
+      });
+      const pill = container.querySelector<HTMLElement>(
+        ".pointer-events-none > span",
+      )!;
+      expect(pill.className).toMatch(/border-green-\d{3}/);
+      const orangeInk = getMultiToggleVariantTokens("orange").activeText.split(
+        " ",
+      )[0];
+      const greenInk = getMultiToggleVariantTokens("green").activeText.split(
+        " ",
+      )[0];
+      expect(container.innerHTML).toContain(orangeInk);
+      expect(container.innerHTML).not.toContain(greenInk);
+    });
+
+    it("ignores tone on separators and drops dots for hidden options", () => {
+      const { container } = setup({
+        options: [
+          { value: "s", type: "separator", tone: "red" } as never,
+          { value: "a", label: "Alpha", tone: "green" },
+          { value: "b", label: "Beta", tone: "red", hidden: true },
+          { value: "c", label: "Gamma" },
+        ],
+        value: "a",
+      });
+      const dots = container.querySelectorAll<HTMLElement>(
+        "[data-multi-toggle-dot]",
+      );
+      expect(dots).toHaveLength(1);
+      expect(dots[0].getAttribute("data-multi-toggle-dot")).toBe("green");
+    });
+
+    it("jumps a toned selection back in already wearing its tone", async () => {
+      const options = (hidden: boolean) => [
+        { value: "a", label: "Alpha" },
+        { value: "b", label: "Beta", tone: "green" as const, hidden },
+        { value: "c", label: "Gamma" },
+      ];
+      const { rerender } = setup({ options: options(true), value: "b" });
+      expect(
+        document
+          .querySelector<HTMLElement>(".multi-toggle-indicator")!
+          .style.getPropertyValue("--mt-opacity"),
+      ).toBe("0");
+
+      rerender(
+        <MultiToggle options={options(false)} value="b" onChange={() => {}} />,
+      );
+      const restored = document.querySelector<HTMLElement>(
+        ".multi-toggle-indicator",
+      )!;
+      // One jump frame — colour included must not fade across the teleport —
+      // and it lands wearing the option's tone, not the group's.
+      expect(restored.getAttribute("data-mt-jump")).toBe("");
+      expect(restored.style.getPropertyValue("--mt-opacity")).toBe("1");
+      expect(restored.firstElementChild?.className).toMatch(
+        /border-green-\d{3}/,
+      );
+      await act(async () => {
+        await new Promise((resolve) =>
+          window.requestAnimationFrame(() =>
+            window.requestAnimationFrame(resolve),
+          ),
+        );
+      });
+    });
+
+    it("leaves selection and the keyboard untouched by tones", () => {
+      // Geometry, roving tabindex and clicks are tone-blind.
+      const { onChange } = setup({ options: TONED, value: "a" });
+      const radios = screen.getAllByRole("radio");
+      expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+      fireEvent.click(radios[1]);
+      expect(onChange).toHaveBeenCalledWith("b");
+      fireEvent.keyDown(radios[0], { key: "End" });
+      expect(onChange).toHaveBeenCalledWith("c");
     });
   });
 

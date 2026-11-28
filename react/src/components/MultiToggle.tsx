@@ -24,6 +24,7 @@ import {
   getSurfaceTextTokens,
   getSurfaceVariantClasses,
   getSurfaceTriggerTokens,
+  getTrueColorDotClass,
   type ControlSize,
   type SurfaceVariant,
   type TrueColor,
@@ -85,6 +86,15 @@ export interface MultiToggleOption {
    */
   hidden?: boolean;
   width?: MultiToggleOptionWidth;
+  /**
+   * Semantic colour for this segment: a permanent tone dot queues what the
+   * option does (green Allow, red Deny, amber Ask), and while it is the
+   * selected one the pill, the active label ink and the focus ring resolve
+   * through this tone instead of the group's. The track surface and hover
+   * stay on the group tone. Ignored on separators; `hidden`/`disabled`
+   * follow their existing rules.
+   */
+  tone?: TrueColor;
   /**
    * `"separator"` draws a vertical hairline at this position instead of a
    * segment. As many as you like; they are not radios, take no part in
@@ -179,6 +189,8 @@ const sizeTokens: Record<
     paddingY: string;
     /** Vertical inset of a separator's rule, so it reads as a hairline. */
     separator: string;
+    /** Fill box of an option's tone dot — scales with the row, as glyphs do. */
+    dot: string;
   }
 > = {
   xs: {
@@ -190,6 +202,7 @@ const sizeTokens: Record<
     icon: "h-3.5 w-3.5",
     paddingY: "py-0.5",
     separator: "my-0.5",
+    dot: "h-1.5 w-1.5",
   },
   sm: {
     track: "h-8 text-xs",
@@ -200,6 +213,7 @@ const sizeTokens: Record<
     icon: "h-4 w-4",
     paddingY: "py-0.5",
     separator: "my-1",
+    dot: "h-[7px] w-[7px]",
   },
   md: {
     track: "h-9 text-sm",
@@ -210,6 +224,7 @@ const sizeTokens: Record<
     icon: "h-5 w-5",
     paddingY: "py-0.5",
     separator: "my-1.5",
+    dot: "h-[7px] w-[7px]",
   },
   lg: {
     track: "h-11 text-base",
@@ -220,6 +235,7 @@ const sizeTokens: Record<
     icon: "h-6 w-6",
     paddingY: "py-0.5",
     separator: "my-2",
+    dot: "h-2 w-2",
   },
   xl: {
     track: "h-12 text-lg",
@@ -230,6 +246,7 @@ const sizeTokens: Record<
     icon: "h-7 w-7",
     paddingY: "py-0.5",
     separator: "my-2.5",
+    dot: "h-2 w-2",
   },
 };
 
@@ -381,9 +398,21 @@ const MultiToggle: React.FC<MultiToggleProps> = ({
   const sizeStyles = sizeTokens[size] ?? sizeTokens.md;
   // `color` is the old name for `tone`.
   const resolvedTone = tone ?? color ?? "blue";
-  const resolvedAccent = accentTone ?? accentColor ?? resolvedTone;
+  // A selected option's own tone **owns the active state**: the pill, the
+  // active ink and the focus ring resolve through it, and each `indicator`
+  // mode keeps its identity — the tone simply swaps in for the group tone.
+  // The track surface, hover and every untone-bearing part stay on the
+  // group tone; an unmatched value or an untone option falls back to it.
+  const activeOptionTone: TrueColor =
+    activeRawIndex >= 0 && options[activeRawIndex].tone
+      ? options[activeRawIndex].tone
+      : resolvedTone;
+  const resolvedAccent = accentTone ?? accentColor ?? activeOptionTone;
   const variantTokens = getMultiToggleVariantTokens(resolvedTone);
-  const trigger = getSurfaceTriggerTokens(resolvedTone);
+  // Only `softIndicator` is active-state territory on this record; `hover`
+  // stays group-toned, so the active tokens are a separate resolution.
+  const activeVariantTokens = getMultiToggleVariantTokens(activeOptionTone);
+  const trigger = getSurfaceTriggerTokens(activeOptionTone);
   // The track is a surface, so its copy colour comes from the surface — a
   // hardcoded `text-neutral-600` is unreadable on `glass` over a photo.
   // With no track at all, the copy sits on the page, so it takes the solid pair.
@@ -393,17 +422,36 @@ const MultiToggle: React.FC<MultiToggleProps> = ({
     getMultiToggleVariantTokens(resolvedAccent).activeText;
 
   /**
+   * The queue dot — an option's tone, permanently, before its icon. Fill is
+   * the kit's shared `TrueColor` dot vocabulary (500 light / 400 dark), no
+   * halo: the meaning is queued, not shouted. `data-multi-toggle-dot` is the
+   * DOM fact the docs stage reads, parallel to `data-multi-toggle-label`.
+   */
+  const renderToneDot = (option: MultiToggleOption): ReactNode =>
+    option.tone ? (
+      <span
+        data-multi-toggle-dot={option.tone}
+        className={classNames(
+          "block shrink-0 rounded-full",
+          sizeStyles.dot,
+          getTrueColorDotClass(option.tone),
+        )}
+      />
+    ) : null;
+
+  /**
    * The active pill. All three carry a tone-following edge: a white pill on a
    * light track with only a soft shadow is nearly invisible — the selection
    * read as "the blue label" rather than as a moved pill.
    *
    * `solid` is the crispest (a raised card with a full-strength hairline),
-   * `soft` tints the fill, `tonal` is the most washed.
+   * `soft` tints the fill, `tonal` is the most washed. The tone is the active
+   * option's own when it has one, the group's otherwise.
    */
   const indicatorClasses = {
-    solid: `bg-white shadow-md border border-${resolvedTone}-300 dark:bg-neutral-800 dark:border-${resolvedTone}-500/50`,
-    soft: `${variantTokens.softIndicator} border border-${resolvedTone}-300 dark:border-${resolvedTone}-500/25`,
-    tonal: `bg-${resolvedTone}-500/15 dark:bg-${resolvedTone}-400/20 border border-${resolvedTone}-400/40 dark:border-${resolvedTone}-300/20`,
+    solid: `bg-white shadow-md border border-${activeOptionTone}-300 dark:bg-neutral-800 dark:border-${activeOptionTone}-500/50`,
+    soft: `${activeVariantTokens.softIndicator} border border-${activeOptionTone}-300 dark:border-${activeOptionTone}-500/25`,
+    tonal: `bg-${activeOptionTone}-500/15 dark:bg-${activeOptionTone}-400/20 border border-${activeOptionTone}-400/40 dark:border-${activeOptionTone}-300/20`,
   }[indicator];
   // The even-segment maths only holds when nothing breaks the evenness: a
   // separator or an item gap makes the segments unequal-spaced, so the pill is
@@ -745,7 +793,7 @@ const MultiToggle: React.FC<MultiToggleProps> = ({
       >
         <span
           className={classNames(
-            "h-full w-full",
+            "h-full w-full multi-toggle-indicator-fill",
             indicatorRounded,
             indicatorClasses,
           )}
@@ -804,6 +852,7 @@ const MultiToggle: React.FC<MultiToggleProps> = ({
                     sizeStyles.gap,
                   )}
                 >
+                  {renderToneDot(option)}
                   {option.icon &&
                     renderIcon(option.icon, size as IconSize, sizeStyles.icon)}
                   {option.label && (
@@ -958,6 +1007,7 @@ const MultiToggle: React.FC<MultiToggleProps> = ({
                 sizeStyles.gap,
               )}
             >
+              {renderToneDot(option)}
               {option.icon &&
                 renderIcon(option.icon, size as IconSize, sizeStyles.icon)}
               {option.label && (!showOnlyActiveLabel || isActive) && (
