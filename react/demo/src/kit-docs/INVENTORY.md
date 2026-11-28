@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **65 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 65 on the engine · 71 legacy `PlaygroundPanel` · 1 inline · 6 without one.
-- Standard sections: API 83 · Screen reader 74 · Keyboard 74 · i18n 72.
+- **143 pages** in the side menu, **66 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 66 on the engine · 70 legacy `PlaygroundPanel` · 1 inline · 6 without one.
+- Standard sections: API 83 · Screen reader 75 · Keyboard 75 · i18n 73.
 - Honest controls: 0 pages still wear a source citation as a control's label · 7 pages print a default the props do not document.
-- Tests: 65 pages have one · examples missing on 9 pages.
+- Tests: 66 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/24 done
 
@@ -196,11 +196,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Dynamic Form Field](dynamic-form-field/DynamicFormFieldPage.tsx) | `dynamic-form-field` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 3 | `dynamicFormFieldPreview.test.tsx` `dynamicFormFieldSnippet.test.ts` |
 | ✅ | [Combobox](combobox/ComboboxPage.tsx) | `combobox` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 5 | `comboboxPreview.test.tsx` `comboboxSnippet.test.ts` |
 
-### Data — 1/31 done
+### Data — 2/31 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
-| ☐ | [Agent Map](agent-map/AgentMapPage.tsx) | `agent-map` | 🟡 panel | — | ✅ | ⬜ | ⬜ | ⬜ | 0 | — |
+| ✅ | [Agent Map](agent-map/AgentMapPage.tsx) | `agent-map` | 🟢 engine | 37 fields | ✅ | ✅ | ✅ | ✅ | 5 | `agentMapPreview.test.tsx` `agentMapSnippet.test.ts` |
 | ☐ | [Knowledge Explorer](knowledge-explorer/KnowledgeExplorerPage.tsx) | `knowledge-explorer` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 3 | — |
 | ☐ | [Table](table/TablePage.tsx) | `table` | 🟡 panel | — | ✅ | ✅ | ✅ | ⬜ | 3 | — |
 | ☐ | [Access Matrix](access-matrix/AccessMatrixPage.tsx) | `access-matrix` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 4 | — |
