@@ -1,248 +1,239 @@
-import { SurfaceToneControl } from "../../shared/SurfaceToneControl";
-import type { SurfaceTone } from "@cjlapao/ui-kit";
-import React, { useState } from "react";
-import { AccessMatrix, MultiToggle } from "@cjlapao/ui-kit";
-import { DEFAULT_CONTROL_CORNER } from "@cjlapao/ui-kit";
-import type {
-  AccessMatrixPermission,
-  TableDensity,
-  TableVariant,
-  TableLoaderType,
-  SurfaceCorner,
-} from "@cjlapao/ui-kit";
+import { useEffect, useRef } from "react";
+import { AccessMatrix } from "@cjlapao/ui-kit";
+import type { AccessMatrixProps } from "@cjlapao/ui-kit";
 import {
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
+  Playground,
+  usePlayground,
+  type PlaygroundPreviewProps,
+  type PlaygroundState,
+} from "../../shared/playground";
 import {
-  panelCornerOptions,
-  surfaceVariantOptions,
-  tableDensityOptions,
-} from "../../shared/options";
+  CAPTION_ATTR,
+  CELLS_REPORT,
+  COPY,
+  FOLD_REPORT,
+  GRID_REPORT,
+  REPORT_ATTR,
+  ROOT_ATTR,
+  SELECTORS,
+  STAGE_CLASS,
+  buttonLabelOf,
+  countsOf,
+  dataRowsOf,
+  datasetOf,
+  emptyCopyOf,
+  emptyLineOf,
+  foldIsOpen,
+  foldNameOf,
+  groupRowsOf,
+  headerLabelsOf,
+  limitOf,
+  loaderProgressOf,
+  loaderTypeOf,
+  loadingOf,
+  permissionsOf,
+  stickyBackgroundOf,
+} from "./accessMatrixFixture";
+import { accessMatrixCode, accessMatrixConfig, plainProps } from "./accessMatrixPlayground";
 
-const GROUPS = [
-  "Administrators",
-  "Power Users",
-  "Developers",
-  "Read Only",
-  "Support",
-  "Auditors",
-  "Guests",
-];
-const RESOURCES = ["VMs", "Users", "Logs"];
-const ACTIONS = ["View", "Create", "Edit", "Delete", "Export"];
+const quote = (value: string): string => `“${value}”`;
 
-/** Who can do what — group → resource → the actions that are allowed. */
-const GRANTS: Record<string, Record<string, string[]>> = {
-  Administrators: { VMs: ACTIONS, Users: ACTIONS, Logs: ACTIONS },
-  "Power Users": {
-    VMs: ["View", "Create", "Edit"],
-    Users: ["View"],
-    Logs: ["View", "Export"],
-  },
-  Developers: { VMs: ["View", "Edit"], Users: [], Logs: ["View"] },
-  "Read Only": { VMs: ["View"], Users: ["View"], Logs: ["View"] },
-  Support: { VMs: ["View"], Users: [], Logs: ["View"] },
-  Auditors: { VMs: [], Users: [], Logs: ["View", "Export"] },
+const plural = (count: number, one: string, many?: string): string =>
+  `${count} ${count === 1 ? one : (many ?? `${one}s`)}`;
+
+/** What the rendered grid says about itself, read out of the DOM it just produced. */
+type Seen = {
+  bands: number;
+  shut: string[];
+  bodies: number;
+  actions: string[];
+  button: string | null;
+  emptyLine: string;
 };
 
-/** The component takes one flat list — group rows, the Resource column and
- *  one column per action are all derived from it. */
-const PERMISSIONS: AccessMatrixPermission[] = GROUPS.flatMap((group) =>
-  RESOURCES.flatMap((resource) =>
-    ACTIONS.map((action) => ({
-      group,
-      resource,
-      action,
-      enabled: (GRANTS[group]?.[resource] ?? []).includes(action),
-    })),
-  ),
-);
+const seenOf = (root: HTMLElement): Seen => {
+  const bands = groupRowsOf(root);
+  return {
+    bands: bands.length,
+    shut: bands.filter((row) => !foldIsOpen(row)).map(foldNameOf),
+    bodies: dataRowsOf(root).length,
+    actions: headerLabelsOf(root).filter((label) => label !== COPY.resourceColumn),
+    button: buttonLabelOf(root),
+    emptyLine: emptyLineOf(root),
+  };
+};
 
-export const AccessMatrixPlayground: React.FC = () => {
-  const [variant, setVariant] = useState<TableVariant>("outlined");
-  const [tone, setTone] = useState<SurfaceTone>("none");
-  const [density, setDensity] = useState<TableDensity>("default");
-  const [corner, setCorner] = useState<SurfaceCorner>(DEFAULT_CONTROL_CORNER);
-  const [limit, setLimit] = useState(3);
-  const [striped, setStriped] = useState(true);
-  const [bordered, setBordered] = useState(false);
-  const [noBorders, setNoBorders] = useState(false);
-  const [hoverable, setHoverable] = useState(true);
-  const [fullHeight, setFullHeight] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [loaderType, setLoaderType] = useState<TableLoaderType>("spinner");
-  const [loaderProgress, setLoaderProgress] = useState(50);
+/**
+ * The preview. The grid keeps its own collapsed-fold and show-more state, so the
+ * reader's clicks land inside the component; the hidden spans beside the card, and the
+ * line above it, are written back from the DOM the component just produced — which is
+ * what the preview test reads, and the only way a caption can stay true to a fold the
+ * page does not own.
+ */
+const Matrix = ({ state }: PlaygroundPreviewProps) => {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const gridRef = useRef<HTMLSpanElement | null>(null);
+  const cellsRef = useRef<HTMLSpanElement | null>(null);
+  const foldsRef = useRef<HTMLSpanElement | null>(null);
+  const captionRef = useRef<HTMLParagraphElement | null>(null);
+
+  const dataset = datasetOf(state);
+  const permissions = permissionsOf(dataset);
+  const counts = countsOf(dataset);
+
+  /* The knobs whose value is a class list or a node cannot ride on `plainProps`, so the
+   * stage reads them the same way the Code view's `emit` does. */
+  const sticky = stickyBackgroundOf(state);
+  const progress = loaderProgressOf(state);
+  const barOpen = loadingOf(state) && loaderTypeOf(state) === "progress";
+  const askedForEmpty = emptyCopyOf(state);
+
+  const props: AccessMatrixProps = {
+    permissions,
+    ...plainProps(state),
+    ...(sticky === "transparent" ? { stickyBackground: "bg-transparent" } : {}),
+    ...(barOpen && progress !== undefined && progress > 0 ? { loaderProgress: progress } : {}),
+    ...(dataset === "none" && askedForEmpty ? { emptyState: askedForEmpty } : {}),
+  };
+
+  const writeBack = (): void => {
+    const root = rootRef.current;
+    if (!root) return;
+    const seen = seenOf(root);
+    const hidden = Math.max(0, counts.roles - limitOf(state));
+
+    if (gridRef.current) {
+      const parts: string[] = [];
+      if (counts.roles === 0) {
+        parts.push(
+          `the list was empty and the body answers ${quote(seen.emptyLine || "nothing")}`,
+        );
+      } else if (seen.bands === 0) {
+        parts.push(
+          `${plural(counts.roles, "role")} on the list, ${hidden} of them past the limit, so the card shows ${quote(seen.emptyLine || "nothing")} and the button is the only way in`,
+        );
+      } else {
+        parts.push(`${plural(counts.roles, "role")} on the list`);
+        parts.push(`${plural(seen.bands, "fold")} drawn, ${plural(seen.bodies, "resource row", "resource rows")} beneath them`);
+        parts.push(`${plural(seen.actions.length, "action column")}: ${seen.actions.map(quote).join(", ")}`);
+        if (seen.button) parts.push(`the button below reads ${quote(seen.button)}`);
+      }
+      gridRef.current.textContent = parts.join("; ");
+    }
+
+    if (cellsRef.current) {
+      const granted = root.querySelectorAll(SELECTORS.enabled).length;
+      const refused = root.querySelectorAll(SELECTORS.disabled).length;
+      cellsRef.current.textContent =
+        granted + refused === 0
+          ? "no cell is drawn, so nothing is granted or refused"
+          : `${granted} of the ${granted + refused} drawn cells carry ${quote(COPY.enabled)}, the rest ${quote(COPY.disabled)}`;
+    }
+
+    if (foldsRef.current) {
+      if (seen.bands === 0) {
+        foldsRef.current.textContent = "there is no fold to shut";
+      } else if (seen.shut.length === 0) {
+        foldsRef.current.textContent = `${plural(seen.bands, "fold")} and every one of them is open`;
+      } else {
+        foldsRef.current.textContent = `${plural(seen.bands, "fold")}, ${seen.shut.length} ${seen.shut.length === 1 ? "is" : "are"} shut (${seen.shut.map((name) => quote(name)).join(", ")})`;
+      }
+    }
+
+    if (captionRef.current) {
+      captionRef.current.textContent =
+        counts.roles === 0
+          ? "An empty list is still a list: the body answers in the component's own words."
+          : loadingOf(state)
+            ? loaderTypeOf(state) === "skeleton"
+              ? `The same ${plural(counts.roles, "role")}, standing down behind pulsing placeholders.`
+              : `The same ${plural(counts.roles, "role")}, with the ${loaderTypeOf(state)} treatment laid over them.`
+            : seen.bands === 0
+              ? `${plural(counts.roles, "role")} on the list and none of them on the card — the limit has them all, and the button underneath is the only way to them.`
+              : seen.shut.length > 0
+                ? `${plural(counts.roles, "role")} on the grid, ${seen.shut.length} of ${seen.bands} ${seen.shut.length === 1 ? "fold" : "folds"} shut to a single row.`
+                : seen.bands < counts.roles
+                  ? `${plural(counts.roles, "role")} on the list, ${counts.roles - seen.bands} held back below the card.`
+                  : `${plural(counts.roles, "role")}, one pinned resource column and ${plural(seen.actions.length, "centred column")} per action.`;
+    }
+  };
+
+  useEffect(() => {
+    writeBack();
+  });
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const observer = new MutationObserver(() => writeBack());
+    observer.observe(root, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Surface (variant)"
-                      options={surfaceVariantOptions}
-                      value={variant}
-                      onChange={(value) => setVariant(value as TableVariant)}
-                    />
-                    <SurfaceToneControl label="Tone" value={tone} onChange={setTone} />
-                    <Control label="Density">
-                      <MultiToggle
-                        fullWidth
-                        size="sm"
-                        options={tableDensityOptions}
-                        value={density}
-                        onChange={(value) => setDensity(value as TableDensity)}
-                      />
-                    </Control>
-                    <SelectControl
-                      label="Corner"
-                      options={panelCornerOptions}
-                      value={corner}
-                      onChange={(value) => setCorner(value as SurfaceCorner)}
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "content",
-                title: "Content",
-                controls: (
-                  <Control label="Groups before expand">
-                    <MultiToggle
-                      fullWidth
-                      size="sm"
-                      options={[
-                        { label: "2", value: "2" },
-                        { label: "3", value: "3" },
-                        { label: "5", value: "5" },
-                      ]}
-                      value={String(limit)}
-                      onChange={(value) => setLimit(Number(value))}
-                    />
-                  </Control>
-                ),
-              },
-              {
-                id: "states",
-                title: "States",
-                controls: (
-                  <>
-                    <Control label="Loader (while loading)">
-                      <MultiToggle
-                        fullWidth
-                        size="sm"
-                        options={[
-                          { label: "Spinner", value: "spinner" },
-                          { label: "Progress", value: "progress" },
-                          { label: "Skeleton", value: "skeleton" },
-                        ]}
-                        value={loaderType}
-                        onChange={(value) =>
-                          setLoaderType(value as TableLoaderType)
-                        }
-                      />
-                    </Control>
-                    {loaderType === "progress" && (
-                      <SelectControl
-                        label="Progress"
-                        options={[
-                          { label: "25%", value: "25" },
-                          { label: "50%", value: "50" },
-                          { label: "75%", value: "75" },
-                        ]}
-                        value={String(loaderProgress)}
-                        onChange={(value) => setLoaderProgress(Number(value))}
-                      />
-                    )}
-                  </>
-                ),
-              },
-              {
-                id: "layout",
-                title: "Layout",
-                controls: (
-                  <div className="grid grid-cols-1 gap-2">
-                    <ToggleRow
-                      label="Loading"
-                      checked={loading}
-                      onChange={setLoading}
-                    />
-                    <ToggleRow
-                      label="Striped rows"
-                      checked={striped}
-                      onChange={setStriped}
-                    />
-                    <ToggleRow
-                      label="Bordered grid"
-                      checked={bordered}
-                      onChange={setBordered}
-                    />
-                    <ToggleRow
-                      label="Remove row borders"
-                      checked={noBorders}
-                      onChange={setNoBorders}
-                    />
-                    <ToggleRow
-                      label="Row hover"
-                      checked={hoverable}
-                      onChange={setHoverable}
-                    />
-                    <ToggleRow
-                      label="Fill height, scroll inside"
-                      checked={fullHeight}
-                      onChange={setFullHeight}
-                    />
-                  </div>
-                ),
-              },
-            ]}
-          />
-          <p className="text-xs opacity-70">
-            The matrix is read-only: it takes a flat <code>permissions</code>{" "}
-            list and derives the columns itself. Group header rows collapse on
-            click, and beyond <code>limit</code> the remaining groups sit behind
-            a "show more" button. Toggle <code>Loading</code> to preview the
-            three Panel-style loaders — the spinner/progress overlay stays
-            pinned to the card while the content scrolls, and the skeleton
-            replaces the matrix with pulsing placeholders.
-          </p>
-        </div>
-      }
-      preview={
-        <div className="w-full">
-          <div className={fullHeight ? "h-96" : undefined}>
-            <AccessMatrix
-              permissions={PERMISSIONS}
-              limit={limit}
-              variant={variant}
-              tone={tone}
-              density={density}
-              corner={corner}
-              striped={striped}
-              bordered={bordered}
-              noBorders={noBorders}
-              hoverable={hoverable}
-              fullHeight={fullHeight}
-              loading={loading}
-              loadingMessage="Loading permissions…"
-              loaderType={loaderType}
-              loaderProgress={
-                loaderType === "progress" ? loaderProgress : undefined
-              }
-            />
-          </div>
-        </div>
-      }
-    ></PlaygroundPanel>
+    <div className="flex flex-col gap-3" data-stage={STAGE_CLASS}>
+      <p
+        className="text-xs text-neutral-500 dark:text-neutral-400"
+        ref={captionRef}
+        {...{ [CAPTION_ATTR]: "" }}
+      />
+      <div ref={rootRef} {...{ [ROOT_ATTR]: "" }}>
+        <AccessMatrix {...props} />
+      </div>
+      <span hidden ref={gridRef} {...{ [REPORT_ATTR]: GRID_REPORT }} />
+      <span hidden ref={cellsRef} {...{ [REPORT_ATTR]: CELLS_REPORT }} />
+      <span hidden ref={foldsRef} {...{ [REPORT_ATTR]: FOLD_REPORT }} />
+      <p className="text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
+        The folds, the button and every cell are the table underneath: the matrix hands it a derived
+        column list and a derived row list, and keeps only the collapsed-fold state for itself.
+      </p>
+    </div>
   );
 };
+
+/** What the controls column says about the state the reader is looking at. */
+const hintFor = (state: PlaygroundState): string => {
+  const counts = countsOf(datasetOf(state));
+  if (counts.roles === 0)
+    return "Nothing was handed over: the empty line is the component's own until the page writes its own with emptyState.";
+  if (loadingOf(state))
+    return "The overlay is laid over the rows the grid already holds — only the skeleton takes them away.";
+  const held = counts.roles - limitOf(state);
+  if (held === counts.roles)
+    return "A limit below one hides every fold: what is left on the card is the empty line, and the button is the only way back.";
+  if (held > 0)
+    return `The button under the card is the only way to the last ${held === 1 ? "role" : `${held} roles`}: press it and the folds below grow.`;
+  if (stickyBackgroundOf(state) === "transparent")
+    return "Scroll the body sideways: the pinned column now lets the card's own surface show through it.";
+  return "Click a group row and its resources fold away; the chevron, the count and the row's own tint all follow.";
+};
+
+/* A new list, a new limit or a new loading treatment is a new grid rather than a live
+ * edit: which folds the reader shut belongs to the list they had. */
+const Stage = (props: PlaygroundPreviewProps) => (
+  <Matrix
+    key={[props.state.dataset, props.state.limit, props.state.loading, props.state.loaderType].join(
+      ":",
+    )}
+    {...props}
+  />
+);
+
+export function AccessMatrixPlayground() {
+  const playground = usePlayground(accessMatrixConfig);
+  return (
+    <Playground
+      playground={playground}
+      code={accessMatrixCode}
+      preview={Stage}
+      filename="RolesDemo.tsx"
+      hint={hintFor}
+    />
+  );
+}
+
+export default AccessMatrixPlayground;
