@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **67 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 67 on the engine · 69 legacy `PlaygroundPanel` · 1 inline · 6 without one.
-- Standard sections: API 83 · Screen reader 75 · Keyboard 75 · i18n 73.
+- **143 pages** in the side menu, **68 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 68 on the engine · 68 legacy `PlaygroundPanel` · 1 inline · 6 without one.
+- Standard sections: API 83 · Screen reader 75 · Keyboard 75 · i18n 74.
 - Honest controls: 0 pages still wear a source citation as a control's label · 7 pages print a default the props do not document.
-- Tests: 67 pages have one · examples missing on 8 pages.
+- Tests: 68 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/24 done
 
@@ -196,13 +196,13 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Dynamic Form Field](dynamic-form-field/DynamicFormFieldPage.tsx) | `dynamic-form-field` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 3 | `dynamicFormFieldPreview.test.tsx` `dynamicFormFieldSnippet.test.ts` |
 | ✅ | [Combobox](combobox/ComboboxPage.tsx) | `combobox` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 5 | `comboboxPreview.test.tsx` `comboboxSnippet.test.ts` |
 
-### Data — 3/31 done
+### Data — 4/31 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
 | ✅ | [Agent Map](agent-map/AgentMapPage.tsx) | `agent-map` | 🟢 engine | 37 fields | ✅ | ✅ | ✅ | ✅ | 5 | `agentMapPreview.test.tsx` `agentMapSnippet.test.ts` |
 | ✅ | [Knowledge Explorer](knowledge-explorer/KnowledgeExplorerPage.tsx) | `knowledge-explorer` | 🟢 engine | 36 fields | ✅ | ✅ | ✅ | ✅ | 5 | `knowledgeExplorerPreview.test.tsx` `knowledgeExplorerSnippet.test.ts` |
-| ☐ | [Table](table/TablePage.tsx) | `table` | 🟡 panel | — | ✅ | ✅ | ✅ | ⬜ | 3 | — |
+| ✅ | [Table](table/TablePage.tsx) | `table` | 🟢 engine | 52 fields | ✅ | ✅ | ✅ | ✅ | 6 | `tablePreview.test.tsx` `tableSnippet.test.ts` |
 | ☐ | [Access Matrix](access-matrix/AccessMatrixPage.tsx) | `access-matrix` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 4 | — |
 | ☐ | [Tree](tree/TreePage.tsx) | `tree` | 🟡 panel | — | ⬜ | ⬜ | ✅ | ⬜ | 8 | — |
 | ☐ | [Organization Chart](org-chart/OrgChartPage.tsx) | `organization-chart` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 7 | — |
