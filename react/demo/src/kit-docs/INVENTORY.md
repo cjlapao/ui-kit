@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **71 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 71 on the engine · 65 legacy `PlaygroundPanel` · 1 inline · 6 without one.
-- Standard sections: API 86 · Screen reader 78 · Keyboard 77 · i18n 77.
-- Honest controls: 0 pages still wear a source citation as a control's label · 9 pages print a default the props do not document.
-- Tests: 71 pages have one · examples missing on 8 pages.
+- **143 pages** in the side menu, **72 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 72 on the engine · 64 legacy `PlaygroundPanel` · 1 inline · 6 without one.
+- Standard sections: API 87 · Screen reader 79 · Keyboard 78 · i18n 78.
+- Honest controls: 0 pages still wear a source citation as a control's label · 10 pages print a default the props do not document.
+- Tests: 72 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/24 done
 
@@ -196,7 +196,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Dynamic Form Field](dynamic-form-field/DynamicFormFieldPage.tsx) | `dynamic-form-field` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 3 | `dynamicFormFieldPreview.test.tsx` `dynamicFormFieldSnippet.test.ts` |
 | ✅ | [Combobox](combobox/ComboboxPage.tsx) | `combobox` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 5 | `comboboxPreview.test.tsx` `comboboxSnippet.test.ts` |
 
-### Data — 7/31 done
+### Data — 8/31 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -206,7 +206,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Access Matrix](access-matrix/AccessMatrixPage.tsx) | `access-matrix` | 🟢 engine | 17 fields | ✅ | ✅ | ✅ | ✅ | 6 | `accessMatrixPreview.test.tsx` `accessMatrixSnippet.test.ts` |
 | ✅ | [Tree](tree/TreePage.tsx) | `tree` | 🟢 engine | 12 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 6 | `treePreview.test.tsx` `treeSnippet.test.ts` |
 | ✅ | [Organization Chart](org-chart/OrgChartPage.tsx) | `organization-chart` | 🟢 engine | 13 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 6 | `orgChartPreview.test.tsx` `orgChartSnippet.test.ts` |
-| ☐ | [Timeline Panel](timeline-panel/TimelinePanelPage.tsx) | `timeline-panel` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 3 | — |
+| ✅ | [Timeline Panel](timeline-panel/TimelinePanelPage.tsx) | `timeline-panel` | 🟢 engine | 30 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 6 | `timelinePanelPreview.test.tsx` `timelinePanelSnippet.test.ts` |
 | ☐ | [Terminal](terminal/TerminalPage.tsx) | `terminal` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 1 | — |
 | ☐ | [Workflow Tracker](workflow-tracker/WorkflowTrackerPage.tsx) | `workflow-tracker` | 🟡 panel | — | ✅ | ⬜ | ⬜ | ⬜ | 8 | — |
 | ☐ | [Gantt Chart](gantt/GanttPage.tsx) | `gantt` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 6 | — |
