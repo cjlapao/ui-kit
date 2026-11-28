@@ -1,77 +1,307 @@
-import { SurfaceToneSwatches } from "../../shared/SurfaceToneControl";
-import type { SurfaceTone } from "@cjlapao/ui-kit";
-import { useState } from "react";
-import { StackCarousel, type PanelProps} from "@cjlapao/ui-kit";
+/**
+ * The Stack Carousel page.
+ *
+ * Four claims this page insists on saying out loud, each of them readable off the
+ * rendered stage rather than off a docstring: the deck answers arrow keys only
+ * while the deck itself holds focus, because the one key handler in the file
+ * returns as soon as `event.target !== event.currentTarget`; every card behind the
+ * front one is mounted, measured, made `invisible` and then made `inert`, and the
+ * only way to any of them is the full-face button the component puts over it; the
+ * status line is a polite live region that `showStatus` hides with `sr-only`
+ * rather than removes; and the eight sentences the component speaks are string
+ * literals in a file that has never heard of the dictionary — no catalog holds any
+ * of them, so no language but English ever reaches a reader.
+ */
 import { PageHeader } from "../../shared/PageHeader";
 import { ExampleCard } from "../../shared/ExampleCard";
-import { A11ySection, A11yTopic, PropsTable } from "../../shared/A11ySections";
-import { ChoiceControl, Control, PlaygroundPanel, ToggleRow } from "../../shared/PlaygroundPanel";
-import { panelCornerOptions, panelPaddingOptions, surfaceVariantOptions } from "../../shared/options";
-import Tasks, { TASKS, TaskContent } from "./examples/Tasks";
+import {
+  A11yCode,
+  A11ySection,
+  A11yTopic,
+  C,
+  KeyboardSupportTable,
+  PropsTable,
+} from "../../shared/A11ySections";
+import ControlledDeck from "./examples/ControlledDeck";
+import controlledDeckCode from "./examples/ControlledDeck.tsx?raw";
+import CustomDeck from "./examples/CustomDeck";
+import customDeckCode from "./examples/CustomDeck.tsx?raw";
+import ExpandableDeck from "./examples/ExpandableDeck";
+import expandableDeckCode from "./examples/ExpandableDeck.tsx?raw";
+import Finite from "./examples/Finite";
+import finiteCode from "./examples/Finite.tsx?raw";
+import HoverDeck from "./examples/HoverDeck";
+import hoverDeckCode from "./examples/HoverDeck.tsx?raw";
+import QuietDeck from "./examples/QuietDeck";
+import quietDeckCode from "./examples/QuietDeck.tsx?raw";
+import StackCarouselPlayground from "./StackCarouselPlayground";
+import Tasks from "./examples/Tasks";
 import tasksCode from "./examples/Tasks.tsx?raw";
+import {
+  COLLAPSE_LABEL_DEFAULT,
+  EMPTY_STATE_DEFAULT,
+  EXPAND_LABEL_DEFAULT,
+  ITEM_LABEL_PREFIX,
+  LITERALS_CODE,
+  NEXT_LABEL_DEFAULT,
+  PEEK_LABEL_PREFIX,
+  PREV_LABEL_DEFAULT,
+  REGION_LABEL_DEFAULT,
+  STACK_COPY,
+  STACK_DECK_PROPS,
+  STACK_EXPANSION_PROPS,
+  STACK_GEOMETRY_PROPS,
+  STACK_KEYS,
+  STACK_KEYLESS,
+  STACK_NAVIGATION_PROPS,
+  STACK_SURFACE_PROPS,
+} from "./stackCarouselFixture";
 
 export default function StackCarouselPage() {
-  const [count, setCount] = useState(5);
-  const [visibleCount, setVisibleCount] = useState(3);
-  const [index, setIndex] = useState(0);
-  const [wheel, setWheel] = useState(true);
-  const [navigators, setNavigators] = useState(true);
-  const [showStatus, setShowStatus] = useState(true);
-  const [loop, setLoop] = useState(true), [expandable, setExpandable] = useState(true);
-  const [expanded, setExpanded] = useState(false), [showExpandButton, setShowExpandButton] = useState(true);
-  const [expandOnHover, setExpandOnHover] = useState(false), [hoverExpandDelay, setHoverExpandDelay] = useState(2000);
-  const [variant, setVariant] = useState<PanelProps["variant"]>("elevated");
-  const [tone, setTone] = useState<SurfaceTone>("none");
-  const [offset, setOffset] = useState(12);
-  const [corner, setCorner] = useState<PanelProps["corner"]>("auto");
-  const [padding, setPadding] = useState<PanelProps["padding"]>("sm");
-  return <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
-    <PageHeader name="Stack Carousel" description="One active card over a circular deck. Wheel, swipe, use the arrow keys, or click a peeking card to bring it forward. Up to three layers are visible; the stack follows the active card’s height." />
-    <PlaygroundPanel controls={<div className="space-y-4">
-      <ChoiceControl label="Items" options={[0, 1, 2, 3, 5].map(value => ({ label: String(value), value: String(value) }))} value={String(count)} onChange={value => { setCount(Number(value)); setIndex(0); }} />
-      <ChoiceControl label="Visible layers" options={[1, 2, 3].map(value => ({ label: String(value), value: String(value) }))} value={String(visibleCount)} onChange={value => setVisibleCount(Number(value))} />
-      <ChoiceControl label="Variant" options={surfaceVariantOptions} value={variant!} onChange={value => setVariant(value as PanelProps["variant"])} />
-      <Control label="Tone"><SurfaceToneSwatches value={tone} onSelect={setTone} /></Control>
-      <ChoiceControl label="Stack offset" options={[8, 12, 16, 24].map(value => ({ label: `${value}px`, value: String(value) }))} value={String(offset)} onChange={value => setOffset(Number(value))} />
-      <ChoiceControl label="Corner" options={panelCornerOptions} value={corner!} onChange={value => setCorner(value as PanelProps["corner"])} />
-      <ChoiceControl label="Padding" options={panelPaddingOptions} value={padding!} onChange={value => setPadding(value as PanelProps["padding"])} />
-      <ToggleRow label="Wheel navigation" checked={wheel} onChange={setWheel} />
-      <ToggleRow label="Navigation buttons" checked={navigators} onChange={setNavigators} />
-      <ToggleRow label="Title and position" checked={showStatus} onChange={setShowStatus} />
-      <ToggleRow label="Infinite navigation" checked={loop} onChange={setLoop} />
-      <ToggleRow label="Allow expansion" checked={expandable} onChange={setExpandable} />
-      <ToggleRow label="Expand button" checked={showExpandButton} onChange={setShowExpandButton} />
-      <ToggleRow label="Expand after stationary hover" checked={expandOnHover} onChange={setExpandOnHover} />
-      <ChoiceControl label="Hover delay" options={[1000, 2000, 3000].map(value => ({ label: `${value / 1000}s`, value: String(value) }))} value={String(hoverExpandDelay)} onChange={value => setHoverExpandDelay(Number(value))} />
-      <button type="button" aria-expanded={expandable && expanded} disabled={!expandable} onClick={() => setExpanded(value => !value)} className="rounded-md border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-700">Consumer button: {expanded ? "collapse" : "expand"}</button>
-    </div>} preview={
-      <div className="mx-auto w-full max-w-lg py-4">
-        <StackCarousel items={TASKS.slice(0, count)} getItemKey={task => task.id} getItemLabel={task => task.title}
-          activeIndex={index} onActiveIndexChange={setIndex} visibleCount={visibleCount} wheel={wheel} showNavigators={navigators} showStatus={showStatus}
-          loop={loop} expandable={expandable} expanded={expanded} onExpandedChange={setExpanded} showExpandButton={showExpandButton} expandOnHover={expandOnHover} hoverExpandDelay={hoverExpandDelay}
-          variant={variant} tone={tone} stackOffset={offset} corner={corner} padding={padding} renderItem={task => <TaskContent task={task} />} />
-      </div>
-    } />
-    <ExampleCard title="Circular task deck" description="Five items, three visible layers, and cards with different heights. Click either exposed strip, or scroll over the deck. The action inside the front card remains a normal button."
-      code={tasksCode} filename="Tasks.tsx"><Tasks /></ExampleCard>
-    <A11ySection><A11yTopic title="Keyboard and focus"><p>Tab to the carousel and use arrow keys to rotate; Home and End jump to the first and last item. Previous/next buttons and peeking-card buttons are keyboard accessible. Only the active card’s contents can receive focus. The status announces the active item and position. Reduced motion removes transitions.</p></A11yTopic>
-      <A11yTopic title="Scrolling and touch"><p>Wheel and vertical swipe gestures wrap in both directions. A continuous wheel gesture advances one card. Nested scroll areas scroll their content first, then pass navigation to the deck at their boundary. Inputs and other editable controls retain their own wheel behavior. Pinch-to-zoom is preserved.</p></A11yTopic>
-      <A11yTopic title="Internationalization"><p>Provide ariaLabel, previousLabel, nextLabel, getItemLabel and emptyState in your app’s language. Item content is supplied by the consumer.</p></A11yTopic>
-    </A11ySection>
-    <PropsTable props={[
-      { name: "loop", type: "boolean", default: "true", description: "Set false for finite wheel, swipe, keyboard and button navigation. Stops at the first/last item, disables end navigators, and never peeks wrapped items." },
-      { name: "expandable / expanded / defaultExpanded / onExpandedChange", type: "boolean / boolean / boolean / (expanded) => void", default: "false / — / false / —", description: "Enable expansion into a vertical list with every card interactive. Control expanded from any consumer button, or use internal state. Expanded mode preserves the active index and uses normal page scrolling." },
-      { name: "showExpandButton / expandOnHover / hoverExpandDelay", type: "boolean / boolean / number", default: "false / false / 2000", description: "Optional footer expand/collapse button, independent of navigators. Stationary mouse hover expands after the delay (ms); pointer movement and wheel activity restart the timer, including nested scrolling and when wheel navigation is disabled. Only hover-opened lists collapse on pointer leave. Touch does not trigger hover expansion." },
-      { name: "expandLabel / collapseLabel", type: "string", default: '"Expand stack" / "Collapse stack"', description: "Consumer-localized toggle labels." },
-      { name: "hoverCollapseDelay", type: "number", default: "500", description: "Delay in milliseconds before a hover-opened list collapses after pointer leave. Returning before the delay cancels collapse. Button-opened lists remain open." },
-      { name: "showStatus", type: "boolean", default: "true", description: "Hide the title and position below the deck when false. Screen-reader navigation announcements remain available. Independent of showNavigators; hiding both removes the visible footer space." },
-      { name: "items / renderItem / getItemKey", type: "readonly T[] / (item, index) => ReactNode / (item, index) => Key", description: "Supply nodes or render data. Stable keys preserve visible card state during rotations. Collapsed mode mounts only visible layers and the outgoing card; expanded mode mounts all items." },
-      { name: "activeIndex / defaultActiveIndex", type: "number", default: "— / 0", description: "Controlled or initial active index. Navigation wraps continuously in both directions." },
-      { name: "onActiveIndexChange", type: "(index: number) => void", description: "Called for wheel, swipe, keyboard, navigator and peeking-card navigation." },
-      { name: "visibleCount / stackOffset", type: "number", default: "3 / 12", description: "Includes the active card; visible layers are capped at three. Each peeking layer adds stackOffset pixels to the measured active height." },
-      { name: "variant / tone / corner / padding / transparency", type: "PanelProps", default: '"elevated" / "blue" / "auto" / "sm" / variant default', description: "Shared Panel surface properties apply to every card." },
-      { name: "wheel / swipe / showNavigators", type: "boolean", default: "true", description: "Enable wheel navigation, vertical swipes and previous/next buttons independently." },
-      { name: "ariaLabel / previousLabel / nextLabel / getItemLabel / emptyState", type: "string / function / ReactNode", description: "Consumer-owned labels and empty content. Other HTML attributes and className/style apply to the root." },
-    ]} />
-  </div>;
+  return (
+    <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
+      <PageHeader
+        name="Stack Carousel"
+        description="One active card over a circular deck. Wheel, swipe, use the arrow keys, or click a peeking card to bring it forward. Up to three layers are visible; the stack follows the active card's height."
+      />
+
+      <StackCarouselPlayground />
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xs font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">
+          Using it
+        </h2>
+        <p className="text-sm leading-6 text-neutral-700 dark:text-neutral-300">
+          <C>items</C> is the only required prop, and it is also the gate on everything
+          else: <C>navigate</C> returns before it normalises anything while the array
+          holds fewer than two entries, so a deck of one card answers no key, no wheel,
+          no swipe and no click — and its two navigators are not rendered at all, because
+          the footer asks for <C>items.length &gt; 1</C> too. Two is the smallest deck
+          that behaves like a deck.
+        </p>
+        <p className="text-sm leading-6 text-neutral-700 dark:text-neutral-300">
+          The layers are not a window over your items, they are a second arithmetic.{" "}
+          <C>visibleCount</C> is truncated, floored at one, capped at three, and then cut
+          again by <C>loop</C>: with wrapping off the deck can only peek at what is left
+          ahead of the front card, so the last card of a finite deck stands alone with
+          nothing behind it. What is mounted is what is in the document — the front card,
+          one layer per rank, and the card that has just left, which stays for <C>300</C>{" "}
+          milliseconds at rank <C>-1</C> so it can animate out with <C>opacity 0</C> and{" "}
+          <C>pointer-events: none</C>. The track's height is the measured height of the
+          active card plus <C>(layers − 1) × stackOffset</C>, taken from a{" "}
+          <C>ResizeObserver</C> on that one card, which is why a card that grows grows
+          the whole deck.
+        </p>
+        <p className="text-sm leading-6 text-neutral-700 dark:text-neutral-300">
+          There are five ways into the next card and they are not equally obvious. The two
+          navigators are real buttons, drawn as <C>↑</C> and <C>↓</C> and named by{" "}
+          <C>previousLabel</C> and <C>nextLabel</C>; the wheel accumulates <C>deltaY</C>{" "}
+          until it passes twenty-four pixels and then swallows the rest of that gesture by
+          setting its accumulator to <C>Infinity</C>; a swipe needs a single touch, at
+          least <C>35</C> pixels of vertical travel and more vertical than horizontal; the
+          arrow keys need the deck itself focused; and each peeking card carries an
+          invisible full-face <C>button</C> named <C>{PEEK_LABEL_PREFIX} …</C> that is the
+          only way to reach a card that is not in front. All five run through the same{" "}
+          <C>navigate</C>, so all five are normalised by <C>loop</C>, all five are refused
+          below two items, and none of them fires <C>onActiveIndexChange</C> when the
+          target is the card already in front.
+        </p>
+        <p className="text-sm leading-6 text-neutral-700 dark:text-neutral-300">
+          Expansion is gated twice over. <C>isExpanded</C> is{" "}
+          <C>expandable &amp;&amp; (expanded ?? internalExpanded)</C>, so an{" "}
+          <C>expanded</C> prop without <C>expandable</C> is read and then discarded, and{" "}
+          <C>defaultExpanded</C> is a one-shot seed into that internal state. A deck opened
+          by hovering is a different animal from a deck opened by the button:{" "}
+          <C>armHover</C> refuses touch pointers, and only the hover-opened one ever closes
+          itself on pointer leave, because the button's own click clears the flag the
+          collapse reads. While the deck is a list, the key handler, the wheel listener and
+          the swipe handler all return before they read a thing, which is the point — an
+          open list scrolls with the page.
+        </p>
+      </section>
+
+      <PropsTable title="The deck and its cards" props={STACK_DECK_PROPS} />
+      <PropsTable title="Layers and wrapping" props={STACK_GEOMETRY_PROPS} />
+      <PropsTable title="Getting to the next card" props={STACK_NAVIGATION_PROPS} />
+      <PropsTable title="Expansion" props={STACK_EXPANSION_PROPS} />
+      <PropsTable title="Surface, picked from Panel" props={STACK_SURFACE_PROPS} />
+
+      <ExampleCard
+        title="Circular task deck"
+        description="Five items, three visible layers, and cards with different heights. Click either exposed strip, or scroll over the deck. The action inside the front card remains a normal button."
+        filename="Tasks.tsx"
+        code={tasksCode}
+      >
+        <Tasks />
+      </ExampleCard>
+      <ExampleCard
+        title="A deck that ends"
+        description="With loop off the index is clamped instead of wrapped, the navigator at that end disables itself, and the layers thin to whatever is left ahead of the front card."
+        filename="Finite.tsx"
+        code={finiteCode}
+      >
+        <Finite />
+      </ExampleCard>
+      <ExampleCard
+        title="An app that owns the front card"
+        description="activeIndex and onActiveIndexChange together, with the app's own buttons beside the deck. The deck still moves itself on a wheel or a swipe — it simply asks, and the app decides."
+        filename="ControlledDeck.tsx"
+        code={controlledDeckCode}
+      >
+        <ControlledDeck />
+      </ExampleCard>
+      <ExampleCard
+        title="Open it into a list"
+        description="expandable with the footer's own toggle and a consumer button outside the deck. The button's click clears the hover flag, so a list opened this way stays open until it is closed."
+        filename="ExpandableDeck.tsx"
+        code={expandableDeckCode}
+      >
+        <ExpandableDeck />
+      </ExampleCard>
+      <ExampleCard
+        title="Open it on a still pointer"
+        description="expandOnHover with both delays named. Any wheel event restarts the timer, including one a card's own scroll area consumes, and only a list opened this way collapses when the pointer leaves."
+        filename="HoverDeck.tsx"
+        code={hoverDeckCode}
+      >
+        <HoverDeck />
+      </ExampleCard>
+      <ExampleCard
+        title="A quiet deck"
+        description="No navigators and no visible status line. The status element stays in the document with the sr-only class, so a screen reader still hears every move that a pointer user can no longer see."
+        filename="QuietDeck.tsx"
+        code={quietDeckCode}
+      >
+        <QuietDeck />
+      </ExampleCard>
+      <ExampleCard
+        title="Empty, renamed, and surfaced"
+        description="An empty items array with emptyState in its place, the region and the two navigators named in the app's own words, and the six Panel props set on every card at once."
+        filename="CustomDeck.tsx"
+        code={customDeckCode}
+      >
+        <CustomDeck />
+      </ExampleCard>
+
+      <A11ySection>
+        <A11yTopic title="Screen reader">
+          <p>
+            The root is a <C>region</C> with{" "}
+            <C>aria-roledescription=&#123;"carousel"&#125;</C> and{" "}
+            <C>tabIndex=&#123;0&#125;</C> written into the file, not handed in as props:
+            the only one of the three an app can name is the label. Below it, every card
+            but the one in front is mounted for the height measurement and then wrapped in
+            a div carrying both <C>inert</C> and{" "}
+            <C>aria-hidden=&#123;"true"&#125;</C>, with its content wrapped in{" "}
+            <C>invisible</C> as well — so the deck is one announced card plus a row of
+            buttons, and the text behind them is in the document without being reachable.
+            The card that has just left is announced the same way while it fades. Opening
+            the deck is the exception: <C>active</C> is <C>isExpanded || rank === 0</C>, so
+            in the list every card is un-inert at once, and that is the only moment a
+            reader can hear a card that was never announced before.
+          </p>
+          <p>
+            The announcement lives in one span the whole deck shares: <C>role="status"</C>,{" "}
+            <C>aria-live="polite"</C>, <C>aria-atomic="true"</C>, holding the active item's
+            name, the position and the total — and that span is what <C>showStatus</C>{" "}
+            hides rather than removes, which is the behaviour its own docstring promises
+            when it says screen readers still receive the navigation.{" "}
+            <C>showNavigators=&#123;false&#125;</C> is the sharper of the two switches: the
+            navigators are the only controls in the deck that a pointer user can see, and
+            the status line cannot be clicked.
+          </p>
+          <p>
+            What is not announced is the empty deck. With no items the whole deck — track,
+            status line, navigators — is replaced by a plain <C>div</C> of muted text
+            holding <C>emptyState</C>, with no <C>role</C> and no <C>aria-live</C>, so an
+            empty queue is discovered by walking into it rather than announced. Neither is
+            a list opening: expansion is a layout change with no live region on either
+            side of it, so a reader learns the deck became a list by finding the new
+            buttons.
+          </p>
+        </A11yTopic>
+
+        <A11yTopic title="Keyboard support">
+          <p>
+            There is exactly one key handler in this file, and it sits on the region root.
+            It opens with three refusals worth naming: it returns if the app's own{" "}
+            <C>onKeyDown</C> already prevented the event, if{" "}
+            <C>event.target !== event.currentTarget</C> — so the keys answer the deck and
+            nobody else, and a key pressed inside the front card's own button or text field
+            never moves it — and if the deck is expanded. Then it maps six keys and refuses
+            everything else, and it only prevents the event when the target is a real move
+            and there is more than one item.
+          </p>
+          <KeyboardSupportTable bindings={STACK_KEYS} />
+          <p>
+            Note what the handler does <C>not</C> name. There is no PageUp, PageDown or
+            Escape, and the deck is not a tab stop pattern: <C>Tab</C> is left alone, which
+            is how you get out of a deck at all. Because every card behind the front one is{" "}
+            <C>inert</C>, the tab order is the region, then the front card's own controls,
+            then the footer's buttons — and the full-face <C>button</C> on each peeking
+            layer is the single route to a card that is not in front. With{" "}
+            <C>showExpandButton=&#123;false&#125;</C> and{" "}
+            <C>expandOnHover=&#123;false&#125;</C> there is no keyboard route into the
+            expanded list at all: hover is the only thing that opens it, and a keyboard
+            pointer does not hover.
+          </p>
+          <KeyboardSupportTable bindings={STACK_KEYLESS} />
+          <p>
+            Focus is moved by the component rather than by the app, in two places.{" "}
+            <C>navigate</C> takes a second argument and each peeking card's button passes
+            it, so promoting a card always moves focus to the region instead of leaving it
+            on a button that has just become <C>inert</C>; a click inside the front card's
+            own controls does the same, because <C>navigate</C> also checks whether the
+            active element sits inside the measured wrapper. The layout effect covers the
+            other direction: on collapse it focuses the region when focus is still inside
+            anything <C>inert</C>, which is exactly what a collapsing list does to a deep
+            card's button.
+          </p>
+        </A11yTopic>
+
+        <A11yTopic title="Internationalization">
+          <p>
+            Eight sentences on this component, none of them askable of the dictionary. Six
+            are prop defaults and two are templates built at render time; the only
+            translated words a deck can produce are the ones an app passes in.
+          </p>
+          <A11yCode code={LITERALS_CODE} filename="StackCarousel.tsx" />
+          <ul className="flex flex-col gap-2 text-sm leading-6">
+            {STACK_COPY.map((row) => (
+              <li key={row.text}>
+                <C>{row.text}</C> — {row.where}; {row.note}.
+              </li>
+            ))}
+          </ul>
+          <p>
+            The absence is the finding here. <C>{REGION_LABEL_DEFAULT}</C>,{" "}
+            <C>{PREV_LABEL_DEFAULT}</C>, <C>{NEXT_LABEL_DEFAULT}</C>,{" "}
+            <C>{EXPAND_LABEL_DEFAULT}</C>, <C>{COLLAPSE_LABEL_DEFAULT}</C> and{" "}
+            <C>{EMPTY_STATE_DEFAULT}</C> appear in none of the five built-in catalogs, and
+            there is no <C>stackcarousel</C> namespace in any of them; the file imports{" "}
+            <C>Panel</C> and the theme's corner accessor and no <C>useI18n</C>, and calls
+            no <C>t()</C>. A German app gets a German panel around an English deck, and the
+            English is the file's, not the dictionary's. The one word this deck shares
+            with the kit's own words belongs to somebody else: <C>kit.smartgrid.item</C>{" "}
+            is <C>Item</C> in the English and Portuguese catalogs, translated for SmartGrid's
+            chrome. <C>{ITEM_LABEL_PREFIX} 3</C> is built from this file's template whatever
+            language the app speaks.
+          </p>
+          <p>
+            What an app can hand over is wider than most: <C>ariaLabel</C>,{" "}
+            <C>previousLabel</C>, <C>nextLabel</C>, <C>expandLabel</C> and{" "}
+            <C>collapseLabel</C> are all props, <C>getItemLabel</C> lets the app name every
+            card in its own language, and <C>emptyState</C> is a prop default rather than a
+            literal in the tree, which makes it replaceable too. What cannot be handed over
+            is the word before the name on each peeking button — <C>{PEEK_LABEL_PREFIX} …</C>{" "}
+            is written here — the <C>{ITEM_LABEL_PREFIX} n</C> fallback that speaks for
+            every card when <C>getItemLabel</C> is absent, the <C>·</C> and <C>/</C> that
+            hold the status line together, and the <C>carousel</C> in{" "}
+            <C>aria-roledescription</C>, which a reader of a vertical card stack is told
+            about in whatever language the kit ships.
+          </p>
+        </A11yTopic>
+      </A11ySection>
+    </div>
+  );
 }
