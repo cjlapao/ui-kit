@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **62 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 62 on the engine · 74 legacy `PlaygroundPanel` · 1 inline · 6 without one.
+- **143 pages** in the side menu, **63 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 63 on the engine · 73 legacy `PlaygroundPanel` · 1 inline · 6 without one.
 - Standard sections: API 83 · Screen reader 74 · Keyboard 74 · i18n 72.
 - Honest controls: 0 pages still wear a source citation as a control's label · 7 pages print a default the props do not document.
-- Tests: 62 pages have one · examples missing on 10 pages.
+- Tests: 63 pages have one · examples missing on 9 pages.
 
 ### Layout — 24/24 done
 
@@ -164,7 +164,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Tabs](tabs/TabsPage.tsx) | `tabs` | 🟢 engine | 31 fields | ✅ | ✅ | ✅ | ✅ | 7 | `tabsPreview.test.tsx` `tabsSnippet.test.ts` |
 | ✅ | [User Avatar](user-avatar/UserAvatarPage.tsx) | `user-avatar` | 🟢 engine | 15 fields | ✅ | ✅ | ✅ | ✅ | 4 | `userAvatarPreview.test.tsx` `userAvatarSnippet.test.ts` |
 
-### Forms — 24/27 done
+### Forms — 25/27 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -192,7 +192,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Icon Toggle Group](icon-toggle-group/IconToggleGroupPage.tsx) | `icon-toggle-group` | 🟢 engine | 14 fields | ✅ | ✅ | ✅ | ✅ | 4 | `iconToggleGroupPreview.test.tsx` `iconToggleGroupSnippet.test.ts` |
 | ✅ | [Picker](picker/PickerPage.tsx) | `picker` | 🟢 engine | 23 fields | ✅ | ✅ | ✅ | ✅ | 6 | `pickerPreview.test.tsx` `pickerSnippet.test.ts` |
 | ✅ | [Tag Picker](tag-picker/TagPickerPage.tsx) | `tag-picker` | 🟢 engine | 22 fields | ✅ | ✅ | ✅ | ✅ | 4 | `tagPickerPreview.test.tsx` `tagPickerSnippet.test.ts` |
-| ☐ | [Variable Picker](variable-picker/VariablePickerPage.tsx) | `variable-picker` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 0 | — |
+| ✅ | [Variable Picker](variable-picker/VariablePickerPage.tsx) | `variable-picker` | 🟢 engine | 11 fields | ✅ | ✅ | ✅ | ✅ | 3 | `variablePickerPreview.test.tsx` `variablePickerSnippet.test.ts` |
 | ☐ | [Dynamic Form Field](dynamic-form-field/DynamicFormFieldPage.tsx) | `dynamic-form-field` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 3 | — |
 | ☐ | [Combobox](combobox/ComboboxPage.tsx) | `combobox` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 5 | — |
 
