@@ -270,6 +270,61 @@ describe("VariablePicker (attached card, combobox)", () => {
   });
 });
 
+describe("VariablePicker (one value)", () => {
+  it("a committed ref is a chip, not a draft — clicking does not open the editor", () => {
+    render(<VariablePicker groups={GROUPS} value={REGION_TOKEN} />);
+    fireEvent.click(displayButton());
+    // The way in is the ✕ or the caret, never the text: one value holds.
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("the caret still replaces the locked ref", () => {
+    const onChange = vi.fn();
+    render(
+      <VariablePicker groups={GROUPS} value={REGION_TOKEN} onChange={onChange} />,
+    );
+    fireEvent.click(browse());
+    fireEvent.click(screen.getByRole("option", { name: /API key/ }));
+    expect(onChange).toHaveBeenCalledWith("{{ var::app::KEY }}");
+  });
+
+  it("clearing unlocks the field", () => {
+    // Uncontrolled: the ✕ really erases the value, and the text reopens.
+    render(<VariablePicker groups={GROUPS} />);
+    fireEvent.click(browse());
+    fireEvent.click(screen.getByRole("option", { name: /Region/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    fireEvent.click(displayButton());
+    expect(screen.getByRole("combobox")).toBeInTheDocument();
+  });
+
+  it("committing a typed token locks it the same way", () => {
+    // Uncontrolled — a controlled host would hold the value itself.
+    render(<VariablePicker groups={GROUPS} />);
+    enterEdit();
+    fireEvent.change(combobox(), { target: { value: REGION_TOKEN } });
+    fireEvent.keyDown(combobox(), { key: "Enter" });
+    // It is a ref now — the text no longer opens the editor.
+    fireEvent.click(displayButton());
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("a committed literal stays editable (typing replaces, never appends)", () => {
+    render(<VariablePicker groups={GROUPS} value="plain text" />);
+    fireEvent.click(displayButton());
+    // The editor opens with the draft select-all (the commit machinery's
+    // doing), so a keystroke replaces the whole value — the field cannot
+    // accumulate a second value behind a literal either.
+    expect(screen.getByRole("combobox")).toBeInTheDocument();
+  });
+
+  it("a literal that merely contains a token stays editable text", () => {
+    render(<VariablePicker groups={GROUPS} value={`hello ${REGION_TOKEN}`} />);
+    fireEvent.click(displayButton());
+    expect(screen.getByRole("combobox")).toBeInTheDocument();
+  });
+});
+
 describe("VariablePicker (field family)", () => {
   it("disables everything, caret included", () => {
     render(<VariablePicker groups={GROUPS} value="locked" disabled />);

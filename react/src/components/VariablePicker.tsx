@@ -569,9 +569,14 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
           type="button"
           disabled={disabled}
           // Pressing the display enters edit with the caret in the text —
-          // the display *is* the text area, so it takes focus here.
+          // the display *is* the text area, so it takes focus here. A
+          // committed ref is the exception: one value is the contract
+          // (prose-with-tokens is `SmartInput`'s job), so a chip is read
+          // only — change it with the ✕ or replace it from the caret, and
+          // never append a second token to it.
           onKeyDown={onBoxKeyDown}
           onClick={() => {
+            if (refVariable) return;
             setEditing(true);
             setDraft(committed);
             requestAnimationFrame(() => inputRef.current?.focus());
