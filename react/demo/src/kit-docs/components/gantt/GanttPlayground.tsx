@@ -1,370 +1,438 @@
-import { SurfaceToneControl } from "../../shared/SurfaceToneControl";
-import type { SurfaceTone, SurfaceVariant } from "@cjlapao/ui-kit";
-import React, { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Button,
   Gantt,
+  I18nProvider,
+  Pill,
   Rocket,
-  SURFACE_TONES,
-  sampleGantt,
-  type GanttCorner,
-  type GanttLane,
-  type GanttLink,
-  type GanttPadding,
-  type GanttSnap,
-  type GanttTask,
-  type GanttVariant,
-  type TrueColor,
+  type GanttProps,
 } from "@cjlapao/ui-kit";
 import {
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
+  Playground,
+  usePlayground,
+  type PlaygroundPreviewProps,
+  type PlaygroundState,
+} from "../../shared/playground";
+import {
+  BARS_REPORT,
+  CAPTION_ATTR,
+  CATALOG_COPY,
+  DEMO_TODAY,
+  CHROME_ATTR,
+  FRAME_ATTR,
+  HEAD_REPORT,
+  LAST_REPORT,
+  LINKS_REPORT,
+  LOG_ATTR,
+  PRESET_LABEL,
+  REPORT_ATTR,
+  ROOT_ATTR,
+  ROWS_REPORT,
+  SELECTORS,
+  STAGE_CLASS,
+  STATES_REPORT,
+  TODAY_REPORT,
+  captionOf,
+  stageFactsOf,
+  type GanttScene,
+  type StageFacts,
+} from "./ganttFixture";
+import {
+  GROUPINGS,
+  HEADLINE,
+  ICON_CLASS,
+  PILL_COPY,
+  ganttCode,
+  ganttConfig,
+  previewPropsOf,
+} from "./ganttPlayground";
 
-const ACCENTS: TrueColor[] = ["blue", "emerald", "violet", "amber", "rose", "cyan"];
-const SNAPS: { label: string; value: GanttSnap }[] = [
-  { label: "Free (no snap)", value: "none" },
-  { label: "Hour", value: "hour" },
-  { label: "Day", value: "day" },
-  { label: "Week", value: "week" },
-];
-const VARIANTS: { label: string; value: GanttVariant }[] = [
-  { label: "None (no card)", value: "none" },
-  { label: "Elevated", value: "elevated" },
-  { label: "Outlined", value: "outlined" },
-  { label: "Subtle", value: "subtle" },
-  { label: "Tonal", value: "tonal" },
-  { label: "Default (glassy)", value: "default" },
-  { label: "Glass", value: "glass" },
-  { label: "Liquid glass", value: "liquid-glass" },
-  { label: "Simple", value: "simple" },
-];
-// The zoom pill may follow the chart's surface ("Follow chart" → prop left
-// unset) or pin one of its own — e.g. an `elevated` pill on a `none` chart.
-const CONTROL_VARIANTS: { label: string; value: string }[] = [
-  { label: "Follow chart", value: "auto" },
-  ...VARIANTS,
-];
-const CONTROL_TONES: { label: string; value: string }[] = [
-  { label: "Follow chart", value: "auto" },
-  ...SURFACE_TONES.map((t) => ({
-    label: t === "none" ? "None — no tint" : t[0].toUpperCase() + t.slice(1),
-    value: t,
-  })),
-];
+/**
+ * The live chart. It is the same thing the Code view prints — a plan, a header
+ * and a set of handlers — plus two pieces of honest bookkeeping the page leans
+ * on: a log of what the chart told the page it did, and a read-out of what the
+ * chart actually painted, measured from the DOM rather than asserted from the
+ * props. Neither is inside the subtree the read-out measures.
+ */
 
-const CORNERS: { label: string; value: GanttCorner }[] = [
-  { label: "Sharp (none)", value: "none" },
-  { label: "Slight (rounded)", value: "rounded" },
-  { label: "Soft (rounded-sm)", value: "rounded-sm" },
-  { label: "Medium (rounded-md)", value: "rounded-md" },
-  { label: "Large (rounded-lg)", value: "rounded-lg" },
-  { label: "Extra (rounded-xl)", value: "rounded-xl" },
-];
-const PADDINGS: { label: string; value: GanttPadding }[] = [
-  { label: "None", value: "none" },
-  { label: "Extra small", value: "xs" },
-  { label: "Small", value: "sm" },
-  { label: "Medium", value: "md" },
-  { label: "Large", value: "lg" },
-  { label: "Extra large", value: "xl" },
-];
-const HEADER_ALIGN: { label: string; value: string }[] = [
-  { label: "End — beside the zoom pill", value: "end" },
-  { label: "Start — left, after the title", value: "start" },
-];
-const LOADER_TYPES: { label: string; value: string }[] = [
-  { label: "Skeleton (replaces rows)", value: "skeleton" },
-  { label: "Spinner (overlays rows)", value: "spinner" },
-  { label: "Progress (overlays rows)", value: "progress" },
-];
-const LANES: GanttLane[] = sampleGantt.lanes;
-const INITIAL_TASKS = sampleGantt.tasks();
-const INITIAL_LINKS = sampleGantt.links();
+/** One line of the event log, newest first. */
+interface Entry {
+  id: number;
+  text: string;
+}
 
-export const GanttPlayground: React.FC = () => {
-  const [surfaceTone, setSurfaceTone] = useState<SurfaceTone>("none");
-  const [tasks, setTasks] = useState<GanttTask[]>(INITIAL_TASKS);
-  const [links, setLinks] = useState<GanttLink[]>(INITIAL_LINKS);
-  const [rowOrder, setRowOrder] = useState<string[] | undefined>(undefined);
-  const [accent, setAccent] = useState<TrueColor>("blue");
-  const [variant, setVariant] = useState<GanttVariant>("elevated");
-  const [controlsVariant, setControlsVariant] = useState<SurfaceVariant | "auto">("auto");
-  const [controlsTone, setControlsTone] = useState<SurfaceTone | "auto">("auto");
-  const [fullHeight, setFullHeight] = useState(false);
-  const [fullWidth, setFullWidth] = useState(false);
-  const [columnEdges, setColumnEdges] = useState(false);
-  const [corner, setCorner] = useState<GanttCorner>("rounded-sm");
-  const [padding, setPadding] = useState<GanttPadding>("none");
-  // A tinted chart on a tinted page is a rumour, not a card — the forced
-  // first nesting step draws the edge back.
-  const [raisedSurface, setRaisedSurface] = useState(false);
-  const [snap, setSnap] = useState<GanttSnap>("day");
-  const [editable, setEditable] = useState(true);
-  const [showToday, setShowToday] = useState(true);
-  const [resizableCols, setResizableCols] = useState(true);
-  const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
-  const [showTitle, setShowTitle] = useState(true);
-  const [showIcon, setShowIcon] = useState(true);
-  const [showPill, setShowPill] = useState(true);
-  const [headerActionsAlign, setHeaderActionsAlign] = useState<"start" | "end">("end");
-  const [loading, setLoading] = useState(false);
-  const [loaderType, setLoaderType] = useState<"skeleton" | "spinner" | "progress">("skeleton");
-  const [noTasks, setNoTasks] = useState(false);
-  const [groupBy, setGroupBy] = useState<"epic" | "priority">("epic");
-  const [log, setLog] = useState<{ id: number; label: string }[]>([]);
-  const [seq, setSeq] = useState(0);
+const quote = (value: string): string => `“${value}”`;
 
-  const pushLog = (label: string) => {
-    setSeq((s) => s + 1);
-    setLog((prev) => [{ id: seq + 1, label }, ...prev].slice(0, 6));
+const plural = (count: number, one: string, many?: string): string =>
+  `${count} ${count === 1 ? one : (many ?? `${one}s`)}`;
+
+/** The nodes the header switches hand over — the literals the Code view prints. */
+const HEADER_BUTTONS = (groupBy: string, onGroupBy: (key: string) => void) => (
+  <div className="flex items-center gap-1.5">
+    {GROUPINGS.map((key) => (
+      <Button
+        key={key}
+        type="button"
+        size="sm"
+        variant={groupBy === key ? "solid" : "outline"}
+        onClick={() => onGroupBy(key)}
+        data-gantt-header-btn=""
+      >
+        By {key}
+      </Button>
+    ))}
+  </div>
+);
+
+const LIVE_PILL = (
+  <Pill tone="emerald" size="sm" data-gantt-chart-actions="">
+    {PILL_COPY}
+  </Pill>
+);
+
+const HEADER_ICON = <Rocket data-gantt-chart-icon="" className={ICON_CLASS} />;
+
+const sceneOf = (state: PlaygroundState): GanttScene => {
+  const view = previewPropsOf(state);
+  return {
+    preset: view.preset,
+    span: view.span,
+    loading: view.loading,
+    editable: view.editable,
+    lanes: view.lanes.length > 0,
+    links: view.links.length > 0,
+    locale: view.locale,
+  };
+};
+
+const EMPTY_FACTS: StageFacts = {
+  taskRows: 0,
+  laneRows: 0,
+  bars: 0,
+  milestones: 0,
+  arrows: 0,
+  skeleton: false,
+  skeletonRows: 0,
+  emptyText: null,
+  loader: null,
+  zoomButtons: 0,
+  zoomFrozen: false,
+  headerPill: null,
+  headerButtons: 0,
+  headerIcon: false,
+  columnTitles: [],
+  laneLabels: [],
+  todayChip: null,
+  selectedBar: null,
+  resizeHandles: 0,
+};
+
+function Stage({ state }: PlaygroundPreviewProps) {
+  const view = previewPropsOf(state);
+  const copy = CATALOG_COPY[view.locale];
+
+  /* The plan is the page's, not the chart's: drags write here, and a reset
+   * hands the fixture's copy back. */
+  const [tasks, setTasks] = useState(view.tasks);
+  const [links, setLinks] = useState(view.links);
+  const [rowOrder, setRowOrder] = useState<string[]>([]);
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  const [groupBy, setGroupBy] = useState("epic");
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [facts, setFacts] = useState<StageFacts>(EMPTY_FACTS);
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const nextId = useRef(0);
+  const write = useRef<(text: string) => void>(() => {});
+  write.current = (text: string) => {
+    nextId.current += 1;
+    setEntries((current) => [{ id: nextId.current, text }, ...current].slice(0, 8));
   };
 
-  const reset = () => {
-    setTasks(INITIAL_TASKS);
-    setLinks(INITIAL_LINKS);
-    setRowOrder(undefined);
-    setVariant("elevated");
-    setControlsVariant("auto");
-    setControlsTone("auto");
-    setFullHeight(false);
-    setFullWidth(false);
-    setColumnEdges(false);
-    setCorner("rounded-sm");
-    setPadding("none");
-    setColumnWidths({});
-    setShowTitle(true);
-    setShowIcon(true);
-    setShowPill(true);
-    setHeaderActionsAlign("end");
-    setGroupBy("epic");
-    setLog([]);
-  };
+  const seed = useCallback(() => {
+    setTasks(view.tasks);
+    setLinks(view.links);
+    setRowOrder([]);
+    setWidths({});
+    setEntries([]);
+  }, [view.tasks, view.links, view]);
+
+  /* The plan belongs to the controls. A new preset, or dependencies and lanes
+   * switched away, re-seeds the working copies the reader has been dragging —
+   * a chart with its links switched off must not keep drawing last minute's. */
+  const planKey = `${view.preset}:${view.tasks.length}:${view.links.length}:${view.lanes.length}`;
+  const seeded = useRef(planKey);
+  useEffect(() => {
+    if (seeded.current === planKey) return;
+    seeded.current = planKey;
+    setTasks(view.tasks);
+    setLinks(view.links);
+    setRowOrder([]);
+    setWidths({});
+  }, [planKey, view.tasks, view.links]);
+
+  /* Read the chart back. Every number the stage prints comes from this walk:
+   * it runs on the committed DOM, then again whenever the chart rearranges
+   * itself — a drag, a re-route, a loader arriving — without touching props. */
+  const chipWord = view.labels?.today ?? copy.today;
+  useEffect(() => {
+    const node = rootRef.current;
+    if (!node) return;
+    const measure = () => setFacts(stageFactsOf(node, chipWord));
+    measure();
+    let frame = 0;
+    const observer = new MutationObserver(() => {
+      if (frame !== 0) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
+    });
+    observer.observe(node, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "aria-label", "data-row-key", "data-gantt-bar"],
+    });
+    return () => {
+      observer.disconnect();
+      if (frame !== 0) window.cancelAnimationFrame(frame);
+    };
+  }, [state, entries.length, chipWord]);
+
+  const chartProps = {
+    ...view.props,
+    tasks: view.tasks.length === 0 ? [] : tasks,
+    links: view.links.length === 0 ? [] : links,
+    lanes: view.lanes,
+    /* The plan is anchored to a fixed day, so the today line has to be told
+     * which day that is — left to itself the chart would draw it a thousand
+     * miles to the right of the bars. */
+    today: DEMO_TODAY,
+    rowOrder,
+    columnWidths: Object.keys(widths).length > 0 ? widths : undefined,
+    icon: view.header.icon ? HEADER_ICON : undefined,
+    title: view.header.title ? HEADLINE.title : undefined,
+    subtitle: view.header.title ? HEADLINE.subtitle : undefined,
+    actions: view.header.pill && !view.loading ? LIVE_PILL : undefined,
+    headerActions:
+      view.header.actions && !view.loading
+        ? HEADER_BUTTONS(groupBy, (key) => {
+            setGroupBy(key);
+            write.current(`grouped by ${quote(key)}`);
+          })
+        : undefined,
+    labels: view.labels,
+    onTasksChange: (next: typeof tasks) => {
+      setTasks(next);
+      write.current("dates or progress edited");
+    },
+    onLinksChange: (next: typeof links) => {
+      setLinks(next);
+      write.current(`dependencies → ${next.length}`);
+    },
+    onReorder: (next: string[]) => {
+      setRowOrder(next);
+      write.current(`top-level order rewritten across ${next.length} rows`);
+    },
+    onSelect: (id: string | null) =>
+      write.current(id === null ? "selection cleared" : `selected ${quote(id)}`),
+    onColumnWidthChange: (next: Record<string, number>) => {
+      setWidths(next);
+      write.current("columns resized");
+    },
+  } as unknown as GanttProps;
+
+  const chart = <Gantt {...chartProps} />;
+  const scene = sceneOf(state);
+  const bounded = state.fullHeight === true;
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="flex flex-col gap-4">
-          <SurfaceToneControl label="Surface tone" value={surfaceTone} onChange={setSurfaceTone} />
-          <Control label="Accent">
-            <div className="flex flex-wrap gap-1.5">
-              {ACCENTS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-label={`Accent ${c}`}
-                  onClick={() => setAccent(c)}
-                  className={`h-6 w-6 rounded-full ring-2 ring-offset-1 transition dark:ring-offset-neutral-900 ${
-                    accent === c
-                      ? "ring-neutral-400 dark:ring-neutral-500"
-                      : "ring-transparent"
-                  }`}
-                  style={{ backgroundColor: `var(--color-${c}-500)` }}
-                />
-              ))}
-            </div>
-          </Control>
-          <SelectControl
-            label="Surface variant"
-            options={VARIANTS}
-            value={variant}
-            onChange={(v) => setVariant(v as GanttVariant)}
-          />
-          <SelectControl
-            label="Controls variant (zoom pill)"
-            options={CONTROL_VARIANTS}
-            value={controlsVariant}
-            onChange={(v) => setControlsVariant(v as SurfaceVariant | "auto")}
-          />
-          <SelectControl
-            label="Controls tone (zoom pill)"
-            options={CONTROL_TONES}
-            value={controlsTone}
-            onChange={(v) => setControlsTone(v as SurfaceTone | "auto")}
-          />
-          <SelectControl
-            label="Snap"
-            options={SNAPS}
-            value={snap}
-            onChange={(v) => setSnap(v as GanttSnap)}
-          />
-          <SelectControl
-            label="Corner"
-            options={CORNERS}
-            value={corner}
-            onChange={(v) => setCorner(v as GanttCorner)}
-          />
-          <SelectControl
-            label="Padding"
-            options={PADDINGS}
-            value={padding}
-            onChange={(v) => setPadding(v as GanttPadding)}
-          />
-          <ToggleRow label="Raised surface" checked={raisedSurface} onChange={setRaisedSurface} />
-          <div className="flex flex-col gap-2.5">
-            <ToggleRow
-              label="Editable (drag / resize / reorder)"
-              checked={editable}
-              onChange={setEditable}
-            />
-            <ToggleRow label="Today marker" checked={showToday} onChange={setShowToday} />
-            <ToggleRow
-              label="Full height (fill parent, height = min)"
-              checked={fullHeight}
-              onChange={setFullHeight}
-            />
-            <ToggleRow label="Full width" checked={fullWidth} onChange={setFullWidth} />
-            <ToggleRow
-              label="Column edges (box the fixed table)"
-              checked={columnEdges}
-              onChange={setColumnEdges}
-            />
-            <ToggleRow
-              label="Resizable columns (drag a header edge)"
-              checked={resizableCols}
-              onChange={setResizableCols}
-            />
-            <ToggleRow label="Header title / subtitle" checked={showTitle} onChange={setShowTitle} />
-            <ToggleRow label="Header icon" checked={showIcon} onChange={setShowIcon} />
-            <ToggleRow label="Live pill (actions)" checked={showPill} onChange={setShowPill} />
-            <ToggleRow label="Loading" checked={loading} onChange={setLoading} />
-            <ToggleRow
-              label="No tasks (empty state)"
-              checked={noTasks}
-              onChange={setNoTasks}
-            />
-          </div>
-          <SelectControl
-            label="Loader type"
-            options={LOADER_TYPES}
-            value={loaderType}
-            onChange={(v) => setLoaderType(v as "skeleton" | "spinner" | "progress")}
-          />
-          <SelectControl
-            label="Header actions align"
-            options={HEADER_ALIGN}
-            value={headerActionsAlign}
-            onChange={(v) => setHeaderActionsAlign(v as "start" | "end")}
-          />
-          <button
-            type="button"
-            onClick={reset}
-            className="self-start rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-          >
-            Reset sample data
-          </button>
-          <Control label="Event log">
-            {/* Fixed height: log entries (e.g. the drag-start selection) must
-                never reflow the page mid-drag. */}
-            <ul className="flex h-[168px] flex-col gap-1 overflow-y-auto">
-              {log.length === 0 && (
-                <li className="text-xs text-neutral-400 dark:text-neutral-500">
-                  Interact with the chart to see events.
-                </li>
-              )}
-              {log.map((l) => (
-                <li
-                  key={l.id}
-                  className="rounded-md bg-neutral-50 px-2 py-1 font-mono text-[11px] text-neutral-600 dark:bg-neutral-800/60 dark:text-neutral-300"
-                >
-                  {l.label}
-                </li>
-              ))}
-            </ul>
-          </Control>
+    <div className="w-full space-y-3">
+      {/* The page the chart is dropped into. It is demo chrome, not part of the
+          component: a strip of app above a card, so the surfaces have something
+          to sit against. */}
+      <div
+        {...{ [CHROME_ATTR]: "" }}
+        className="flex items-center justify-between rounded-xl border border-neutral-200 bg-white px-4 py-2.5 dark:border-neutral-700 dark:bg-neutral-900"
+      >
+        <div className="flex items-center gap-2 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+          <span>Deliveries</span>
+          <span aria-hidden="true">/</span>
+          <span>Northwind Logistics GmbH</span>
         </div>
-      }
-      preview={
-        <div className="w-full">
-          {/* When full height is on, this box is the bounded parent the
-              Gantt fills — otherwise `h-full` has nothing to resolve
-              against and only the min-height would show. */}
-          <div className={fullHeight ? "h-[560px]" : undefined}>
-          <Gantt
-            tone={surfaceTone}
-            tasks={noTasks ? [] : tasks}
-            loading={loading}
-            loaderType={loaderType}
-            links={links}
-            lanes={LANES}
-            rowOrder={rowOrder}
-            color={accent}
-            variant={variant}
-            controlsVariant={controlsVariant === "auto" ? undefined : controlsVariant}
-            controlsTone={controlsTone === "auto" ? undefined : controlsTone}
-            fullHeight={fullHeight}
-            fullWidth={fullWidth}
-            columnEdges={columnEdges}
-            corner={corner}
-            padding={padding}
-            raisedSurface={raisedSurface}
-            snap={snap}
-            editable={editable}
-            showToday={showToday}
-            resizableColumns={resizableCols}
-            columnWidths={columnWidths}
-            onColumnWidthChange={(widths) => {
-              setColumnWidths(widths);
-              pushLog("Columns resized");
-            }}
-            height={440}
-            icon={
-              showIcon ? (
-                <Rocket className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-              ) : undefined
-            }
-            subtitle={showTitle ? "VENDOR ONBOARDING · REQ-4128" : undefined}
-            title={showTitle ? "Northwind Logistics GmbH" : undefined}
-            actions={
-              showPill ? (
-                <div className="flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-600 shadow-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  LIVE · read-only view
-                </div>
-              ) : undefined
-            }
-            headerActions={
-              <div className="flex items-center gap-1.5">
-                {(["epic", "priority"] as const).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setGroupBy(k)}
-                    className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                      groupBy === k
-                        ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
-                        : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                    }`}
-                  >
-                    By {k}
-                  </button>
-                ))}
-              </div>
-            }
-            headerActionsAlign={headerActionsAlign}
-            onTasksChange={(next) => {
-              setTasks(next);
-              pushLog("Dates / progress edited");
-            }}
-            onLinksChange={(next) => {
-              setLinks(next);
-              pushLog(`Dependencies → ${next.length}`);
-            }}
-            onReorder={(order) => {
-              setRowOrder(order);
-              pushLog("Rows reordered");
-            }}
-            onSelect={(id) => pushLog(id ? `Selected “${id}”` : "Selection cleared")}
-          />
+        <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
+          {PRESET_LABEL[view.preset]}
+        </span>
+      </div>
+
+      <div
+        {...{ [FRAME_ATTR]: "" }}
+        className="rounded-2xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-950"
+      >
+        <div
+          {...{ [ROOT_ATTR]: "" }}
+          ref={rootRef}
+          className={STAGE_CLASS}
+        >
+          <div className={bounded ? "h-[560px]" : undefined}>
+            {view.locale === "en" ? (
+              chart
+            ) : (
+              <I18nProvider
+                locales={{}}
+                locale={view.locale}
+                detect={false}
+                updateDocument={false}
+              >
+                {chart}
+              </I18nProvider>
+            )}
           </div>
-          <p className="px-1 pt-2 text-[11px] leading-relaxed text-neutral-400 dark:text-neutral-500">
-            Hover a bar to reveal resize / progress / link handles · drag the right-edge handle to
-            draw a dependency · drag the row grip to reorder · Ctrl/Cmd + scroll to pinch zoom ·
-            click the chart, then use ↑/↓ · Home/End to walk rows and +/− to zoom.
-          </p>
         </div>
-      }
+      </div>
+
+      <p
+        {...{ [CAPTION_ATTR]: "" }}
+        className="px-1 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400"
+      >
+        {captionOf(facts, scene)}
+      </p>
+
+      {/* One line per fact the walk found, in its own attribute so a test can
+          read the claim it wants without parsing the sentence. */}
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+        <li>
+          <span {...{ [REPORT_ATTR]: ROWS_REPORT }}>
+            {facts.skeleton
+              ? `no rows yet — ${plural(facts.skeletonRows, "skeleton row")} in their place`
+              : `${plural(facts.taskRows, "row")}${facts.laneRows > 0 ? ` in ${plural(facts.laneRows, "lane band")}` : " in one unband column"}`}
+          </span>
+        </li>
+        <li>
+          <span {...{ [REPORT_ATTR]: BARS_REPORT }}>
+            {facts.skeleton || facts.emptyText !== null
+              ? "no bars drawn"
+              : `${plural(facts.bars, "bar")}${facts.milestones > 0 ? `, ${plural(facts.milestones, "of them a milestone")}` : ""}`}
+          </span>
+        </li>
+        <li>
+          <span {...{ [REPORT_ATTR]: LINKS_REPORT }}>
+            {facts.arrows > 0
+              ? `${plural(facts.arrows, "dependency arrow")} routed between the bars`
+              : "no dependency arrows — the plan carries no links"}
+          </span>
+        </li>
+        <li>
+          <span {...{ [REPORT_ATTR]: HEAD_REPORT }}>
+            {view.loading
+              ? "the header kept its title and put the pill and the buttons away"
+              : [
+                  facts.headerIcon ? "the icon tile" : null,
+                  facts.headerPill ? `the ${quote(facts.headerPill)} pill` : null,
+                  facts.headerButtons > 0
+                    ? `${plural(facts.headerButtons, "button")} beside the zoom pill`
+                    : null,
+                  `${plural(facts.zoomButtons, "zoom control")}${facts.zoomFrozen ? ", frozen" : ""}`,
+                ]
+                  .filter((piece): piece is string => piece !== null)
+                  .join(", ") || "the header is empty apart from the zoom pill"}
+          </span>
+        </li>
+        <li>
+          <span {...{ [REPORT_ATTR]: STATES_REPORT }}>
+            {view.loading
+              ? facts.loader === null
+                ? "the skeleton owns the body, and the zoom pill is frozen with it"
+                : "a loader floats over the rows instead of a skeleton"
+              : facts.emptyText !== null
+                ? `the empty block reads ${quote(facts.emptyText)}`
+                : `${plural(facts.columnTitles.length, "column")} fixed on the left${facts.resizeHandles > 0 ? `, ${plural(facts.resizeHandles, "resize handle")} on its edges` : ""}`}
+          </span>
+        </li>
+        <li>
+          <span {...{ [REPORT_ATTR]: TODAY_REPORT }}>
+            {facts.todayChip !== null
+              ? `the today line stands under ${quote(facts.todayChip)}`
+              : "no today line — switched off, or nothing to cut"}
+          </span>
+        </li>
+        <li>
+          <span {...{ [REPORT_ATTR]: LAST_REPORT }}>
+            {entries.length > 0 ? entries[0].text : "the chart has told the page nothing yet"}
+          </span>
+        </li>
+      </ul>
+
+      <div className="flex items-start justify-between gap-3 px-1">
+        {/* Fixed height: a new line must never reflow the chart mid-drag. */}
+        <ul
+          {...{ [LOG_ATTR]: "" }}
+          className="flex h-[104px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto"
+        >
+          {entries.length === 0 && (
+            <li className="text-[11px] text-neutral-400 dark:text-neutral-500">
+              Drag a bar, draw an arrow or click a row — the chart reports through its own callbacks.
+            </li>
+          )}
+          {entries.map((entry) => (
+            <li
+              key={entry.id}
+              className="truncate rounded-md bg-neutral-50 px-2 py-1 font-mono text-[11px] text-neutral-600 dark:bg-neutral-800/60 dark:text-neutral-300"
+            >
+              {entry.text}
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          onClick={seed}
+          className="shrink-0 rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+        >
+          Re-seed the plan
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A new plan is a new stage: the seeded arrays are taken at mount. */
+const Keyed = (props: PlaygroundPreviewProps) => {
+  const view = previewPropsOf(props.state);
+  return <Stage key={`${view.preset}:${view.props.variant ?? ""}:${view.locale}`} {...props} />;
+};
+
+const hintFor = (state: PlaygroundState): string => {
+  const view = previewPropsOf(state);
+  if (view.loading) {
+    return "Loading is not a filter: the rows are still there underneath a skeleton, the zoom pill cannot be used, and the header has hidden everything but its title.";
+  }
+  if (view.props.variant === "none") {
+    return "With no card to round, the corner step moves to the table — the column header and the body scroller take the radius instead, which is what boxes the chart.";
+  }
+  if (!view.editable) {
+    return "A chart with no change handler is not merely read-only in spirit: the handles are never built, the keys do nothing, and nothing is prevented.";
+  }
+  if (view.links.length === 0) {
+    return "Dependencies are data, not decoration — with no links in the plan there is no arrow to click, and the layer that would draw them stays empty.";
+  }
+  return "Drag a bar, its edges, the row grip or the progress knob; the chart snaps what you release and hands the whole array back to the page.";
+};
+
+export function GanttPlayground() {
+  const playground = usePlayground(ganttConfig);
+  return (
+    <Playground
+      playground={playground}
+      code={ganttCode}
+      preview={Keyed}
+      filename="GanttDemo.tsx"
+      hint={hintFor}
     />
   );
-};
+}
+
+export default GanttPlayground;
+
+/** The selectors the preview tests read the chart through. */
+export { SELECTORS };

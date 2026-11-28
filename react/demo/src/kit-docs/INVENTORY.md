@@ -112,11 +112,11 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **74 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 74 on the engine · 62 legacy `PlaygroundPanel` · 1 inline · 6 without one.
-- Standard sections: API 88 · Screen reader 81 · Keyboard 80 · i18n 80.
+- **143 pages** in the side menu, **75 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 75 on the engine · 61 legacy `PlaygroundPanel` · 1 inline · 6 without one.
+- Standard sections: API 89 · Screen reader 82 · Keyboard 81 · i18n 81.
 - Honest controls: 0 pages still wear a source citation as a control's label · 10 pages print a default the props do not document.
-- Tests: 74 pages have one · examples missing on 8 pages.
+- Tests: 75 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/24 done
 
@@ -196,7 +196,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Dynamic Form Field](dynamic-form-field/DynamicFormFieldPage.tsx) | `dynamic-form-field` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 3 | `dynamicFormFieldPreview.test.tsx` `dynamicFormFieldSnippet.test.ts` |
 | ✅ | [Combobox](combobox/ComboboxPage.tsx) | `combobox` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 5 | `comboboxPreview.test.tsx` `comboboxSnippet.test.ts` |
 
-### Data — 10/31 done
+### Data — 11/31 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -209,7 +209,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Timeline Panel](timeline-panel/TimelinePanelPage.tsx) | `timeline-panel` | 🟢 engine | 30 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 6 | `timelinePanelPreview.test.tsx` `timelinePanelSnippet.test.ts` |
 | ✅ | [Terminal](terminal/TerminalPage.tsx) | `terminal` | 🟢 engine | 29 fields | ✅ | ✅ | ✅ | ✅ | 6 | `terminalPreview.test.tsx` `terminalSnippet.test.ts` |
 | ✅ | [Workflow Tracker](workflow-tracker/WorkflowTrackerPage.tsx) | `workflow-tracker` | 🟢 engine | 38 fields | ✅ | ✅ | ✅ | ✅ | 8 | `workflowTrackerPreview.test.tsx` `workflowTrackerSnippet.test.ts` |
-| ☐ | [Gantt Chart](gantt/GanttPage.tsx) | `gantt` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 6 | — |
+| ✅ | [Gantt Chart](gantt/GanttPage.tsx) | `gantt` | 🟢 engine | 36 fields | ✅ | ✅ | ✅ | ✅ | 6 | `ganttPreview.test.tsx` `ganttSnippet.test.ts` |
 | ☐ | [Task Board](task-board/TaskBoardPage.tsx) | `task-board` | 🟡 panel | — | ✅ | ✅ | ⬜ | ✅ | 9 | — |
 | ☐ | [Color Swatches](color-swatches/ColorSwatchesPage.tsx) | `color-swatches` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 4 | — |
 | ☐ | [Custom Color Swatches](custom-color-swatches/CustomColorSwatchesPage.tsx) | `custom-color-swatches` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 5 | — |
