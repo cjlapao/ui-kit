@@ -6,6 +6,7 @@ import classNames from "classnames";
 import Panel, { SkeletonBar } from "./Panel";
 import TooltipWrapper from "./TooltipWrapper";
 import IconButton from "./IconButton";
+import Pill, { type PillSize, type PillTone, type PillVariant } from "./Pill";
 import { useSurfaceText } from "../contexts/SurfaceContext";
 import { useIconRenderer } from "../contexts/IconContext";
 import { type IconName } from "../icons/registry";
@@ -103,6 +104,25 @@ export interface InfoRowProps extends Omit<
    * own rather than racing it.
    */
   valueClassName?: string;
+  /**
+   * Render the value inside a `Pill` — display-only chrome around the same
+   * text. Copy still writes the raw value; `pillTone`/`pillVariant` choose
+   * the Pill look. Loading, error, the empty placeholder and sub-items stay
+   * plain text, and a `ReactNode` `value` ignores this flag exactly as it
+   * already forgoes the copy button.
+   */
+  showAsPill?: boolean;
+  /**
+   * Tone of the pill value. Independent of the row's `tone` — that paints
+   * interaction wash, this paints content.
+   * @default "blue"
+   */
+  pillTone?: PillTone;
+  /**
+   * Variant of the pill value.
+   * @default "soft"
+   */
+  pillVariant?: PillVariant;
   /** Controls both label and value text size when individual overrides are absent. @default "md" */
   size?: InfoRowSize;
   /**
@@ -237,6 +257,28 @@ type SizeToken = {
    * icon is actually rendered; without one the title *is* the left edge.
    */
   iconIndent: string;
+  /**
+   * Open state of the copy reveal's spacer: the button's own box plus the
+   * 8px gap, as `w-*` classes with the hover and keyboard-focus variants
+   * already spelled out (literal strings — Tailwind must be able to scan
+   * them). The button itself is absolutely centred, so the spacer is the
+   * only copy-related thing in flow, and an empty div is zero pixels tall.
+   */
+  copyReveal: string;
+};
+
+/**
+ * Pill size per row size: the pill box (`h-4`/`h-5`/`h-6`/`h-7`) must not
+ * exceed the value line it annotates, or the pill would grow the row.
+ * `xs` rows are the documented exception — Pill's floor is `h-4`, ~3px over
+ * the `text-[11px]` line. Pinned by the test table.
+ */
+const PILL_SIZE_BY_ROW_SIZE: Record<InfoRowSize, PillSize> = {
+  xs: "xs",
+  sm: "xs",
+  md: "sm",
+  lg: "md",
+  xl: "lg",
 };
 
 const sizeTokens: Record<InfoRowSize, SizeToken> = {
@@ -249,6 +291,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-2",
     iconSize: "xs",
     iconIndent: "pl-6",
+    copyReveal: "group-hover:w-9 [.group\\/inforow:has(button:focus-visible)_&]:w-9",
   },
   sm: {
     defaultPadding: "py-1.5",
@@ -259,6 +302,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-2.5",
     iconSize: "xs",
     iconIndent: "pl-6",
+    copyReveal: "group-hover:w-9 [.group\\/inforow:has(button:focus-visible)_&]:w-9",
   },
   md: {
     defaultPadding: "py-2",
@@ -269,6 +313,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-3",
     iconSize: "sm",
     iconIndent: "pl-8",
+    copyReveal: "group-hover:w-10 [.group\\/inforow:has(button:focus-visible)_&]:w-10",
   },
   lg: {
     defaultPadding: "py-2.5",
@@ -279,6 +324,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-3.5",
     iconSize: "md",
     iconIndent: "pl-9",
+    copyReveal: "group-hover:w-12 [.group\\/inforow:has(button:focus-visible)_&]:w-12",
   },
   xl: {
     defaultPadding: "py-3",
@@ -289,6 +335,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-4",
     iconSize: "md",
     iconIndent: "pl-10",
+    copyReveal: "group-hover:w-12 [.group\\/inforow:has(button:focus-visible)_&]:w-12",
   },
 };
 
@@ -370,6 +417,9 @@ const InfoRowBody: React.FC<
   labelWidth,
   valueSize,
   valueClassName,
+  showAsPill = false,
+  pillTone = "blue",
+  pillVariant = "soft",
   size = "md",
   padding,
   copyable = true,
@@ -437,6 +487,10 @@ const InfoRowBody: React.FC<
     copyable && copyText !== null && !isEmpty && !loading && !hasError;
   const canTooltip =
     tooltipOnTruncate && !wrap && copyText !== null && !loading && !hasError;
+  // Display-only chrome on the text value: loading, error, the placeholder
+  // and the node channel (no copyText) all stay plain.
+  const showPill =
+    showAsPill && !loading && !hasError && !isEmpty && copyText !== null;
   // An empty value with `emptyText={null}` renders no value span at all —
   // no dash, no tooltip anchor, nothing to measure. Loading and error are
   // states, not decoration: they still paint in the value area.
@@ -562,8 +616,14 @@ const InfoRowBody: React.FC<
       className={classNames(
         valueTokens.text,
         "font-medium rounded-sm",
-        wrap ? "wrap-break-word whitespace-normal text-right" : "truncate",
-        !hasTextColor(valueClassName) && valueColorClass,
+        // A pill is one line: `wrap` is ignored while the pill is up.
+        wrap && !showPill
+          ? "wrap-break-word whitespace-normal text-right"
+          : "truncate",
+        // In pill mode the tone paints the text — suppressing the row's own
+        // colour here keeps two `text-*` classes from racing on one span.
+        // A caller colour in `valueClassName` still wins.
+        !showPill && !hasTextColor(valueClassName) && valueColorClass,
         mono && "font-mono",
         trigger.focusRing,
         valueClassName,
@@ -572,6 +632,15 @@ const InfoRowBody: React.FC<
       {hasError ? error : isEmpty ? emptyText : display}
     </span>
   );
+
+  // The tooltip wraps the measured span itself even in pill mode — the
+  // anchor stays the value text; the pill is only the frame around it.
+  const valueInner =
+    canTooltip && truncated && copyText ? (
+      <TooltipWrapper text={copyText}>{valueSpan}</TooltipWrapper>
+    ) : (
+      valueSpan
+    );
 
   // When the row is a disclosure, the whole control is the toggle: the role,
   // tab stop and activation live on the root — the block the wash paints —
@@ -699,25 +768,41 @@ const InfoRowBody: React.FC<
               className="animate-pulse motion-reduce:animate-none"
             />
           )
-        ) : omitValue ? null : canTooltip && truncated && copyText ? (
-          <TooltipWrapper text={copyText}>{valueSpan}</TooltipWrapper>
+        ) : omitValue ? null : showPill ? (
+          <Pill
+            tone={pillTone}
+            variant={pillVariant}
+            size={PILL_SIZE_BY_ROW_SIZE[size]}
+            maxWidth="100%"
+          >
+            {valueInner}
+          </Pill>
         ) : (
-          valueSpan
+          valueInner
         )}
 
         {showCopy && (
           /*
-            A hidden button claims no space: at rest the value runs the full
-            length of the column, and on row hover — or Tab, via focus-within,
+            The copy button must never claim row *height*: in flow its 28–40px
+            box outranks the value's 16–28px text line, so a copyable row
+            stood taller than its plain neighbours — `copyable={false}` was
+            the difference a caller could see between two identical rows.
+            Neither half is in flow for height now: the button is absolutely
+            centred on the cluster, and what animates in flow is an empty
+            (zero-height) spacer. At rest the value runs the full length of
+            the column; on row hover — or Tab, via `:has(button:focus-visible)`,
             since an unfocused-but-hidden button stays in the tab order — the
-            button slides out of the right edge and pushes the value over.
-            Width, margin and opacity move as one 200ms gesture, so it reads
-            as a reveal rather than a reflow. `max-w` rather than `w` because
-            the natural width is the button's own, whatever `size` says.
+            spacer widens and pushes the value over while the button fades in
+            over the space the spacer reserves. Width and opacity move as one
+            200ms gesture, so it reads as a reveal rather than a reflow.
+            `pointer-events-none` at rest keeps the invisible button from
+            stealing clicks meant for the value — the old clipped wrapper
+            could not be hit by definition, an absolutely placed one can.
           */
           <div
+            aria-hidden="true"
             className={classNames(
-              "shrink-0 overflow-hidden text-right transition-[max-width,margin,opacity] duration-200 ease-out",
+              "w-0 shrink-0 transition-[width] duration-200 ease-out",
               // One rule, everywhere: the button is summoned by the pointer
               // or by a focus the keyboard *says* it made — never by the
               // focus a mouse-click leaves behind, and never by its own
@@ -729,10 +814,17 @@ const InfoRowBody: React.FC<
               // lands under even a parked cursor — until the pointer leaves
               // and re-arms. `:focus-visible` cannot come from a click, so
               // the keyboard branch keeps Tab-navigated users whole.
-              "ml-0 max-w-0 opacity-0",
-              "[.group\\/inforow:has(button:focus-visible)_&]:ml-2 [.group\\/inforow:has(button:focus-visible)_&]:max-w-10 [.group\\/inforow:has(button:focus-visible)_&]:opacity-100",
+              !(copyState === "idle" && dismissed) && tokens.copyReveal,
+            )}
+          />
+        )}
+        {showCopy && (
+          <div
+            className={classNames(
+              "pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 opacity-0 transition-opacity duration-200 ease-out",
+              "[.group\\/inforow:has(button:focus-visible)_&]:pointer-events-auto [.group\\/inforow:has(button:focus-visible)_&]:opacity-100",
               !(copyState === "idle" && dismissed) &&
-                "group-hover:ml-2 group-hover:max-w-10 group-hover:opacity-100",
+                "group-hover:pointer-events-auto group-hover:opacity-100",
             )}
           >
             <IconButton
@@ -928,6 +1020,9 @@ export const InfoRow: React.FC<InfoRowProps> = (props) => {
     labelWidth: _labelWidth,
     valueSize: _valueSize,
     valueClassName: _valueClassName,
+    showAsPill: _showAsPill,
+    pillTone: _pillTone,
+    pillVariant: _pillVariant,
     size: _size,
     padding: _padding,
     copyable: _copyable,

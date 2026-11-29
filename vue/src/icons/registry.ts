@@ -35,6 +35,7 @@ import { BookBookmark } from "./components/BookBookmark";
 import { Box } from "./components/Box";
 import { Brain } from "./components/Brain";
 import { Bug } from "./components/Bug";
+import { CPlusPlus } from "./components/CPlusPlus";
 import { Cache } from "./components/Cache";
 import { Calendar } from "./components/Calendar";
 import { CandlestickChart } from "./components/CandlestickChart";
@@ -104,6 +105,7 @@ import { Gate } from "./components/Gate";
 import { Gauge } from "./components/Gauge";
 import { Github } from "./components/Github";
 import { Globe } from "./components/Globe";
+import { Go } from "./components/Go";
 import { GraduationHat } from "./components/GraduationHat";
 import { Group } from "./components/Group";
 import { HalfCogs } from "./components/HalfCogs";
@@ -153,6 +155,7 @@ import { Pause } from "./components/Pause";
 import { PauseCircular } from "./components/PauseCircular";
 import { PieChart } from "./components/PieChart";
 import { Pin } from "./components/Pin";
+import { Plus } from "./components/Plus";
 import { Podman } from "./components/Podman";
 import { PodmanDesktop } from "./components/PodmanDesktop";
 import { PoliceHat } from "./components/PoliceHat";
@@ -166,6 +169,7 @@ import { Pull } from "./components/Pull";
 import { PullRequest } from "./components/PullRequest";
 import { PullRequestClosed } from "./components/PullRequestClosed";
 import { Push } from "./components/Push";
+import { Python } from "./components/Python";
 import { RadarChart } from "./components/RadarChart";
 import { RedHat } from "./components/RedHat";
 import { Refresh } from "./components/Refresh";
@@ -284,6 +288,7 @@ export type IconName =
   | "Box"
   | "Brain"
   | "Bug"
+  | "CPlusPlus"
   | "Cache"
   | "Calendar"
   | "CandlestickChart"
@@ -353,6 +358,7 @@ export type IconName =
   | "Gauge"
   | "Github"
   | "Globe"
+  | "Go"
   | "GraduationHat"
   | "Group"
   | "HalfCogs"
@@ -402,6 +408,7 @@ export type IconName =
   | "PauseCircular"
   | "PieChart"
   | "Pin"
+  | "Plus"
   | "Podman"
   | "PodmanDesktop"
   | "PoliceHat"
@@ -415,6 +422,7 @@ export type IconName =
   | "PullRequest"
   | "PullRequestClosed"
   | "Push"
+  | "Python"
   | "RadarChart"
   | "RedHat"
   | "Refresh"
@@ -531,6 +539,7 @@ export const iconRegistry: Record<IconName, VueComponent> = {
   Box: Box,
   Brain: Brain,
   Bug: Bug,
+  CPlusPlus: CPlusPlus,
   Cache: Cache,
   Calendar: Calendar,
   CandlestickChart: CandlestickChart,
@@ -600,6 +609,7 @@ export const iconRegistry: Record<IconName, VueComponent> = {
   Gauge: Gauge,
   Github: Github,
   Globe: Globe,
+  Go: Go,
   GraduationHat: GraduationHat,
   Group: Group,
   HalfCogs: HalfCogs,
@@ -649,6 +659,7 @@ export const iconRegistry: Record<IconName, VueComponent> = {
   PauseCircular: PauseCircular,
   PieChart: PieChart,
   Pin: Pin,
+  Plus: Plus,
   Podman: Podman,
   PodmanDesktop: PodmanDesktop,
   PoliceHat: PoliceHat,
@@ -662,6 +673,7 @@ export const iconRegistry: Record<IconName, VueComponent> = {
   PullRequest: PullRequest,
   PullRequestClosed: PullRequestClosed,
   Push: Push,
+  Python: Python,
   RadarChart: RadarChart,
   RedHat: RedHat,
   Refresh: Refresh,

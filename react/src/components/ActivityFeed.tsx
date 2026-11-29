@@ -230,6 +230,15 @@ export interface ActivityFeedProps
   linkLabel?: string;
   onLink?: () => void;
   /**
+   * The feed's own trailing zone — buttons, a menu, anything. Takes the
+   * header's trailing slot, the one the link holds. One or the other, and
+   * the zone always wins: give both and only `actions` is drawn, with
+   * `linkLabel` and `onLink` staying silent — a caller who named both meant
+   * buttons, not a link. Like the link it replaces, it yields while
+   * `loading`.
+   */
+  actions?: ReactNode;
+  /**
    * The link's button variant. Follows the card's own `variant` by default —
    * an outlined card offers an outlined button.
    * @default SURFACE_TO_BUTTON_VARIANT[variant]
@@ -332,9 +341,12 @@ export interface ActivityFeedProps
   /**
    * Caps the feed's body and lets it scroll — a px number or any CSS
    * length. Unset, the feed grows to its full height exactly as before; set,
-   * the rows (and the loading skeleton) scroll inside the card, with a right
-   * gutter appearing when the bar does, while the header, filters and
-   * Load-more stay pinned outside.
+   * the rows (and the loading skeleton) scroll inside the card while the
+   * header, filters and Load-more stay pinned outside. The rows keep their
+   * full width while the bar is up — every row already trails the row
+   * Panel's `xs` padding, which is the overlay thumb's lane, so the feed
+   * refunds `ScrollArea`'s own lane and the left and right margins stay
+   * even, with nothing jogging when the overflow starts or ends.
    */
   maxHeight?: number | string;
   /**
@@ -778,6 +790,7 @@ export const ActivityFeed = ({
   tag = "",
   linkLabel = "",
   onLink,
+  actions,
   ctaVariant,
   loadMoreVariant,
   filterVariant,
@@ -1062,18 +1075,27 @@ export const ActivityFeed = ({
                 : ` ${count === 1 ? "event" : "events"}`}
             </span>
           )}
-          {linkLabel && !loading && (
-            <Button
-              variant={ctaVariant ?? SURFACE_TO_BUTTON_VARIANT[variant]}
-              color={controlColor}
-              size="sm"
-              className="ms-auto"
-              trailingIcon="ChevronRight"
-              onClick={onLink}
-            >
-              {linkLabel}
-            </Button>
-          )}
+          {!loading &&
+            (actions != null ? (
+              // The trailing slot, one or the other: the feed's own zone
+              // holds the edge and the link is simply not drawn — the zone
+              // always wins. No click-swallowing like the row zones: the
+              // header is nobody's button.
+              <div className="ms-auto flex items-center gap-2">{actions}</div>
+            ) : (
+              linkLabel && (
+                <Button
+                  variant={ctaVariant ?? SURFACE_TO_BUTTON_VARIANT[variant]}
+                  color={controlColor}
+                  size="sm"
+                  className="ms-auto"
+                  trailingIcon="ChevronRight"
+                  onClick={onLink}
+                >
+                  {linkLabel}
+                </Button>
+              )
+            ))}
         </div>
 
         {filters.length > 0 && !loading && (
@@ -1109,7 +1131,13 @@ export const ActivityFeed = ({
             />
           )}
           {maxHeight !== undefined ? (
+            // `gutter={false}`: the lane is the rows' own `xs` padding, so the
+            // thumb rides inside it and the rows keep an even inset on both
+            // edges — the padded-list refund `ScrollArea` documents, the same
+            // one `Menu` takes. Without it the bar's 10px lane would stack on
+            // top of the rows' padding, thinning them against the left margin.
             <ScrollArea
+              gutter={false}
               horizontal={false}
               viewportRef={viewportRef}
               style={{
@@ -1126,6 +1154,7 @@ export const ActivityFeed = ({
             // rides the same element the capped branch hands the infinite
             // watch, so the sentinel is observed against what really scrolls.
             <ScrollArea
+              gutter={false}
               horizontal={false}
               viewportRef={viewportRef}
               className="h-full min-h-0"

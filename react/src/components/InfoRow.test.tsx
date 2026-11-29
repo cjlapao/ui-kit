@@ -328,13 +328,15 @@ describe("InfoRow", () => {
     });
 
     it("keeps the copy button reachable by keyboard", () => {
-      // The reveal lives on the width-collapse wrapper, not the button: the
-      // hidden button stays in the tab order, and `group-focus-within` makes
-      // Tab summon it exactly as hover does — focusable-but-invisible is the
-      // bug that must not come back.
+      // The reveal is split in two: a width-animated spacer in flow and the
+      // absolutely centred button wrapper over it. The hidden button stays in
+      // the tab order, and the spacer opens for `:has(button:focus-visible)`
+      // exactly as it does for hover — focusable-but-invisible is the bug
+      // that must not come back.
       render(<InfoRow label="L" value="abc" />);
       const button = screen.getByLabelText("Copy to clipboard");
       const reveal = button.parentElement!;
+      const spacer = reveal.previousElementSibling as HTMLElement;
       // The reveal answers to `:focus-visible` — a focus the keyboard says
       // it made — not to plain `focus-within`: the mouse-click that copies
       // leaves DOM focus on the button, and `focus-within` would then hold
@@ -342,9 +344,151 @@ describe("InfoRow", () => {
       expect(reveal.className).toContain(
         "[.group\\/inforow:has(button:focus-visible)_&]:opacity-100",
       );
-      expect(reveal.className).toContain(
-        "[.group\\/inforow:has(button:focus-visible)_&]:max-w-10",
+      expect(spacer.className).toContain(
+        "[.group\\/inforow:has(button:focus-visible)_&]:w-10",
       );
+    });
+
+    it("never lets the copy button change the row's height", () => {
+      // In flow, the copy `IconButton` is the tallest item of the main line
+      // (a 32px box at `md` against the value's 20px text line), so a
+      // copyable row stood taller than its `copyable={false}` neighbours —
+      // the bug this guards. The button lives absolutely centred on the
+      // cluster, and the only copy-related element in flow is an empty,
+      // therefore zero-height, spacer.
+      const { container } = render(<InfoRow label="L" value="abc" />);
+      const button = screen.getByLabelText("Copy to clipboard");
+      expect(button.parentElement!.className).toContain("absolute");
+      expect(button.parentElement!.className).toContain("-translate-y-1/2");
+      const spacer = button.parentElement!.previousElementSibling as HTMLElement;
+      expect(spacer.tagName).toBe("DIV");
+      expect(spacer.textContent).toBe("");
+      expect(spacer.className).toContain("w-0");
+      expect(spacer.className).toContain("shrink-0");
+      // Invisible at rest means un-clickable too — an absolutely placed
+      // button takes pointer events an overflow-clipped one never could.
+      expect(button.parentElement!.className).toContain("pointer-events-none");
+      expect(container.querySelectorAll("button")).toHaveLength(1);
+    });
+  });
+
+  describe("pill value", () => {
+    // Pill's root is the only inline-flex rounded-full span a plain row
+    // never produces (IconButtons are buttons, skeletons are divs).
+    const pillRoot = (container: HTMLElement) =>
+      container.querySelector("span.inline-flex.rounded-full");
+
+    it("pills the value and keeps the text in the DOM once", () => {
+      const { container } = render(
+        <InfoRow label="State" value="current" showAsPill />,
+      );
+      expect(pillRoot(container)).not.toBeNull();
+      expect(screen.getAllByText("current")).toHaveLength(1);
+    });
+
+    it("still copies the raw value — the pill is only chrome", async () => {
+      const writeText = mockClipboard();
+      const onCopy = vi.fn();
+      const { container } = render(
+        <InfoRow label="L" value="current" showAsPill onCopy={onCopy} />,
+      );
+      fireEvent.click(screen.getByLabelText("Copy to clipboard"));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("current"));
+      await waitFor(() => expect(onCopy).toHaveBeenCalledWith("current"));
+      // The reveal machinery is untouched: spacer still in flow, button
+      // still out of it.
+      expect(
+        container.querySelector("div[class*='transition-[width]']"),
+      ).not.toBeNull();
+    });
+
+    it("localises booleans before pill-ing", async () => {
+      const writeText = mockClipboard();
+      render(<InfoRow label="L" value={true} showAsPill />);
+      expect(screen.getByText("Yes")).toBeTruthy();
+      fireEvent.click(screen.getByLabelText("Copy to clipboard"));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("Yes"));
+    });
+
+    it("leaves loading, error, the placeholder and sub-items un-pilled", () => {
+      const { container, rerender } = render(
+        <InfoRow label="L" loading showAsPill />,
+      );
+      expect(pillRoot(container)).toBeNull();
+      rerender(<InfoRow label="L" value="x" error="boom" showAsPill />);
+      expect(pillRoot(container)).toBeNull();
+      rerender(<InfoRow label="L" value={null} emptyText="—" showAsPill />);
+      expect(pillRoot(container)).toBeNull();
+      rerender(
+        <InfoRow
+          label="L"
+          value="main"
+          showAsPill
+          subItems={[{ text: "s", value: "sub" }]}
+        />,
+      );
+      // Exactly one pill — the main value; the sub-item stays plain.
+      expect(
+        container.querySelectorAll("span.inline-flex.rounded-full"),
+      ).toHaveLength(1);
+    });
+
+    it("sizes the pill from the row so it never grows the row", () => {
+      // The height-parity contract: the pill box equals the value line,
+      // never taller. Pinned box: xs 16px, sm 20px, md 24px, lg 28px.
+      const cases: Array<[string, string]> = [
+        ["sm", "h-4"],
+        ["md", "h-5"],
+        ["lg", "h-6"],
+        ["xl", "h-7"],
+      ];
+      for (const [size, box] of cases) {
+        const { container, unmount } = render(
+          <InfoRow label="L" value="v" showAsPill size={size as never} />,
+        );
+        expect(pillRoot(container)?.className).toContain(box);
+        unmount();
+      }
+    });
+
+    it("hands the text colour to the pill tone and honours caller colours", () => {
+      // The pill tone paints the text: the row's own body colour is
+      // suppressed, so two `text-*` classes never race on one span. (Only
+      // colour forms count — `text-sm` is the size token and stays.)
+      const { rerender } = render(<InfoRow label="L" value="v" showAsPill />);
+      expect(screen.getByText("v").className).not.toMatch(
+        /(^| )text-[a-z]+-\d/,
+      );
+      // A caller colour still wins.
+      rerender(
+        <InfoRow
+          label="L"
+          value="v"
+          showAsPill
+          valueClassName="text-emerald-500"
+        />,
+      );
+      expect(screen.getByText("v").className).toContain("text-emerald-500");
+    });
+
+    it("paints tone and variant through to the Pill", () => {
+      const { container } = render(
+        <InfoRow
+          label="L"
+          value="v"
+          showAsPill
+          pillTone="emerald"
+          pillVariant="outline"
+        />,
+      );
+      expect(pillRoot(container)?.className).toMatch(/emerald/);
+    });
+
+    it("ignores wrap while pill-ed — a pill is one line", () => {
+      render(<InfoRow label="L" value="v" showAsPill wrap />);
+      const cls = screen.getByText("v").className;
+      expect(cls).toContain("truncate");
+      expect(cls).not.toContain("whitespace-normal");
     });
   });
 
@@ -404,7 +548,7 @@ describe("post-copy auto-dismiss", () => {
       clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
     });
     const { container } = render(<InfoRow label="L" value="abc" />);
-    const reveal = container.querySelector("div[class*='max-w-']")!;
+    const reveal = container.querySelector("div[class*='transition-[width]']")!;
     fireEvent.click(screen.getByLabelText("Copy to clipboard"));
     // Let the clipboard promise chain settle inside the fake-timer world.
     await act(async () => {
@@ -414,19 +558,19 @@ describe("post-copy auto-dismiss", () => {
     // class base stays closed and only the hover/focus variants open it, so
     // leaving mid-confirmation hides it with the pointer. (While it shows,
     // the button is labelled as such, hence the structural lookup.)
-    expect(reveal.className).toContain("max-w-0");
-    expect(reveal.className).toContain("group-hover:max-w-10");
+    expect(reveal.className).toContain("w-0");
+    expect(reveal.className).toContain("group-hover:w-10");
     // 1.6s later it folds — the hover reveal is gone from the classes; only
     // focus still summons it until the pointer leaves and re-arms.
     await act(async () => {
       vi.advanceTimersByTime(1700);
     });
-    expect(reveal.className).toContain("max-w-0");
-    expect(reveal.className).not.toContain("group-hover:max-w-10");
+    expect(reveal.className).toContain("w-0");
+    expect(reveal.className).not.toContain("group-hover:w-10");
     // ...and not by the focus the click itself left on the button, either —
     // a `focus-within` reveal would hold it open until the next click
     // somewhere else, which is exactly the "dismiss never happens" report.
-    expect(reveal.className).not.toContain("group-focus-within:max-w-10");
+    expect(reveal.className).not.toContain("group-focus-within:w-10");
     vi.useRealTimers();
   });
 
@@ -436,7 +580,7 @@ describe("post-copy auto-dismiss", () => {
     });
     vi.useFakeTimers();
     const { container } = render(<InfoRow label="L" value="abc" />);
-    const reveal = container.querySelector("div[class*='max-w-']")!;
+    const reveal = container.querySelector("div[class*='transition-[width]']")!;
     fireEvent.click(screen.getByLabelText("Copy to clipboard"));
     await act(async () => {
       vi.advanceTimersByTime(10);
@@ -445,7 +589,7 @@ describe("post-copy auto-dismiss", () => {
     await act(async () => {
       vi.advanceTimersByTime(1700);
     });
-    expect(reveal.className).toContain("group-hover:max-w-10");
+    expect(reveal.className).toContain("group-hover:w-10");
     vi.useRealTimers();
   });
 

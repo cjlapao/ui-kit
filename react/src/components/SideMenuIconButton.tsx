@@ -1,4 +1,5 @@
 import React, { createContext, forwardRef, useContext } from "react";
+import Badge from "./Badge";
 import CustomIcon from "./CustomIcon";
 import Spinner from "./Spinner";
 import type { CustomIconProps } from "./CustomIcon";
@@ -24,6 +25,16 @@ export function sideMenuTileClasses(active: boolean, color: TrueColor, idleCopy:
   }`;
 }
 
+/**
+ * Shared rail/row rendering for a menu badge. A plain number is a count: it
+ * rides the kit's own `Badge`, so it is capped at 99 — beyond that it reads
+ * "99+" instead of widening the tile. Callers who want to choose the tone
+ * (or the cap) pass their own `<Badge>` node, which is used verbatim.
+ */
+export function renderSideMenuBadge(badge: React.ReactNode): React.ReactNode {
+  return typeof badge === "number" ? <Badge count={badge} /> : badge;
+}
+
 export interface SideMenuIconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   /** Accessible name; also visible when the surrounding SideMenu is expanded. */
   label: string;
@@ -32,6 +43,8 @@ export interface SideMenuIconButtonProps extends React.ButtonHTMLAttributes<HTML
   children?: React.ReactNode;
   active?: boolean;
   loading?: boolean;
+  /** Trailing badge. A plain number renders as a kit `Badge`, capped at 99
+   *  ("99+"). In the collapsed rail it rides the tile's corner. */
   badge?: React.ReactNode;
   color?: TrueColor;
   collapsed?: boolean;
@@ -58,9 +71,12 @@ export const SideMenuIconButton = forwardRef<HTMLButtonElement, SideMenuIconButt
       >
         <span className={`relative inline-flex h-5 w-5 shrink-0 items-center justify-center ${active ? tokens.iconActive : `${idle.icon} ${tokens.iconHover}`}`}>
           {loading ? <Spinner size="sm" color={tone} /> : children ?? (icon ? <CustomIcon icon={icon} className="h-5 w-5" /> : <span aria-hidden="true" className="text-[10px] font-semibold">{label.slice(0, 2).toUpperCase()}</span>)}
-          {compact && badge != null && <span className="absolute -right-1 -top-1">{badge}</span>}
         </span>
-        {!compact && <><span className="min-w-0 flex-1 truncate text-left">{label}</span>{badge}</>}
+        {/* Badge in the rail: pinned to the tile's corner, not the 20px icon
+            box. An 18px count disc anchored to the icon covered most of the
+            glyph; on the tile's corner it only grazes the icon's outer corner. */}
+        {compact && badge != null && <span className="absolute -right-1 -top-1">{renderSideMenuBadge(badge)}</span>}
+        {!compact && <><span className="min-w-0 flex-1 truncate text-left">{label}</span>{renderSideMenuBadge(badge)}</>}
       </button>
     );
   },

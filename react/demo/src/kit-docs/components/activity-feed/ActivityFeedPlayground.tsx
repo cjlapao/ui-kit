@@ -172,6 +172,10 @@ export const ActivityFeedPlayground: React.FC = () => {
   const [countLabel, setCountLabel] = useState("");
   const [showCount, setShowCount] = useState(true);
   const [link, setLink] = useState(true);
+  // The trailing slot is the zone's or the link's, never both — the zone
+  // always wins. On, the header's edge carries a ghost Refresh and a dots
+  // menu instead of the "Full audit log" link, whatever the link toggle says.
+  const [headerActions, setHeaderActions] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   // Infinite is the feed's default loading mode; the button tail stays one
   // choice away. The list caps at 26 so the playground can reach the end.
@@ -195,6 +199,12 @@ export const ActivityFeedPlayground: React.FC = () => {
   // colour. It rides the row Panel's `borderColor`, so the attention glow
   // and the selection rim agree, as they always do on a Panel.
   const [attentionTone, setAttentionTone] = useState("");
+  // The per-row selection hue: named, the current row's rim and fill beat the
+  // feed's `rowActiveTone` for that row alone; empty is the follow the item
+  // field documents — the feed's hue, then the row's own (`borderColor ??
+  // tone`, blue floor). The same split `attentionTone` performs for the glow,
+  // so one row can rim in one colour and demand in another.
+  const [activeTone, setActiveTone] = useState("");
   const [loading, setLoading] = useState(false);
   // The three loading styles the feed speaks, like the Table: skeleton
   // rewrites the body, spinner/progress pin a Loader over the real rows.
@@ -292,6 +302,9 @@ export const ActivityFeedPlayground: React.FC = () => {
       attentionTone: (attentionRow && item.id === "4"
         ? attentionTone || undefined
         : undefined) as ActivityFeedItem["attentionTone"],
+      activeTone: (activeRow && item.id === "1"
+        ? activeTone || undefined
+        : undefined) as ActivityFeedItem["activeTone"],
       // The disclosure is independent of the content override: a row may
       // carry a custom body and still fold open.
       ...(subItems
@@ -315,7 +328,7 @@ export const ActivityFeedPlayground: React.FC = () => {
         : {}),
       ...(customBody ? { body: override(item) } : {}),
     }));
-  }, [items, customBody, bodyVariant, bodyTone, activeRow, attentionRow, attentionTone, subItems, subsExpanded]);
+  }, [items, customBody, bodyVariant, bodyTone, activeRow, activeTone, attentionRow, attentionTone, subItems, subsExpanded]);
 
   return (
     <PlaygroundPanel
@@ -345,12 +358,17 @@ export const ActivityFeedPlayground: React.FC = () => {
                       </Control>
                     )}
                     <ToggleRow label="link" checked={link} onChange={setLink} />
+                    <ToggleRow label="header actions" checked={headerActions} onChange={setHeaderActions} />
                     <ToggleRow label="hasMore" checked={hasMore} onChange={setHasMore} />
                     <SelectControl label="Load mode" options={[{ value: "scroll", label: "Scroll (infinite)" }, { value: "button", label: "Button" }]} value={loadMode}
                       onChange={(v) => setLoadMode(v as "scroll" | "button")} />
                     <ToggleRow label="scroll (max-h)" checked={scroll} onChange={setScroll} />
                     <ToggleRow label="fill parent" checked={fillParent} onChange={setFillParent} />
                     <ToggleRow label="active row" checked={activeRow} onChange={setActiveRow} />
+                    {activeRow && (
+                      <SelectControl label="Active tone" options={[{ value: "", label: "(follow row active hue)" }, ...trueColorOptions]} value={activeTone}
+                        onChange={setActiveTone} />
+                    )}
                     <ToggleRow label="attention row" checked={attentionRow} onChange={setAttentionRow} />
                     {attentionRow && (
                       <SelectControl label="Attention tone" options={[{ value: "", label: "(follow row tone)" }, ...trueColorOptions]} value={attentionTone}
@@ -448,12 +466,20 @@ export const ActivityFeedPlayground: React.FC = () => {
             and demand, layering with the hover and with each other — and{" "}
             <strong>attention tone</strong> moves that hue the Panel's own
             way: <code>borderColor ?? tone</code>, blue floor, one hue for
-            rim and glow. <strong>Sub-items</strong> opens the security row
+            rim and glow. <strong>Active tone</strong> does the same for the
+            selection itself — the current row&apos;s rim and tinted fill take
+            it over <strong>Row active hue</strong> for that row alone, so one
+            row can say <em>this one</em> in a colour while the feed names
+            another for every other row. <strong>Sub-items</strong> opens the security row
             around its existing click — the chevron takes the disclosure as
             a button of its own — and the deploy row hands its click to the
             toggle, so the whole row folds open with InfoRow's grid-rows
             animation; <strong>sub-items open</strong> seeds that row
-            expanded, and its third line is a custom <code>body</code>.
+            expanded, and its third line is a custom <code>body</code>.{" "}
+            <strong>Header actions</strong> hands that trailing edge to a pair
+            of buttons instead of the link — the two are one or the other, and
+            the zone always wins: with it on, the link steps aside however{" "}
+            <strong>link</strong> sits.
           </p>
         </div>
       }
@@ -468,6 +494,16 @@ export const ActivityFeedPlayground: React.FC = () => {
             items={shownItems}
             filters={filters ? FILTERS : []}
             linkLabel={link ? "Full audit log" : ""}
+            actions={
+              headerActions ? (
+                <>
+                  <Button variant="ghost" size="sm" leadingIcon="Refresh" onClick={() => {}}>
+                    Refresh
+                  </Button>
+                  <IconButton icon="DotsVertical" variant="ghost" size="sm" srLabel="Feed actions" />
+                </>
+              ) : undefined
+            }
             totalCount={98}
             countLabel={showCount ? countLabel || undefined : false}
             loading={loading}

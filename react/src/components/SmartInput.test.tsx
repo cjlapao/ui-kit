@@ -207,7 +207,7 @@ describe("SmartInput", () => {
     fireEvent.click(screen.getByRole("button", { name: "Insert variable" }));
     expect(screen.getByPlaceholderText("Search variables...")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /APP_NAME/ }));
+    fireEvent.click(screen.getByRole("option", { name: /APP_NAME/ }));
     expect(onChange).toHaveBeenCalledWith("prefix {{ var::global::APP_NAME }}");
   });
 
@@ -249,7 +249,7 @@ describe("SmartInput", () => {
       // `{{ ` — with a space — matched neither and the insertion landed after
       // the braces, producing `{{ {{ var::… }}`.
       const { onChange } = typeInto("host = {{ ");
-      fireEvent.click(screen.getByRole("button", { name: /APP_NAME/ }));
+      fireEvent.click(screen.getByRole("option", { name: /APP_NAME/ }));
       expect(onChange).toHaveBeenLastCalledWith(
         "host = {{ var::global::APP_NAME }}",
       );
@@ -257,7 +257,7 @@ describe("SmartInput", () => {
 
     it("replaces a partially typed name", () => {
       const { onChange } = typeInto("host = {{ APP");
-      fireEvent.click(screen.getByRole("button", { name: /APP_NAME/ }));
+      fireEvent.click(screen.getByRole("option", { name: /APP_NAME/ }));
       expect(onChange).toHaveBeenLastCalledWith(
         "host = {{ var::global::APP_NAME }}",
       );
@@ -280,7 +280,7 @@ describe("SmartInput", () => {
         />,
       );
       fireEvent.click(screen.getByRole("button", { name: "Insert variable" }));
-      fireEvent.click(screen.getByRole("button", { name: /APP_NAME/ }));
+      fireEvent.click(screen.getByRole("option", { name: /APP_NAME/ }));
       // Opened from the button, so a stray `{{` earlier in the value is not
       // treated as a partial token to overwrite.
       expect(onChange).toHaveBeenLastCalledWith(
@@ -331,7 +331,7 @@ describe("SmartInput", () => {
 
     it("stays open when focus moves onto a variable row", () => {
       openPicker();
-      const row = screen.getByRole("button", { name: /APP_NAME/ });
+      const row = screen.getByRole("option", { name: /APP_NAME/ });
       fireEvent.blur(field(), { relatedTarget: row });
       expect(isOpen()).toBe(true);
     });

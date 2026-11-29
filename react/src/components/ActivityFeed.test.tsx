@@ -178,6 +178,41 @@ describe("ActivityFeed", () => {
     const { container } = render(<ActivityFeed items={items} className="feed-x" />);
     expect(container.querySelector(".feed-x")).toBeInTheDocument();
   });
+
+  describe("header actions zone", () => {
+    const zone = (
+      <button type="button" aria-label="Export">
+        Export
+      </button>
+    );
+
+    it("takes the header's trailing slot", () => {
+      render(<ActivityFeed items={items} actions={zone} />);
+      const button = screen.getByRole("button", { name: "Export" });
+      // The `ms-auto` wrapper is the link's own slot grammar.
+      expect(button.closest("div")!.className).toContain("ms-auto");
+    });
+
+    it("the zone wins the slot when both it and the link are given", () => {
+      render(
+        <ActivityFeed
+          items={items}
+          linkLabel="Full audit log"
+          onLink={vi.fn()}
+          actions={zone}
+        />,
+      );
+      expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /Full audit log/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("yields the slot while loading, like the link does", () => {
+      render(<ActivityFeed items={items} actions={zone} loading />);
+      expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+    });
+  });
   it("keeps the row rhythm while loading", () => {
     const { container } = render(<ActivityFeed items={items} title="Deploy stream" loading hasMore onLoadMore={vi.fn()} />);
     expect(screen.getByText("Deploy stream")).toBeInTheDocument();
@@ -531,8 +566,11 @@ describe("ActivityFeed", () => {
 
     it("insets the rows so the hover wash breathes and the bar has a gutter", () => {
       // The template row's Panel carries the inset — `xs` padding, so text
-      // never touches the wash edge and `ScrollArea` widens the gutter to
-      // the bar's width whenever the thumb is drawn.
+      // never touches the wash edge. That padding is also the overlay
+      // thumb's lane (the 4px thumb rides 3px inside the frame, under the
+      // 8px inset), which is why the feed refunds `ScrollArea`'s own lane
+      // with `gutter={false}`: the rows keep an even inset on both edges
+      // while the bar is up instead of paying a second 10px on the right.
       const { container } = render(<ActivityFeed items={items} maxHeight={240} />);
       const panel = container.querySelector("li > section") as HTMLElement;
       expect(panel.className).toContain("p-2");

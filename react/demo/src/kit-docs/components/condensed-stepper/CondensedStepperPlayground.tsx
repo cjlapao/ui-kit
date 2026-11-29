@@ -95,6 +95,8 @@ export const CondensedStepperPlayground: React.FC = () => {
   const [tone, setTone] = useState<TrueColor>("blue");
   const [doneColor, setDoneColor] = useState<TrueColor>("emerald");
   const [nextColor, setNextColor] = useState<TrueColor>("gray");
+  const [dashColor, setDashColor] = useState<TrueColor | "auto">("auto");
+  const [raisedSurface, setRaisedSurface] = useState(false);
 
   // The run moves: the strip's flanks are honest, so advancing the
   // anchor is how you watch the quiet six walk and the newcomer fido.
@@ -234,6 +236,38 @@ export const CondensedStepperPlayground: React.FC = () => {
                         defaultExpanded
                       />
                     </Control>
+                    <Control label={`Dash${dashColor === "auto" ? " — follows tone" : ""}`}>
+                      <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                          <ColorSwatches
+                            selectable
+                            size="sm"
+                            value={dashColor === "auto" ? undefined : dashColor}
+                            onSelect={setDashColor}
+                            defaultExpanded
+                          />
+                        </div>
+                        {/* The dash's auto rung is the tone's own — Auto
+                            hands the hue back to the dress. */}
+                        <button
+                          type="button"
+                          aria-pressed={dashColor === "auto"}
+                          onClick={() => setDashColor("auto")}
+                          className={
+                            dashColor === "auto"
+                              ? "shrink-0 cursor-pointer rounded-md border border-neutral-900 bg-neutral-900 px-2 py-0.5 text-xs text-white dark:border-white dark:bg-white dark:text-neutral-900"
+                              : "shrink-0 cursor-pointer rounded-md border border-neutral-200 px-2 py-0.5 text-xs hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                          }
+                        >
+                          Auto
+                        </button>
+                      </div>
+                    </Control>
+                    <ToggleRow
+                      label="Raised surface (lift the dash)"
+                      checked={raisedSurface}
+                      onChange={setRaisedSurface}
+                    />
                   </>
                 ),
               },
@@ -300,6 +334,8 @@ export const CondensedStepperPlayground: React.FC = () => {
               tone={tone}
               doneColor={doneColor}
               nextColor={nextColor}
+              dashColor={dashColor}
+              raisedSurface={raisedSurface}
               onStepSelect={
                 interactive
                   ? (step, index) =>

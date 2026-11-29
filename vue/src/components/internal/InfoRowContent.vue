@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { VNodeChild } from "vue";
 import type { ControlSize, TrueColor } from "../../theme/Theme";
+import type { PillSize, PillTone, PillVariant } from "../Pill.vue";
 
 export type InfoRowCopyState = "idle" | "copied" | "failed";
 
@@ -36,10 +37,23 @@ export interface InfoRowView {
   spinnerClass: string;
   skeletonClass: string;
   copyButtonClass: string;
+  /**
+   * The copy reveal's spacer — the only copy-related thing in flow. It is an
+   * empty div (zero pixels tall) the button's own box width, so the button
+   * never decides the row's height; the button itself is absolutely centred
+   * over this space.
+   */
+  copySpacerClass: string;
   label?: string;
   displayText: string | number | null;
   /** False only for an empty value with `emptyText: null` and no `#value` slot. */
   showValueSpan: boolean;
+  /** Pill chrome on the value — decided in `InfoRow`, painted by `Pill`. */
+  showPill: boolean;
+  pillTone: PillTone;
+  pillVariant: PillVariant;
+  /** Derived from the row size so the pill never grows the row. */
+  pillSize: PillSize;
   copyText: string | null;
   loading: boolean;
   loaderType: "skeleton" | "spinner";
@@ -73,12 +87,47 @@ export interface InfoRowView {
 </script>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { defineComponent, h, ref } from "vue";
 import { useKitT } from "../../i18n";
 import TooltipWrapper from "../TooltipWrapper.vue";
 import IconButton from "../IconButton.vue";
+import Pill from "../Pill.vue";
 import VNodeRenderer from "./VNodeRenderer";
 import { useIconRenderer } from "../../contexts/IconContext";
+
+// The frame around the value span: a `Pill` when the row asks for one, and
+// the bare slot — a fragment, no added box — when it does not. This is why
+// the value span stays written exactly once even with a second display mode;
+// four copies of it (tooltip × pill) is exactly the drift the view object
+// exists to prevent.
+const ValueShell = defineComponent({
+  name: "InfoRowValueShell",
+  inheritAttrs: false,
+  props: {
+    pill: { type: Boolean, required: true },
+    tone: { type: String, required: true },
+    variant: { type: String, required: true },
+    size: { type: String, required: true },
+  },
+  setup(shellProps, { slots }) {
+    return () =>
+      shellProps.pill
+        ? h(
+            Pill,
+            {
+              tone: shellProps.tone as PillTone,
+              variant: shellProps.variant as PillVariant,
+              size: shellProps.size as PillSize,
+              // Load-bearing: Pill's own label span only truncates when a
+              // maxWidth is set, and that truncate is what completes the
+              // min-width-0 chain letting the inner value span shrink.
+              maxWidth: "100%",
+            },
+            slots.default?.(),
+          )
+        : slots.default?.();
+  },
+});
 
 const t = useKitT();
 const renderIcon = useIconRenderer();
@@ -188,48 +237,65 @@ const bodyHandlers = {
         />
         <span v-else-if="view.loading" :class="view.skeletonClass" />
 
-        <TooltipWrapper
-          v-else-if="view.canTooltip && truncated && view.copyText"
-          :text="view.copyText"
+        <ValueShell
+          v-else-if="view.showValueSpan"
+          :pill="view.showPill"
+          :tone="view.pillTone"
+          :variant="view.pillVariant"
+          :size="view.pillSize"
         >
+          <TooltipWrapper
+            v-if="view.canTooltip && truncated && view.copyText"
+            :text="view.copyText"
+          >
+            <span
+              ref="valueRef"
+              :class="view.valueClass"
+              tabindex="0"
+              @mouseenter="measure"
+              @focus="measure"
+            >
+              <slot name="value">{{
+                view.hasError
+                  ? view.error
+                  : (view.displayText ?? "")
+              }}</slot>
+            </span>
+          </TooltipWrapper>
+
           <span
+            v-else
             ref="valueRef"
             :class="view.valueClass"
-            tabindex="0"
             @mouseenter="measure"
             @focus="measure"
           >
             <slot name="value">{{
-              view.hasError
-                ? view.error
-                : (view.displayText ?? "")
+              view.hasError ? view.error : (view.displayText ?? "")
             }}</slot>
           </span>
-        </TooltipWrapper>
+        </ValueShell>
 
-        <span
-          v-else-if="view.showValueSpan"
-          ref="valueRef"
-          :class="view.valueClass"
-          @mouseenter="measure"
-          @focus="measure"
-        >
-          <slot name="value">{{
-            view.hasError ? view.error : (view.displayText ?? "")
-          }}</slot>
-        </span>
-
-        <IconButton
+        <!-- The copy button is absolutely centred over a zero-height spacer
+             so it never decides the row's height (see `copySpacerClass`);
+             the spacer keeps reserving the width it always did. -->
+        <div
           v-if="view.showCopy"
-          :icon="view.copyState === 'copied' ? 'Check' : 'Copy'"
-          variant="ghost"
-          :size="view.iconSize"
-          :color="view.copyState === 'copied' ? 'emerald' : view.tone"
-          :sr-label="view.copyLabel"
-          :tooltip="view.copyState === 'copied' ? 'Copied!' : view.copyLabel"
-          :class="view.copyButtonClass"
-          @click="$emit('copy')"
+          :class="view.copySpacerClass"
+          aria-hidden="true"
         />
+        <div v-if="view.showCopy" class="absolute right-0 top-1/2 -translate-y-1/2">
+          <IconButton
+            :icon="view.copyState === 'copied' ? 'Check' : 'Copy'"
+            variant="ghost"
+            :size="view.iconSize"
+            :color="view.copyState === 'copied' ? 'emerald' : view.tone"
+            :sr-label="view.copyLabel"
+            :tooltip="view.copyState === 'copied' ? 'Copied!' : view.copyLabel"
+            :class="view.copyButtonClass"
+            @click="$emit('copy')"
+          />
+        </div>
 
         <!-- Polite, so a copy confirmation never interrupts what is being read. -->
         <span class="sr-only" role="status">{{

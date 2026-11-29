@@ -19,6 +19,8 @@ import States from "./examples/States";
 import statesCode from "./examples/States.tsx?raw";
 import Copy from "./examples/Copy";
 import copyCode from "./examples/Copy.tsx?raw";
+import ValuePill from "./examples/ValuePill";
+import valuePillCode from "./examples/ValuePill.tsx?raw";
 import SubItems from "./examples/SubItems";
 import subItemsCode from "./examples/SubItems.tsx?raw";
 import Collapsible from "./examples/Collapsible";
@@ -228,6 +230,43 @@ export const INFOROW_PROPS: PropDoc[] = [
         The full value in a portaled tooltip, but only once the value is actually
         clipped: it is measured on hover and on focus, never per render (:506-510), and
         the span becomes focusable so a keyboard user can reach it (:559).
+      </>
+    ),
+  },
+  {
+    name: "showAsPill",
+    type: "boolean",
+    default: "false (:420)",
+    description: (
+      <>
+        Frames the value text in a <C>Pill</C> — display-only chrome (:107-114,:770-778).
+        Copy still writes the raw value; loading, error and the placeholder stay plain
+        (:491-493). The pill is sized from the row so it never stands taller than the
+        text line it annotates (:276-283), and its tone paints the text — the row&rsquo;s
+        own value colour is withheld so no two <C>text-*</C> classes race (:626), while
+        a caller colour in <C>valueClassName</C> still wins.
+      </>
+    ),
+  },
+  {
+    name: "pillTone",
+    type: "PillTone",
+    default: '"blue" (:421)',
+    description: (
+      <>
+        The pill&rsquo;s colour, independent of the row&rsquo;s <C>tone</C> (:116-120) —
+        the row&rsquo;s paints interaction wash, this paints content.
+      </>
+    ),
+  },
+  {
+    name: "pillVariant",
+    type: "PillVariant",
+    default: '"soft" (:422)',
+    description: (
+      <>
+        The five variants <C>Pill</C> offers, unchanged (:122-125); the corner stays{" "}
+        <C>full</C> and the size follows the row.
       </>
     ),
   },
@@ -541,6 +580,14 @@ export const InfoRowPage: React.FC = () => (
         filename="Copy.tsx"
       >
         <Copy />
+      </ExampleCard>
+      <ExampleCard
+        title="Value as pill"
+        description="`showAsPill` frames the value text in a `Pill` — display-only chrome. Copy still writes the raw string, the pill's size follows the row so it never grows the line, and the pill's tone paints the text while a `valueClassName` colour still wins."
+        code={valuePillCode}
+        filename="ValuePill.tsx"
+      >
+        <ValuePill />
       </ExampleCard>
       <ExampleCard
         title="Sub items"

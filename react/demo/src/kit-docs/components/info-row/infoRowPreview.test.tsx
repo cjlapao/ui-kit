@@ -256,7 +256,13 @@ describe("InfoRowPlayground preview", () => {
   it("summons the copy button for the pointer at rest, and for the keyboard always", () => {
     const view = open();
     const wrapper = copyButton(view).closest("div");
-    expect(wrapper?.className).toContain("max-w-0");
+    // The button is absolutely centred over a zero-height spacer, so it can
+    // never decide the row's height; at rest it is invisible and un-clickable,
+    // and the closed spacer beside it proves the reveal is width- not
+    // height-driven.
+    expect(wrapper?.className).toContain("opacity-0");
+    expect(wrapper?.className).toContain("pointer-events-none");
+    expect(wrapper?.previousElementSibling?.className).toContain("w-0");
     expect(wrapper?.className).toContain("group-hover:opacity-100");
     expect(wrapper?.className).toContain("button:focus-visible");
   });

@@ -65,7 +65,13 @@ export const ActivityFeedPage: React.FC = () => (
           name: "linkLabel / onLink",
           type: "string / () => void",
           description:
-            "The trailing header link — the door to the full log — and its handler.",
+            "The trailing header link — the door to the full log — and its handler. Yields its slot to `actions` whenever that is given.",
+        },
+        {
+          name: "actions",
+          type: "ReactNode",
+          description:
+            "The feed's own trailing zone — buttons, a menu, anything — taking the header slot the link holds. One or the other, and the zone always wins: give both and only `actions` is drawn, with `linkLabel` and `onLink` staying silent. Like the link it replaces, it yields while `loading`.",
         },
         {
           name: "hasMore / onLoadMore / loadMoreLabel",
@@ -92,7 +98,7 @@ export const ActivityFeedPage: React.FC = () => (
           name: "maxHeight",
           type: "number | string",
           description:
-            "Caps the feed's body in a `ScrollArea` and lets it scroll — a px number or any CSS length. The rows, and the loading skeleton, scroll inside the card with a right gutter when the bar appears, while the header, the filters and the Load-more stay pinned outside. Unset, the feed grows to whatever its rows demand.",
+            "Caps the feed's body in a `ScrollArea` and lets it scroll — a px number or any CSS length. The rows, and the loading skeleton, scroll inside the card while the header, the filters and the Load-more stay pinned outside. The rows keep their full width while the bar is up: each row's own `xs` padding is the overlay thumb's lane, so the scroller's lane is refunded and the left and right margins stay even. Unset, the feed grows to whatever its rows demand.",
         },
         {
           name: "fullHeight",

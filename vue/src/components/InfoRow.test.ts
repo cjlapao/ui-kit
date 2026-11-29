@@ -276,6 +276,128 @@ describe("InfoRow", () => {
         "focus-visible:opacity-100",
       );
     });
+
+    it("never lets the copy button change the row's height", () => {
+      // In flow, the copy `IconButton` is the tallest item of the main line
+      // (a 32px box at `md` against the value's 20px text line), so a
+      // copyable row stood taller than its `copyable: false` neighbours —
+      // the bug this guards. The button is absolutely centred on the
+      // cluster, and the only copy-related element in flow is an empty,
+      // therefore zero-height, spacer.
+      const w = mountRow({ value: "abc" });
+      const button = copyButton(w).element;
+      const wrapper = button.parentElement!;
+      expect(wrapper.className).toContain("absolute");
+      expect(wrapper.className).toContain("-translate-y-1/2");
+      const spacer = wrapper.previousElementSibling!;
+      expect(spacer.tagName).toBe("DIV");
+      expect(spacer.textContent).toBe("");
+      expect(spacer.className).toContain("shrink-0");
+      // `md` row → `sm` icon button → `w-8` box reserved by the spacer.
+      expect(spacer.className).toContain("w-8");
+    });
+  });
+
+  describe("pill value", () => {
+    // Pill's root is the only inline-flex rounded-full span a plain row
+    // never produces (IconButtons are buttons, skeletons are divs).
+    const pillRoot = (w: ReturnType<typeof mountRow>) =>
+      w.find("span.inline-flex.rounded-full");
+    // Pill root > label span > value span — the value is the second span.
+    const pillValueSpan = (w: ReturnType<typeof mountRow>) =>
+      pillRoot(w).findAll("span")[1];
+
+    it("pills the value and keeps the text in the DOM once", () => {
+      const w = mountRow({ value: "current", showAsPill: true });
+      expect(pillRoot(w).exists()).toBe(true);
+      expect(w.text()).toContain("current");
+    });
+
+    it("still copies the raw value — the pill is only chrome", async () => {
+      const writeText = mockClipboard();
+      const w = mountRow({ value: "current", showAsPill: true });
+      await copyButton(w).trigger("click");
+      await flushPromises();
+      expect(writeText).toHaveBeenCalledWith("current");
+      expect(w.emitted("copy")?.[0]).toEqual(["current"]);
+    });
+
+    it("localises booleans before pill-ing", async () => {
+      const writeText = mockClipboard();
+      const w = mountRow({ value: true, showAsPill: true });
+      expect(w.text()).toContain("Yes");
+      await copyButton(w).trigger("click");
+      await flushPromises();
+      expect(writeText).toHaveBeenCalledWith("Yes");
+    });
+
+    it("leaves loading, error, the placeholder and sub-items un-pilled", () => {
+      const loading = mountRow({ loading: true, showAsPill: true });
+      expect(pillRoot(loading).exists()).toBe(false);
+      const errored = mountRow({ value: "x", error: "boom", showAsPill: true });
+      expect(pillRoot(errored).exists()).toBe(false);
+      const empty = mountRow({ value: null, showAsPill: true });
+      expect(pillRoot(empty).exists()).toBe(false);
+      // Exactly one pill — the main value; the sub-item stays plain.
+      const w = mountRow({
+        value: "main",
+        showAsPill: true,
+        subItems: [{ text: "s", value: "sub" }],
+      });
+      expect(w.findAll("span.inline-flex.rounded-full")).toHaveLength(1);
+    });
+
+    it("stays out of the way of a #value slot", () => {
+      // Caller content owns the area outright — the Vue node channel.
+      const w = mount(InfoRow, {
+        props: { label: "L", showAsPill: true },
+        slots: { value: () => h("b", "node") },
+        attachTo: document.body,
+      });
+      expect(w.find("span.inline-flex.rounded-full").exists()).toBe(false);
+      expect(w.text()).toContain("node");
+      w.unmount();
+    });
+
+    it("sizes the pill from the row so it never grows the row", () => {
+      // The height-parity contract: the pill box equals the value line,
+      // never taller. Pinned box: xs 16px, sm 20px, md 24px, lg 28px.
+      const cases: Array<[string, string]> = [
+        ["sm", "h-4"],
+        ["md", "h-5"],
+        ["lg", "h-6"],
+        ["xl", "h-7"],
+      ];
+      for (const [size, box] of cases) {
+        const w = mountRow({ value: "v", showAsPill: true, size });
+        expect(pillRoot(w).classes()).toContain(box);
+        w.unmount();
+      }
+    });
+
+    it("hands the text colour to the pill tone and honours caller colours", () => {
+      // The pill tone paints the text: the row's own body colour is
+      // suppressed, so two `text-*` classes never race on one span. (Only
+      // colour forms count — `text-sm` is the size token and stays.)
+      const w = mountRow({ value: "v", showAsPill: true });
+      expect(pillValueSpan(w).classes().join(" ")).not.toMatch(
+        /(^| )text-[a-z]+-\d/,
+      );
+      // A caller colour still wins.
+      const w2 = mountRow({
+        value: "v",
+        showAsPill: true,
+        valueClassName: "text-emerald-500",
+      });
+      expect(pillValueSpan(w2).classes()).toContain("text-emerald-500");
+    });
+
+    it("ignores wrap while pill-ed — a pill is one line", () => {
+      const w = mountRow({ value: "v", showAsPill: true, wrap: true });
+      const cls = pillValueSpan(w).classes();
+      expect(cls).toContain("truncate");
+      expect(cls).not.toContain("whitespace-normal");
+    });
   });
 
   describe("class overrides", () => {

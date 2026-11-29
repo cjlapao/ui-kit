@@ -1613,8 +1613,25 @@ describe("SideMenu — the collapsed rail", () => {
     renderMenu({ items: RAIL_ITEMS, collapsible: true, collapsed: true, onToggleCollapse: () => {} });
     expect(screen.queryByText("38min")).toBeNull();
     expect(screen.queryByText("7d")).toBeNull();
-    // A real badge still rides the icon in the rail.
+    // A real badge still rides the tile's corner in the rail.
     expect(screen.getByText("4")).toBeTruthy();
+  });
+
+  it("pins the rail badge to the tile's corner and caps a numeric count at 99", () => {
+    const items: SideMenuItem[] = [
+      { slug: "jobs", label: "Jobs", path: "/jobs", icon: "Jobs", badge: 128 } as SideMenuItem,
+    ];
+    renderMenu({ items, collapsible: true, collapsed: true, onToggleCollapse: () => {} });
+    // The badge digits are the link's only text content — its name comes from
+    // them, so locate the single rail link by role.
+    const tile = screen.getByRole("link");
+    expect(screen.getByText("99+")).toBeTruthy();
+    expect(screen.queryByText("128")).toBeNull();
+    // The pin hangs off the row's tile (the Link carries `relative`), not the
+    // 20px icon box — an 18px disc there covered most of the icon.
+    const pin = screen.getByText("99+").closest("span.absolute") as HTMLElement;
+    expect(pin.parentElement).toBe(tile);
+    for (const cls of ["absolute", "-top-1", "-right-1"]) expect(pin.className).toContain(cls);
   });
 
   it("an icon-less row shows its initials in the rail, so it can be seen and clicked", () => {

@@ -12,6 +12,7 @@ import {
 import type { GlassOpacity, GlassVibrancy } from "../theme/glass";
 import type { VNode } from "vue";
 import type { IconName } from "../types";
+import type { PillSize, PillTone, PillVariant } from "./Pill.vue";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -87,6 +88,24 @@ export interface InfoRowProps {
    * own rather than racing it.
    */
   valueClassName?: string;
+  /**
+   * Render the value inside a `Pill` — display-only chrome around the same
+   * text. Copy still writes the raw value; `pillTone`/`pillVariant` choose
+   * the Pill look. Loading, error, the empty placeholder, a `#value` slot
+   * and sub-items stay plain.
+   */
+  showAsPill?: boolean;
+  /**
+   * Tone of the pill value. Independent of the row's `tone` — that paints
+   * interaction wash, this paints content.
+   * @default "blue"
+   */
+  pillTone?: PillTone;
+  /**
+   * Variant of the pill value.
+   * @default "soft"
+   */
+  pillVariant?: PillVariant;
   /** Controls both label and value text size when individual overrides are absent. @default "md" */
   size?: InfoRowSize;
   /**
@@ -204,6 +223,13 @@ type SizeToken = {
    * icon is actually rendered; without one the title *is* the left edge.
    */
   iconIndent: string;
+  /**
+   * The copy reveal spacer's width — the copy button's own box (`w-7`…`w-10`),
+   * as a literal `w-*` class so Tailwind can scan it. The button itself is
+   * absolutely centred over this space; the spacer is the only copy-related
+   * element in flow, and an empty div is zero pixels tall.
+   */
+  copySpacer: string;
 };
 
 const sizeTokens: Record<InfoRowSize, SizeToken> = {
@@ -216,6 +242,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-2",
     iconSize: "xs",
     iconIndent: "pl-6",
+    copySpacer: "w-7",
   },
   sm: {
     defaultPadding: "py-1.5",
@@ -226,6 +253,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-2.5",
     iconSize: "xs",
     iconIndent: "pl-6",
+    copySpacer: "w-7",
   },
   md: {
     defaultPadding: "py-2",
@@ -236,6 +264,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-3",
     iconSize: "sm",
     iconIndent: "pl-8",
+    copySpacer: "w-8",
   },
   lg: {
     defaultPadding: "py-2.5",
@@ -246,6 +275,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-3.5",
     iconSize: "md",
     iconIndent: "pl-9",
+    copySpacer: "w-10",
   },
   xl: {
     defaultPadding: "py-3",
@@ -256,6 +286,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-4",
     iconSize: "md",
     iconIndent: "pl-10",
+    copySpacer: "w-10",
   },
 };
 
@@ -266,6 +297,20 @@ const paddingTokens: Record<InfoRowPadding, string> = {
   md: "py-2",
   lg: "py-2.5",
   xl: "py-3",
+};
+
+/**
+ * Pill size per row size: the pill box (`h-4`/`h-5`/`h-6`/`h-7`) must not
+ * exceed the value line it annotates, or the pill would grow the row.
+ * `xs` rows are the documented exception — Pill's floor is `h-4`, ~3px over
+ * the `text-[11px]` line. Pinned by the test table.
+ */
+const PILL_SIZE_BY_ROW_SIZE: Record<InfoRowSize, PillSize> = {
+  xs: "xs",
+  sm: "xs",
+  md: "sm",
+  lg: "md",
+  xl: "lg",
 };
 
 // ── Value normalisation ───────────────────────────────────────────────────────
@@ -345,6 +390,9 @@ const props = withDefaults(defineProps<InfoRowProps>(), {
   emptyText: "\u2014",
   wrap: false,
   tooltipOnTruncate: true,
+  showAsPill: false,
+  pillTone: "blue",
+  pillVariant: "soft",
   loading: false,
   loaderType: "skeleton",
   noBorder: false,
@@ -481,6 +529,17 @@ const canTooltip = computed(
     !hasError.value,
 );
 
+// Display-only chrome on the text value: loading, error, the placeholder
+// and the `#value` slot (caller content, the Vue node channel) stay plain.
+const showPill = computed(
+  () =>
+    props.showAsPill &&
+    !props.loading &&
+    !hasError.value &&
+    !normalised.value.isEmpty &&
+    !slots.value,
+);
+
 // An empty value with `emptyText: null` renders no value span at all — no
 // dash, no tooltip anchor, nothing to measure. A `#value` slot is caller
 // content and owns the area outright; loading and error are states, not
@@ -583,8 +642,16 @@ const valueClass = computed(() =>
   classNames(
     valueTokens.value.text,
     "font-medium rounded-sm",
-    props.wrap ? "wrap-break-word whitespace-normal text-right" : "truncate",
-    !hasTextColor(props.valueClassName) && valueColorClass.value,
+    // A pill is one line: `wrap` is ignored while the pill is up.
+    props.wrap && !showPill.value
+      ? "wrap-break-word whitespace-normal text-right"
+      : "truncate",
+    // In pill mode the tone paints the text — suppressing the row's own
+    // colour here keeps two `text-*` classes from racing on one span.
+    // A caller colour in `valueClassName` still wins.
+    !showPill.value &&
+      !hasTextColor(props.valueClassName) &&
+      valueColorClass.value,
     props.mono && "font-mono",
     trigger.value.focusRing,
     props.valueClassName,
@@ -621,7 +688,7 @@ const skeletonClass = computed(() =>
 
 const copyButtonClass = computed(() =>
   classNames(
-    "shrink-0 transition-opacity duration-200",
+    "transition-opacity duration-200",
     // Revealed on hover *and* on keyboard focus — an opacity-0 button is still
     // in the tab order, so a keyboard user used to land on something they
     // could not see.
@@ -629,6 +696,19 @@ const copyButtonClass = computed(() =>
       ? "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
       : "opacity-100",
   ),
+);
+
+/*
+  The copy button must never claim row *height*: in flow its 28–40px box
+  outranks the value's 16–28px text line, so a copyable row stood taller than
+  its plain neighbours — `copyable={false}` was the difference a caller could
+  see between two identical rows. Neither half is in flow for height now: the
+  button is absolutely centred on the cluster, and the only copy-related thing
+  in flow is this empty (zero-height) spacer, reserving exactly the width the
+  button and the cluster's `gap-1` already did.
+*/
+const copySpacerClass = computed(() =>
+  classNames("shrink-0", tokens.value.copySpacer),
 );
 
 // ── Leading icon ── tinted by tone (muted at `none`), a text colour in
@@ -757,11 +837,16 @@ const view = computed<InfoRowView>(() => ({
   spinnerClass: spinnerClass.value,
   skeletonClass: skeletonClass.value,
   copyButtonClass: copyButtonClass.value,
+  copySpacerClass: copySpacerClass.value,
   label: props.label,
   displayText: normalised.value.isEmpty
     ? props.emptyText
     : normalised.value.display,
   showValueSpan: showValueSpan.value,
+  showPill: showPill.value,
+  pillTone: props.pillTone,
+  pillVariant: props.pillVariant,
+  pillSize: PILL_SIZE_BY_ROW_SIZE[props.size],
   copyText: normalised.value.copyText,
   loading: props.loading,
   loaderType: props.loaderType,

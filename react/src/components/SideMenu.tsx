@@ -9,7 +9,7 @@ import React, {
   useState,
 } from "react";
 import CustomIcon from "./CustomIcon";
-import { SideMenuButtonContext, sideMenuTileClasses, type SideMenuFooterContext } from "./SideMenuIconButton";
+import { SideMenuButtonContext, sideMenuTileClasses, renderSideMenuBadge, type SideMenuFooterContext } from "./SideMenuIconButton";
 import { getNoiseBackgroundSize } from "../../../common/theme/noise";
 import { useKitT } from "../i18n";
 import { type IconName } from "../icons/registry";
@@ -142,7 +142,8 @@ export interface SideMenuItemLink extends SideMenuItemBase {
   groupName?: string;
   /**
    * Optional badge rendered to the right of the label (e.g. active job count).
-   * In the icon rail it rides the icon's corner.
+   * A plain number is rendered as a kit `Badge`, capped at 99 ("99+").
+   * In the icon rail it rides the tile's corner.
    */
   badge?: React.ReactNode;
   /**
@@ -810,7 +811,7 @@ const SideMenuDropdownRow: React.FC<DropdownRowProps> = ({
         {mediaEl}
         {!collapsed && labelSpan}
         {!collapsed && item.badge && (
-          <span className="ml-auto shrink-0 pl-2">{item.badge}</span>
+          <span className="ml-auto shrink-0 pl-2">{renderSideMenuBadge(item.badge)}</span>
         )}
       </>
     );
@@ -845,7 +846,7 @@ const SideMenuDropdownRow: React.FC<DropdownRowProps> = ({
           <>
             {labelSpan}
             {item.badge && (
-              <span className="ml-auto shrink-0 pl-2">{item.badge}</span>
+              <span className="ml-auto shrink-0 pl-2">{renderSideMenuBadge(item.badge)}</span>
             )}
             <CustomIcon
               icon="ChevronRight"
@@ -853,8 +854,10 @@ const SideMenuDropdownRow: React.FC<DropdownRowProps> = ({
             />
           </>
         )}
+        {/* Badge in the rail: the button *is* the tile, so the corner pin
+            lands outside the icon box and the glyph stays readable. */}
         {collapsed && item.badge && (
-          <span className="absolute -top-1 -right-1">{item.badge}</span>
+          <span className="absolute -top-1 -right-1">{renderSideMenuBadge(item.badge)}</span>
         )}
       </button>
       <DropdownMenu
@@ -1730,11 +1733,17 @@ export const SideMenu = ({
                     }`}
                   />
                 )}
-                {/* Badge in collapsed mode: small dot over the icon */}
-                {contentCollapsed && link.badge && (
-                  <span className="absolute -top-1 -right-1">{link.badge}</span>
-                )}
               </div>
+            )}
+            {/* Badge in the rail: pinned to the tile's corner — the row's
+                button/Link carries `relative`, so this sits at the tile
+                corner instead of over the 20px icon box, where an 18px
+                count disc covered most of the glyph. A plain number rides
+                the kit's `Badge`, capped at 99. */}
+            {contentCollapsed && link.badge && (
+              <span className="absolute -top-1 -right-1">
+                {renderSideMenuBadge(link.badge)}
+              </span>
             )}
             {!contentCollapsed && (
               <>
@@ -1755,7 +1764,7 @@ export const SideMenu = ({
                 {/* Badge in expanded mode: right-aligned next to label */}
                 {link.badge && (
                   <span className="ml-auto flex shrink-0 items-center pl-2">
-                    {link.badge}
+                    {renderSideMenuBadge(link.badge)}
                   </span>
                 )}
               </>

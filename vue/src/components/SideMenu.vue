@@ -68,7 +68,9 @@ export interface SideMenuItemLink extends SideMenuItemBase {
   path: string;
   icon?: IconName;
   groupName?: string;
-  /** Optional badge rendered to the right of the label (e.g. active job count). */
+  /** Optional badge rendered to the right of the label (e.g. active job count).
+   *  A plain number renders as a kit `Badge`, capped at 99 ("99+"). In the
+   *  icon rail it rides the tile's corner. */
   badge?: VNodeChild;
 }
 
@@ -330,6 +332,7 @@ import {
 import { useKitT } from "../i18n";
 import { RouterLink, useRoute } from "vue-router";
 import CustomIcon from "./CustomIcon.vue";
+import Badge from "./Badge.vue";
 import { useClassAttrs } from "../utils/attrsUtils";
 import VNodeRenderer from "./internal/VNodeRenderer";
 
@@ -608,14 +611,19 @@ const handleLinkClick = () => {
                   :icon="entry.item.icon"
                   :class="`h-5 w-5 transition-colors duration-150 ${entry.active ? entry.tokens.iconActive : `text-gray-400 dark:text-neutral-500 ${entry.tokens.iconHover}`}`"
                 />
-                <!-- Badge in collapsed mode: small dot over the icon -->
-                <span
-                  v-if="isCollapsed && !isMobile && entry.item.badge"
-                  class="absolute -top-1 -right-1"
-                >
-                  <VNodeRenderer :nodes="entry.item.badge" />
-                </span>
               </div>
+              <!-- Badge in the rail: pinned to the tile's corner — the link
+                   itself carries `relative`, so the disc sits at the tile
+                   corner instead of over the 20px icon box, where an 18px
+                   count covered most of the glyph. A plain number rides the
+                   kit's `Badge`, capped at 99. -->
+              <span
+                v-if="isCollapsed && !isMobile && entry.item.badge"
+                class="absolute -top-1 -right-1"
+              >
+                <Badge v-if="typeof entry.item.badge === 'number'" :count="entry.item.badge" />
+                <VNodeRenderer v-else :nodes="entry.item.badge" />
+              </span>
               <span
                 v-if="!(isCollapsed && !isMobile)"
                 class="whitespace-nowrap overflow-hidden text-ellipsis flex-1"
@@ -627,7 +635,8 @@ const handleLinkClick = () => {
                 v-if="!(isCollapsed && !isMobile) && entry.item.badge"
                 class="ml-auto shrink-0 pl-2"
               >
-                <VNodeRenderer :nodes="entry.item.badge" />
+                <Badge v-if="typeof entry.item.badge === 'number'" :count="entry.item.badge" />
+                <VNodeRenderer v-else :nodes="entry.item.badge" />
               </span>
             </RouterLink>
           </template>

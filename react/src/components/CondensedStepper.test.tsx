@@ -394,6 +394,41 @@ describe("CondensedStepper", () => {
     expect(pill.getAttribute("style")).toContain("rgba(59,130,246");
   });
 
+  it("the dashes follow the tone at the visibility rung — and raise on ask", () => {
+    // auto: the tone's hue, one rung off the dots' 500/400 — the exact
+    // rung the neutral dash wore before it had a hue.
+    const { container } = strip();
+    const dashL = container.querySelector(".cs-dash-l")!;
+    const dashR = container.querySelector(".cs-dash-r")!;
+    expect(dashL.className).toContain("border-blue-300");
+    expect(dashL.className).toContain("dark:border-blue-700");
+    expect(dashR.className).toContain("border-blue-300");
+    // Another tone re-hues the rule without changing its weight.
+    const { container: sea } = strip({ tone: "teal" });
+    expect(sea.querySelector(".cs-dash-l")!.className).toContain(
+      "border-teal-300",
+    );
+    // The prop overrides the hue; the visibility rung still applies.
+    const { container: overridden } = strip({ tone: "teal", dashColor: "amber" });
+    const amber = overridden.querySelector(".cs-dash-l")!.className;
+    expect(amber).toContain("border-amber-300");
+    expect(amber).not.toContain("teal");
+    // raisedSurface steps one rung further toward contrast — deeper in
+    // light, brighter in dark — on the auto hue and the override alike.
+    const { container: raised } = strip({ raisedSurface: true });
+    const raisedDash = raised.querySelector(".cs-dash-l")!.className;
+    expect(raisedDash).toContain("border-blue-400");
+    expect(raisedDash).toContain("dark:border-blue-600");
+    const { container: raisedOver } = strip({ dashColor: "amber", raisedSurface: true });
+    expect(raisedOver.querySelector(".cs-dash-r")!.className).toContain(
+      "border-amber-400",
+    );
+    // The rung is the dash's own — raising it does not touch the dress.
+    expect(raised.querySelector(".cs-pill")!.className).toContain(
+      "border-blue-200",
+    );
+  });
+
   it("stretch lays the ruler: flank, dash, anchor, dash, flank — one animated template", () => {
     // currentIndex 7: both flanks clear the three-step truth line and
     // earn their buttons, so the retune can be exercised on both sides.

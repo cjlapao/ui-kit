@@ -83,6 +83,25 @@ export interface CondensedStepperProps
   /** The quiet disc colours, per flank. @default "emerald" / "gray" */
   doneColor?: TrueColor;
   nextColor?: TrueColor;
+  /**
+   * The dashed connectors' colour. `"auto"` (default) follows `tone`'s
+   * hue, stepped off the dots' 500/400 so the rule reads as a rule on
+   * both grounds — deeper than the wash in light, brighter than the
+   * ground in dark; the strip's old neutral dash at its own rung, now
+   * wearing the tone. Any TrueColor overrides the hue; the same
+   * visibility rung applies to the override.
+   * @default "auto"
+   */
+  dashColor?: TrueColor | "auto";
+  /**
+   * The dash's sibling of Panel's `raisedSurface`: on a surface that
+   * matches the tint, one more rung along the lightness ladder — deeper
+   * in light, brighter in dark — so the rule survives the wash. Floors
+   * the connectors' contrast, never lowers it; the pill, discs and
+   * surfaces keep dressing from `variant` and `tone` untouched.
+   * @default false
+   */
+  raisedSurface?: boolean;
   /** Circle/pill density, shared control scale. @default "md" */
   size?: ControlSize;
   /**
@@ -263,6 +282,63 @@ const DISC_DIFFUSION: Record<TrueColor, string> = {
   stone: "rgba(120,113,108,0.38)",
 };
 
+/* The dashes follow the tone but do not dress like it: the quiet discs
+   sit at 500/400 (TRUE_COLOR_DOT_CLASSES) and the rule steps off in both
+   directions — `300` deeper than the wash in light, `700` brighter than
+   the ground in dark. It is the exact rung the strip's neutral dash has
+   always worn; the hue is what the tone lends. `raisedSurface` steps one
+   rung further toward contrast — `400` in light, `600` in dark — for
+   strips resting on a matching tinted surface. Complete per-tone
+   literals, as DISC_DIFFUSION: the scanner reads them straight from the
+   source, and the record can never drift from TrueColor. */
+const DASH_TONE_CLASSES: Record<TrueColor, string> = {
+  red: "border-red-300 dark:border-red-700",
+  orange: "border-orange-300 dark:border-orange-700",
+  amber: "border-amber-300 dark:border-amber-700",
+  yellow: "border-yellow-300 dark:border-yellow-700",
+  lime: "border-lime-300 dark:border-lime-700",
+  green: "border-green-300 dark:border-green-700",
+  emerald: "border-emerald-300 dark:border-emerald-700",
+  teal: "border-teal-300 dark:border-teal-700",
+  cyan: "border-cyan-300 dark:border-cyan-700",
+  sky: "border-sky-300 dark:border-sky-700",
+  blue: "border-blue-300 dark:border-blue-700",
+  indigo: "border-indigo-300 dark:border-indigo-700",
+  violet: "border-violet-300 dark:border-violet-700",
+  purple: "border-purple-300 dark:border-purple-700",
+  fuchsia: "border-fuchsia-300 dark:border-fuchsia-700",
+  rose: "border-rose-300 dark:border-rose-700",
+  slate: "border-slate-300 dark:border-slate-700",
+  gray: "border-gray-300 dark:border-gray-700",
+  zinc: "border-zinc-300 dark:border-zinc-700",
+  neutral: "border-neutral-300 dark:border-neutral-700",
+  stone: "border-stone-300 dark:border-stone-700",
+};
+
+const DASH_TONE_CLASSES_RAISED: Record<TrueColor, string> = {
+  red: "border-red-400 dark:border-red-600",
+  orange: "border-orange-400 dark:border-orange-600",
+  amber: "border-amber-400 dark:border-amber-600",
+  yellow: "border-yellow-400 dark:border-yellow-600",
+  lime: "border-lime-400 dark:border-lime-600",
+  green: "border-green-400 dark:border-green-600",
+  emerald: "border-emerald-400 dark:border-emerald-600",
+  teal: "border-teal-400 dark:border-teal-600",
+  cyan: "border-cyan-400 dark:border-cyan-600",
+  sky: "border-sky-400 dark:border-sky-600",
+  blue: "border-blue-400 dark:border-blue-600",
+  indigo: "border-indigo-400 dark:border-indigo-600",
+  violet: "border-violet-400 dark:border-violet-600",
+  purple: "border-purple-400 dark:border-purple-600",
+  fuchsia: "border-fuchsia-400 dark:border-fuchsia-600",
+  rose: "border-rose-400 dark:border-rose-600",
+  slate: "border-slate-400 dark:border-slate-600",
+  gray: "border-gray-400 dark:border-gray-600",
+  zinc: "border-zinc-400 dark:border-zinc-600",
+  neutral: "border-neutral-400 dark:border-neutral-600",
+  stone: "border-stone-400 dark:border-stone-600",
+};
+
 const titleText = (title: React.ReactNode): string | undefined =>  typeof title === "string" || typeof title === "number"
     ? String(title)
     : undefined;
@@ -278,6 +354,8 @@ const CondensedStepper: React.FC<CondensedStepperProps> = ({
   tone = "blue",
   doneColor = "emerald",
   nextColor = "gray",
+  dashColor = "auto",
+  raisedSurface = false,
   size = "md",
   mode = "panel",
   variant = "outlined",
@@ -301,6 +379,13 @@ const CondensedStepper: React.FC<CondensedStepperProps> = ({
   const uid = useId();
   const tokens = SIZE_TOKENS[size] ?? SIZE_TOKENS.md;
   const palette = getStepperTonePalette(tone);
+  /* The dashes follow the tone — stepped down for visibility — unless
+     the caller hands them a hue; `raisedSurface` steps the same ladder
+     one rung further, on either hue. */
+  const dashHue: TrueColor = dashColor === "auto" ? tone : dashColor;
+  const dashLine = raisedSurface
+    ? DASH_TONE_CLASSES_RAISED[dashHue]
+    : DASH_TONE_CLASSES[dashHue];
   /* The dress shared with the kit's surfaced controls. Each variant
      defers to whichever component family owns the standard: the strip
      dresses real pills, so the glass pair takes the *Pill's* glass
@@ -1011,13 +1096,13 @@ const CondensedStepper: React.FC<CondensedStepperProps> = ({
       {plan.hasPast && (
         <>
           {renderFlank("past", plan.past, pastShift)}
-          <Dash tokens={tokens} side="l" />
+          <Dash tokens={tokens} side="l" line={dashLine} />
         </>
       )}
       {anchor}
       {plan.hasFuture && (
         <>
-          <Dash tokens={tokens} side="r" />
+          <Dash tokens={tokens} side="r" line={dashLine} />
           {renderFlank("future", plan.future, futureShift)}
         </>
       )}
@@ -1103,17 +1188,22 @@ const QuietDiscs: React.FC<{
   );
 };
 
-const Dash: React.FC<{ tokens: (typeof SIZE_TOKENS)[ControlSize]; side: "l" | "r" }> = ({
-  tokens,
-  side,
-}) => (
+const Dash: React.FC<{
+  tokens: (typeof SIZE_TOKENS)[ControlSize];
+  side: "l" | "r";
+  /** The tone-stepped border colours, resolved by the strip (DASH_TONE_CLASSES). */
+  line: string;
+}> = ({ tokens, side, line }) => (
   /* Compact: a token-width rule between neighbours. Stretch: the
      connector track — it takes its width from the grid template, which
-     is the thing the spring animates (see .cs-strip[data-stretch]). */
+     is the thing the spring animates (see .cs-strip[data-stretch]).
+     Its colour is the tone's, stepped for visibility — the rung, and
+     the rung one further on `raisedSurface`, live in the tables above. */
   <span
     aria-hidden
     className={classNames(
-      "border-t border-dashed border-neutral-300 dark:border-neutral-700",
+      "border-t border-dashed",
+      line,
       "shrink-0",
       tokens.dash,
       side === "l" ? "cs-dash-l" : "cs-dash-r",

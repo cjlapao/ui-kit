@@ -9,6 +9,8 @@ import type {
   InfoRowPadding,
   InfoRowSubItem,
   InfoRowVariant,
+  PillTone,
+  PillVariant,
   SurfaceCorner,
   SurfaceTransparency,
   SurfaceTone,
@@ -116,6 +118,9 @@ const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data, set }) => {
       mono={flag(state, "mono")}
       wrap={flag(state, "wrap")}
       tooltipOnTruncate={flag(state, "tooltipOnTruncate")}
+      showAsPill={flag(state, "showAsPill")}
+      pillTone={pick<PillTone>(state, "pillTone")}
+      pillVariant={pick<PillVariant>(state, "pillVariant")}
       copyable={flag(state, "copyable")}
       onCopy={
         flag(state, "onCopy")
@@ -270,13 +275,18 @@ const InfoRowHint: React.FC = () => (
       <C>collapsible</C> to justify standing there.
     </p>
     <p>
-      <strong>The copy button is hidden, not missing.</strong> Its wrapper sits at{" "}
-      <C>max-w-0 opacity-0</C> and is summoned by the pointer or by{" "}
-      <C>button:focus-visible</C> — not by the focus a mouse click leaves behind
-      (:732-735) — and a copy <em>dismisses</em> it: the confirmation runs its 1.6s,
-      then the button folds away even under a parked cursor (:415,:499,:734). Leaving
-      the row re-arms the reveal (:597). A claim of space is never made while hidden,
-      so the value owns the column until the button slides out.
+      <strong>The copy button is hidden, not missing.</strong> It is absolutely
+      centred on the value cluster — in flow its 28–40px box would outrank the
+      value&rsquo;s 16–28px text line and every copyable row would stand taller
+      than its plain neighbours — and what animates in flow is a zero-height{" "}
+      <C>w-0</C> spacer that widens as the <C>opacity-0</C> button fades in
+      (:742,:761). The pair is summoned by the pointer or by{" "}
+      <C>button:focus-visible</C> — not by the focus a mouse click leaves
+      behind (:754,:763) — and a copy <em>dismisses</em> it: the confirmation
+      runs its 1.6s, then the button folds away even under a parked cursor
+      (:421,:754). Leaving the row re-arms the reveal (:610). A claim of space
+      is never made while hidden — not in width, not in height — so the value
+      owns the column until the button slides out.
     </p>
     <p>
       <strong>Two places the types and the code disagree.</strong> <C>tone</C>{" "}

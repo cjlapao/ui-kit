@@ -1,12 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import DiagramFlowComponent, { type DiagramFlowProps } from './DiagramFlow';
 import { applyDiagramFlowOperation, validateDiagramFlow, type DiagramFlowGraph } from './model';
 import { alignedDiagramPorts, freeDiagramPort } from './ports';
 import { placeDiagramCaptions } from './captions';
-import { routeCrossings } from './router';
+import { routeCrossings, segmentsCrossBoxes } from './router';
 import { I18nProvider } from '../../i18n/I18nContext';
+import { TRUE_COLORS } from '../../theme/Theme';
+import { getTrueColorHex } from '../../theme/themeColors';
+import { contrastRatio, rgbToHex } from '../../utils/colorMath';
 
 // Existing interaction tests exercise edit mode explicitly.
 function DiagramFlow(props: DiagramFlowProps) { return <DiagramFlowComponent readOnly={false} autoCreate={false} {...props} />; }
@@ -19,6 +22,209 @@ function Editor() { const [value, setValue] = useState(graph); return <><Diagram
 const current = () => JSON.parse(screen.getByTestId('graph').textContent!) as DiagramFlowGraph;
 
 describe('DiagramFlow', () => {
+  it('fills a defined parent height when requested and otherwise uses the viewport height', () => {
+    const { container, rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} height={420} />);
+    const scroll = container.querySelector<HTMLElement>('[data-slot="scrollarea"]')!;
+    expect(scroll.style.height).toBe('420px');
+    rerender(<DiagramFlow graph={graph} onChange={vi.fn()} height={420} fullHeight inspector />);
+    expect(scroll.style.height).toBe('100%');
+    expect(container.querySelector('.cj-network-graph--full-height')).toBeTruthy();
+    expect(container.querySelector('[data-diagram-flow]')).toHaveClass('h-full');
+  });
+  it('applies inspector action styling to nodes and connections', () => {
+    const { container } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector inspectorButtonVariant="outline" inspectorButtonTone="blue" inspectorButtonWeight="bold" />);
+    fireEvent.click(container.querySelector('[data-diagram-node="a"]')!);
+    const button = screen.getByRole('button', { name: 'Center on node' });
+    expect(button.className).toContain('blue');
+    expect(button.className).toContain('font-bold');
+    fireEvent.click(screen.getByRole('button', { name: /success.*a.*b/i }));
+    expect(screen.getByRole('button', { name: 'Delete connection' }).className).toContain('blue');
+  });
+  it('can fit on inspector opening and reveal a selection with minimal panning', () => {
+    vi.useFakeTimers();
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    try {
+      const { container, rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector autoCenterSelected={false} />);
+      const view = container.querySelector<HTMLDivElement>('[data-slot="scrollarea-viewport"]')!;
+      const first = container.querySelector<HTMLElement>('[data-diagram-node="a"]')!;
+      fireEvent.click(first);
+      act(() => vi.advanceTimersByTime(300));
+      expect(view.scrollLeft).toBeCloseTo(parseFloat(first.style.left) + parseFloat(first.style.width) - 400 + 16);
+      fireEvent.click(container.querySelector('[data-diagram-node="c"]')!);
+      act(() => vi.advanceTimersByTime(300));
+      expect(view.scrollLeft).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      rerender(<DiagramFlow graph={graph} onChange={vi.fn()} inspector autoFitOnInspector autoRevealSelected={false} />);
+      fireEvent.click(container.querySelector('[data-diagram-node="a"]')!);
+      act(() => vi.advanceTimersByTime(300));
+      expect(screen.getByLabelText('Zoom')).not.toHaveTextContent('100%');
+    } finally { width.mockRestore(); height.mockRestore(); vi.useRealTimers(); }
+  });
+  it('renders groups around their members and moves them together in one operation', () => {
+    const grouped: DiagramFlowGraph = { ...graph, groups: [{ id: 'loop', title: 'Loop', nodeIds: ['a', 'b'] }] };
+    function GroupEditor() { const [value, setValue] = useState(grouped); return <><DiagramFlow graph={value} onChange={setValue} /><output data-testid="group-graph">{JSON.stringify(value)}</output></>; }
+    const { container } = render(<GroupEditor />);
+    const region = container.querySelector<HTMLElement>('[data-diagram-group="loop"]')!;
+    const handle = screen.getByRole('button', { name: 'Loop' });
+    const before = region.style.left;
+    fireEvent.keyDown(handle, { key: 'ArrowDown' });
+    const result = JSON.parse(screen.getByTestId('group-graph').textContent!) as DiagramFlowGraph;
+    expect(result.nodes.map(node => node.position.y)).toEqual([20, 20, 0]);
+    expect(region.style.left).toBe(before);
+    expect(region.style.top).not.toBe('');
+    expect(result.groups).toEqual(grouped.groups);
+  });
+  it('preserves groups through graph operations and cleans membership on removal', () => {
+    const grouped: DiagramFlowGraph = { ...graph, groups: [{ id: 'loop', title: 'Loop', nodeIds: ['a', 'b'] }] };
+    const moved = applyDiagramFlowOperation(grouped, { type: 'move-group', id: 'loop', delta: { x: 20, y: 40 } })!;
+    expect(moved.nodes.map(node => node.position)).toEqual([{ x: 20, y: 40 }, { x: 280, y: 40 }, { x: 520, y: 0 }]);
+    const removed = applyDiagramFlowOperation(moved, { type: 'remove-node', id: 'a' })!;
+    expect(removed.groups?.[0].nodeIds).toEqual(['b']);
+    expect(validateDiagramFlow({ ...grouped, groups: [{ id: 'bad', title: 'Bad', nodeIds: ['missing'] }] })).not.toEqual([]);
+  });
+  it('edits a group from its title, including its position and members', () => {
+    const grouped: DiagramFlowGraph = { ...graph, groups: [{ id: 'loop', title: 'Loop', nodeIds: ['a', 'b'] }] };
+    function GroupEditor() { const [value, setValue] = useState(grouped); return <><DiagramFlow graph={value} onChange={setValue} /><output data-testid="edit-group-graph">{JSON.stringify(value)}</output></>; }
+    render(<GroupEditor />);
+    fireEvent.click(screen.getByRole('button', { name: 'Loop' }));
+    fireEvent.change(screen.getByLabelText('Group title'), { target: { value: 'Retry zone' } });
+    fireEvent.change(screen.getByLabelText('Group color'), { target: { value: 'blue' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'B' }));
+    const x = screen.getByLabelText('Position X');
+    fireEvent.change(x, { target: { value: '40' } });
+    fireEvent.blur(x);
+    let result = JSON.parse(screen.getByTestId('edit-group-graph').textContent!) as DiagramFlowGraph;
+    expect(result.groups?.[0]).toMatchObject({ title: 'Retry zone', tone: 'blue', nodeIds: ['a'] });
+    expect(result.nodes[0].position.x).toBe(40);
+    fireEvent.click(screen.getByRole('button', { name: /undo/i }));
+    result = JSON.parse(screen.getByTestId('edit-group-graph').textContent!) as DiagramFlowGraph;
+    expect(result.nodes[0].position.x).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove group' }));
+    result = JSON.parse(screen.getByTestId('edit-group-graph').textContent!) as DiagramFlowGraph;
+    expect(result.groups).toEqual([]);
+    expect(result.nodes).toHaveLength(3);
+  });
+  it('explains when group editing is unavailable in read-only mode', () => {
+    const grouped: DiagramFlowGraph = { ...graph, groups: [{ id: 'loop', title: 'Loop', nodeIds: ['a', 'b'] }] };
+    render(<DiagramFlow graph={grouped} onChange={vi.fn()} inspector readOnly />);
+    fireEvent.click(screen.getByRole('button', { name: 'Loop' }));
+    expect(screen.getByText('Read-only mode is on. Enable editing to change this group.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Group title')).toBeDisabled();
+  });
+  it('drags groups as one undoable edit and prevents moves in read-only mode', () => {
+    const grouped: DiagramFlowGraph = { ...graph, groups: [{ id: 'loop', title: 'Loop', nodeIds: ['a', 'b'] }] };
+    function GroupEditor({ readOnly = false }: { readOnly?: boolean }) { const [value, setValue] = useState(grouped); return <><DiagramFlow graph={value} onChange={setValue} readOnly={readOnly} /><output data-testid="drag-group-graph">{JSON.stringify(value)}</output></>; }
+    const { rerender } = render(<GroupEditor />);
+    const handle = screen.getByRole('button', { name: 'Loop' });
+    handle.setPointerCapture = vi.fn(); handle.hasPointerCapture = vi.fn(() => true); handle.releasePointerCapture = vi.fn();
+    fireEvent.pointerDown(handle, { pointerId: 2, button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(handle, { pointerId: 2, clientX: 0, clientY: 40 });
+    fireEvent.pointerUp(handle, { pointerId: 2, clientX: 0, clientY: 40 });
+    expect((JSON.parse(screen.getByTestId('drag-group-graph').textContent!) as DiagramFlowGraph).nodes.map(node => node.position.y)).toEqual([40, 40, 0]);
+    fireEvent.click(screen.getByRole('button', { name: /undo/i }));
+    expect((JSON.parse(screen.getByTestId('drag-group-graph').textContent!) as DiagramFlowGraph).nodes.map(node => node.position.y)).toEqual([0, 0, 0]);
+    rerender(<GroupEditor readOnly />);
+    expect(screen.getByText('Loop')).toBeDisabled();
+  });
+  it('marks activity independently of selection and honors explicit active IDs', () => {
+    const activeGraph = { ...graph, nodes: graph.nodes.map(node => node.id === 'a' ? { ...node, active: true } : node.id === 'b' ? { ...node, status: 'running' as const } : node) };
+    const { container, rerender } = render(<DiagramFlow graph={activeGraph} onChange={vi.fn()} />);
+    const node = (id: string) => container.querySelector<HTMLElement>(`[data-diagram-node="${id}"]`)!;
+    expect(node('a')).toHaveAttribute('data-diagram-active');
+    expect(node('b')).toHaveAttribute('aria-current', 'step');
+    fireEvent.click(node('c'));
+    expect(node('c')).toHaveAttribute('aria-pressed', 'true');
+    expect(node('a')).toHaveAttribute('aria-pressed', 'false');
+    rerender(<DiagramFlow graph={activeGraph} onChange={vi.fn()} activeNodeIds={['c']} />);
+    expect(node('a')).not.toHaveAttribute('data-diagram-active');
+    expect(node('b')).not.toHaveAttribute('data-diagram-active');
+    expect(node('c')).toHaveAttribute('data-diagram-active');
+  });
+  it('follows active work, pauses for manual navigation and resumes without selecting', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    try {
+      const { container, rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} activeNodeIds={['a']} defaultFollowMode="following" />);
+      const view = container.querySelector<HTMLDivElement>('[data-slot="scrollarea-viewport"]')!;
+      const node = container.querySelector<HTMLElement>('[data-diagram-node="a"]')!;
+      expect(view.scrollLeft).toBeCloseTo(parseFloat(node.style.left) + parseFloat(node.style.width) / 2 - 200);
+      expect(node).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+      expect(screen.getByRole('button', { name: 'Resume following' })).toBeInTheDocument();
+      const paused = view.scrollLeft;
+      rerender(<DiagramFlow graph={graph} onChange={vi.fn()} activeNodeIds={['c']} defaultFollowMode="following" />);
+      expect(view.scrollLeft).toBe(paused);
+      fireEvent.click(screen.getByRole('button', { name: 'Resume following' }));
+      const target = container.querySelector<HTMLElement>('[data-diagram-node="c"]')!;
+      expect(view.scrollLeft).toBeCloseTo((parseFloat(target.style.left) + parseFloat(target.style.width) / 2) * .8 - 200);
+      expect(target).toHaveAttribute('aria-pressed', 'false');
+    } finally { width.mockRestore(); height.mockRestore(); }
+  });
+  it('shows distinct follow states and reveals selections after the inspector changes size', () => {
+    vi.useFakeTimers();
+    let width = 600;
+    const getWidth = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+    const getHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    const observers: { callback: ResizeObserverCallback; element?: Element }[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      entry: { callback: ResizeObserverCallback; element?: Element };
+      constructor(callback: ResizeObserverCallback) { this.entry = { callback }; observers.push(this.entry); }
+      observe(element: Element) { this.entry.element = element; }
+      unobserve() {} disconnect() {}
+    });
+    try {
+      const { container } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector activeNodeIds={['a']} />);
+      const off = screen.getByRole('button', { name: 'Follow live' });
+      expect(off).toHaveAttribute('aria-pressed', 'false');
+      expect(off.querySelector('path[d="M4 20 20 4"]')).toBeTruthy();
+      fireEvent.click(off);
+      const on = screen.getByRole('button', { name: 'Pause following' });
+      expect(on).toHaveAttribute('aria-pressed', 'true');
+      expect(on.querySelector('circle[fill="currentColor"]')).toBeTruthy();
+      const selected = container.querySelector<HTMLElement>('[data-diagram-node="c"]')!;
+      fireEvent.click(selected);
+      width = 400;
+      const observer = observers.find(o => o.element?.getAttribute('data-slot') === 'scrollarea-viewport')!;
+      act(() => { observer.callback([], {} as ResizeObserver); });
+      act(() => { vi.advanceTimersByTime(300); });
+      const view = container.querySelector<HTMLDivElement>('[data-slot="scrollarea-viewport"]')!;
+      expect(view.scrollLeft).toBeCloseTo(parseFloat(selected.style.left) + parseFloat(selected.style.width) / 2 - 200);
+      const next = container.querySelector<HTMLElement>('[data-diagram-node="b"]')!;
+      fireEvent.click(next);
+      act(() => { vi.advanceTimersByTime(300); });
+      expect(view.scrollLeft).toBeCloseTo(parseFloat(next.style.left) + parseFloat(next.style.width) / 2 - 200);
+      fireEvent.click(screen.getByRole('button', { name: 'Pause following' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Resume following' }));
+      act(() => { vi.advanceTimersByTime(300); });
+      const active = container.querySelector<HTMLElement>('[data-diagram-node="a"]')!;
+      expect(view.scrollLeft).toBeCloseTo(parseFloat(active.style.left) + parseFloat(active.style.width) / 2 - 200);
+    } finally { getWidth.mockRestore(); getHeight.mockRestore(); vi.unstubAllGlobals(); vi.useRealTimers(); }
+  });
+  it('requests follow changes in controlled mode', () => {
+    const onFollowModeChange = vi.fn();
+    const { rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} activeNodeIds={['a']} followMode="following" onFollowModeChange={onFollowModeChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause following' }));
+    expect(onFollowModeChange).toHaveBeenCalledWith('paused');
+    expect(screen.getByRole('button', { name: 'Pause following' })).toBeInTheDocument();
+    rerender(<DiagramFlow graph={graph} onChange={vi.fn()} followMode="paused" onFollowModeChange={onFollowModeChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Resume following' }));
+    expect(onFollowModeChange).toHaveBeenLastCalledWith('following');
+  });
+  it('fits once after the diagram and viewport become available', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    try {
+      const { rerender } = render(<DiagramFlow graph={{ nodes: [], connections: [] }} onChange={vi.fn()} fitOnLoad />);
+      expect(screen.getByLabelText('Zoom')).toHaveTextContent('100%');
+      rerender(<DiagramFlow graph={graph} onChange={vi.fn()} fitOnLoad />);
+      expect(screen.getByLabelText('Zoom')).not.toHaveTextContent('100%');
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+      const zoom = screen.getByLabelText('Zoom').textContent;
+      rerender(<DiagramFlow graph={{ ...graph }} onChange={vi.fn()} fitOnLoad />);
+      expect(screen.getByLabelText('Zoom')).toHaveTextContent(zoom!);
+    } finally { width.mockRestore(); height.mockRestore(); }
+  });
   it('opens and closes the optional inspector in read-only mode', () => {
     const onNodeClick = vi.fn();
     const { container, rerender } = render(<DiagramFlowComponent graph={graph} onChange={vi.fn()} onNodeClick={onNodeClick} />);
@@ -45,12 +251,122 @@ describe('DiagramFlow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Locked' }));
     expect(onChange).not.toHaveBeenCalled();
   });
+  it('opens the connection inspector in edit mode and deletes via its action', () => {
+    const onChange = vi.fn();
+    const { container, rerender } = render(<DiagramFlow graph={graph} onChange={onChange} inspector />);
+    fireEvent.click(screen.getByRole('button', { name: 'success connection from A to B' }));
+    expect(screen.getByRole('heading', { name: 'Connection' })).toBeInTheDocument();
+    expect(container.querySelector('aside')).not.toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete connection' }));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ connections: [graph.connections[1]] }), { type: 'remove-connection', id: 'ab' });
+    expect(container.querySelector('aside')).toHaveAttribute('aria-hidden', 'true');
+    rerender(<DiagramFlow graph={graph} onChange={onChange} inspector readOnly />);
+    fireEvent.click(screen.getByRole('button', { name: 'success connection from A to B' }));
+    expect(container.querySelector('aside')).toHaveAttribute('aria-hidden', 'true');
+  });
+  it('deletes the selected connection with the keyboard while preserving text editing', () => {
+    const onChange = vi.fn();
+    render(<DiagramFlow graph={graph} onChange={onChange} inspector renderConnectionInspectorBody={() => <input aria-label="Condition" defaultValue="hello" />} />);
+    const edge = screen.getByRole('button', { name: 'success connection from A to B' });
+    fireEvent.click(edge);
+    const field = screen.getByRole('textbox', { name: 'Condition' });
+    fireEvent.keyDown(field, { key: 'Backspace' });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Close' }), { key: 'Delete' });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ connections: [graph.connections[1]] }), { type: 'remove-connection', id: 'ab' });
+  });
+  it('updates the selected connection through a custom inspector body', () => {
+    const onChange = vi.fn();
+    render(<DiagramFlow graph={graph} onChange={onChange} inspector renderConnectionInspectorBody={(edge, helpers) => <button onClick={() => helpers.updateConnection({ label: `Edited ${edge.id}` })}>Edit connection</button>} />);
+    fireEvent.click(screen.getByRole('button', { name: 'success connection from A to B' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit connection' }));
+    expect(onChange).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ type: 'update-connection', connection: expect.objectContaining({ id: 'ab', label: 'Edited ab' }) }));
+  });
   it('defaults to read-only with no visible instruction banner', () => {
     const { container } = render(<DiagramFlowComponent graph={graph} onChange={vi.fn()} />);
     expect(container.querySelector('[data-diagram-controls]')).toHaveAttribute('data-mode', 'read-only');
     expect(screen.queryByRole('button', { name: 'Add step' })).toBeNull();
     expect(screen.getByRole('status')).toHaveClass('sr-only');
     expect(container.querySelector('[data-slot="scrollarea-viewport"]')).toBeTruthy();
+  });
+  it.each([
+    ['bulb', 'right', false, false, ['source', 'target']],
+    ['bulb', 'left', false, false, ['source', 'target']],
+    ['bulb', 'both', false, false, ['source', 'target']],
+    ['arrow', 'right', false, true, []],
+    ['arrow', 'left', true, false, []],
+    ['arrow', 'both', true, true, []],
+    ['arrowbulb', 'right', false, true, ['source']],
+    ['arrowbulb', 'left', true, false, ['target']],
+    ['arrowbulb', 'both', true, true, []],
+  ] as const)('renders %s terminals for %s flow', (connectorStyle, direction, sourceArrow, targetArrow, bulbs) => {
+    const single: DiagramFlowGraph = { ...graph, connections: [{ ...graph.connections[0], connectorStyle, direction, animated: true }] };
+    const { container } = render(<DiagramFlow graph={single} onChange={vi.fn()} />);
+    const edge = screen.getByRole('button', { name: direction === 'left' ? 'success connection from B to A' : direction === 'both' ? 'success connection from A to B, Both directions' : 'success connection from A to B' }).parentElement!;
+    expect(!!edge.querySelector('path[marker-start]')).toBe(sourceArrow);
+    expect(!!edge.querySelector('path[marker-end]')).toBe(targetArrow);
+    expect([...container.querySelectorAll('[data-diagram-terminal]')].map(el => el.getAttribute('data-diagram-terminal'))).toEqual(bulbs);
+    expect([...container.querySelectorAll('[data-diagram-terminal-dot]')].map(el => el.getAttribute('data-diagram-terminal-dot'))).toEqual(bulbs);
+    const motions = [...container.querySelectorAll('[data-diagram-flow-dot] animateMotion')];
+    expect(motions.map(el => el.getAttribute('keyPoints'))).toEqual(direction === 'both' ? ['0;1;1', '1;0;0'] : [direction === 'left' ? '1;0;0' : '0;1;1']);
+  });
+  it('renders loop connections in violet and allows the outcome to be edited', () => {
+    const change = vi.fn();
+    const loop: DiagramFlowGraph = { ...graph, connections: [{ ...graph.connections[0], outcome: 'loop', animated: true, label: 'Retry' }] };
+    expect(validateDiagramFlow(loop)).toEqual([]);
+    const { container } = render(<DiagramFlow graph={loop} onChange={change} />);
+    const edge = screen.getByRole('button', { name: 'loop connection from A to B, Retry' });
+    expect(edge.parentElement!.querySelector('path[stroke="#7c3aed"]')).toHaveAttribute('stroke-dasharray', '6 4');
+    expect(container.querySelector('[data-diagram-flow-dot="ab"]')).toHaveAttribute('fill', '#a78bfa');
+    expect(container.querySelector('[data-diagram-terminal-dot="source"]')).toHaveAttribute('fill', '#8b5cf6');
+    fireEvent.click(edge);
+    expect(screen.getByRole('combobox', { name: 'Connection outcome' })).toHaveValue('loop');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Connection outcome' }), { target: { value: 'success' } });
+    expect(change).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ type: 'update-connection', connection: expect.objectContaining({ outcome: 'success' }) }));
+  });
+  it('applies the requested connector color to paths, bulbs, travelling dots and leaders', () => {
+    const custom: DiagramFlowGraph = { ...graph, connections: [{ ...graph.connections[0], color: 'orange', animated: true, label: 'A label with enough words to require additional space' }] };
+    const { container } = render(<DiagramFlow graph={custom} onChange={vi.fn()} />);
+    const edge = screen.getByRole('button', { name: /success connection from A to B/ });
+    expect(edge.parentElement!.querySelector(`path[stroke="${getTrueColorHex('orange', 600)}"]`)).toBeTruthy();
+    expect(container.querySelector('[data-diagram-flow-dot="ab"]')).toHaveAttribute('fill', getTrueColorHex('orange', 400));
+    expect(container.querySelector('[data-diagram-terminal-dot="source"]')).toHaveAttribute('fill', getTrueColorHex('orange', 500));
+    const leader = container.querySelector('[data-diagram-caption-leader]');
+    if (leader) expect(leader).toHaveAttribute('stroke', getTrueColorHex('orange', 600));
+  });
+  it('uses accessible text contrast for every TrueColor label background', () => {
+    const labelGraph = (tone: typeof TRUE_COLORS[number]): DiagramFlowGraph => ({ ...graph, connections: [{ ...graph.connections[0], label: 'Example', labelBackgroundColor: tone }] });
+    const { container, rerender } = render(<div className="dark"><DiagramFlow graph={labelGraph('red')} onChange={vi.fn()} /></div>);
+    for (const [tone, theme] of TRUE_COLORS.flatMap(tone => [[tone, 'light'], [tone, 'dark']] as const)) {
+      rerender(<div className={theme}><DiagramFlow graph={labelGraph(tone)} onChange={vi.fn()} /></div>);
+      const rect = container.querySelector<SVGRectElement>('[data-diagram-caption="ab"] rect')!;
+      const text = container.querySelector<SVGTextElement>('[data-diagram-caption="ab"] text')!;
+      const background = getTrueColorHex(tone, 500)!;
+      const parseColor = (color: string) => rgbToHex((color.match(/\d+/g) ?? []).map(Number) as [number, number, number]);
+      expect(parseColor(rect.style.fill)).toBe(background);
+      expect(contrastRatio(parseColor(text.style.fill), background)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('updates connector and label colors using the connection inspector', () => {
+    const change = vi.fn();
+    const { rerender } = render(<DiagramFlow graph={graph} onChange={change} inspector />);
+    fireEvent.click(screen.getByRole('button', { name: 'success connection from A to B' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Connector color' }), { target: { value: 'violet' } });
+    expect(change).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ type: 'update-connection', connection: expect.objectContaining({ color: 'violet' }) }));
+    rerender(<DiagramFlow graph={change.mock.calls[0][0]} onChange={change} inspector />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Label background' }), { target: { value: 'yellow' } });
+    expect(change).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ type: 'update-connection', connection: expect.objectContaining({ color: 'violet', labelBackgroundColor: 'yellow' }) }));
+  });
+  it('edits the selected connection direction and style through controlled updates', () => {
+    const change = vi.fn();
+    const { rerender } = render(<DiagramFlow graph={graph} onChange={change} />);
+    fireEvent.click(screen.getByRole('button', { name: 'success connection from A to B' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Connection direction' }), { target: { value: 'left' } });
+    expect(change).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ type: 'update-connection', connection: expect.objectContaining({ id: 'ab', direction: 'left' }) }));
+    const updated = change.mock.calls[0][0] as DiagramFlowGraph;
+    rerender(<DiagramFlow graph={updated} onChange={change} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Connection style' }), { target: { value: 'arrowbulb' } });
+    expect(change).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ type: 'update-connection', connection: expect.objectContaining({ id: 'ab', direction: 'left', connectorStyle: 'arrowbulb' }) }));
   });
   it('renders interactive custom node bodies without selecting or dragging the node', () => {
     const action = vi.fn(), onNodeClick = vi.fn();
@@ -176,6 +492,27 @@ describe('DiagramFlow', () => {
     rerender(<DiagramFlow graph={graph} onChange={vi.fn()} grid={false} />);
     expect(container.querySelector('[data-diagram-grid]')).toBeNull();
   });
+  it('fills the viewport with the scaled grid when zoomed out', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1600);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(800);
+    try {
+      const { container } = render(<DiagramFlow graph={graph} onChange={vi.fn()} />);
+      for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+      const canvas = container.querySelector<HTMLElement>('[data-diagram-grid]')!.parentElement!;
+      const zoom = Number(canvas.style.transform.match(/scale\(([^)]+)\)/)![1]);
+      expect(parseFloat(canvas.style.width) * zoom).toBeGreaterThanOrEqual(1600);
+      expect(parseFloat(canvas.style.height) * zoom).toBeGreaterThanOrEqual(800);
+      expect(canvas.querySelector('[aria-label="Clear diagram selection"]')).toBeTruthy();
+    } finally { width.mockRestore(); height.mockRestore(); }
+  });
+  it('applies icon sizing and inherited color to custom toolbar glyphs', () => {
+    render(<DiagramFlow graph={graph} onChange={vi.fn()} />);
+    for (const name of ['Fit diagram', 'Zoom out', 'Align to grid']) {
+      const svg = screen.getByRole('button', { name }).querySelector('svg')!;
+      expect(svg.getAttribute('class')).toContain('flex-shrink-0');
+      expect(svg).toHaveAttribute('stroke', 'currentColor');
+    }
+  });
   it('tints the lattice with the diagram tone and keeps gray when untinted', () => {
     const { container, rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} />);
     const lattice = () => (container.querySelector<HTMLElement>('[data-diagram-grid]')!.firstElementChild as HTMLElement).style.backgroundImage;
@@ -277,6 +614,72 @@ describe('DiagramFlow', () => {
     expect(first.lines.length).toBeGreaterThan(1);
     expect(cards.some(card => intersects(first, card) || intersects(second, card))).toBe(false);
     expect(intersects(first, second)).toBe(false);
+  });
+  it('keeps long captions attached to the path and truncates after two lines', () => {
+    const nodes = [{ x: 0, y: 0, width: 120, height: 100 }, { x: 180, y: 0, width: 120, height: 100 }];
+    const text = 'Retry this lengthy workflow condition several times and escalate the entire operation to another team';
+    const caption = placeDiagramCaptions([{ id: 'retry', text, points: [{ x: 120, y: 50 }, { x: 180, y: 50 }] }], nodes, 150).get('retry')!;
+    expect(caption.width).toBeLessThanOrEqual(150);
+    expect(caption.lines).toHaveLength(2);
+    expect(caption.lines[1]).toMatch(/…$/);
+    expect(caption.anchor).toEqual({ x: 150, y: 50 });
+    expect(caption.attachment.x).toBe(caption.anchor.x);
+    expect(caption.attachment.y === caption.y || caption.attachment.y === caption.y + caption.height).toBe(true);
+    expect(nodes.some(node => caption.x < node.x + node.width && caption.x + caption.width > node.x && caption.y < node.y + node.height && caption.y + caption.height > node.y)).toBe(false);
+  });
+  it('uses another point on the same path rather than crossing a nearby connector', () => {
+    const captions = placeDiagramCaptions([
+      { id: 'first', text: 'done', points: [{ x: 100, y: 100 }, { x: 300, y: 100 }] },
+      { id: 'crossing', text: '', points: [{ x: 200, y: 30 }, { x: 200, y: 170 }] },
+    ], []);
+    const label = captions.get('first')!;
+    expect(label).toBeDefined();
+    expect(label.anchor.y).toBe(100);
+    expect(label.anchor.x).not.toBe(200);
+    expect(Math.abs(label.attachment.y - label.anchor.y)).toBeLessThanOrEqual(8);
+  });
+  it('keeps labels clear of their own loop and other connector paths', () => {
+    const edges = [
+      { id: 'loop', text: 'Retry the operation', points: [{ x: 100, y: 100 }, { x: 360, y: 100 }, { x: 360, y: 150 }, { x: 100, y: 150 }] },
+      { id: 'success', text: 'Continue', points: [{ x: 180, y: 20 }, { x: 180, y: 240 }] },
+    ];
+    const captions = placeDiagramCaptions(edges, []);
+    for (const edge of edges) {
+      const caption = captions.get(edge.id)!;
+      expect(caption).toBeDefined();
+      const clearance = { x: caption.x - 7, y: caption.y - 7, width: caption.width + 14, height: caption.height + 14 };
+      expect(edges.some(other => segmentsCrossBoxes(other.points, [clearance]))).toBe(false);
+    }
+  });
+  it('keeps a caption when other connections surround its route', () => {
+    const nodes = [{ x: 0, y: 0, width: 100, height: 200 }, { x: 200, y: 0, width: 100, height: 200 }];
+    const labels = placeDiagramCaptions([
+      { id: 'loop', text: 'A long retry condition that needs enough space', points: [{ x: 100, y: 100 }, { x: 200, y: 100 }] },
+      { id: 'above', text: '', points: [{ x: 100, y: 80 }, { x: 200, y: 80 }] },
+      { id: 'below', text: '', points: [{ x: 100, y: 120 }, { x: 200, y: 120 }] },
+    ], nodes, 150);
+    const label = labels.get('loop');
+    expect(label).toBeDefined();
+    expect(label!.anchor.y).toBe(100);
+    expect(label!.y + label!.height <= 0 || label!.y >= 200).toBe(true);
+  });
+  it('extends the available caption space beyond unusually tall nodes', () => {
+    const nodes = [{ x: 0, y: 0, width: 120, height: 3000 }, { x: 180, y: 0, width: 120, height: 3000 }];
+    const label = placeDiagramCaptions([{ id: 'edge', text: 'A long caption requiring space on this connection', points: [{ x: 120, y: 1500 }, { x: 180, y: 1500 }] }], nodes, 150).get('edge')!;
+    expect(label).toBeDefined();
+    expect(label.y).toBeGreaterThan(3000);
+    expect(label.anchor.y).toBe(1500);
+  });
+  it('renders a leader and keeps the full caption accessible when truncated', () => {
+    const long = 'A very long connection label that must be truncated after two lines while retaining the full content for assistive technology';
+    const narrow: DiagramFlowGraph = { nodes: [{ id: 'a', title: 'A', position: { x: 0, y: 0 }, width: 180, height: 100 }, { id: 'b', title: 'B', position: { x: 240, y: 0 }, width: 180, height: 100 }], connections: [{ id: 'ab', sourceId: 'a', targetId: 'b', outcome: 'success', label: long }] };
+    const { container } = render(<DiagramFlow graph={narrow} onChange={vi.fn()} />);
+    const caption = container.querySelector('[data-diagram-caption="ab"]')!;
+    expect(caption).toBeTruthy();
+    expect(caption.querySelectorAll('tspan')).toHaveLength(2);
+    expect(caption.querySelector('title')).toHaveTextContent(long);
+    expect(caption.querySelector('tspan:last-child')).toHaveTextContent('…');
+    expect(screen.getByRole('button', { name: new RegExp(long) })).toBeInTheDocument();
   });
   it('pins its accessible controls outside the scrolling canvas', () => {
     const { container } = render(<Editor />);

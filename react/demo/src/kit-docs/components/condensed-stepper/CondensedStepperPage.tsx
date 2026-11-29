@@ -76,6 +76,13 @@ export const CondensedStepperPage: React.FC = () => (
             "tone dresses the centre pill (and the surface borders); doneColor fills the walked ticks, nextColor the queue dots — solid swatches with their own diffusion, the ColorSwatches language. The signals stay semantic: error is rose, completed is emerald, whatever the dress.",
         },
         {
+          name: "dashColor / raisedSurface",
+          type: "TrueColor | 'auto' / boolean",
+          default: '"auto" / false',
+          description:
+            "The dashed connectors follow the tone — one rung off the dots' 500/400 so the rule reads as a rule: deeper than the wash in light, brighter than the ground in dark (the rung the neutral dash always wore, now wearing the hue). A TrueColor overrides the hue on the same rung; raisedSurface steps one rung further for a strip resting on a matching tinted surface — the dash's sibling of Panel's raisedSurface, dress untouched.",
+        },
+        {
           name: "size / mode / variant",
           type: "ControlSize / 'panel' | 'card' / SurfaceVariant",
           default: '"md" / "panel" / "outlined"',

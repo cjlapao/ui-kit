@@ -52,4 +52,32 @@ describe("SideMenuIconButton", () => {
     rerender(<SideMenuIconButton label="Wait" disabled onClick={click} />);
     expect(button).toBeDisabled();
   });
+
+  describe("rail badge", () => {
+    it("pins the collapsed badge to the tile's corner, not the icon box", () => {
+      render(<SideMenuIconButton label="Notifications" icon="Notification" collapsed
+        badge={<span data-testid="rail-badge">3</span>} />);
+      const button = screen.getByRole("button", { name: "Notifications" });
+      const pin = screen.getByTestId("rail-badge").parentElement as HTMLElement;
+      // The pin is a direct child of the button: the tile — not the 20px icon
+      // box — is the anchor, so an 18px count disc grazes the tile's corner
+      // instead of covering the glyph.
+      expect(pin.parentElement).toBe(button);
+      for (const cls of ["absolute", "-top-1", "-right-1"]) expect(pin.className).toContain(cls);
+      // The icon box holds the glyph alone.
+      expect((button.firstElementChild as HTMLElement).childElementCount).toBe(1);
+    });
+
+    it("caps a numeric badge at 99", () => {
+      render(<SideMenuIconButton label="Inbox" icon="Home" collapsed badge={128} />);
+      const button = screen.getByRole("button", { name: "Inbox" });
+      expect(button).toHaveTextContent("99+");
+      expect(button).not.toHaveTextContent("128");
+    });
+
+    it("caps a numeric badge in the expanded row too", () => {
+      render(<SideMenuIconButton label="Inbox" icon="Home" collapsed={false} badge={128} />);
+      expect(screen.getByText("99+")).toBeInTheDocument();
+    });
+  });
 });
