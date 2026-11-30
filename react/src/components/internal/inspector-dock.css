@@ -1,0 +1,71 @@
+/* The unified inspector dock: pinned header, one flush scroll body, pinned
+   footer. Geometry and insets live here — the shell sets the two inset
+   variables inline from the exposed surface padding scale, so no host needs
+   to reproduce utility classes for the chrome. */
+.cj-inspector-dock__header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: var(--cj-inspector-dock-inset, 16px) var(--cj-inspector-dock-inset, 16px) 12px;
+}
+.cj-inspector-dock__eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-neutral-500, #737373);
+}
+.dark .cj-inspector-dock__eyebrow {
+  color: var(--color-neutral-400, #a3a3a3);
+}
+.cj-inspector-dock__header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+/* One scroller owns the whole body; its content is flush with the panel's
+   left and right edges — only the vertical inset of the padding scale shows. */
+.cj-inspector-dock__body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.cj-inspector-dock__content {
+  /* flow-root keeps the first/last child margins inside the inset instead of
+     collapsing them through the scroller at the panel edges. */
+  display: flow-root;
+  padding: 0 0 var(--cj-inspector-dock-inset, 16px);
+}
+.cj-inspector-dock__footer {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--color-neutral-300, #d4d4d4);
+  padding: 12px var(--cj-inspector-dock-inset, 16px) var(--cj-inspector-dock-inset, 16px);
+}
+.dark .cj-inspector-dock__footer {
+  border-color: var(--color-neutral-700, #404040);
+}
+@media (min-width: 640px) {
+  .cj-inspector-dock__header {
+    padding-top: var(--cj-inspector-dock-inset-sm, 20px);
+    padding-left: var(--cj-inspector-dock-inset-sm, 20px);
+    padding-right: var(--cj-inspector-dock-inset-sm, 20px);
+  }
+  .cj-inspector-dock__content {
+    padding-bottom: var(--cj-inspector-dock-inset-sm, 20px);
+  }
+  .cj-inspector-dock__footer {
+    padding-left: var(--cj-inspector-dock-inset-sm, 20px);
+    padding-right: var(--cj-inspector-dock-inset-sm, 20px);
+    padding-bottom: var(--cj-inspector-dock-inset-sm, 20px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cj-inspector-dock__body [data-slot="scrollarea-viewport"] {
+    scroll-behavior: auto;
+  }
+}

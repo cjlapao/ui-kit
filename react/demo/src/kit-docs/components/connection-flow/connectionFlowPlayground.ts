@@ -218,7 +218,9 @@ const HEADER_FIELDS: PlaygroundField[] = [
     ],
     when: barOf,
     emit: (value) =>
-      value === "derived" || value === "" ? null : `progress=${Number(value)}`,
+      value === "derived" || value === ""
+        ? null
+        : `progress={${Number(value)}}`,
   },
   {
     id: "tagOn",

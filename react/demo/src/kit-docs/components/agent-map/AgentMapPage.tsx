@@ -188,14 +188,20 @@ export const AgentMapPage: React.FC = () => (
           name: "inspectorTitle",
           type: "ReactNode",
           default: '"Inspector"',
-          description: "The eyebrow above the selected agent&rsquo;s details (AgentMap.tsx:87-88).",
+          description: "The heading above the selected agent&rsquo;s details. Its header includes actions to center the agent and close the inspector.",
+        },
+        {
+          name: "inspectorWidth / inspectorResizable / inspectorMinWidth / inspectorMaxWidth / onInspectorWidthChange",
+          type: "number / boolean / number / number / (width: number) => void",
+          default: "280 / false / 180 / 900 / —",
+          description: "Set the initial dock width, enable its SidePanel-style resize handle, configure the bounds and observe user changes. The handle supports arrow keys, Home and End while docked.",
         },
         {
           name: "inspectorMinMainWidth",
           type: "number",
           default: "360",
           description:
-            "The map column&rsquo;s floor behind the dock/stack decision, measured on the map alone. The docked inspector&rsquo;s `280 + 16px` is predicted, never measured, so its own width never counts toward the floor; below it the inspector stacks under the map (AgentMap.tsx:89-97, 141-144, 190-206). Raise it when the map needs more room to stay legible.",
+            "The map column&rsquo;s floor behind the dock/stack decision. The host reserves the default inspector width and its 16px gap when deciding whether to stack; resizing the inspector does not change that decision.",
         },
         {
           name: "inspectorStackBelow",

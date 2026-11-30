@@ -145,9 +145,9 @@ export const modesValue = (modes: Mode[]): string => modes.join(",");
 /** What the offer row should say about the current selection. */
 export const describeModes = (modes: Mode[]): string => {
   if (modes.length === 0) return "no kind at all — only the preview and Reset remain";
-  if (modes.length === 1) return `only ${modes[0]}, offered without a tab bar`;
+  if (modes.length === 1) return `only ${modes[0]}, offered without a segmented selector`;
   if (modes.length === 2) return `${modes[0]} and ${modes[1]}`;
-  return "all three kinds, so the tab bar offers them side by side";
+  return "all three kinds, so the segmented selector offers them side by side";
 };
 
 /** `iconSize`, `padding`, `corner`, `inputTone` … all use "" for “not passed”. */
@@ -162,7 +162,7 @@ export const flag = (state: PlaygroundState, id: string): boolean =>
 
 /**
  * Whether the header avatar is sitting bare: only ever while the value is an
- * image, which is the value's kind, not the tab the reader happens to be on.
+ * image, which is the value's kind, not the segment the reader happens to be on.
  */
 export const isBare = (state: PlaygroundState): boolean =>
   flag(state, "bareImagePreview") && identityOf(state)?.type === "image";

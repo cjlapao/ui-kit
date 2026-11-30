@@ -18,6 +18,7 @@ import {
   ACTIONS_SOURCE,
   COPY,
   SELECTABLE_IDS,
+  gridSettings,
   fleetNote,
   memoriesLiteral,
   pointsLiteral,
@@ -34,6 +35,17 @@ const showsInspector = (state: PlaygroundState): boolean =>
   state.inspector !== false && !isBusy(state) && state.selected !== "none";
 const docked = (state: PlaygroundState): boolean =>
   state.inspector !== false && !isBusy(state) && (state.dock ?? "auto") === "auto";
+
+/* The lattice: one bag of `GridBackground` settings behind the canvas, so the
+ * levers below stand or fall together with it. The dot knobs belong to the dots
+ * — `GridBackground` ignores them on lines — and the fade start belongs to a
+ * fade that actually exists. */
+const lattice = (state: PlaygroundState): boolean =>
+  atMap(state) && (state.gridPattern ?? "dots") !== "none";
+const dots = (state: PlaygroundState): boolean =>
+  lattice(state) && (state.gridPattern ?? "dots") !== "grid";
+const faded = (state: PlaygroundState): boolean =>
+  lattice(state) && (state.gridFade ?? "radial") !== "none";
 
 /* -------------------------------------------------------------------- fields */
 
@@ -294,13 +306,75 @@ export const KNOWLEDGE_EXPLORER_FIELDS: PlaygroundField[] = [
     when: atMap,
   },
   {
+    kind: "number",
+    id: "gridSize",
+    label: "Grid step",
+    group: "map",
+    prop: null,
+    default: 32,
+    min: 12,
+    max: 80,
+    step: 1,
+    when: lattice,
+  },
+  {
+    kind: "number",
+    id: "gridDotSize",
+    label: "Dot size",
+    group: "map",
+    prop: null,
+    default: 1.5,
+    min: 0.5,
+    max: 8,
+    step: 0.25,
+    when: dots,
+  },
+  {
     kind: "toggle",
     id: "gridShimmer",
     label: "Shimmer the dots",
     group: "map",
     prop: null,
     default: false,
-    when: (state) => atMap(state) && (state.gridPattern ?? "dots") !== "none",
+    when: dots,
+  },
+  {
+    kind: "number",
+    id: "gridOpacity",
+    label: "Lattice opacity",
+    group: "map",
+    prop: null,
+    default: 35,
+    min: 0,
+    max: 100,
+    step: 5,
+    when: lattice,
+  },
+  {
+    kind: "choice",
+    id: "gridFade",
+    label: "Fade the lattice",
+    group: "map",
+    prop: null,
+    default: "radial",
+    when: lattice,
+    options: [
+      option("none", "Nowhere"),
+      option("radial", "From the centre"),
+      option("vertical", "From the top"),
+    ],
+  },
+  {
+    kind: "number",
+    id: "gridFadeStart",
+    label: "Fade starts at",
+    group: "map",
+    prop: null,
+    default: 15,
+    min: 0,
+    max: 85,
+    step: 5,
+    when: faded,
   },
   {
     kind: "choice",
@@ -310,7 +384,7 @@ export const KNOWLEDGE_EXPLORER_FIELDS: PlaygroundField[] = [
     prop: null,
     default: "auto",
     options: [option("auto", "Auto — the card's accent"), ...HUES.map((value) => option(value))],
-    when: atMap,
+    when: lattice,
   },
 
   /* --- the inspector column ---------------------------------------------- */
@@ -342,6 +416,15 @@ export const KNOWLEDGE_EXPLORER_FIELDS: PlaygroundField[] = [
     },
   },
   {
+    kind: "toggle",
+    id: "inspectorResizable",
+    label: "Resize inspector",
+    group: "inspector",
+    prop: "inspectorResizable",
+    default: false,
+    when: (state) => state.inspector !== false && !isBusy(state),
+  },
+  {
     kind: "number",
     id: "inspectorWidth",
     label: "Column width (px)",
@@ -349,7 +432,7 @@ export const KNOWLEDGE_EXPLORER_FIELDS: PlaygroundField[] = [
     prop: "inspectorWidth",
     default: 340,
     min: 180,
-    max: 480,
+    max: 900,
     step: 10,
     when: (state) => state.inspector !== false && !isBusy(state),
   },
@@ -407,6 +490,16 @@ export const KNOWLEDGE_EXPLORER_FIELDS: PlaygroundField[] = [
     options: [option("auto", "Auto — follows the view"), option("none", "None — untinted"), ...HUES.map((value) => option(value))],
     when: (state) => state.inspector !== false && !isBusy(state),
   },
+  {
+    kind: "choice",
+    id: "inspectorPadding",
+    label: "Inspector inset",
+    group: "inspector",
+    prop: "inspectorPadding",
+    default: "auto",
+    options: [option("auto", "Auto — the kit's sm"), option("none"), option("xs"), option("sm"), option("md"), option("lg"), option("xl")],
+    when: (state) => state.inspector !== false && !isBusy(state),
+  },
 ];
 
 const byId = new Map(KNOWLEDGE_EXPLORER_FIELDS.map((field) => [field.id, field]));
@@ -446,9 +539,11 @@ const INSPECTOR_PROPS: PlaygroundField[] = [
   "inspector",
   "inspectorTitle",
   "inspectorWidth",
+  "inspectorResizable",
   "inspectorMinMainWidth",
   "dock",
   "inspectorTone",
+  "inspectorPadding",
 ]
   .map((id) => byId.get(id)!)
   .filter(Boolean);
@@ -505,10 +600,20 @@ export const mapAttribute = (state: PlaygroundState): string | null => {
   if (shown("gridPattern", state)) {
     if (pattern === "none") entries.push("grid: false");
     else {
-      const grid: string[] = [];
-      if (pattern !== "dots") grid.push(`pattern: ${literal(String(pattern))}`);
-      if (shown("gridShimmer", state) && state.gridShimmer === true) grid.push("shimmer: true");
-      if (grid.length) entries.push(`grid: { ${grid.join(", ")} }`);
+      // The same object the preview renders, printed key by key in the order
+      // `GridBackground` takes them — only members the reader actually moved.
+      const settings = gridSettings(state);
+      if (settings) {
+        const grid: string[] = [];
+        if (settings.pattern) grid.push(`pattern: ${literal(settings.pattern)}`);
+        if (settings.size !== undefined) grid.push(`size: ${settings.size}`);
+        if (settings.dotSize !== undefined) grid.push(`dotSize: ${settings.dotSize}`);
+        if (settings.shimmer) grid.push("shimmer: true");
+        if (settings.opacity !== undefined) grid.push(`opacity: ${settings.opacity}`);
+        if (settings.fade) grid.push(`fade: ${literal(settings.fade)}`);
+        if (settings.fadeStart !== undefined) grid.push(`fadeStart: ${settings.fadeStart}`);
+        if (grid.length) entries.push(`grid: { ${grid.join(", ")} }`);
+      }
     }
   }
   return entries.length ? `{{ ${entries.join(", ")} }}` : null;

@@ -17,12 +17,12 @@ const TYPE_LINKS: { slug: string; label: string; blurb: string }[] = [
   {
     slug: "charts-pie",
     label: "Pie & Donut",
-    blurb: "gauge sweeps, gaps, in-slice percent labels",
+    blurb: "donut cutouts, partial sweeps, slice gaps, in-slice percent labels",
   },
   {
     slug: "charts-candlestick",
     label: "Candlestick",
-    blurb: "OHLC, hollow and bar variants, selected highlight",
+    blurb: "OHLC data; candle, hollow and OHLC bars; hovered candle with a close-price pill",
   },
   {
     slug: "charts-range-area",
@@ -32,7 +32,7 @@ const TYPE_LINKS: { slug: string; label: string; blurb: string }[] = [
   {
     slug: "charts-radar",
     label: "Radar",
-    blurb: "spider polygons, dashed gates, goal markers",
+    blurb: "spider polygons, dashed outlines, radial fills, a goal marker on the first axis",
   },
   {
     slug: "charts-polar",
@@ -55,9 +55,9 @@ const TYPE_LINKS: { slug: string; label: string; blurb: string }[] = [
     blurb: "bars + lines + points in one plot, dual axes, stacked overlays",
   },
   {
-    slug: "charts-heatmap",
-    label: "Heatmap",
-    blurb: "value grids: multi-stop scales, null cells, tier labels, pills",
+    slug: "charts-synced",
+    label: "Synced charts",
+    blurb: "one hover across charts: Chart.Group + sync by category",
   },
   {
     slug: "charts-treemap",
@@ -65,9 +65,14 @@ const TYPE_LINKS: { slug: string; label: string; blurb: string }[] = [
     blurb: "squarified tiles: palette fills, delta pills, grouped headers",
   },
   {
-    slug: "charts-synced",
-    label: "Synced charts",
-    blurb: "one hover across charts: Chart.Group + sync by category",
+    slug: "charts-funnel",
+    label: "Funnel",
+    blurb: "up to six stages, conversion % between them, log or linear widths, dotted leaders",
+  },
+  {
+    slug: "charts-heatmap",
+    label: "Heatmap",
+    blurb: "value grids: multi-stop scales, null cells, tier labels, pills",
   },
   {
     slug: "charts-waterfall",
@@ -90,7 +95,7 @@ export const ChartsPage: React.FC = () => (
   <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
     <PageHeader
       name="Charts"
-      description="PrimeUI-style charting system — one set of children on matching SVG and Canvas renderers, with entrance and update animations, dual axes and shared hover chrome. Pick a type below or poke at the playground."
+      description="PrimeUI-style charting system — one set of children on matching SVG and Canvas renderers, with entrance and update animations, dual axes and shared hover chrome. Pick a type below; each type page carries the playground."
     />
 
     <section className="flex flex-col gap-3">
@@ -103,10 +108,17 @@ export const ChartsPage: React.FC = () => (
             One composition, two renderers
           </h3>
           <p className="mt-1 text-sm leading-5 text-neutral-500 dark:text-neutral-400">
-            Compose the same children — series, axes, legend, tooltip,
-            reference marks — inside <code className="font-mono">&lt;Chart.Svg&gt;</code> or{" "}
-            <code className="font-mono">&lt;Chart.Canvas&gt;</code>. Both renderers
-            share the same scales, geometry and animation math.
+            Compose the same children — a series, <code className="font-mono">&lt;Chart.XAxis&gt;</code>,{" "}
+            <code className="font-mono">&lt;Chart.YAxis&gt;</code>,{" "}
+            <code className="font-mono">&lt;Chart.Legend&gt;</code>,{" "}
+            <code className="font-mono">&lt;Chart.Tooltip&gt;</code>,{" "}
+            <code className="font-mono">&lt;Chart.Hover&gt;</code>, reference marks
+            — inside <code className="font-mono">&lt;Chart.Svg&gt;</code> or{" "}
+            <code className="font-mono">&lt;Chart.Canvas&gt;</code>. They are the
+            same root component with the renderer switched: the scales, the
+            geometry and the animation clock are computed once, in a
+            framework-free engine beside the DOM, and the renderer only paints
+            what it is handed.
           </p>
         </Panel>
         <Panel variant="outlined" padding="sm">
@@ -114,14 +126,29 @@ export const ChartsPage: React.FC = () => (
             Real-time by design
           </h3>
           <p className="mt-1 text-sm leading-5 text-neutral-500 dark:text-neutral-400">
-            Entrance animations grow every mark in — or pick a style per
-            chart: <code className="font-mono">{"animation={{ type: \"grow\" | \"radial\" | \"sweep\" | \"fade\" }}"}</code>{" "}
-            (radial grows every section from the inner radius at once, sweep
-            reveals clockwise from 12 o'clock, fade is a plain opacity
-            in). Changing data plays an update animation that interpolates
-            from the previous settled geometry. Stream new points (playground
-            toggle below) to watch it live. Hover snaps to data and drives the
-            tooltip, axis badges and crosshair.
+            The entrance style is <code className="font-mono">grow</code> unless a
+            page says otherwise, and what{" "}
+            <code className="font-mono">grow</code> means belongs to the series
+            type: bars grow from the baseline, lines draw in, pie slices sweep,
+            polar and radar grow radially. The alternatives are{" "}
+            <code className="font-mono">radial</code> — every section grows from
+            the inner radius at once —{" "}
+            <code className="font-mono">sweep</code> — clockwise from 12
+            o&apos;clock on polar and pie, a left-to-right wipe on a cartesian
+            series, and radar falls back to{" "}
+            <code className="font-mono">radial</code> — and{" "}
+            <code className="font-mono">fade</code>, a plain opacity in at full
+            geometry; the config around it is{" "}
+            <code className="font-mono">{"animation={{ duration, easing, type }}"}</code>{" "}
+            — milliseconds, an easing preset name, the style. The style shapes
+            the entrance only: a data change always
+            morphs between the previous and the new geometry, and{" "}
+            <code className="font-mono">{"animation={false}"}</code> takes
+            entrance, update and exit off together. Hover snaps to the nearest
+            category or value and drives the tooltip, the crosshair and the axis
+            badges; the shared playground on the type pages streams a new point in
+            every five seconds, so the update morph can be watched rather than
+            read about.
           </p>
         </Panel>
       </div>

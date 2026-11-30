@@ -267,6 +267,8 @@ export interface WorkspaceSectionOptions {
   actions?: boolean;
   actionsOnHover?: boolean;
   tag?: TrueColor;
+  /** The workspace rows' leading tone bars (link `tag`). */
+  linkTag?: TrueColor;
   /** First session of the open workspace is running. */
   loadingSession?: boolean;
   /** Children per page; undefined shows them all. */
@@ -312,6 +314,7 @@ export const buildWorkspaceSection = (o: WorkspaceSectionOptions = {}): SideMenu
       label: "new_agents",
       path: "/ws/new_agents",
       icon: "Folder",
+      tag: o.linkTag,
       // The IdentityPicker flow: the app resolves `{type:"emoji"}` to this
       // string and the row renders the glyph, folder icon be damned.
       emoji: o.emojiIdentities ? "🤖" : undefined,
@@ -329,6 +332,7 @@ export const buildWorkspaceSection = (o: WorkspaceSectionOptions = {}): SideMenu
       label: "ui-kit",
       path: "/ws/ui-kit",
       icon: "Folder",
+      tag: o.linkTag,
       emoji: o.emojiIdentities ? "🎨" : undefined,
       groupName: "workspaces",
       children:

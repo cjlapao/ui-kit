@@ -22,6 +22,35 @@ function Editor() { const [value, setValue] = useState(graph); return <><Diagram
 const current = () => JSON.parse(screen.getByTestId('graph').textContent!) as DiagramFlowGraph;
 
 describe('DiagramFlow', () => {
+  it('resizes a docked inspector using the keyboard', () => {
+    const onWidth = vi.fn();
+    const { container, rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector inspectorStackBelow={0} inspectorWidth={500} inspectorResizable onInspectorWidthChange={onWidth} />);
+    fireEvent.click(container.querySelector('[data-diagram-node="a"]')!);
+    const handle = screen.getByRole('separator', { name: /resize/i });
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    expect(onWidth).toHaveBeenCalledWith(520);
+    expect(container.querySelector<HTMLElement>('.cj-network-graph')!.style.getPropertyValue('--cj-network-graph-inspector-width')).toBe('520px');
+    rerender(<DiagramFlow graph={graph} onChange={vi.fn()} inspector inspectorStackBelow={0} inspectorWidth={500} />);
+    expect(screen.queryByRole('separator', { name: /resize/i })).toBeNull();
+  });
+  it('shows a diagram and inspector skeleton at the configured size while loading', () => {
+    const { container, rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector height={420} loading />);
+    const skeleton = container.querySelector<HTMLElement>('[data-diagram-skeleton]')!;
+    expect(skeleton.style.height).toBe('420px');
+    expect(skeleton.querySelectorAll('rect').length).toBeGreaterThan(4);
+    expect(container.querySelector('[data-diagram-inspector-skeleton]')).toBeTruthy();
+    expect(container.querySelector('.cj-network-graph--inspector-open')).toBeTruthy();
+    expect(container.querySelector('[data-diagram-flow]')).toHaveAttribute('aria-busy', 'true');
+    expect(container.querySelector('[data-diagram-node]')).toBeNull();
+    rerender(<DiagramFlow graph={graph} onChange={vi.fn()} inspector fullHeight loading />);
+    expect(container.querySelector<HTMLElement>('[data-diagram-skeleton]')!.style.height).toBe('');
+    expect(container.querySelector('[data-diagram-skeleton]')).toHaveClass('flex-1');
+    rerender(<DiagramFlow graph={graph} onChange={vi.fn()} loading />);
+    expect(container.querySelector('[data-diagram-inspector-skeleton]')).toBeNull();
+    rerender(<DiagramFlow graph={graph} onChange={vi.fn()} inspector />);
+    expect(container.querySelector('[data-diagram-skeleton]')).toBeNull();
+    expect(container.querySelector('[data-diagram-node="a"]')).toBeTruthy();
+  });
   it('fills a defined parent height when requested and otherwise uses the viewport height', () => {
     const { container, rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} height={420} />);
     const scroll = container.querySelector<HTMLElement>('[data-slot="scrollarea"]')!;
@@ -31,21 +60,27 @@ describe('DiagramFlow', () => {
     expect(container.querySelector('.cj-network-graph--full-height')).toBeTruthy();
     expect(container.querySelector('[data-diagram-flow]')).toHaveClass('h-full');
   });
-  it('applies inspector action styling to nodes and connections', () => {
-    const { container } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector inspectorButtonVariant="outline" inspectorButtonTone="blue" inspectorButtonWeight="bold" />);
+  it('places SidePanel-style actions in the configurable inspector header', () => {
+    const { container } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector inspectorTitle="Details" inspectorButtonVariant="outline" inspectorButtonTone="blue" inspectorButtonWeight="bold" />);
     fireEvent.click(container.querySelector('[data-diagram-node="a"]')!);
     const button = screen.getByRole('button', { name: 'Center on node' });
-    expect(button.className).toContain('blue');
-    expect(button.className).toContain('font-bold');
+    const close = screen.getByRole('button', { name: 'Close' });
+    const header = container.querySelector('[data-diagram-inspector-header]')!;
+    expect(header).toHaveTextContent('Details');
+    expect(header).toContainElement(button);
+    expect(header).toContainElement(close);
+    expect(button.className).toBe(close.className);
     fireEvent.click(screen.getByRole('button', { name: /success.*a.*b/i }));
     expect(screen.getByRole('button', { name: 'Delete connection' }).className).toContain('blue');
+    expect(screen.getByRole('button', { name: 'Delete connection' }).className).toContain('font-bold');
+    expect(screen.queryByRole('button', { name: 'Center on node' })).toBeNull();
   });
   it('can fit on inspector opening and reveal a selection with minimal panning', () => {
     vi.useFakeTimers();
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
     const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
     try {
-      const { container, rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector autoCenterSelected={false} />);
+      const { container, rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector />);
       const view = container.querySelector<HTMLDivElement>('[data-slot="scrollarea-viewport"]')!;
       const first = container.querySelector<HTMLElement>('[data-diagram-node="a"]')!;
       fireEvent.click(first);
@@ -87,6 +122,12 @@ describe('DiagramFlow', () => {
     const grouped: DiagramFlowGraph = { ...graph, groups: [{ id: 'loop', title: 'Loop', nodeIds: ['a', 'b'] }] };
     function GroupEditor() { const [value, setValue] = useState(grouped); return <><DiagramFlow graph={value} onChange={setValue} /><output data-testid="edit-group-graph">{JSON.stringify(value)}</output></>; }
     render(<GroupEditor />);
+    const region = document.querySelector('[data-diagram-group="loop"]')!;
+    expect(region).not.toHaveAttribute('data-selected');
+    fireEvent.click(screen.getByRole('button', { name: 'Loop' }));
+    expect(region).toHaveAttribute('data-selected', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(region).not.toHaveAttribute('data-selected');
     fireEvent.click(screen.getByRole('button', { name: 'Loop' }));
     fireEvent.change(screen.getByLabelText('Group title'), { target: { value: 'Retry zone' } });
     fireEvent.change(screen.getByLabelText('Group color'), { target: { value: 'blue' } });
@@ -174,7 +215,7 @@ describe('DiagramFlow', () => {
       unobserve() {} disconnect() {}
     });
     try {
-      const { container } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector activeNodeIds={['a']} />);
+      const { container } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector autoCenterSelected activeNodeIds={['a']} />);
       const off = screen.getByRole('button', { name: 'Follow live' });
       expect(off).toHaveAttribute('aria-pressed', 'false');
       expect(off.querySelector('path[d="M4 20 20 4"]')).toBeTruthy();
@@ -437,14 +478,14 @@ describe('DiagramFlow', () => {
     expect(terminal).not.toHaveAttribute('data-hovered');
     expect(dot).not.toHaveAttribute('data-contrast');
   });
-  it('paints the neutral hover over the terminal and cuts only the node border', () => {
+  it('paints neutral hover over each terminal and clears the full node rim', () => {
     const { container } = render(<DiagramFlow graph={graph} onChange={vi.fn()} />);
     const node = container.querySelector<HTMLElement>('[data-diagram-node="b"]')!;
     const terminal = container.querySelector<HTMLElement>('[data-diagram-terminal="target"]')!;
     const overlay = terminal.querySelector<HTMLElement>('[data-terminal-hover-overlay]')!;
     const mask = container.querySelectorAll('mask')[1];
     for (const notch of mask.querySelectorAll('rect[fill="black"]')) {
-      expect(Math.min(Number(notch.getAttribute('width')), Number(notch.getAttribute('height')))).toBe(1);
+      expect(Math.min(Number(notch.getAttribute('width')), Number(notch.getAttribute('height')))).toBe(3);
     }
     expect(overlay).toBeTruthy();
     expect(terminal.style.zIndex).toBe('0');
@@ -452,8 +493,40 @@ describe('DiagramFlow', () => {
     expect(terminal).not.toHaveAttribute('data-hovered');
     fireEvent.pointerEnter(node);
     expect(terminal).toHaveAttribute('data-hovered', 'true');
+    fireEvent.click(node);
+    expect(node).toHaveAttribute('aria-pressed', 'true');
+    expect(mask.querySelectorAll('rect[fill="black"]')).toHaveLength(2);
     expect(terminal).not.toHaveAttribute('data-tinted');
     expect(container.querySelector('style')!.textContent).toContain('data-terminal-hover-overlay');
+  });
+  it('keeps every bulb opening clear when several connectors share a side', () => {
+    const multi: DiagramFlowGraph = {
+      nodes: [{ id: 'source', title: 'Source', position: { x: 0, y: 200 }, height: 220 }, ...[0, 1, 2].map(i => ({ id: `target-${i}`, title: `Target ${i}`, position: { x: 400, y: i * 200 } }))],
+      connections: [0, 1, 2].map(i => ({ id: `edge-${i}`, sourceId: 'source', targetId: `target-${i}`, outcome: 'success' as const, fromSide: 'right' as const })),
+    };
+    const { container } = render(<DiagramFlow graph={multi} onChange={vi.fn()} />);
+    const node = container.querySelector<HTMLElement>('[data-diagram-node="source"]')!;
+    const notches = container.querySelectorAll('mask')[0].querySelectorAll('rect[fill="black"]');
+    expect(notches).toHaveLength(3);
+    for (const notch of notches) { expect(notch).toHaveAttribute('width', '3'); expect(notch).toHaveAttribute('height', '10'); }
+    fireEvent.pointerEnter(node);
+    fireEvent.click(node);
+    const terminals = container.querySelectorAll('[data-diagram-terminal-node="source"]');
+    expect(terminals).toHaveLength(3);
+    for (const terminal of terminals) { expect(terminal).toHaveAttribute('data-hovered', 'true'); expect(terminal).toHaveAttribute('data-active', 'true'); }
+  });
+  it('draws bulb rims as arcs using the node outline color and width', () => {
+    const { container } = render(<DiagramFlow graph={graph} onChange={vi.fn()} />);
+    const node = container.querySelector<HTMLElement>('[data-diagram-node="b"]')!;
+    node.style.outlineStyle = 'solid'; node.style.outlineWidth = '2px'; node.style.outlineColor = 'rgb(12, 34, 56)';
+    fireEvent.pointerEnter(node);
+    const rims = container.querySelectorAll<SVGPathElement>('[data-diagram-terminal-rim-node="b"]');
+    expect(rims).toHaveLength(2);
+    for (const rim of rims) {
+      expect(rim.getAttribute('d')).toMatch(/^M .* L .* A 6 5 .* L /);
+      expect(rim.style.stroke).toBe('rgb(12, 34, 56)');
+      expect(rim.style.strokeWidth).toBe('2');
+    }
   });
   it('routes a straight connection between top-aligned nodes with different heights', () => {
     const uneven: DiagramFlowGraph = { nodes: [{ id: 'a', title: 'A', position: { x: 0, y: 0 }, height: 80 }, { id: 'b', title: 'B', position: { x: 260, y: 0 }, height: 100 }], connections: [{ id: 'ab', sourceId: 'a', targetId: 'b', outcome: 'success' }] };

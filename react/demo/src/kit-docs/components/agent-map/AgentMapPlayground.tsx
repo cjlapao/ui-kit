@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AgentMap, AiRobot, EmptyState } from "@cjlapao/ui-kit";
 import type {
   AgentMapAgent,
+  AgentMapProps,
   AgentMapLoaderType,
   AgentMapProject,
   AiRobotVariant,
@@ -111,8 +112,7 @@ const MEASURED_WIDTH = 720;
       if (box.width > 0) return box;
       const classes = this.getAttribute("class") ?? "";
       const isMainCard =
-        classes.includes(CLASSES.panel) &&
-        !classes.includes(CLASSES.details) &&
+        (classes.includes(CLASSES.root) || (classes.includes(CLASSES.panel) && !classes.includes(CLASSES.details))) &&
         !!this.closest(`[data-stage="${STAGE_CLASS}"]`);
       if (!isMainCard) return box;
       return {
@@ -162,6 +162,9 @@ const Board = ({ state }: PlaygroundPreviewProps) => {
     zoomable: zoomableOf(state),
     fullHeight: fullHeightOf(state),
     fullWidth: fullWidthOf(state),
+    inspectorWidth: typeof state.inspectorWidth === "number" ? state.inspectorWidth : 280,
+    inspectorResizable: state.inspectorResizable === true,
+    inspectorPadding: (typeof state.inspectorPadding === "string" ? state.inspectorPadding : "auto") as AgentMapProps["inspectorPadding"],
     narrowBelow: narrowBelowOf(state),
     inspectorMinMainWidth: minMainWidthOf(state),
     inspectorStackBelow: stackBelow,

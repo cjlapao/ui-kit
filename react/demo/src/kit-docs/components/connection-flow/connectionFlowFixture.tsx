@@ -241,9 +241,13 @@ export function flowFactsOf(root: Element | null): FlowFacts {
   const cards = Array.from(flow.querySelectorAll(SELECTORS.card));
   const outer = flow.firstElementChild;
   const heading = flow.querySelector(SELECTORS.heading);
-  // The header sits above the canvas, so the first bar in the tree is its own
-  // — and with no header there is no header bar to read.
-  const bar = textOf(heading) ? flow.querySelector(SELECTORS.progressbar) : null;
+  // A card's own rows carry bars too, so the header's figure is the one bar in
+  // the tree that is not inside a card — and with no header there is none.
+  const bar = textOf(heading)
+    ? Array.from(flow.querySelectorAll(SELECTORS.progressbar)).find(
+        (node) => !node.closest(SELECTORS.card),
+      ) ?? null
+    : null;
   const readout = flow.querySelector(SELECTORS.zoomReadout);
   const live = flow.querySelector(SELECTORS.status);
   const skeleton = flow.querySelector(SELECTORS.skeleton);
@@ -329,9 +333,11 @@ export const FLOW_TABLES: PropDoc[][] = [
     { name: "raisedSurface", type: "boolean", default: "false", description: "Forwards to the body `Panel`, which takes at least the first nested-panels depth step so a tinted card stays visible on a matching background. The panel’s padding is not a prop: it is fixed at `none`, because the canvas needs the full width." },
     { name: "edgeStyle", type: "ConnectionFlowEdgeStyle", default: '"orthogonal"', description: "`orthogonal` rounds corners by a fixed radius, `curved` rounds them as far as the segments allow, `straight` mitres them. Routing is the same in all three — this is only how the corners are drawn." },
     { name: "ringSize", type: "ConnectionFlowRingSize", default: '"md"', description: "The bulge a card’s border takes around a connector: the shared control scale, plus `fit`, which leaves the border straight and draws the core dot alone." },
+    { name: "maxVisibleItems", type: "number", default: "2", description: "How many of a card’s rows show before the rest fold behind the “show more” button. A card’s own `maxItems` answers first; expanding re-measures the card and re-routes its edges." },
+    { name: "itemProgress", type: "ConnectionFlowItemProgress", default: '"bar"', description: "How a row that is part-way through says so across the whole graph: a `bar` under its text, or a `spinner` in place of its glyph. A card’s `itemProgress` answers first, an item’s own `progressType` before both." },
     { name: "flowState", type: "ConnectionState", default: '"flowing"', description: "The fallback for every edge — `flowing` animates, `stopped` is a solid traversed line, `disabled` is a dashed one not yet reached. Only consulted when `autoState` is off; a card’s own `connector.state` wins over both." },
     { name: "autoState", type: "boolean", default: "false", description: "Derive edge life from the cards instead: a non-neutral source feeding an active target flows, one feeding an idle target is stopped, a neutral source is disabled. It also infers a skipped column from tone." },
-    { name: "animated", type: "boolean", default: "true", description: "Whether travelling dots move at all, and whether the header bar shimmers. The one prop that has to be true for a dot to exist — `layoutIsAnimated` is this value and nothing else." },
+    { name: "animated", type: "boolean", default: "true", description: "Whether dots travel at all, and whether the header’s bar shimmers. Whether the layout asks for animation is a separate question: `layoutIsAnimated` reads the edges’ own `animated` flags and whether any card is active, not this prop." },
     { name: "dotSpeed", type: "number", default: "120", description: "Pixels per second, one speed for the whole graph: flight time comes from each route’s own length, so a short hop and a long bypass keep pace together." },
     { name: "dotInterval", type: "number", default: "700", description: "Milliseconds between one dot leaving a source and the next, taking its outgoing edges in turn so a fan reads as one source feeding its targets." },
     { name: "progressType", type: "ConnectionFlowProgressType", default: '"bar"', description: "The header’s completion indicator. A bar needs a completion figure; a spinner is drawn only below 100%, and at 100% it becomes the icon again." },
@@ -346,11 +352,17 @@ export const FLOW_TABLES: PropDoc[][] = [
     { name: "activeNodeIds", type: "readonly string[]", description: "Which cards are active, overriding `active: true` and `status: 'running'` — including cards nested inside a chained grid." },
     { name: "followPadding", type: "number", default: "40", description: "Css pixels of room kept around the active cards’ combined bounds." },
     { name: "followDuration", type: "number", default: "400", description: "Milliseconds of camera easing. Ignored when reduced motion is asked for or `animated` is false, both of which snap instead." },
-    { name: "minZoom / maxZoom", type: "number / number", default: "0.25 / 2", description: "Zoom bounds as scale factors, 1 being 100%. Nothing checks that the floor is under the ceiling; a `minZoom` above `maxZoom` gives a wheel that zooms in and out at the same scale, and leaves both arrow buttons disabled at once." },
+    { name: "minZoom", type: "number", default: "0.25", description: "The lowest scale the camera may reach, 1 being 100%. The button that would go under it renders disabled." },
+    { name: "maxZoom", type: "number", default: "2", description: "The highest scale it may reach. Nothing checks that the floor sits under the ceiling: a `minZoom` above `maxZoom` leaves a wheel that holds one scale and both zoom buttons disabled at once." },
     { name: "height", type: "number | string", default: "320", description: "The viewport’s height, in px or as a css height. The drawing is sized to the graph and scrolled to it, so this is the frame, never the content." },
-    { name: "title / subtitle / eyebrow / icon", type: "ReactNode", description: "The flow’s own header, drawn above the panel’s body rather than by the panel — a panel header has no icon chip and no progress. `icon` takes a registry name or any node." },
+    { name: "eyebrow", type: "ReactNode", description: "The small line above the heading. Any one of these four, or a `progressType` other than `none`, is what lets the header exist at all." },
+    { name: "title", type: "ReactNode", description: "The heading, drawn as an <h3> — the only heading the flow owns." },
+    { name: "subtitle", type: "ReactNode", description: "The quiet line under the heading." },
+    { name: "icon", type: "IconName | ReactNode", description: "A registry name or any node, in a chip the header draws itself: a panel header has neither icon chip nor progress." },
     { name: "iconCorner", type: "SurfaceCorner", default: '"rounded-md"', description: "The icon chip’s corners. A spinner takes the same slot and gets no chip behind it, so a filled square does not read as a second ring." },
-    { name: "tag / tagTone / tagVariant", type: "ReactNode / TrueColor / PillVariant", default: "— / `tone` / \"soft\"", description: "The pill at the right of the header. Only a string becomes a `Pill`; any other node is drawn as it is." },
+    { name: "tag", type: "ReactNode", description: "The pill at the right of the header. Only a string becomes a `Pill`; any other node is drawn as it arrives." },
+    { name: "tagTone", type: "TrueColor", default: "the flow’s `tone`", description: "The pill’s colour, which follows the surface it sits on until the application says otherwise." },
+    { name: "tagVariant", type: "PillVariant", default: '"soft"', description: "The pill’s own surface, from the same scale every other `Pill` in the kit takes." },
     { name: "showHeader", type: "boolean", default: "true", description: "Whether a header may be drawn. It is still drawn only when there is something to draw — an eyebrow, a title, a subtitle, an icon, a tag, or a progress indicator that is not `none`." },
     { name: "loading", type: "boolean", default: "false", description: "Replaces the canvas with a loading treatment. The graph’s own buttons, cards and lines disappear with it, so nothing on the canvas is reachable while it is on; the header stays." },
     { name: "loaderType", type: "ConnectionFlowLoader", default: '"skeleton"', description: "Which loading treatment. Only `skeleton` keeps the frame’s shape — it paints the real topology as placeholder cards, `aria-hidden`, so the layout does not jump when the graph arrives." },
@@ -367,14 +379,15 @@ export const FLOW_TABLES: PropDoc[][] = [
     { name: "onConnectionRemove", type: "(connection) => void", description: "Delete or Backspace on a focused line. A request only — the line stays until the application drops it from `connections`." },
     { name: "onNodeCreate", type: "(ghostId, placement) => void", description: "A draft’s release into empty space. Keep the id: supplying a real node with it resolves the ghost." },
     { name: "onConnect", type: "(request) => void", description: "A line dropped on an existing card — source, target and both sides. Self-links, duplicate directed pairs and disabled cards are refused before you are asked." },
-    { name: "spinnerVariant", type: "—", description: "Not a prop of this component. The header’s spinner and the loader’s are both `ProgressSpinner` with their size and colour chosen for them; only `ariaLabel` differs, and only the loader’s is given one." },
   ],
 
   /* 2 — a card. */
   [
     { name: "id", type: "string", description: "Required, and unique across the whole graph — children and chained rows included." },
     { name: "gridPosition", type: "{ column: number; row: number }", description: "A logical cell for top-level cards, signed, so a new card may go above or to the left. Placing a card never links it: an editor supplies the connection." },
-    { name: "title / subtitle / description", type: "string", description: "The card’s text. The application’s own words, in the application’s own language." },
+    { name: "title", type: "string", description: "The card’s heading. The application’s own words, in the application’s own language — the kit ships none here." },
+    { name: "subtitle", type: "string", description: "The line beneath the heading, in the muted colour of the surface the card sits on." },
+    { name: "description", type: "string", description: "Longer text in the card’s body. Nothing truncates it; a `maxHeight` is what caps it." },
     { name: "icon", type: "string", description: "A registry icon name — a name, not a node, because the canvas paints it." },
     { name: "status", type: "ConnectionFlowStatus", description: "`succeeded`, `running`, `failed`, `pending` or `skipped`. It picks the tone from `STATUS_TONE` and, with no `icon`, the glyph from `STATUS_ICON`, and it implies `active` for `running` and `skipped` for `skipped` — stated once rather than three times." },
     { name: "tone", type: "TrueColor", description: "Wins over whatever `status` would have chosen, so a status stays a default rather than a cage. A neutral tone is what makes an edge read as not-yet-reached under `autoState`." },
@@ -404,27 +417,31 @@ export const FLOW_TABLES: PropDoc[][] = [
   /* 3 — a row inside a card. */
   [
     { name: "id", type: "string", description: "Required. A row inside one card — never a graph endpoint, and never an edge’s target." },
-    { name: "title", type: "string", description: "Required." },
-    { name: "subtitle", type: "string", description: "A short supporting line." },
+    { name: "title", type: "string", description: "Required. The row’s own line of text, drawn beside its glyph and above its bar." },
+    { name: "subtitle", type: "string", description: "A short second line under the row’s title, in the muted tone of the card it sits in." },
     { name: "icon", type: "string", description: "A registry name. A spinner takes this very slot while the row is running, so the slot never empties and the row never shifts sideways." },
     { name: "status", type: "ConnectionFlowStatus", description: "The row’s tone and, with no `icon`, its glyph — the same two jobs it does on a card." },
     { name: "tone", type: "TrueColor", description: "Overrides the status’s tone." },
-    { name: "progress", type: "number", description: "0–1." },
+    { name: "progress", type: "number", description: "0 to 1. With the row’s progress drawn as a `bar` it fills the track; as a `spinner` it stops spinning at 1 and the glyph returns." },
     { name: "progressType", type: '"none" | "bar" | "spinner"', description: "Where this row’s progress is drawn. Falls back to the card’s `itemProgress`, then to the flow’s." },
   ],
 
   /* 4 — an explicit connection. */
   [
     { name: "id", type: "string", description: "Required and stable: it is the key React holds, the selection id and the edge’s identity in the layout. A missing id, a duplicate, a self-link or a duplicate directed pair is ignored." },
-    { name: "fromId / toId", type: "string", description: "Required endpoints. An id that names no card drops the connection." },
-    { name: "fromSide / toSide", type: '"top" | "right" | "bottom" | "left"', default: "chosen for you", description: "Preferred sides. They are preferences: the allocator swings to a neighbouring side when the wanted one is full, and a full side spills onto the nearest available adjacent side." },
+    { name: "fromId", type: "string", description: "The card the line leaves. An id that names no card drops the connection, as does a self-link or a repeated pair." },
+    { name: "toId", type: "string", description: "The card it arrives at. The same rule, and the same silence: no card, no line." },
+    { name: "fromSide", type: '"top" | "right" | "bottom" | "left"', default: "chosen for you", description: "The side to leave from — a preference, not an order. The allocator swings to a neighbouring side when the wanted one is full." },
+    { name: "toSide", type: '"top" | "right" | "bottom" | "left"', default: "chosen for you", description: "The side to arrive at. A full side spills onto the nearest available adjacent one, which is how a fan of four still fits." },
     { name: "tone", type: "TrueColor", default: "the source card’s tone", description: "The colour of the whole line and its terminals. It never recolours either card." },
-    { name: "sourceTone / targetTone", type: "TrueColor", default: "`tone`, then the source card’s tone", description: "Override the two ends individually — the way a success and a failure leave one card in different colours." },
+    { name: "sourceTone", type: "TrueColor", default: "the line’s `tone`", description: "The colour of the end leaving the card, on its own." },
+    { name: "targetTone", type: "TrueColor", default: "the line’s `tone`", description: "The colour of the end arriving — the way a success and a failure leave one card in different colours." },
     { name: "label", type: "string", description: "The caption along the route. It wraps inside its own corridor, reserves that space in the routing, and is counted in the fit bounds." },
     { name: "state", type: "ConnectionState", description: "This line’s own state, winning over the flow’s fallback and over `autoState` alike." },
     { name: "animated", type: "boolean", description: "Whether this line’s dots travel. The component’s own `animated` has to agree — it is the one switch that makes a dot exist." },
     { name: "animateCompleted", type: "boolean", default: "false", description: "Draw travelling dots on a `stopped` line too, so finished work can keep moving." },
-    { name: "ringSize / edgeStyle", type: "ConnectionFlowRingSize / ConnectionFlowEdgeStyle", default: "the flow’s", description: "Per-line overrides of the same two knobs, threaded straight to the router." },
+    { name: "ringSize", type: "ConnectionFlowRingSize", default: "the flow’s", description: "The bulge at this line’s ends, decided for this line alone and threaded straight to the router." },
+    { name: "edgeStyle", type: "ConnectionFlowEdgeStyle", default: "the flow’s", description: "The corner treatment of this line alone: one line may mitre while its neighbour rounds." },
     { name: "type", type: "string", description: "A free-text category — success, failure, condition, anything. It goes into the line’s accessible name and into your callbacks; the kit reads no meaning from it." },
     { name: "description", type: "string", description: "Supporting text, published as the line’s `aria-describedby` when it is focusable in edit mode." },
     { name: "data", type: "unknown", description: "Your condition or rule model, returned unchanged. The kit never executes it." },
@@ -438,9 +455,12 @@ export const FLOW_TABLES: PropDoc[][] = [
     { name: "tone", type: "TrueColor", default: "emerald for success, rose for failure", description: "The colour of the outcome edge, from the same `STATUS_TONE` table a status uses." },
     { name: "label", type: "string", description: "The caption along the edge. There is no default text — the kit ships no strings here." },
     { name: "connector.state", type: "ConnectionState", description: "The edge leading into this card, stated rather than derived. Highest precedence of all three sources of an edge’s state." },
-    { name: "connector.animated / animateCompleted", type: "boolean", description: "Whether its dots travel, and whether they travel on a completed line too." },
-    { name: "connector.ringSize / edgeStyle", type: "scale / corner treatment", description: "The bulge at its ends and the shape of its corners." },
-    { name: "connector.sourceTone / targetTone", type: "TrueColor", description: "The two ends, individually." },
+    { name: "connector.animated", type: "boolean", description: "Whether dots travel along the edge leading in. The component’s own `animated` has to agree." },
+    { name: "connector.animateCompleted", type: "boolean", description: "Whether they travel when that edge is `stopped` — finished work that keeps moving." },
+    { name: "connector.ringSize", type: "ConnectionFlowRingSize", description: "The bulge at the ends of the edge leading in." },
+    { name: "connector.edgeStyle", type: "ConnectionFlowEdgeStyle", description: "The shape of that edge’s corners." },
+    { name: "connector.sourceTone", type: "TrueColor", description: "The end that leaves, on its own." },
+    { name: "connector.targetTone", type: "TrueColor", description: "The end that arrives, on its own — how a rose retry can enter a neutral card." },
     { name: "connector.label", type: "string", description: "A caption for the incoming edge — how the CI story names its own gates." },
   ],
 
@@ -449,7 +469,8 @@ export const FLOW_TABLES: PropDoc[][] = [
     { name: "pauseFollowing()", type: "() => void", description: "Stops the camera now. Under controlled `followMode` the application has to accept the `paused` mode `onFollowModeChange` reports, or the next follow resumes it anyway." },
     { name: "resumeFollowing()", type: "() => void", description: "Frames the active cards again. With no active card, following holds the current view rather than moving it." },
     { name: "dismissGhost(ghostId)", type: "(string) => void", description: "Removes an unresolved draft — a canceled configuration form, say. Real nodes are never deleted by this; only the application’s state holds those." },
-    { name: "zoomIn() / zoomOut()", type: "() => void", description: "A step of the scale, inside the bounds." },
+    { name: "zoomIn()", type: "() => void", description: "One step up in scale, inside the bounds — the same step the canvas button takes." },
+    { name: "zoomOut()", type: "() => void", description: "One step down, and no further than `minZoom` allows." },
     { name: "fit()", type: "() => void", description: "Frames the drawing to the viewport, ghosts and caption bounds included, and counts as a manual navigation: it pauses following." },
     { name: "setZoom(value)", type: "(number) => void", description: "A bounded scale; 1 is 100%. A follow that ends with the scale still off its target re-fits once, then stops." },
   ],

@@ -1,7 +1,8 @@
-import type { SurfaceTone, ButtonVariant, ButtonWeight } from "../../theme/Theme";
+import type { SurfaceTone, ButtonVariant, ButtonWeight, SurfacePadding } from "../../theme/Theme";
 import type { PanelProps } from "../Panel";
 import type { TrueColor } from "../../theme/Theme";
 import type { GridBackgroundProps } from "../GridBackground";
+import type { InspectorSizingProps } from "../internal/InspectorResize";
 
 export interface NetworkGraphNode {
   id: string;
@@ -48,7 +49,7 @@ export interface NetworkGraphInspectorHelpers {
   /** Clear the selection, closing the inspector. */
   close: () => void;
 }
-export interface NetworkGraphProps extends Pick<
+export interface NetworkGraphProps extends InspectorSizingProps, Pick<
   PanelProps,
   | "variant"
   | "tone"
@@ -91,8 +92,13 @@ export interface NetworkGraphProps extends Pick<
   inspectorVariant?: "auto" | NonNullable<PanelProps["variant"]>;
   /** Inspector Panel tone; auto follows the graph tone. Default: auto. */
   inspectorTone?: "auto" | SurfaceTone;
-  /** Inspector column width in CSS pixels, when alongside the graph. Default: 280. */
-  inspectorWidth?: number;
+  /**
+   * Inset of the inspector's pinned header and footer, and its body's
+   * vertical padding — the body content itself stays flush with the panel's
+   * left and right edges. `"auto"` uses the surface padding default ("sm").
+   * @default "auto"
+   */
+  inspectorPadding?: SurfacePadding | "auto";
   /**
    * The main (graph) column's floor and the sole contributor to the stack
    * breakpoint, measured on the component itself (the width the graph gets
@@ -110,9 +116,9 @@ export interface NetworkGraphProps extends Pick<
   inspectorStackBelow?: number;
   /** Eyebrow label above the selected node's name. Uses the kit "Inspector" string by default. */
   inspectorTitle?: React.ReactNode;
-  /** Variant for the built-in inspector buttons. Default: "solid". */
+  /** Variant for the built-in inspector header buttons. Default: "ghost". */
   inspectorButtonVariant?: ButtonVariant;
-  /** Colour for the built-in inspector buttons. Default: "slate". */
+  /** Colour for the built-in inspector header buttons. Default: "neutral". */
   inspectorButtonTone?: TrueColor;
   /** Weight for the built-in inspector buttons. */
   inspectorButtonWeight?: ButtonWeight;
@@ -121,11 +127,16 @@ export interface NetworkGraphProps extends Pick<
     node: NetworkGraphNode,
     info: NetworkGraphSelectionInfo,
   ) => React.ReactNode;
-  /** Replace the built-in "Center on node" / "Close" footer buttons. */
+  /** Provide custom inspector footer actions; header actions remain available. */
   renderInspectorActions?: (
     node: NetworkGraphNode,
     info: NetworkGraphSelectionInfo,
     helpers: NetworkGraphInspectorHelpers,
+  ) => React.ReactNode;
+  /** Extra actions rendered in the inspector header, before the center/close cluster. */
+  renderInspectorHeaderExtra?: (
+    node: NetworkGraphNode,
+    info: NetworkGraphSelectionInfo,
   ) => React.ReactNode;
   showLabels?: boolean;
   showControls?: boolean;

@@ -63,9 +63,9 @@ export const CLASSES = {
   mapSkeleton: "kit-knowledge-map-skeleton",
   relationships: "kit-knowledge-relationships",
   detail: "kit-memory-detail",
-  detailEyebrow: "kit-memory-detail-eyebrow",
+  detailEyebrow: "cj-inspector-dock__eyebrow",
   detailBody: "kit-memory-detail-body",
-  detailScroll: "kit-memory-detail-scroll",
+  detailScroll: "cj-inspector-dock__body",
   meta: "kit-memory-meta",
   sources: "kit-memory-sources",
   usage: "kit-memory-usage",
@@ -476,17 +476,63 @@ export const mapHeightOf = (state: PlaygroundState): number =>
 export const gridOffOf = (state: PlaygroundState): boolean =>
   (pickOf(state, "gridPattern") ?? "dots") === "none";
 
-/** The map's lattice, resolved the way the prop is documented: an override
- * object holding only what the reader actually changed, or `undefined` when the
- * kit's own lattice should stand. */
+/** What `KnowledgeMap.tsx:337` hands `GridBackground` itself. The lattice
+ * controls open on these values, and only a change from them earns a line in
+ * the object — or in the Code view. */
+const LATTICE = { size: 32, dotSize: 1.5, opacityPct: 35, fade: "radial", fadeStart: 15 } as const;
+
+export const gridSizeOf = (state: PlaygroundState): number =>
+  numOf(state, "gridSize") ?? LATTICE.size;
+export const gridDotSizeOf = (state: PlaygroundState): number =>
+  numOf(state, "gridDotSize") ?? LATTICE.dotSize;
+export const gridOpacityPctOf = (state: PlaygroundState): number =>
+  numOf(state, "gridOpacity") ?? LATTICE.opacityPct;
+export const gridFadeOf = (state: PlaygroundState): "none" | "radial" | "vertical" => {
+  const fade = pickOf(state, "gridFade");
+  return fade === "none" || fade === "vertical" ? fade : "radial";
+};
+export const gridFadeStartOf = (state: PlaygroundState): number =>
+  numOf(state, "gridFadeStart") ?? LATTICE.fadeStart;
+
+/** The lattice overrides, resolved the way the prop is documented: an object
+ * holding only what the reader actually changed, or `undefined` when the kit's
+ * own lattice should stand. The dot keys belong to the dots — a lines lattice
+ * ignores `dotSize` and `shimmer` — and the fade start belongs to a fade that
+ * exists, so a hidden lever never leaves a member behind. `pattern` and `fade`
+ * only ever appear when they leave the component's own `"dots"` / `"radial"`. */
+export type KnowledgeGridSettings = {
+  pattern?: "grid";
+  size?: number;
+  dotSize?: number;
+  shimmer?: boolean;
+  opacity?: number;
+  fade?: "none" | "vertical";
+  fadeStart?: number;
+};
+
 export const gridSettings = (
   state: PlaygroundState,
-): { pattern?: "dots" | "grid"; shimmer?: boolean } | undefined => {
+): KnowledgeGridSettings | undefined => {
   const pattern = pickOf(state, "gridPattern") ?? "dots";
   if (pattern === "none") return undefined;
-  const settings: { pattern?: "dots" | "grid"; shimmer?: boolean } = {};
-  if (pattern !== "dots") settings.pattern = pattern as "grid";
-  if (boolOf(state, "gridShimmer")) settings.shimmer = true;
+  const dots = pattern !== "grid";
+  const settings: KnowledgeGridSettings = {};
+  if (!dots) settings.pattern = "grid";
+  const size = gridSizeOf(state);
+  if (size !== LATTICE.size) settings.size = size;
+  if (dots) {
+    const dotSize = gridDotSizeOf(state);
+    if (dotSize !== LATTICE.dotSize) settings.dotSize = dotSize;
+    if (boolOf(state, "gridShimmer")) settings.shimmer = true;
+  }
+  const opacityPct = gridOpacityPctOf(state);
+  if (opacityPct !== LATTICE.opacityPct) settings.opacity = opacityPct / 100;
+  const fade = gridFadeOf(state);
+  if (fade !== LATTICE.fade) settings.fade = fade;
+  if (fade !== "none") {
+    const fadeStart = gridFadeStartOf(state);
+    if (fadeStart !== LATTICE.fadeStart) settings.fadeStart = fadeStart;
+  }
   return Object.keys(settings).length ? settings : undefined;
 };
 
@@ -781,15 +827,16 @@ export const EXPLORER_PROPS: PropRow[] = [
     type: "ReactNode",
     default: 'copy("inspector") — "Inspector"',
     description:
-      "The eyebrow above the selected record&rsquo;s title inside the detail card — a visible heading, not an `aria-label` (KnowledgeExplorer.tsx:125, MemoryDetail.tsx:24). `labels.inspector` changes the same line catalog-wide.",
+      "The heading above the selected record&rsquo;s title. The header can center the record in the built-in map or close the inspector. Centering from the library opens the map. `labels.inspector` changes the title catalog-wide.",
   },
   {
     name: "inspectorWidth",
     type: "number",
     default: "340",
     description:
-      "The detail column&rsquo;s width in CSS pixels, clamped to 180&ndash;480 (KnowledgeExplorer.tsx:10-12, 83, 130). It is written as `--kit-knowledge-inspector-width` and into the grid template; it never moves the dock/stack switch (KnowledgeExplorer.tsx:79-84).",
+      "Initial detail column width in CSS pixels, clamped to 180–900 by default. Drag its inner edge or use the keyboard to resize; width does not change the dock/stack breakpoint.",
   },
+  { name: "inspectorResizable / inspectorMinWidth / inspectorMaxWidth / onInspectorWidthChange", type: "boolean / number / number / (width: number) => void", default: "false / 180 / 900 / —", description: "Enable the resize handle, set its bounds and observe user changes. The handle appears while docked and supports arrow keys, Home and End." },
   {
     name: "inspectorMinMainWidth",
     type: "number",
@@ -816,7 +863,7 @@ export const EXPLORER_PROPS: PropRow[] = [
     type: 'SurfaceVariant | "auto" / SurfacePadding | "auto" / SurfaceCorner | "auto"',
     default: '"auto"',
     description:
-      "The other three inspector surface overrides, same rule: `&quot;auto&quot;` follows the view panel and any other value pins it (types.ts:405-409, KnowledgeExplorer.tsx:113-117, 125). `inspectorPadding` is the odd one — it is not the Panel inset, which the card pins to `&quot;none&quot;`, but the inner inset of the eyebrow and body (MemoryDetail.tsx:10, 16, 20).",
+      "The other three inspector surface overrides, same rule: `&quot;auto&quot;` follows the view panel and any other value pins it (types.ts:405-409, KnowledgeExplorer.tsx:113-117, 125). `inspectorPadding` is the odd one — it is not the Panel inset, which the dock pins to `&quot;none&quot;`, but the inner inset the pinned header, the pinned footer and the body&rsquo;s bottom wear; the scrolling body stays flush against the left and right edges whatever it is.",
   },
   {
     name: "library",
@@ -840,7 +887,7 @@ export const EXPLORER_PROPS: PropRow[] = [
     name: "renderRegion",
     type: "Partial<Record<KnowledgeRegion, (context: KnowledgeExplorerContext) => ReactNode>>",
     description:
-      "Replace an enabled region with your own markup. Library and map are replaced whole; `detail` is narrower — it owns only the body inside the detail shell, so the panel, the pinned eyebrow and the scroll area stay the shell&rsquo;s job and carry the inset around your content (types.ts:415-420).",
+      "Replace an enabled region with your own markup. Library and map are replaced whole; `detail` is narrower — it owns only the body inside the detail shell, so the panel, the pinned header and the scroll area stay the shell&rsquo;s job; your content sits flush with the left and right edges and the shell&rsquo;s inset closes over it from below (types.ts:415-420).",
   },
   {
     name: "actions",
@@ -965,7 +1012,7 @@ export const MAP_PROPS: PropRow[] = [
     type: 'boolean | Pick<GridBackgroundProps, "pattern" | "size" | "lineColor" | "dotSize" | "shimmer" | "opacity" | "fade" | "fadeStart">',
     default: "true",
     description:
-      "The decorative lattice behind the canvas. `false` hides it; an object overrides `GridBackground` — `pattern: &quot;grid&quot;` for lines, `shimmer: true` to animate the dots (dots only). It is decoration and never carries a selection state (KnowledgeMap.tsx:24, 336-337).",
+      "The decorative lattice behind the canvas. `false` hides it; an object overrides `GridBackground` — `pattern: &quot;grid&quot;` for lines, `size` for the lattice step, `dotSize` for the dot radius, `shimmer: true` to animate the dots (dots only), `opacity` for the whole layer, and `fade` with `fadeStart` for the edge mask. `lineColor` pins the hue over `gridTone`. It is decoration and never carries a selection state (KnowledgeMap.tsx:24, 336-337).",
   },
   {
     name: "gridTone",

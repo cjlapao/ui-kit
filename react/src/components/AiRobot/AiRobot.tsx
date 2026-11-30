@@ -5,12 +5,15 @@ import { Hex } from "./Hex";
 import { Io } from "./Io";
 import { Andy } from "./Andy";
 import { Spark } from "./Spark";
+import { NewRobots, type NewRobotIdentity } from "./NewRobots";
 import { getTrueColorTextClass, type ControlSize, type TrueColor } from "../../theme/Theme";
 
 export type AiRobotSize = ControlSize;
 export type AiRobotTone = TrueColor;
 export type AiRobotVariant = "outline" | "solid";
-export type AiRobotIdentity = "bop" | "bip" | "bit" | "hex" | "io" | "andy" | "spark";
+export type AiRobotIdentity = "bop" | "bip" | "bit" | "hex" | "io" | "andy" | "spark" | NewRobotIdentity;
+
+const NEW_ROBOTS: readonly string[] = ["pixel", "orbit", "nova", "echo", "dash", "mochi", "gizmo"];
 
 const SIZES: Record<AiRobotSize, number> = { xs: 32, sm: 48, md: 64, lg: 96, xl: 128 };
 
@@ -35,12 +38,19 @@ export interface AiRobotProps {
 export const AiRobot = memo(function AiRobot({ size = "md", tone = "neutral", identity = "bop", variant = "outline", paused = false, label, className, style }: AiRobotProps) {
   const safeSize = typeof size === "number" ? (Number.isFinite(size) && size > 0 ? size : SIZES.md) : (SIZES[size] ?? SIZES.md);
   const maskId = useId();
+  const isNewRobot = NEW_ROBOTS.includes(identity);
   return (
-    <svg viewBox={identity === "andy" ? "0 -77.5 1179 1179" : identity === "bit" ? "0 0 15 15" : (identity === "bip" || identity === "hex" || identity === "io" || identity === "spark") ? "0 0 24 24" : "0 0 64 64"} xmlns="http://www.w3.org/2000/svg" className={[getTrueColorTextClass(tone), className].filter(Boolean).join(" ")}
+    <svg viewBox={isNewRobot ? "0 0 32 32" : identity === "andy" ? "0 -77.5 1179 1179" : identity === "bit" ? "0 0 15 15" : (identity === "bip" || identity === "hex" || identity === "io" || identity === "spark") ? "0 0 24 24" : "0 0 64 64"} xmlns="http://www.w3.org/2000/svg" className={[getTrueColorTextClass(tone), className].filter(Boolean).join(" ")}
       role={label ? "img" : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : true}
       data-paused={paused ? "true" : undefined}
       style={{ display: "inline-block", width: safeSize, height: "auto", maxWidth: "100%", verticalAlign: "middle", ...style }}>
       <style>{`
+        @keyframes cj-ai-robot-orbit { to { transform: rotate(360deg); } }
+        @keyframes cj-ai-robot-mochi { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-.7px); } }
+        @keyframes cj-ai-robot-mochi-ear-left { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg); } }
+        @keyframes cj-ai-robot-mochi-ear-right { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(6deg); } }
+        @keyframes cj-ai-robot-scan { 0%, 100% { transform: translateX(-.6px); } 50% { transform: translateX(.6px); } }
+        @keyframes cj-ai-robot-echo-wave { 0%, 100% { transform: scaleY(.7); } 50% { transform: scaleY(1.3); } }
         @keyframes cj-ai-robot-wave { 0%, 100% { transform: scaleY(.82); } 50% { transform: scaleY(1.08); } }
         @keyframes cj-ai-robot-mouth { 0%, 100% { transform: scaleY(.55); } 50% { transform: scaleY(1); } }
         @keyframes cj-ai-robot-bit-mouth { 0%, 100% { transform: scaleX(.75); } 50% { transform: scaleX(1); } }
@@ -59,10 +69,16 @@ export const AiRobot = memo(function AiRobot({ size = "md", tone = "neutral", id
         .cj-ai-robot-spark-left { transform-origin: 6.8px 17.7px; }
         .cj-ai-robot-spark-right { transform-origin: 17.2px 17.7px; animation-direction: reverse; }
         .cj-ai-robot-spark-head { transform-box: view-box; transform-origin: 12px 10.5px; animation: cj-ai-robot-spark-head 4s ease-in-out infinite; }
-        [data-paused="true"] .cj-ai-robot-spark-head, [data-paused="true"] .cj-ai-robot-spark-left, [data-paused="true"] .cj-ai-robot-spark-right, [data-paused="true"] .cj-ai-robot-io-mouth, [data-paused="true"] .cj-ai-robot-bit-mouth, [data-paused="true"] .cj-ai-robot-antenna, [data-paused="true"] .cj-ai-robot-wave, [data-paused="true"] .cj-ai-robot-eyes, [data-paused="true"] .cj-ai-robot-bar { animation: none; }
-        @media (prefers-reduced-motion: reduce) { .cj-ai-robot-spark-head, .cj-ai-robot-spark-left, .cj-ai-robot-spark-right, .cj-ai-robot-io-mouth, .cj-ai-robot-bit-mouth, .cj-ai-robot-antenna, .cj-ai-robot-wave, .cj-ai-robot-eyes, .cj-ai-robot-bar { animation: none; } }
+        .cj-ai-robot-orbit { transform-box: view-box; transform-origin: 16px 16px; animation: cj-ai-robot-orbit 8s linear infinite; }
+        .cj-ai-robot-mochi { animation: cj-ai-robot-mochi 3s ease-in-out infinite; }
+        .cj-ai-robot-mochi-ear-left { transform-box: view-box; transform-origin: 7px 10.2px; animation: cj-ai-robot-mochi-ear-left 2.8s ease-in-out infinite; }
+        .cj-ai-robot-mochi-ear-right { transform-box: view-box; transform-origin: 25px 10.2px; animation: cj-ai-robot-mochi-ear-right 2.8s ease-in-out infinite; }
+        .cj-ai-robot-scan { animation: cj-ai-robot-scan 2.5s ease-in-out infinite; }
+        .cj-ai-robot-echo-wave { transform-box: view-box; transform-origin: 16px 4.2px; animation: cj-ai-robot-echo-wave 3s ease-in-out infinite; }
+        [data-paused="true"] .cj-ai-robot-mochi-ear-left, [data-paused="true"] .cj-ai-robot-mochi-ear-right, [data-paused="true"] .cj-ai-robot-echo-wave, [data-paused="true"] .cj-ai-robot-orbit, [data-paused="true"] .cj-ai-robot-mochi, [data-paused="true"] .cj-ai-robot-scan, [data-paused="true"] .cj-ai-robot-spark-head, [data-paused="true"] .cj-ai-robot-spark-left, [data-paused="true"] .cj-ai-robot-spark-right, [data-paused="true"] .cj-ai-robot-io-mouth, [data-paused="true"] .cj-ai-robot-bit-mouth, [data-paused="true"] .cj-ai-robot-antenna, [data-paused="true"] .cj-ai-robot-wave, [data-paused="true"] .cj-ai-robot-eyes, [data-paused="true"] .cj-ai-robot-bar { animation: none; }
+        @media (prefers-reduced-motion: reduce) { .cj-ai-robot-mochi-ear-left, .cj-ai-robot-mochi-ear-right, .cj-ai-robot-echo-wave, .cj-ai-robot-orbit, .cj-ai-robot-mochi, .cj-ai-robot-scan, .cj-ai-robot-spark-head, .cj-ai-robot-spark-left, .cj-ai-robot-spark-right, .cj-ai-robot-io-mouth, .cj-ai-robot-bit-mouth, .cj-ai-robot-antenna, .cj-ai-robot-wave, .cj-ai-robot-eyes, .cj-ai-robot-bar { animation: none; } }
       `}</style>
-      {identity === "spark" ? <Spark variant={variant} maskId={maskId} /> : identity === "andy" ? <Andy variant={variant} maskId={maskId} /> : identity === "io" ? <Io variant={variant} maskId={maskId} /> : identity === "hex" ? <Hex variant={variant} maskId={maskId} /> : identity === "bit" ? <Bit variant={variant} maskId={maskId} /> : identity === "bip" ? <Bip variant={variant} maskId={maskId} /> : <>
+      {isNewRobot ? <NewRobots identity={identity as NewRobotIdentity} variant={variant} maskId={maskId} /> : identity === "spark" ? <Spark variant={variant} maskId={maskId} /> : identity === "andy" ? <Andy variant={variant} maskId={maskId} /> : identity === "io" ? <Io variant={variant} maskId={maskId} /> : identity === "hex" ? <Hex variant={variant} maskId={maskId} /> : identity === "bit" ? <Bit variant={variant} maskId={maskId} /> : identity === "bip" ? <Bip variant={variant} maskId={maskId} /> : <>
       {variant === "solid" && <defs>
         <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
           <rect width="64" height="64" fill="white" />

@@ -138,6 +138,17 @@ export const stageCaption = (state: PlaygroundState): string => {
     );
   }
 
+  const trackBits: string[] = [];
+  const trackVariant = String(state.trackVariant ?? "subtle");
+  if (trackVariant !== "subtle") trackBits.push(`wears a ${trackVariant} track`);
+  const trackTone = passed(state, "trackTone");
+  if (trackTone) trackBits.push(`takes its accent from ${trackTone} rather than the card’s`);
+  if (state.trackBackground === false)
+    trackBits.push("has no track at all — the segments sit on the card itself");
+  if (trackBits.length > 0) {
+    parts.push(`The segmented selector ${trackBits.join(", ")}.`);
+  }
+
   if (isLocked(state)) {
     parts.push(
       flag(state, "disabled") && flag(state, "loading")
@@ -181,6 +192,6 @@ export const resetKeyOf = (state: PlaygroundState): string =>
     modesOf(state).join("+"),
   ].join(":");
 
-/** The subtitle the card composes when the app does not supply its own copy. */
-export const offersTabBar = (state: PlaygroundState): boolean =>
+/** Whether the segmented mode selector is on show: more than one kind offered. */
+export const offersSelector = (state: PlaygroundState): boolean =>
   modesOf(state).length > 1;

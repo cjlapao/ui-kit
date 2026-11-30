@@ -91,16 +91,14 @@
    cap (max-h-[inherit]) and scrolls for real. When docked the column is
    definitely high already, so the cap lifts and flex sizes frame and
    viewport identically (no dead-zone gap). All sections share this scroll. */
-.kit-memory-detail .kit-memory-detail-scroll { flex: 1 1 auto; min-height: 0; max-height: 26rem; }
+.kit-memory-detail .cj-inspector-dock__body { flex: 1 1 auto; min-height: 0; max-height: 26rem; }
 /* fullHeight: the host's stretched row is the definite height, so the same
    cap lifts as in the docked inspector — frame and viewport flex-fill the
    column beside a full-height map instead of leaving a dead-zone gap. */
-.kit-memory-detail--full-height .kit-memory-detail-scroll { max-height: none; }
+.kit-memory-detail--full-height .cj-inspector-dock__body { max-height: none; }
 /* The body takes the side and bottom insets; without a title it also takes
    the top inset. Remove ScrollArea's extra lane so the inset stays exact. */
-.kit-memory-detail-scroll [data-slot="scrollarea-content"] { padding-right: 0; }
 .kit-memory-detail-body { display: flex; flex-direction: column; gap: 1.2rem; }
-.kit-memory-detail-body--titled { padding-top: 0; }
 .kit-memory-detail h3 { font-size: 1.25rem; line-height: 1.4; letter-spacing: -.025em; }
 .kit-memory-detail section { padding-top: 1rem; border-top: 1px solid var(--knowledge-line); font-size: .8rem; }
 .kit-memory-content { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .87rem; line-height: 1.8; }
@@ -175,7 +173,7 @@
 .kit-knowledge-explorer-grid--inspector-open:not(.kit-knowledge-explorer-grid--stacked) .kit-knowledge-inspector .kit-memory-detail { flex: 1 1 auto; min-height: 0; }
 /* Docked: the column height is definite, so flex bounds the scroll area —
    the frame cap lifts and frame and viewport stay exactly the same size. */
-.kit-knowledge-explorer-grid--inspector-open:not(.kit-knowledge-explorer-grid--stacked) .kit-knowledge-inspector .kit-memory-detail-scroll { max-height: none; }
+.kit-knowledge-explorer-grid--inspector-open:not(.kit-knowledge-explorer-grid--stacked) .kit-knowledge-inspector .cj-inspector-dock__body { max-height: none; }
 /* fullHeight — NetworkGraph's contract: the explorer fills a parent with a
    defined height. The toolbar row keeps its size, the grid takes the rest,
    and the panel inside the view column stretches to it: library results

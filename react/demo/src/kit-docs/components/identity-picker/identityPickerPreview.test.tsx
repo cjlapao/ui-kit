@@ -222,12 +222,15 @@ const NAME = "name — the source for automatic initials";
 const MODES = "modes — the kinds the card is allowed to offer";
 const COMPACT = "compact — category beside search, fields inline";
 const VARIANT = "variant";
-const TONE = "tone — the card, and the tiles, chips, tabs and avatar on it";
+const TONE = "tone — the card, and the tiles, chips, selector segments and avatar on it";
 const SIZE = "size — the card’s own rung";
 const ICON_SIZE = "iconSize — the header avatar on a rung of its own";
 const PADDING = "padding — otherwise the card picks from compact";
 const CORNER = "corner — the avatar and the tiles follow it too";
 const RAISED = "raisedSurface — the card on a background of its own tint";
+const TRACK_VARIANT = "trackVariant — the segmented selector’s own surface";
+const TRACK_TONE = "trackTone — the selector’s accent, over the card’s";
+const TRACK_BG = "trackBackground — the selector’s track painted at all";
 const BARE = "bareImagePreview — an image sits as drawn, wash and hairline gone";
 const INPUT_TONE = "inputTone — what the nested fields focus in";
 const INPUT_FILL = "inputFillTone — the hue the nested fields are filled with";
@@ -246,10 +249,10 @@ describe("Identity Picker preview — one value, four surfaces", () => {
         (node.textContent ?? "").trim(),
       ),
     ).toContain("Choose an emoji, upload an image, or use monogram initials.");
-    const tabs = Array.from(stage(view).querySelectorAll('[role="tab"]')).map((node) =>
+    const segments = Array.from(stage(view).querySelectorAll('[role="radio"]')).map((node) =>
       (node.textContent ?? "").trim(),
     );
-    expect(tabs).toEqual(["Emoji picker", "Upload image", "Monogram"]);
+    expect(segments).toEqual(["Emoji picker", "Upload image", "Monogram"]);
   });
 
   it("names the avatar for the identity it carries", () => {
@@ -358,7 +361,7 @@ describe("Identity Picker preview — one value, four surfaces", () => {
     choose(view, KIND, "none");
     typeInto(view, NAME, "Grace Hopper");
     expect(avatarBox(view).getAttribute("aria-label")).toBe("Identity preview: GH");
-    fireEvent.click(within(stage(view)).getByRole("tab", { name: "Monogram" }));
+    fireEvent.click(within(stage(view)).getByRole("radio", { name: "Monogram" }));
     fireEvent.click(
       within(stage(view)).getByRole("button", { name: "Use automatic initials" }),
     );
@@ -428,11 +431,11 @@ describe("Identity Picker preview — one value, four surfaces", () => {
     expect(alert?.textContent).toContain("That identity is already taken.");
   });
 
-  it("drops the tab bar when only one kind is offered, and writes a shorter subtitle", () => {
+  it("drops the segmented selector when only one kind is offered, and writes a shorter subtitle", () => {
     const view = open();
     offer(view, "image", false);
     offer(view, "monogram", false);
-    expect(stage(view).querySelector('[role="tablist"]')).toBeNull();
+    expect(stage(view).querySelector('[role="radiogroup"]')).toBeNull();
     expect(
       Array.from(stage(view).querySelectorAll("p")).map((node) =>
         (node.textContent ?? "").trim(),
@@ -444,7 +447,7 @@ describe("Identity Picker preview — one value, four surfaces", () => {
   it("leaves only the header and Reset when nothing is offered", () => {
     const view = open();
     for (const mode of ["emoji", "image", "monogram"]) offer(view, mode, false);
-    expect(stage(view).querySelector('[role="tablist"]')).toBeNull();
+    expect(stage(view).querySelector('[role="radiogroup"]')).toBeNull();
     expect(stage(view).querySelector("input")).toBeNull();
     expect(within(stage(view)).getByRole("button", { name: "Reset" })).not.toBeNull();
     expect(caption(view)).toContain("no kind at all");
@@ -481,6 +484,27 @@ describe("Identity Picker preview — what the caption and the Code view say", (
     const view = open();
     pickSwatch(view, INPUT_TONE, "amber");
     expect(caption(view)).toContain("answer their own accents");
+  });
+
+  it("lets the segmented selector wear a surface, an accent, and no track at all", () => {
+    const view = open();
+    pickSwatch(view, TRACK_TONE, "rose");
+    const tinted = stage(view).querySelector('[role="radiogroup"]');
+    expect(tinted?.className).toContain("bg-rose-50/80");
+    expect(caption(view)).toContain("takes its accent from rose");
+    choose(view, TRACK_VARIANT, "glass");
+    const painted = stage(view).querySelector('[role="radiogroup"]');
+    expect(painted?.className).toContain("backdrop-blur-xl");
+    expect(caption(view)).toContain("wears a glass track");
+    flip(view, TRACK_BG);
+    const bare = stage(view).querySelector('[role="radiogroup"]');
+    expect(bare).not.toBeNull();
+    expect(bare?.className).not.toContain("bg-rose-50/80");
+    expect(caption(view)).toContain("has no track at all");
+    const code = showCode(view);
+    expect(code).toContain('trackVariant="glass"');
+    expect(code).toContain('trackTone="rose"');
+    expect(code).toContain("trackBackground={false}");
   });
 
   it("prints the card that is on the screen, down to the hoisted src", () => {
@@ -583,7 +607,7 @@ describe("Identity Picker examples", () => {
 
   it("offers what each card was told to offer, and no more", () => {
     const view = render(<OfferedModes />);
-    expect(within(view.container).getAllByRole("tablist")).toHaveLength(1);
+    expect(within(view.container).getAllByRole("radiogroup")).toHaveLength(1);
     const text = view.container.textContent ?? "";
     expect(text).toContain("Choose an emoji.");
     expect(text).toContain("Upload an image or use monogram initials.");

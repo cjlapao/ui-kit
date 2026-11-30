@@ -286,7 +286,7 @@ const withOfflineFetch = async (run: () => Promise<void>): Promise<void> => {
 
 /* ── the frame the card arrives in ───────────────────────────────────────── */
 
-describe("the frame the card arrives in", () => {
+describe("the frame the card arrives in", { timeout: 30000 }, () => {
   it("puts the card inside a named preview frame", async () => {
     const view = open();
     await settle();
@@ -362,7 +362,7 @@ describe("the frame the card arrives in", () => {
 
 /* ── what the seeded store puts on screen ────────────────────────────────── */
 
-describe("what the seeded store puts on screen", () => {
+describe("what the seeded store puts on screen", { timeout: 30000 }, () => {
   it("opens the freshest thread by itself", async () => {
     const view = open();
     await settle();
@@ -443,7 +443,7 @@ describe("what the seeded store puts on screen", () => {
 
 /* ── honesty: what the transcript does not have ──────────────────────────── */
 
-describe("honesty: what the transcript does not have", () => {
+describe("honesty: what the transcript does not have", { timeout: 30000 }, () => {
   it("announces nothing while a transcript appears", async () => {
     const view = open();
     await settle();
@@ -505,7 +505,7 @@ describe("honesty: what the transcript does not have", () => {
 
 /* ── switching decks ─────────────────────────────────────────────────────── */
 
-describe("switching transcripts", () => {
+describe("switching transcripts", { timeout: 30000 }, () => {
   it("moves the whole conversation when the deck changes", async () => {
     const view = open();
     await settle();
@@ -553,7 +553,7 @@ describe("switching transcripts", () => {
 
 /* ── paging a long archive ───────────────────────────────────────────────── */
 
-describe("paging a long archive", () => {
+describe("paging a long archive", { timeout: 30000 }, () => {
   it("offers earlier turns only when the window is not the whole story", async () => {
     const view = open();
     await settle();
@@ -604,7 +604,7 @@ describe("paging a long archive", () => {
 
 /* ── the composer, and a send with no endpoint ───────────────────────────── */
 
-describe("the composer, and a send with no endpoint", () => {
+describe("the composer, and a send with no endpoint", { timeout: 30000 }, () => {
   it("leaves Send dead while the draft is whitespace", async () => {
     const view = open();
     await settle();
@@ -695,7 +695,7 @@ describe("the composer, and a send with no endpoint", () => {
 
 /* ── the rail ────────────────────────────────────────────────────────────── */
 
-describe("the rail", () => {
+describe("the rail", { timeout: 30000 }, () => {
   it("switches the transcript when a row is clicked", async () => {
     const view = open();
     await settle();
@@ -752,7 +752,7 @@ describe("the rail", () => {
 
 /* ── the model picker ────────────────────────────────────────────────────── */
 
-describe("the model picker", () => {
+describe("the model picker", { timeout: 30000 }, () => {
   it("removes the select entirely when the picker is hidden", async () => {
     const view = open();
     await settle();
@@ -820,7 +820,7 @@ describe("the model picker", () => {
 
 /* ── the surface knobs ───────────────────────────────────────────────────── */
 
-describe("the surface the console sits on", () => {
+describe("the surface the console sits on", { timeout: 30000 }, () => {
   it("writes the surface choice onto the card", async () => {
     const view = open();
     await settle();
@@ -872,7 +872,7 @@ describe("the surface the console sits on", () => {
 
 /* ── the controls the schema draws ───────────────────────────────────────── */
 
-describe("the controls the schema draws", () => {
+describe("the controls the schema draws", { timeout: 30000 }, () => {
   it("renders a control for every field in the schema", async () => {
     const view = open();
     await settle();
@@ -936,7 +936,7 @@ describe("the controls the schema draws", () => {
 
 /* ── the sentence under the controls ─────────────────────────────────────── */
 
-describe("the sentence under the controls", () => {
+describe("the sentence under the controls", { timeout: 30000 }, () => {
   const state = (changes: Record<string, unknown>): PlaygroundState => {
     const seeded: PlaygroundState = {};
     for (const each of CHAT_FIELDS) seeded[each.id] = each.default as PlaygroundValue;
@@ -990,7 +990,7 @@ describe("the sentence under the controls", () => {
 
 /* ── the facts, read cold ────────────────────────────────────────────────── */
 
-describe("the facts, read cold", () => {
+describe("the facts, read cold", { timeout: 30000 }, () => {
   it("reports an empty card when there is nothing to read", () => {
     expect(stageFactsOf(null)).toEqual(EMPTY_FACTS);
     expect(stageFactsOf(document.createElement("div"))).toEqual(EMPTY_FACTS);

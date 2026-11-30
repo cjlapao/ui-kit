@@ -1,8 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { routeBetween, routePolyline, routeCrossings, type Box, type PortSide } from './router';
-import Panel, { type PanelProps } from '../Panel';
+import Panel, { SkeletonBar, type PanelProps } from '../Panel';
 import Button, { type ButtonVariant, type ButtonWeight } from '../Button';
+import { InspectorResizeHandle, useInspectorResize, type InspectorSizingProps } from '../internal/InspectorResize';
+import { InspectorDock } from '../internal/InspectorDock';
 import '../NetworkGraph/network-graph.css';
 import ScrollArea from '../ScrollArea';
 import GridBackground, { type GridBackgroundProps } from '../GridBackground';
@@ -12,7 +14,7 @@ import DiagramFlowControls from './DiagramFlowControls';
 import { placeDiagramCaptions } from './captions';
 import ConnectionFlowNodeBody from '../ConnectionFlow/ConnectionFlowNodeBody';
 import { DEFAULT_LAYOUT_OPTIONS, NODE_METRICS, dotTiming, measureNode, nodeTone, routeLength, type ConnectionFlowItemProgress, type ConnectionFlowNode, type ConnectionFlowProgressType, type LaidOutNode } from '../../connectionFlow';
-import { TRUE_COLORS, getSurfaceHoverTokens, type ControlSize, type SurfaceTone, type SurfaceVariant, type TrueColor } from '../../theme/Theme';
+import { DEFAULT_SURFACE_PADDING, TRUE_COLORS, getSurfaceHoverTokens, type ControlSize, type SurfacePadding, type SurfaceTone, type SurfaceVariant, type TrueColor } from '../../theme/Theme';
 import { useKitT } from '../../i18n';
 import { getTrueColorHex } from '../../theme/themeColors';
 import { contrastRatio } from '../../utils/colorMath';
@@ -41,7 +43,7 @@ export interface DiagramFlowConnectionInspectorHelpers {
   close: () => void;
 }
 
-export interface DiagramFlowProps extends Omit<PanelProps, 'children' | 'onChange' | 'onClick' | 'height' | 'size' | 'clickable' | 'scrollable'> {
+export interface DiagramFlowProps extends InspectorSizingProps, Omit<PanelProps, 'children' | 'onChange' | 'onClick' | 'height' | 'size' | 'clickable' | 'scrollable'> {
   graph: DiagramFlowGraph;
   onChange: (graph: DiagramFlowGraph, operation: DiagramFlowOperation) => void;
   onConnectionEdit?: (connection: DiagramFlowConnection) => void;
@@ -60,21 +62,27 @@ export interface DiagramFlowProps extends Omit<PanelProps, 'children' | 'onChang
   onNodeCreate?: (node: DiagramFlowNode, connection?: DiagramFlowConnection) => void;
   /** Show an inspector for selected nodes and, in edit mode, connections. @default false */
   inspector?: boolean;
+  /** Inspector header title. Defaults to the localized “Inspector” label. */
   inspectorTitle?: ReactNode;
-  /** Center the selected node when its inspector opens or selection changes. @default true */
+  /** Reveal the selected node when its inspector opens or selection changes. @default true */
   autoRevealSelected?: boolean;
-  /** Center the selection, or pan only enough to make it visible. @default true */
+  /** Center the selection, or pan only enough to make it visible. @default false */
   autoCenterSelected?: boolean;
   /** Fit the diagram when the inspector opens. @default false */
   autoFitOnInspector?: boolean;
-  /** Width of the inspector in pixels, clamped to 180–480. @default 280 */
-  inspectorWidth?: number;
   /** Default inspector stacking breakpoint. @default 320 */
   inspectorMinMainWidth?: number;
   /** Stack the inspector below the diagram under this width. @default 320 */
   inspectorStackBelow?: number;
   inspectorVariant?: 'auto' | NonNullable<PanelProps['variant']>;
   inspectorTone?: 'auto' | SurfaceTone;
+  /**
+   * Inset of the inspector's pinned header and footer, and its body's
+   * vertical padding — the body content itself stays flush with the panel's
+   * left and right edges. `"auto"` uses the surface padding default ("sm").
+   * @default "auto"
+   */
+  inspectorPadding?: SurfacePadding | 'auto';
   inspectorButtonVariant?: ButtonVariant;
   inspectorButtonTone?: TrueColor;
   inspectorButtonWeight?: ButtonWeight;
@@ -82,6 +90,8 @@ export interface DiagramFlowProps extends Omit<PanelProps, 'children' | 'onChang
   renderInspectorBody?: (node: DiagramFlowNode, helpers: DiagramFlowInspectorHelpers) => ReactNode;
   /** Replace the inspector's footer actions. */
   renderInspectorActions?: (node: DiagramFlowNode, helpers: DiagramFlowInspectorHelpers) => ReactNode;
+  /** Extra actions rendered in the inspector header, before the center/close cluster. */
+  renderInspectorHeaderExtra?: (selection: DiagramFlowNode | DiagramFlowConnection) => ReactNode;
   /** Explicit active nodes override node.active and status=running. */
   activeNodeIds?: readonly string[];
   /** Fit the diagram once when it first has a measurable viewport. @default false */
@@ -125,6 +135,42 @@ export interface DiagramFlowProps extends Omit<PanelProps, 'children' | 'onChang
   maxVisibleItems?: number;
 }
 const WIDTH = 180, HEIGHT = 76;
+// Panel selection and active-work rims extend 2px inward. Clear one extra
+// pixel for antialiasing so the rim joins the terminal instead of crossing it.
+const TERMINAL_NOTCH_DEPTH = 3;
+// Leave the ends of the 14px bulb underneath the node rim. Their small
+// overlap joins the two outlines even at fractional zoom and device scales.
+const TERMINAL_NOTCH_HALF_LENGTH = 5;
+/** An outward arc with short straight ends that overlap the node's rim. */
+function terminalArc(port: DiagramPort, inset: number): string {
+  const { x, y, side } = port;
+  if (side === 'right' || side === 'left') {
+    const edge = x + (side === 'right' ? -inset : inset);
+    return `M ${edge} ${y - 6} L ${edge} ${y - 5} A 6 5 0 0 ${side === 'right' ? 1 : 0} ${edge} ${y + 5} L ${edge} ${y + 6}`;
+  }
+  const edge = y + (side === 'bottom' ? -inset : inset);
+  return `M ${x - 6} ${edge} L ${x - 5} ${edge} A 5 6 0 0 ${side === 'bottom' ? 0 : 1} ${x + 5} ${edge} L ${x + 6} ${edge}`;
+}
+function DiagramSkeleton({ height, fullHeight }: { height: number; fullHeight: boolean }) {
+  return <div data-diagram-skeleton aria-hidden="true" className={`relative w-full overflow-hidden ${fullHeight ? 'flex-1 min-h-0' : ''}`} style={fullHeight ? undefined : { height }}>
+    <svg viewBox="0 0 800 400" preserveAspectRatio="xMidYMid slice" className="h-full w-full text-neutral-400 motion-safe:animate-pulse dark:text-neutral-500" fill="none">
+      <g stroke="currentColor" strokeOpacity=".25" strokeWidth="3"><path d="M230 124 H350" /><path d="M530 124 H600 Q615 124 615 140 V250 H690" /><path d="M440 185 V250" /></g>
+      <g fill="currentColor" fillOpacity=".12" stroke="currentColor" strokeOpacity=".25" strokeWidth="2">
+        <rect x="50" y="65" width="180" height="120" rx="15" /><rect x="350" y="65" width="180" height="120" rx="15" /><rect x="350" y="250" width="180" height="120" rx="15" /><rect x="690" y="190" width="180" height="120" rx="15" />
+      </g>
+      <g fill="currentColor" fillOpacity=".25"><rect x="70" y="90" width="105" height="10" rx="5" /><rect x="70" y="113" width="135" height="8" rx="4" /><rect x="70" y="145" width="128" height="7" rx="3.5" /><rect x="370" y="90" width="112" height="10" rx="5" /><rect x="370" y="113" width="135" height="8" rx="4" /><rect x="370" y="145" width="100" height="7" rx="3.5" /><rect x="370" y="275" width="98" height="10" rx="5" /><rect x="370" y="298" width="135" height="8" rx="4" /><rect x="370" y="330" width="112" height="7" rx="3.5" /><circle cx="230" cy="124" r="4" /><circle cx="350" cy="124" r="4" /><circle cx="440" cy="185" r="4" /><circle cx="440" cy="250" r="4" /></g>
+    </svg>
+    <div className="absolute bottom-3 right-3 flex gap-2 rounded-lg border border-neutral-200 bg-white/90 p-3 dark:border-neutral-700 dark:bg-neutral-900/90"><SkeletonBar width="12px" /><SkeletonBar width="12px" /><SkeletonBar width="28px" /><SkeletonBar width="12px" /></div>
+  </div>;
+}
+
+function DiagramInspectorSkeleton() {
+  return <div data-diagram-inspector-skeleton aria-hidden="true" className="flex h-full min-h-0 flex-1 flex-col gap-4 motion-safe:animate-pulse">
+    <SkeletonBar width="35%" /><SkeletonBar height="h-5" width="70%" />
+    <div className="grid gap-3 border-t border-neutral-300 pt-4 dark:border-neutral-700"><SkeletonBar width="80%" /><SkeletonBar width="65%" /><SkeletonBar width="75%" /></div>
+    <div className="mt-auto grid gap-2 border-t border-neutral-300 pt-4 dark:border-neutral-700"><SkeletonBar height="h-9" width="100%" /><SkeletonBar height="h-9" width="100%" /></div>
+  </div>;
+}
 const STATUS_KEYS = { pending: 'kit.diagramFlow.statusPending', running: 'kit.diagramFlow.statusRunning', succeeded: 'kit.diagramFlow.statusSucceeded', failed: 'kit.diagramFlow.statusFailed', skipped: 'kit.diagramFlow.statusSkipped' } as const;
 const SIDE_KEYS = { top: 'kit.diagramFlow.top', right: 'kit.diagramFlow.right', bottom: 'kit.diagramFlow.bottom', left: 'kit.diagramFlow.left' } as const;
 /** Convert the Panel's hover token into a CSS color for a terminal surface. */
@@ -173,15 +219,16 @@ function FlowDot({ edge, route, group, speed, interval, direction }: { edge: Dia
 type ConnectionGesture = { kind: 'create'; sourceId: string; outcome: DiagramFlowOutcome; side?: PortSide } | { kind: 'reconnect'; edgeId: string; endpoint: 'source' | 'target' };
 type PointerConnection = { gesture: ConnectionGesture; pointerId: number; x: number; y: number; startX: number; startY: number };
 
-export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNodeBody, onNodeClick, onConnectionClick, onConnect, onReconnect, onNodeCreate, activeNodeIds, fitOnLoad = false, followMode, defaultFollowMode = 'off', onFollowModeChange, inspector = false, inspectorTitle, autoRevealSelected = true, autoCenterSelected = true, autoFitOnInspector = false, inspectorWidth = 280, inspectorMinMainWidth = 320, inspectorStackBelow, inspectorVariant = 'auto', inspectorTone = 'auto', inspectorButtonVariant = 'solid', inspectorButtonTone = 'slate', inspectorButtonWeight, renderInspectorBody, renderInspectorActions, renderConnectionInspectorBody, renderConnectionInspectorActions, height = 560, fullHeight = false, gridSize = 20, grid = true, gridTone = 'auto', connectorStyle = 'bulb', connectorDirection = 'right', readOnly = true, autoCreate = true, nodePanelProps, animated = true, dotSpeed = 120, dotInterval = 700, size = 'md', progressType = 'bar', itemProgress = 'bar', maxVisibleItems = 2, className, style, variant = 'outlined', tone = 'none', padding = 'none', ...surfaceProps }: DiagramFlowProps) {
+export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNodeBody, onNodeClick, onConnectionClick, onConnect, onReconnect, onNodeCreate, activeNodeIds, fitOnLoad = false, followMode, defaultFollowMode = 'off', onFollowModeChange, inspector = false, inspectorTitle, autoRevealSelected = true, autoCenterSelected = false, autoFitOnInspector = false, inspectorWidth = 280, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth = 320, inspectorStackBelow, inspectorVariant = 'auto', inspectorTone = 'auto', inspectorPadding = 'auto', inspectorButtonVariant = 'solid', inspectorButtonTone = 'slate', inspectorButtonWeight, renderInspectorBody, renderInspectorActions, renderInspectorHeaderExtra, renderConnectionInspectorBody, renderConnectionInspectorActions, height = 560, fullHeight = false, loading = false, gridSize = 20, grid = true, gridTone = 'auto', connectorStyle = 'bulb', connectorDirection = 'right', readOnly = true, autoCreate = true, nodePanelProps, animated = true, dotSpeed = 120, dotInterval = 700, size = 'md', progressType = 'bar', itemProgress = 'bar', maxVisibleItems = 2, className, style, variant = 'outlined', tone = 'none', padding = 'none', ...surfaceProps }: DiagramFlowProps) {
   const t = useKitT();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const inspectorLayout = useRef<HTMLDivElement>(null);
   const [inspectorStacked, setInspectorStacked] = useState(false);
+  const inspectorResize = useInspectorResize({ inspectorWidth, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange }, 280, inspectorLayout);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
-  const showInspector = inspector || (!!selectedGroupId && !readOnly && !surfaceProps.disabled && !surfaceProps.loading);
+  const showInspector = inspector || (!!selectedGroupId && !readOnly && !surfaceProps.disabled && !loading);
   useEffect(() => {
     const element = inspectorLayout.current;
     if (!element || !showInspector) return;
@@ -206,7 +253,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     const observer = new ResizeObserver(measure);
     observer.observe(view);
     return () => observer.disconnect();
-  }, [surfaceProps.loading]);
+  }, [loading]);
   const sequence = useRef(0);
   const [internalFollow, setInternalFollow] = useState<DiagramFlowFollowMode>(defaultFollowMode);
   const follow = followMode ?? internalFollow;
@@ -228,6 +275,8 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const hoveredNode = useRef<string | null>(null);
+  const syncTerminalRims = useRef<(ids?: ReadonlySet<string>) => void>(() => {});
+  const rimAnimation = useRef<number | null>(null);
   const [connecting, setConnecting] = useState<ConnectionGesture | null>(null);
   const [connectionDrag, setConnectionDrag] = useState<PointerConnection | null>(null);
   const connectionDragRef = useRef<PointerConnection | null>(null);
@@ -250,12 +299,13 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
   const resize = useRef<{ id: string; pointerId: number; startX: number; startY: number; width: number; height: number } | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [notice, setNotice] = useState('');
-  const locked = !!surfaceProps.disabled || !!surfaceProps.loading;
+  const locked = !!surfaceProps.disabled || !!loading;
   const editDisabled = readOnly || locked;
   // Hover changes only decoration. Updating it directly avoids reconciling
   // every node and connector on pointer movement through a large diagram.
   const setHoveredNode = (id: string | null, force = false) => {
     if (!force && hoveredNode.current === id) return;
+    const affected = new Set([hoveredNode.current, id].filter((value): value is string => value !== null));
     hoveredNode.current = id;
     const activeDrag = connectionDragRef.current;
     canvas.current?.querySelectorAll<HTMLElement | SVGElement>('[data-diagram-terminal-node], [data-diagram-terminal-dot-node], [data-diagram-port-node]').forEach(element => {
@@ -271,10 +321,61 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
         element.style.pointerEvents = isHovered ? 'auto' : 'none';
       }
     });
+    syncTerminalRims.current(affected);
+    if (rimAnimation.current !== null) cancelAnimationFrame(rimAnimation.current);
+    const start = performance.now();
+    const followTransition = () => {
+      syncTerminalRims.current(affected);
+      rimAnimation.current = performance.now() - start < 240 ? requestAnimationFrame(followTransition) : null;
+    };
+    rimAnimation.current = requestAnimationFrame(followTransition);
+  };
+  syncTerminalRims.current = ids => {
+    const root = canvas.current;
+    if (!root) return;
+    const nodeElements = new Map(Array.from(root.querySelectorAll<HTMLElement>('[data-diagram-node]'), node => [node.dataset.diagramNode, node]));
+    const paints = new Map<HTMLElement, { color: string; width: number }>();
+    root.querySelectorAll<SVGPathElement>('[data-diagram-terminal-rim-node]').forEach(rim => {
+      if (ids && !ids.has(rim.dataset.diagramTerminalRimNode ?? '')) return;
+      const node = nodeElements.get(rim.dataset.diagramTerminalRimNode);
+      if (!node) return;
+      let paint = paints.get(node);
+      if (!paint) {
+        const styles = getComputedStyle(node);
+        const outlined = styles.outlineStyle !== 'none' && parseFloat(styles.outlineWidth) > 0;
+        const working = node.hasAttribute('data-diagram-active');
+        paint = { width: outlined ? parseFloat(styles.outlineWidth) : working ? 2 : parseFloat(styles.borderTopWidth) || 1, color: outlined ? styles.outlineColor : working ? (styles.getPropertyValue('--color-blue-500').trim() || '#3b82f6') : styles.borderTopColor };
+        paints.set(node, paint);
+      }
+      if (rim.style.stroke !== paint.color) rim.style.stroke = paint.color;
+      if (rim.style.strokeWidth !== String(paint.width)) rim.style.strokeWidth = String(paint.width);
+      const port = rim.dataset;
+      if (port.side && port.x && port.y) {
+        const d = terminalArc({ side: port.side as DiagramPort['side'], x: Number(port.x), y: Number(port.y) } as DiagramPort, paint.width / 2);
+        if (rim.getAttribute('d') !== d) rim.setAttribute('d', d);
+      }
+    });
   };
   useLayoutEffect(() => {
     if (hoveredNode.current !== null) setHoveredNode(hoveredNode.current, true);
+    syncTerminalRims.current();
   });
+  useEffect(() => () => { if (rimAnimation.current !== null) cancelAnimationFrame(rimAnimation.current); }, []);
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined' || !root.current) return;
+    const observer = new MutationObserver(() => {
+      syncTerminalRims.current();
+      if (rimAnimation.current !== null) cancelAnimationFrame(rimAnimation.current);
+      const start = performance.now();
+      const followTransition = () => {
+        syncTerminalRims.current();
+        rimAnimation.current = performance.now() - start < 240 ? requestAnimationFrame(followTransition) : null;
+      };
+      rimAnimation.current = requestAnimationFrame(followTransition);
+    });
+    for (let element: HTMLElement | null = root.current; element; element = element.parentElement) observer.observe(element, { attributes: true, attributeFilter: ['class', 'style'] });
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     if (lastGraph.current !== graph) {
       if (expectedGraph.current !== graph) setHistory({ past: [], future: [] });
@@ -709,7 +810,8 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
       else if (bottom > view.scrollTop + view.clientHeight - margin) view.scrollTop = Math.max(0, bottom - view.clientHeight + margin);
     }
   } : undefined;
-  const inspectorOpen = !!showInspector && !!(selectedNode || inspectorConnection || selectedGroup);
+  const inspectorOpen = !!showInspector && !!(loading || selectedNode || inspectorConnection || selectedGroup);
+  const closeDiagramInspector = () => { setSelected(null); setSelectedEdge(null); setSelectedGroupId(null); };
   useEffect(() => {
     if (!inspectorOpen || !autoFitOnInspector || locked) return;
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -731,11 +833,11 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     if (target instanceof Element && (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))) return;
     event.preventDefault();
     deleteSelectedConnection();
-  }} className={[showInspector && 'cj-network-graph', fullHeight && 'cj-network-graph--full-height', inspectorOpen && 'cj-network-graph--inspector-open', showInspector && inspectorStacked && 'cj-network-graph--stacked'].filter(Boolean).join(' ')} style={showInspector ? { '--cj-network-graph-inspector-width': `${Math.max(180, Math.min(480, Number.isFinite(inspectorWidth) ? inspectorWidth : 280))}px` } as React.CSSProperties : undefined}>
+  }} className={[showInspector && 'cj-network-graph', loading && 'w-full', fullHeight && 'cj-network-graph--full-height', inspectorResize.dragging && 'cj-inspector-resizing', inspectorOpen && 'cj-network-graph--inspector-open', showInspector && inspectorStacked && 'cj-network-graph--stacked'].filter(Boolean).join(' ')} style={showInspector ? { '--cj-network-graph-inspector-width': `${inspectorResize.width}px` } as React.CSSProperties : undefined}>
     <div className="cj-network-graph__main">
-    <Panel {...surfaceProps} ref={root} aria-label={surfaceProps['aria-label'] ?? t('kit.diagramFlow.name')} data-diagram-flow variant={variant} tone={tone} padding={padding} clickable={false} scrollable={false} flexBody={fullHeight || undefined} className={`overflow-hidden ${fullHeight ? 'h-full min-h-0' : ''} ${className ?? ''}`} style={style}>
-    <style>{`[data-diagram-flow]{--diagram-caption-fill:var(--color-neutral-100,#f5f5f5);--diagram-caption-text:var(--color-neutral-700,#404040)} .dark [data-diagram-flow]{--diagram-caption-fill:var(--color-neutral-800,#262626);--diagram-caption-text:var(--color-neutral-100,#f5f5f5)} [data-diagram-terminal][data-hovered][data-tinted]{--ui-surface-color:var(--terminal-light-color);--ui-surface-alpha:var(--terminal-light-alpha)} [data-diagram-terminal][data-hovered][data-tinted]:not(.ui-surface-fill){background-color:var(--terminal-hover-light)} [data-diagram-terminal][data-hovered][data-hover-rim]{border-color:var(--terminal-rim-light)} .dark [data-diagram-terminal][data-hovered][data-hover-rim]{border-color:var(--terminal-rim-dark)} .dark [data-diagram-terminal][data-hovered][data-tinted]{--ui-surface-color:var(--terminal-dark-color);--ui-surface-alpha:var(--terminal-dark-alpha)} .dark [data-diagram-terminal][data-hovered][data-tinted]:not(.ui-surface-fill){background-color:var(--terminal-hover-dark)} [data-diagram-terminal][data-hovered]:not([data-tinted]) [data-terminal-hover-overlay]{background-color:rgb(0 0 0 / .045)} .dark [data-diagram-terminal][data-hovered]:not([data-tinted]) [data-terminal-hover-overlay]{background-color:rgb(255 255 255 / .1)} [data-diagram-terminal-dot][data-contrast]{fill:var(--diagram-contrast-light)} .dark [data-diagram-terminal-dot][data-contrast]{fill:var(--diagram-contrast-dark)}`}</style>
-    <div className={`relative ${fullHeight ? 'flex-1 min-h-0' : ''}`}><div role="status" className={errors.length || notice || routes.length < graph.connections.length ? 'absolute left-3 top-3 z-30 max-w-[calc(100%-1.5rem)] rounded-md border border-neutral-300 bg-white/95 px-3 py-2 text-xs text-neutral-700 shadow-sm dark:border-neutral-600 dark:bg-neutral-900/95 dark:text-neutral-200' : 'sr-only'}>{errors.length ? t('kit.diagramFlow.invalid', { errors: errors.join('; ') }) : notice || (routes.length < graph.connections.length ? t('kit.diagramFlow.unroutable') : connecting ? t('kit.diagramFlow.chooseTarget') : t('kit.diagramFlow.instructions'))}</div><ScrollArea onPointerDownCapture={event => { if (event.target instanceof Element && event.target.closest('[data-slot="scrollarea-scrollbar"]')) pauseFollowing(); }} viewportRef={viewport} viewportClassName="!overflow-hidden" gutter={false} contentClassName="block" style={{ height: fullHeight ? '100%' : height }}><div style={{ width: visibleCanvasWidth * zoom, height: visibleCanvasHeight * zoom, position: 'relative' }}>
+    <Panel {...surfaceProps} ref={root} aria-label={surfaceProps['aria-label'] ?? t('kit.diagramFlow.name')} data-diagram-flow aria-busy={loading || undefined} variant={variant} tone={tone} padding={padding} clickable={false} scrollable={false} flexBody={fullHeight || undefined} className={`overflow-hidden ${loading ? 'w-full' : ''} ${fullHeight ? 'h-full min-h-0' : ''} ${className ?? ''}`} style={style}>
+    <style>{`[data-diagram-terminal]{border-color:transparent!important;outline:none!important;box-shadow:none!important}[data-diagram-flow]{--diagram-caption-fill:var(--color-neutral-100,#f5f5f5);--diagram-caption-text:var(--color-neutral-700,#404040)} .dark [data-diagram-flow]{--diagram-caption-fill:var(--color-neutral-800,#262626);--diagram-caption-text:var(--color-neutral-100,#f5f5f5)} [data-diagram-terminal][data-hovered][data-tinted]{--ui-surface-color:var(--terminal-light-color);--ui-surface-alpha:var(--terminal-light-alpha)} [data-diagram-terminal][data-hovered][data-tinted]:not(.ui-surface-fill){background-color:var(--terminal-hover-light)} [data-diagram-terminal][data-hovered][data-hover-rim]{border-color:var(--terminal-rim-light)} .dark [data-diagram-terminal][data-hovered][data-hover-rim]{border-color:var(--terminal-rim-dark)} .dark [data-diagram-terminal][data-hovered][data-tinted]{--ui-surface-color:var(--terminal-dark-color);--ui-surface-alpha:var(--terminal-dark-alpha)} .dark [data-diagram-terminal][data-hovered][data-tinted]:not(.ui-surface-fill){background-color:var(--terminal-hover-dark)} [data-diagram-terminal][data-hovered]:not([data-tinted]) [data-terminal-hover-overlay]{background-color:rgb(0 0 0 / .045)} .dark [data-diagram-terminal][data-hovered]:not([data-tinted]) [data-terminal-hover-overlay]{background-color:rgb(255 255 255 / .1)} [data-diagram-terminal-dot][data-contrast]{fill:var(--diagram-contrast-light)} .dark [data-diagram-terminal-dot][data-contrast]{fill:var(--diagram-contrast-dark)}`}</style>
+    {loading ? <><span role="status" className="sr-only">{t('kit.networkGraph.loading')}</span><DiagramSkeleton height={height} fullHeight={fullHeight} /></> : <div className={`relative ${fullHeight ? 'flex-1 min-h-0' : ''}`}><div role="status" className={errors.length || notice || routes.length < graph.connections.length ? 'absolute left-3 top-3 z-30 max-w-[calc(100%-1.5rem)] rounded-md border border-neutral-300 bg-white/95 px-3 py-2 text-xs text-neutral-700 shadow-sm dark:border-neutral-600 dark:bg-neutral-900/95 dark:text-neutral-200' : 'sr-only'}>{errors.length ? t('kit.diagramFlow.invalid', { errors: errors.join('; ') }) : notice || (routes.length < graph.connections.length ? t('kit.diagramFlow.unroutable') : connecting ? t('kit.diagramFlow.chooseTarget') : t('kit.diagramFlow.instructions'))}</div><ScrollArea onPointerDownCapture={event => { if (event.target instanceof Element && event.target.closest('[data-slot="scrollarea-scrollbar"]')) pauseFollowing(); }} viewportRef={viewport} viewportClassName="!overflow-hidden" gutter={false} contentClassName="block" style={{ height: fullHeight ? '100%' : height }}><div style={{ width: visibleCanvasWidth * zoom, height: visibleCanvasHeight * zoom, position: 'relative' }}>
       <div ref={canvas} style={{ position: 'absolute', width: visibleCanvasWidth, height: visibleCanvasHeight, transform: `scale(${zoom})`, transformOrigin: 'top left' }}>
         {grid !== false && <GridBackground data-diagram-grid aria-hidden="true" pattern="dots" lineColor={gridLineColor} dotSize={.7} opacity={.7} {...(typeof grid === 'object' ? grid : {})} size={spacing} style={{ inset: 'auto', left: (offsetX % spacing) - spacing, top: (offsetY % spacing) - spacing, right: 0, bottom: 0 }} />}
         <button type="button" tabIndex={-1} aria-label={t('kit.diagramFlow.clear')} disabled={locked}
@@ -745,7 +847,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
           onPointerCancel={() => { pan.current = null; setPanning(false); }} onLostPointerCapture={() => { pan.current = null; setPanning(false); }}
           onClick={() => { if (suppressPanClick.current) { suppressPanClick.current = false; return; } setSelected(null); setSelectedEdge(null); setSelectedGroupId(null); setConnecting(null); setNotice(''); }}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0, padding: 0, background: 'transparent', cursor: panning ? 'grabbing' : 'default', touchAction: locked ? 'auto' : 'none' }} />
-        {groupBoxes.map(({ group, box }) => <div key={group.id} data-diagram-group={group.id} style={{ position: 'absolute', left: box.x, top: box.y, width: box.width, height: box.height, borderRadius: 16, border: `1px solid color-mix(in srgb, var(--color-${group.tone ?? 'violet'}-500) 45%, transparent)`, background: `color-mix(in srgb, var(--color-${group.tone ?? 'violet'}-500) 9%, transparent)`, pointerEvents: 'none' }}>
+        {groupBoxes.map(({ group, box }) => <div key={group.id} data-diagram-group={group.id} data-selected={selectedGroupId === group.id || undefined} style={{ position: 'absolute', left: box.x, top: box.y, width: box.width, height: box.height, borderRadius: 16, border: `1px solid color-mix(in srgb, var(--color-${group.tone ?? 'violet'}-500) ${selectedGroupId === group.id ? 100 : 45}%, transparent)`, boxShadow: selectedGroupId === group.id ? `inset 0 0 0 1px var(--color-${group.tone ?? 'violet'}-500)` : undefined, background: `color-mix(in srgb, var(--color-${group.tone ?? 'violet'}-500) ${selectedGroupId === group.id ? 15 : 9}%, transparent)`, pointerEvents: 'none' }}>
           <button type="button" data-diagram-group-handle={group.id} disabled={locked || (readOnly && !inspector)} aria-label={group.title || t('kit.diagramFlow.groupInspector')} aria-pressed={selectedGroupId === group.id} style={{ position: 'absolute', left: 12, top: 8, maxWidth: 'calc(100% - 24px)', padding: '4px 8px', border: 0, borderRadius: 6, color: `var(--color-${group.tone ?? 'violet'}-500)`, background: 'transparent', fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', pointerEvents: locked || (readOnly && !inspector) ? 'none' : 'auto', cursor: editDisabled ? 'pointer' : 'grab', touchAction: 'none' }}
             onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } if (locked) return; setSelectedGroupId(group.id); setSelected(null); setSelectedEdge(null); }}
             onPointerDown={event => { if (editDisabled || event.button !== 0) return; event.currentTarget.setPointerCapture(event.pointerId); groupDrag.current = { id: group.id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false }; }}
@@ -776,7 +878,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
         <svg aria-hidden="true" width="0" height="0" style={{ position: 'absolute', pointerEvents: 'none' }}><defs>
           {nodes.map((node, index) => { const ports = bulbPorts.get(node.id); if (!ports?.length) return null; const box = nodeBox(node); return <mask key={node.id} id={maskId(index)} maskUnits="userSpaceOnUse" x={0} y={0} width={box.width} height={box.height}>
             <rect width={box.width} height={box.height} fill="white" />
-            {ports.map((port, i) => { const x = port.x - box.x, y = port.y - box.y; return <rect key={i} fill="black" x={port.side === 'right' ? box.width - 1 : port.side === 'left' ? 0 : x - 7} y={port.side === 'bottom' ? box.height - 1 : port.side === 'top' ? 0 : y - 7} width={port.side === 'left' || port.side === 'right' ? 1 : 14} height={port.side === 'top' || port.side === 'bottom' ? 1 : 14} />; })}
+            {ports.map((port, i) => { const x = port.x - box.x, y = port.y - box.y; return <rect key={i} fill="black" x={port.side === 'right' ? box.width - TERMINAL_NOTCH_DEPTH : port.side === 'left' ? 0 : x - TERMINAL_NOTCH_HALF_LENGTH} y={port.side === 'bottom' ? box.height - TERMINAL_NOTCH_DEPTH : port.side === 'top' ? 0 : y - TERMINAL_NOTCH_HALF_LENGTH} width={port.side === 'left' || port.side === 'right' ? TERMINAL_NOTCH_DEPTH : TERMINAL_NOTCH_HALF_LENGTH * 2} height={port.side === 'top' || port.side === 'bottom' ? TERMINAL_NOTCH_DEPTH : TERMINAL_NOTCH_HALF_LENGTH * 2} />; })}
           </mask>; })}
         </defs></svg>
         {routes.flatMap(({ edge, fromPort, toPort }) => ([{ port: fromPort, node: byId.get(edge.sourceId), endpoint: 'source' }, { port: toPort, node: byId.get(edge.targetId), endpoint: 'target' }] as const).filter(({ endpoint }) => { const shapes = terminalShapes(edge.connectorStyle ?? connectorStyle, edge.direction ?? connectorDirection); return endpoint === 'source' ? shapes.sourceBulb : shapes.targetBulb; }).map(({ port, node, endpoint }) => {
@@ -813,7 +915,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
             const edgeTone = edge.color ?? OUTCOME_COLOR[edge.outcome];
             const contrastEnabled = !!node && panel?.hoverable !== false && !nodeDisabled(node) && (hue === edgeTone || (!edge.color && ((edge.outcome === 'success' && hue === 'green') || (edge.outcome === 'failure' && hue === 'red') || (edge.outcome === 'unknown' && hue === 'gray'))));
             const matching = contrastEnabled && hoveredNode.current === node?.id;
-            return [<circle key={`${edge.id}-${i}`} data-diagram-terminal-dot={i ? 'target' : 'source'} data-diagram-terminal-dot-node={node?.id} data-contrast-enabled={contrastEnabled || undefined} data-contrast={matching || undefined} data-outcome={edge.outcome} cx={port.x} cy={port.y} r={3} fill={connectionColor(edge, 500)} style={{ '--diagram-contrast-light': getTrueColorHex(edgeTone, 900), '--diagram-contrast-dark': getTrueColorHex(edgeTone, 100) } as React.CSSProperties} />];
+            return [<path key={`${edge.id}-${i}-rim`} data-diagram-terminal-rim-node={node?.id} data-side={port.side} data-x={port.x} data-y={port.y} d={terminalArc(port, 1)} fill="none" stroke="currentColor" strokeWidth={1} strokeLinejoin="round" />, <circle key={`${edge.id}-${i}`} data-diagram-terminal-dot={i ? 'target' : 'source'} data-diagram-terminal-dot-node={node?.id} data-contrast-enabled={contrastEnabled || undefined} data-contrast={matching || undefined} data-outcome={edge.outcome} cx={port.x} cy={port.y} r={3} fill={connectionColor(edge, 500)} style={{ '--diagram-contrast-light': getTrueColorHex(edgeTone, 900), '--diagram-contrast-dark': getTrueColorHex(edgeTone, 100) } as React.CSSProperties} />];
           }))}
         </svg>
         {!editDisabled && selectedNode && !nodeDisabled(selectedNode) && (() => { const size = nodeSize(selectedNode); return <button type="button" data-diagram-resize={selectedNode.id} aria-label={t('kit.diagramFlow.resize', { title: selectedNode.title })} title={t('kit.diagramFlow.resizeHint')} className="absolute z-20 flex items-end justify-end rounded-sm border border-blue-500 bg-white text-blue-600 shadow focus-visible:outline focus-visible:outline-2 dark:bg-neutral-900" style={{ left: selectedNode.position.x + offsetX + size.width - 10, top: selectedNode.position.y + offsetY + size.height - 10, width: 20, height: 20, cursor: 'nwse-resize', touchAction: 'none' }}
@@ -842,20 +944,29 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
       onDirection={direction => { if (selectedConnection) commit({ type: 'update-connection', connection: { ...selectedConnection, direction } }); }}
       onConnectorStyle={connectorStyle => { if (selectedConnection) commit({ type: 'update-connection', connection: { ...selectedConnection, connectorStyle } }); }}
       onFit={() => { pauseFollowing(); fitDiagram(); }} onReset={() => { pauseFollowing(); setSelected(null); setSelectedEdge(null); setSelectedGroupId(null); setConnecting(null); fitDiagram(); }} onZoomIn={() => { pauseFollowing(); setZoom(z => Math.min(2, z * 1.25)); }} onZoomOut={() => { pauseFollowing(); setZoom(z => Math.max(.1, z * .8)); }} />
-    </div>
+    </div>}
     </Panel>
     </div>
-    {showInspector && <aside className="cj-network-graph__inspector" aria-hidden={!inspectorOpen || undefined} inert={!inspectorOpen || undefined}>
+    {showInspector && <aside className="cj-network-graph__inspector relative" aria-hidden={!inspectorOpen || undefined} inert={!inspectorOpen || undefined}>
+      {inspectorResizable && inspectorOpen && !inspectorStacked && !locked && <InspectorResizeHandle resize={inspectorResize} tone={inspectorTone === 'auto' ? tone : inspectorTone} />}
       <div className="cj-network-graph__inspector-inner">
-        <Panel variant={inspectorVariant === 'auto' ? variant : inspectorVariant} tone={inspectorTone === 'auto' ? tone : inspectorTone} padding="sm" corner={surfaceProps.corner} glassOpacity={surfaceProps.glassOpacity} vibrancy={surfaceProps.vibrancy} specularMode={surfaceProps.specularMode} clickable={false} scrollable={false} flexBody className="cj-network-graph__details" style={{ minHeight: inspectorStacked ? 240 : fullHeight ? 0 : height }}>
-          {selectedGroup && (() => {
+        <InspectorDock className="cj-network-graph__details" style={{ minHeight: inspectorStacked ? 240 : fullHeight ? 0 : height }}
+          variant={inspectorVariant === 'auto' ? variant : inspectorVariant} tone={inspectorTone === 'auto' ? tone : inspectorTone} corner={surfaceProps.corner} glassOpacity={surfaceProps.glassOpacity} vibrancy={surfaceProps.vibrancy} specularMode={surfaceProps.specularMode}
+          title={loading ? undefined : inspectorTitle ?? t('kit.networkGraph.inspector')}
+          headerData={{ 'data-diagram-inspector-header': '' }}
+          headerExtra={loading ? undefined : selectedNode && inspectorHelpers ? renderInspectorHeaderExtra?.(selectedNode) : inspectorConnection ? renderInspectorHeaderExtra?.(inspectorConnection) : undefined}
+          onCenter={!loading && selectedNode && inspectorHelpers ? inspectorHelpers.centerOnNode : undefined}
+          onClose={loading ? undefined : closeDiagramInspector}
+          centerLabel={t('kit.networkGraph.centerOnNode')}
+          closeLabel={t('kit.networkGraph.close')}
+          padding={inspectorPadding === 'auto' ? DEFAULT_SURFACE_PADDING : inspectorPadding}
+          actions={loading ? undefined : selectedGroup ? (!editDisabled ? <Button size="sm" fullWidth variant={inspectorButtonVariant} color={inspectorButtonTone} weight={inspectorButtonWeight} onClick={() => { if (commit({ type: 'remove-group', id: selectedGroup.id })) setSelectedGroupId(null); }}>{t('kit.diagramFlow.removeGroup')}</Button> : undefined) : selectedNode && inspectorHelpers ? (renderInspectorActions ? renderInspectorActions(selectedNode, inspectorHelpers) : undefined) : inspectorConnection && connectionInspectorHelpers ? (renderConnectionInspectorActions ? renderConnectionInspectorActions(inspectorConnection, connectionInspectorHelpers) : <Button size="sm" fullWidth variant={inspectorButtonVariant} color={inspectorButtonTone} weight={inspectorButtonWeight} onClick={connectionInspectorHelpers.deleteConnection}>{t('kit.diagramFlow.deleteConnection')}</Button>) : undefined}>
+          {loading ? <DiagramInspectorSkeleton /> : <>{selectedGroup && (() => {
             const members = graph.nodes.filter(node => selectedGroup.nodeIds.includes(node.id));
             const x = members.length ? Math.min(...members.map(node => node.position.x)) : 0;
             const y = members.length ? Math.min(...members.map(node => node.position.y)) : 0;
             const update = (patch: Partial<typeof selectedGroup>) => !editDisabled && commit({ type: 'update-group', group: { ...selectedGroup, ...patch, id: selectedGroup.id } });
             return <>
-              <div className="cj-network-graph__body">
-                <div className="cj-network-graph__eyebrow">{inspectorTitle ?? t('kit.networkGraph.inspector')}</div>
                 <h3>{t('kit.diagramFlow.groupInspector')}</h3>
                 {readOnly && <p className="mb-3 text-xs text-neutral-500" role="status">{t('kit.diagramFlow.groupReadOnly')}</p>}
                 <div className="grid gap-3 text-xs">
@@ -865,25 +976,17 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
                   <p className="text-neutral-500">{t('kit.diagramFlow.groupMoveHint')}</p>
                   <fieldset className="grid gap-2 border-t border-neutral-300 pt-3 dark:border-neutral-700"><legend>{t('kit.diagramFlow.groupMembers')}</legend>{graph.nodes.map(node => { const checked = selectedGroup.nodeIds.includes(node.id); return <label key={node.id} className="flex items-center gap-2"><input type="checkbox" checked={checked} disabled={editDisabled || (checked && selectedGroup.nodeIds.length === 1)} title={checked && selectedGroup.nodeIds.length === 1 ? t('kit.diagramFlow.groupMinMember') : undefined} onChange={() => update({ nodeIds: checked ? selectedGroup.nodeIds.filter(id => id !== node.id) : [...selectedGroup.nodeIds, node.id] })} /><span>{node.title}</span></label>; })}</fieldset>
                 </div>
-              </div>
-              <div className="cj-network-graph__actions">{!editDisabled && <Button size="sm" fullWidth variant={inspectorButtonVariant} color={inspectorButtonTone} weight={inspectorButtonWeight} onClick={() => { if (commit({ type: 'remove-group', id: selectedGroup.id })) setSelectedGroupId(null); }}>{t('kit.diagramFlow.removeGroup')}</Button>}<Button size="sm" fullWidth variant={inspectorButtonVariant} color={inspectorButtonTone} weight={inspectorButtonWeight} onClick={() => setSelectedGroupId(null)}>{t('kit.networkGraph.close')}</Button></div>
             </>;
           })()}
           {selectedNode && inspectorHelpers && <>
-            <div className="cj-network-graph__body">
-              <div className="cj-network-graph__eyebrow">{inspectorTitle ?? t('kit.networkGraph.inspector')}</div>
               <h3>{selectedNode.title}</h3>
               <dl className="cj-network-graph__meta">
                 <dt>{t('kit.networkGraph.nodeId')}</dt><dd><code>{selectedNode.id}</code></dd>
                 <dt>{t('kit.networkGraph.connections')}</dt><dd>{graph.connections.filter(edge => edge.sourceId === selectedNode.id || edge.targetId === selectedNode.id).length}</dd>
               </dl>
               {renderInspectorBody ? renderInspectorBody(selectedNode, inspectorHelpers) : <div className="cj-network-graph__neighbors"><small>{t('kit.networkGraph.neighbors')}</small><div className="cj-network-graph__neighbor-rows">{graph.connections.filter(edge => edge.sourceId === selectedNode.id || edge.targetId === selectedNode.id).map(edge => { const neighbor = byId.get(edge.sourceId === selectedNode.id ? edge.targetId : edge.sourceId); return neighbor && <button key={edge.id} type="button" className="cj-network-graph__neighbor" onClick={() => setSelected(neighbor.id)}><i /><span>{neighbor.title}</span></button>; })}</div></div>}
-            </div>
-            <div className="cj-network-graph__actions">{renderInspectorActions ? renderInspectorActions(selectedNode, inspectorHelpers) : <><Button size="sm" fullWidth variant={inspectorButtonVariant} color={inspectorButtonTone} weight={inspectorButtonWeight} onClick={inspectorHelpers.centerOnNode}>{t('kit.networkGraph.centerOnNode')}</Button><Button size="sm" fullWidth variant={inspectorButtonVariant} color={inspectorButtonTone} weight={inspectorButtonWeight} onClick={inspectorHelpers.close}>{t('kit.networkGraph.close')}</Button></>}</div>
           </>}
           {inspectorConnection && connectionInspectorHelpers && <>
-            <div className="cj-network-graph__body">
-              <div className="cj-network-graph__eyebrow">{inspectorTitle ?? t('kit.networkGraph.inspector')}</div>
               <h3>{t('kit.diagramFlow.connectionInspector')}</h3>
               <dl className="cj-network-graph__meta">
                 <dt>{t('kit.networkGraph.nodeId')}</dt><dd><code>{inspectorConnection.id}</code></dd>
@@ -896,10 +999,8 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
                 <label className="grid gap-1">{t('kit.diagramFlow.labelBackgroundColor')}<select aria-label={t('kit.diagramFlow.labelBackgroundColor')} value={inspectorConnection.labelBackgroundColor ?? ''} onChange={event => connectionInspectorHelpers.updateConnection({ labelBackgroundColor: (event.target.value || undefined) as TrueColor | undefined })} className="rounded border border-neutral-300 bg-transparent px-2 py-1 dark:border-neutral-700"><option value="">{t('kit.diagramFlow.automaticColor')}</option>{TRUE_COLORS.map(color => <option key={color} value={color}>{color}</option>)}</select></label>
               </div>
               {renderConnectionInspectorBody?.(inspectorConnection, connectionInspectorHelpers)}
-            </div>
-            <div className="cj-network-graph__actions">{renderConnectionInspectorActions ? renderConnectionInspectorActions(inspectorConnection, connectionInspectorHelpers) : <><Button size="sm" fullWidth variant={inspectorButtonVariant} color={inspectorButtonTone} weight={inspectorButtonWeight} onClick={connectionInspectorHelpers.deleteConnection}>{t('kit.diagramFlow.deleteConnection')}</Button><Button size="sm" fullWidth variant={inspectorButtonVariant} color={inspectorButtonTone} weight={inspectorButtonWeight} onClick={connectionInspectorHelpers.close}>{t('kit.networkGraph.close')}</Button></>}</div>
-          </>}
-        </Panel>
+          </>}</>}
+        </InspectorDock>
       </div>
     </aside>}
   </div>;

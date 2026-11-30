@@ -695,6 +695,39 @@ describe("the map view", () => {
     expect(map(view).querySelector(".kit-knowledge-map-grid") === null).toBe(true);
   });
 
+  it("tunes the lattice step, dots, opacity and fade from its controls", async () => {
+    const view = open();
+    await settle();
+    await toMap(view);
+    const layer = () =>
+      map(view).querySelector<HTMLElement>(".kit-knowledge-map-grid div[aria-hidden]");
+    // The kit's own lattice: a 32px step of 1.5px dots at 35%, radially faded.
+    expect(layer()?.style.backgroundSize).toBe("32px 32px");
+    expect(layer()?.style.opacity).toBe("0.35");
+    expect(layer()?.style.maskImage).toContain("radial-gradient");
+    write(view, "gridSize", "48");
+    await settle();
+    expect(layer()?.style.backgroundSize).toBe("48px 48px");
+    write(view, "gridDotSize", "4");
+    await settle();
+    expect(layer()?.style.backgroundImage).toContain("4px");
+    write(view, "gridOpacity", "80");
+    await settle();
+    expect(layer()?.style.opacity).toBe("0.8");
+    choose(view, "gridFade", "vertical");
+    await settle();
+    expect(layer()?.style.maskImage).toContain("linear-gradient");
+    choose(view, "gridFade", "radial");
+    write(view, "gridFadeStart", "40");
+    await settle();
+    expect(layer()?.style.maskImage).toContain("radial-gradient");
+    expect(layer()?.style.maskImage).toContain("40%");
+    choose(view, "gridFade", "none");
+    await settle();
+    expect(layer()?.style.maskImage ?? "").toBe("");
+    expect(report(view, MAP_REPORT)).toContain("faded nowhere");
+  });
+
   it("sizes the canvas box from the control, and fills the card when told to", async () => {
     const view = open();
     await settle();

@@ -32,8 +32,9 @@ export default function Empty() {
       />
       <p className="text-xs leading-5 text-neutral-500 dark:text-neutral-400">
         Both are the same component with a different <code>emptyMessage</code>. The
-        second card reads the override; the line below it is identical in the two,
-        because the subtitle of an empty flow is not a prop.
+        second card reads the override; the line below it says <em>Nothing to show</em>
+        and <em>No steps have been reported for this flow.</em> in both, because those
+        two are the kit’s and no prop reaches them.
       </p>
     </div>
   );

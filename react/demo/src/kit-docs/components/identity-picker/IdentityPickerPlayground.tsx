@@ -3,6 +3,7 @@ import { IdentityPicker } from "@cjlapao/ui-kit";
 import type {
   ControlSize,
   IdentityValue,
+  MultiToggleVariant,
   SurfaceCorner,
   SurfacePadding,
   SurfaceTone,
@@ -104,6 +105,9 @@ const Stage: React.FC<PlaygroundPreviewProps> = ({ state }) => {
           bareImagePreview={flag(state, "bareImagePreview")}
           inputTone={passed(state, "inputTone") as TrueColor | undefined}
           inputFillTone={passed(state, "inputFillTone") as TrueColor | undefined}
+          trackVariant={String(state.trackVariant ?? "subtle") as MultiToggleVariant}
+          trackTone={passed(state, "trackTone") as TrueColor | undefined}
+          trackBackground={state.trackBackground === false ? false : undefined}
           disabled={flag(state, "disabled")}
           loading={flag(state, "loading")}
           error={passed(state, "error")}

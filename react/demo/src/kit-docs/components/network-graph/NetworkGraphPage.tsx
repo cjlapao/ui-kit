@@ -1,11 +1,13 @@
+import { PageHeader } from "../../shared/PageHeader";
+import { ExampleCard } from "../../shared/ExampleCard";
 import {
+  A11yCode,
   A11ySection,
   A11yTopic,
   C,
+  KeyboardSupportTable,
   PropsTable,
 } from "../../shared/A11ySections";
-import { PageHeader } from "../../shared/PageHeader";
-import { ExampleCard } from "../../shared/ExampleCard";
 import { NetworkGraphPlayground } from "./NetworkGraphPlayground";
 import Basics from "./examples/Basics";
 import basicsCode from "./examples/Basics.tsx?raw";
@@ -19,16 +21,86 @@ import Inspector from "./examples/Inspector";
 import inspectorCode from "./examples/Inspector.tsx?raw";
 import LargeNetwork from "./examples/LargeNetwork";
 import largeCode from "./examples/LargeNetwork.tsx?raw";
+import Announce from "./examples/Announce";
+import announceCode from "./examples/Announce.tsx?raw";
 import dataCode from "./data.ts?raw";
+import {
+  ENGLISH_ONLY,
+  EXCERPT_GROUPS,
+  NETWORK_KEYLESS,
+  NETWORK_KEYS,
+  NETWORK_TABLES,
+  NETWORK_TABLE_TITLES,
+  NEVER_TRANSLATED,
+  QUOTE_FILES,
+  TRANSLATED,
+} from "./networkGraphFixture";
+
+/** The source blocks the topics quote, picked out of the fixture by title. */
+function block(title: string): string {
+  const found = EXCERPT_GROUPS.find(([groupTitle]) => groupTitle === title);
+  if (!found) throw new Error(`no excerpt group titled ${title}`);
+  const [groupTitle, lines, file] = found;
+  return [`// ${groupTitle} — ${file}`, ...lines].join("\n");
+}
 
 export default function NetworkGraphPage() {
   return (
     <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
       <PageHeader
         name="Network Graph"
-        description="Explore connected systems: a fast Canvas network with zoom, pan, community filters and path highlighting. Panel provides the surface, from a crisp outline to liquid glass; nodes and connectors use the same Tailwind tones as the rest of the kit. React only."
+        description="Connected systems on one canvas: zoom, pan, community filters and a path the page asks for by name. The surface is a Panel, from a crisp outline to liquid glass, and the chrome around the picture — the legend, the zoom pill, the dock, one polite status line — is ordinary DOM. The graph itself is pixels, which is the single fact that decides what a reader can and cannot get out of it."
       />
+
       <NetworkGraphPlayground />
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xs font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">
+          Using it
+        </h2>
+        <p className="text-sm leading-6 text-neutral-700 dark:text-neutral-300">
+          <C>nodes</C> and <C>edges</C> are required; everything else is a
+          choice about chrome. The model that eats them is a pure function, so the
+          same arrays always produce the same picture: a repeated node id is
+          ignored rather than drawn twice, an edge touching an unknown id is
+          dropped, and a node naming a community nobody declared still gets a
+          group — labelled with its own id and carrying no tone.
+        </p>
+        <p className="text-sm leading-6 text-neutral-700 dark:text-neutral-300">
+          Give a node both <C>x</C> and <C>y</C> and it sits exactly where you
+          put it. Give it neither and it lands in its community&apos;s cluster,
+          placed on a golden-angle spiral at <C>sqrt(index) * 16</C>, with the
+          clusters pushed apart by <C>max(160, sqrt(count) * 12)</C> once there is
+          more than one. That is a stable arrangement, not a force simulation:
+          nothing settles, nothing jitters, and a graph does not move when an
+          unrelated prop changes. A half-supplied position is treated as no
+          position at all, and <C>radius</C> is clamped to 1–40 whatever the page
+          asked for.
+        </p>
+        <A11yCode code={block("Where the nodes come from, and where they do not")} />
+        <A11yCode code={block("What a caller may leave out of a node")} />
+        <p className="text-sm leading-6 text-neutral-700 dark:text-neutral-300">
+          The maths the page cannot tune lives beside the maths it can. Zoom is
+          clamped to 0.05–8 with no prop to move the bounds, a fit pads the graph
+          by 64 pixels and refuses to zoom past 2, and a click finds a node within{" "}
+          <C>max(40, 8 / zoom)</C> of where it landed, then within the node&apos;s
+          own radius grown the same way — so at a zoomed-out scale a small node is
+          easier to hit than it looks and the first node found wins the click.
+        </p>
+        <A11yCode code={block("The two bounds a page cannot set")} />
+        <p className="text-sm leading-6 text-neutral-700 dark:text-neutral-300">
+          One function from that file reaches the kit&apos;s public API:{" "}
+          <C>findNetworkPath(edges, source, target)</C>, the edge ids along the
+          shortest unweighted, undirected route, or an empty array when the two
+          ends do not meet. It hands them to{" "}
+          <C>highlightedEdgeIds</C>, which is the whole of path highlighting — the
+          component never chooses a path for you. The legend follows the data, not
+          the knobs: it appears when there is at least one group and at least one
+          visible node, and vanishes when the last community is switched off, which
+          is why the empty state carries a Select all button of its own.
+        </p>
+      </section>
+
       <section className="flex flex-col gap-5">
         <h2 className="text-xs font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">
           Examples
@@ -67,7 +139,7 @@ export default function NetworkGraphPage() {
         </ExampleCard>
         <ExampleCard
           title="Inspector panel"
-          description="Opt in with inspector to slide in a details panel when a node is selected — the same animated side-column pattern as AgentMap: the inspector rides a grid-column transition beside the graph card and grows with the same 0fr→1fr reveal. The details scroll above a pinned footer, and the clickable neighbour list gets its own scroll area when a node has many connections. renderInspectorBody and renderInspectorActions replace the body and the Center/Close buttons, which are styled by inspectorButtonVariant and inspectorButtonTone."
+          description="Opt in with inspector to slide in a details panel when a node is selected. The inspector opens beside the graph with Center and Close actions in its header. The clickable neighbour list gets its own scroll area when a node has many connections. renderInspectorBody replaces the body, and renderInspectorActions adds a footer. inspectorButtonVariant and inspectorButtonTone style the header actions."
           code={inspectorCode}
           filename="Inspector.tsx"
         >
@@ -75,11 +147,19 @@ export default function NetworkGraphPage() {
         </ExampleCard>
         <ExampleCard
           title="2,000 nodes"
-          description="One HiDPI Canvas, on-demand frames, batched connectors, and spatial node picking. Idle graphs do not run animation loops. Labels are suppressed above 250 visible nodes except for the active node."
+          description="One HiDPI Canvas, on-demand frames, batched connectors, and spatial node picking. Idle graphs do not run animation loops. Labels are drawn only at 0.8 zoom or more and only while 250 nodes or fewer are visible, so a large graph is legible as a shape rather than as text."
           code={largeCode}
           filename="LargeNetwork.tsx"
         >
           <LargeNetwork />
+        </ExampleCard>
+        <ExampleCard
+          title="What a reader is given"
+          description="The caller's own ariaLabel renames the group and the canvas together — the role description the canvas is given is the kit's, and no prop moves it — while the line under the graph is what the selection callback saw, and the polite status line inside the component is what a reader heard, from the same event."
+          code={announceCode}
+          filename="Announce.tsx"
+        >
+          <Announce />
         </ExampleCard>
         <ExampleCard
           title="Example data"
@@ -93,187 +173,205 @@ export default function NetworkGraphPage() {
           </p>
         </ExampleCard>
       </section>
-      <PropsTable
-        props={[
-          {
-            name: "legendPanel / legendVariant / legendTone",
-            type: 'boolean / "auto" | SurfaceVariant / "auto" | TrueColor',
-            default: 'false / "auto" / "auto"',
-            description:
-              "Optionally wrap the legend in a Panel. Auto inherits the graph variant and tone; explicit values style the legend independently. Community colors remain tied to their data. Glass settings and corners follow the graph.",
-          },
-          {
-            name: "legendPosition",
-            type: '"auto" | "right" | "bottom"',
-            default: '"auto"',
-            description:
-              "Auto places the legend right when the component has at least 600px available width, then moves it below on narrower containers. Right and bottom force that placement. When docked right, the zoom controls pin to the layout's bottom-right corner past the legend; the legend column stops above that reserved zone and scrolls in a ScrollArea when its content would reach it.",
-          },
-          {
-            name: "inspector",
-            type: "boolean",
-            default: "false",
-            description:
-              "Reveal an animated details column when a node is selected, mirroring the AgentMap inspector: it lives outside the graph card and rides the same grid-column + 0fr→1fr animation. Details scroll above a pinned footer and the neighbour list gets its own scroll area when long. It docks beside the graph while the graph keeps its floor width, stacks underneath below that (see inspectorMinMainWidth / inspectorStackBelow), and closes on Escape, Close, or clicking empty canvas.",
-          },
-          {
-            name: "inspectorVariant / inspectorTone",
-            type: '"auto" | SurfaceVariant / "auto" | SurfaceTone',
-            default: '"auto" / "auto"',
-            description:
-              "Inspector Panel surface; auto inherits the graph variant and tone. Glass settings and corners follow the graph, like the legend Panel.",
-          },
-          {
-            name: "inspectorWidth / inspectorTitle",
-            type: "number / ReactNode",
-            default: "280 / kit \"Inspector\"",
-            description:
-              "Column width in pixels (clamped 180–480) when the inspector sits beside the graph, and the eyebrow label above the node name.",
-          },
-          {
-            name: "inspectorMinMainWidth / inspectorStackBelow",
-            type: "number / number",
-            default: "320 / main-floor",
-            description:
-              "Where the inspector moves to the bottom, measured on the component itself (the width the graph gets when stacked) rather than the window. It docks while the component is at least inspectorMinMainWidth wide and stacks below that — the inspector's own width and the gap never move the breakpoint. inspectorStackBelow overrides the comparison outright: 0 always docks, a large value always stacks.",
-          },
-          {
-            name: "inspectorButtonVariant / inspectorButtonTone / inspectorButtonWeight",
-            type: "ButtonVariant / TrueColor / ButtonWeight",
-            default: '"solid" / "slate" / —',
-            description:
-              "Style the built-in \"Center on node\" and \"Close\" footer buttons. Ignored when renderInspectorActions supplies custom actions.",
-          },
-          {
-            name: "renderInspectorBody / renderInspectorActions",
-            type: "(node, info) => ReactNode / (node, info, helpers) => ReactNode",
-            description:
-              "Replace the standard details body (community chip, id, connections, clickable neighbours) or the footer buttons. info adds label, community, connectionCount and neighbors; helpers expose centerOnNode() and close().",
-          },
-          {
-            name: "nodes / edges",
-            type: "readonly NetworkGraphNode[] / readonly NetworkGraphEdge[]",
-            description:
-              "Nodes: id, label, community, tone, x/y, radius. Edges: id, source, target, tone. IDs must be unique; first duplicate wins and edges with missing endpoints are ignored. Inputs are never mutated.",
-          },
-          {
-            name: "communities",
-            type: "readonly NetworkGraphCommunity[]",
-            description:
-              "id, label and optional TrueColor tone. Unknown node communities are inferred. Node tone overrides community tone, which overrides the component tone.",
-          },
-          {
-            name: "variant / tone / corner",
-            type: "SurfaceVariant / TrueColor / SurfaceCorner",
-            default: '"elevated" / "blue" / "rounded-md"',
-            description:
-              "Shared Panel surface tokens, including glass, liquid-glass, outlined, tonal, subtle, simple and default. `raisedSurface` forces the graph card’s first nested-panels depth step — the tinted-card-on-matching-background fix.",
-          },
-          {
-            name: "glassOpacity / vibrancy / specularMode",
-            type: "GlassOpacity / GlassVibrancy / PanelSpecularMode",
-            description:
-              "Passed directly to Panel; the graph canvas remains transparent.",
-          },
-          {
-            name: "selectedNodeId / defaultSelectedNodeId / onNodeSelect",
-            type: "string | null / string | null / (node | null) => void",
-            description:
-              "Controlled or internal selection. Selected nodes and their neighbours stand out. Filtering hides a selection without discarding it.",
-          },
-          {
-            name: "visibleCommunityIds / onVisibleCommunitiesChange",
-            type: "readonly string[] / (ids: string[]) => void",
-            description:
-              "Omit visibleCommunityIds for internal filtering. An empty array hides all grouped nodes.",
-          },
-          {
-            name: "highlightedEdgeIds",
-            type: "readonly string[]",
-            description:
-              "Explicit path highlight. Unrelated connectors and nodes dim; matching visible edges and endpoints stand out.",
-          },
-          {
-            name: "height / showCommunities / showLabels / showControls",
-            type: "number / boolean / boolean / boolean",
-            default: "480 / true / false / true",
-            description:
-              "Viewport height in pixels (minimum 160). Labels appear for small graphs at useful zoom levels. Controls include zoom, fit, reset and node search.",
-          },
-          {
-            name: "grid / gridTone",
-            type: 'boolean | GridBackground settings / "auto" | TrueColor',
-            default: 'true ("dots") / "auto"',
-            description:
-              "The decorative lattice behind the canvas, like AgentMap's. A dot pattern on the 32px lattice, faded at the edges; gridTone defaults to \"auto\" and follows the graph tone, an untinted graph keeps the kit blue. Set false to hide it, or pass an object to configure pattern, size, dotSize, lineColor, shimmer, opacity and fade; grid.lineColor overrides gridTone. It is aria-hidden and never intercepts canvas input.",
-          },
-          {
-            name: "hoverHighlight",
-            type: "boolean",
-            default: "true",
-            description:
-              "Previews the node under the pointer with a thin tone ring, its label and full opacity — even while a selection dims the rest. Purely visual: it never selects, fires no callbacks and does not touch the inspector. Off during disabled/loading; set false for a static canvas.",
-          },
-          {
-            name: "fullHeight / fullWidth",
-            type: "boolean",
-            default: "false / true",
-            description:
-              "Fill the parent height (which must be defined — the height prop is then ignored) or available width; false fits the content width. Same contract as AgentMap's. The inspector column and neighbour scroll area absorb the height with it.",
-          },
-          {
-            name: "autoRevealSelected / autoCenterSelected / autoFitOnInspector",
-            type: "boolean / boolean / boolean",
-            default: "true / true / false",
-            description:
-              "Once the dock animation settles, ease the canvas to bring a just-selected node into view (autoRevealSelected): centered by default (autoCenterSelected) or by the shortest pan when autoCenterSelected is false. autoFitOnInspector first animates a fit of the whole graph into the shrunken canvas box when the inspector opens, then chains the reveal — it changes the zoom level, so it is opt-in. All honor prefers-reduced-motion (instant jump) and are cancelled by any drag or zoom.",
-          },
-          {
-            name: "onViewportChange",
-            type: "(viewport: NetworkGraphViewport) => void",
-            description:
-              "Receives { x, y, zoom } after navigation or fitting. Zoom is bounded to 0.05–8.",
-          },
-          {
-            name: "loading / disabled / emptyMessage / ariaLabel",
-            type: "boolean / boolean / ReactNode / string",
-            description:
-              "Panel loading and disabled treatments; localized empty state and accessible graph name. No graph interaction while loading or disabled.",
-          },
-        ]}
-      />
+
       <A11ySection>
-        <A11yTopic title="Keyboard and screen readers">
+        <A11yTopic title="Screen reader">
           <p>
-            The focusable graph uses arrow keys to browse visible nodes,{" "}
-            <C>Enter</C> or <C>Space</C> to select, <C>Escape</C> to clear,{" "}
-            <C>Home</C> to fit, and <C>+</C>/<C>−</C> to zoom. A live status
-            names the active node and connection count. The searchable combobox
-            offers up to 50 matches; refine the query for larger graphs.
-            Community filters use native checkboxes.
+            There is one focusable node in the drawing, and it carries the
+            information for the whole graph. The canvas is a{" "}
+            <C>role=&quot;application&quot;</C> with a{" "}
+            <C>tabIndex</C>, and it is named twice over: its{" "}
+            <C>aria-roledescription</C> is the catalog string and nothing else,
+            while its <C>aria-label</C> is the caller&apos;s <C>ariaLabel</C> or
+            that same string — so left alone a reader hears{" "}
+            <C>Network graph</C> twice, where the role should have said what
+            kind of thing this is. <C>ariaLabel</C> moves the label only: there
+            is no prop for the role description at all, and the one label prop
+            names the group around the canvas as well, so you cannot name one
+            without naming the other.
+          </p>
+          <A11yCode code={block("The canvas, and the four attributes that make it readable")} />
+          <p>
+            The keyboard model is not left to folklore: <C>aria-describedby</C>{" "}
+            points at a paragraph the component renders itself, holding the{" "}
+            <C>instructions</C> sentence — drag to pan, Ctrl and scroll to zoom,
+            arrows to browse, Enter to select, Escape to clear, Home to fit. What
+            a selection changes is a single <C>role=&quot;status&quot;</C> region,{" "}
+            <C>aria-live=&quot;polite&quot;</C> and <C>aria-atomic</C>, and it is
+            the only announcement there is: the node&apos;s label and its
+            connection count while something is focused or selected, the node and
+            edge totals otherwise. Nothing else in the component is live, so a
+            legend row switched off or a dock opening says nothing at all.
+          </p>
+          <A11yCode code={block("The one announcement a selection gets")} />
+          <p>
+            The dock keeps itself out of the way three separate times while
+            nothing is selected: <C>aria-hidden</C>, the <C>inert</C> attribute,
+            and <C>pointer-events: none</C> in the stylesheet. That is the
+            difference between a panel that is visually hidden and one whose
+            Center on node and Close buttons are genuinely not in the tab order.
+            The wrapper, by contrast, reports <C>aria-disabled</C> and{" "}
+            <C>aria-busy</C> rather than going inert, so a locked or loading graph
+            stays readable instead of disappearing.
+          </p>
+          <A11yCode code={block("The dock that hides its own controls")} />
+          <p>
+            The legend is a real <C>fieldset</C> with a real <C>legend</C>, and
+            its rows are real checkboxes: a <C>type=&quot;checkbox&quot;</C> input,
+            visually hidden at <C>opacity-0</C> inside a <C>label</C>, which keeps
+            focus, the space bar and form participation. The select-all box carries{" "}
+            <C>aria-checked=&quot;mixed&quot;</C> when some communities are on,
+            which is what a reader hears as &quot;mixed&quot; rather than a guess
+            between on and off. What a reader does <em>not</em> hear is the count
+            beside each row: it is a plain span outside the label, so{" "}
+            <C>Routing</C> is the accessible name and 30 is decoration.
+          </p>
+          <A11yCode code={block("A legend that is a real fieldset")} />
+          <A11yCode code={block("The count beside a checkbox is not part of its name")} />
+          <p>
+            The zoom pill&apos;s buttons are icon buttons whose only text is an{" "}
+            <C>sr-only</C> span — Fit, Zoom out, Zoom in, Reset — and the
+            percentage between them is a span carrying its own <C>aria-label</C>.
+            That last button is worth a sentence of its own: it is labelled Reset
+            and it clears the selection as well as fitting the view, so the label
+            under-promises what the click does. The find-a-node field is a
+            combobox whose <C>aria-label</C> and <C>placeholder</C> are the same
+            <C>findNode</C> string, which is thorough rather than redundant — a
+            placeholder is not a label, and here one is not needed as one.
+          </p>
+          <A11yCode code={block("Reset is not only a viewport reset")} />
+        </A11yTopic>
+
+        <A11yTopic title="Keyboard support">
+          <p>
+            The canvas answers a documented set of keys and nothing else. The
+            handler bails out before it looks at anything while the graph is
+            disabled or loading, and it leaves any chord with <C>Alt</C>,{" "}
+            <C>Ctrl</C> or <C>Meta</C> alone so the browser keeps its own
+            shortcuts. Every branch that acts calls <C>preventDefault</C> before
+            it acts — the arrows, <C>Enter</C>, <C>Space</C>, <C>Escape</C>,{" "}
+            <C>Home</C> and both zoom keys — so a reader walking the graph does
+            not scroll the page out from under themselves.
+          </p>
+          <KeyboardSupportTable bindings={NETWORK_KEYS} />
+          <KeyboardSupportTable bindings={NETWORK_KEYLESS} />
+          <A11yCode code={block("The keyboard model, in one handler")} />
+          <p>
+            Arrow focus walks the nodes in declaration order and wraps, skipping
+            whatever a hidden community took out of the graph — so the nodes a
+            reader can reach are exactly the nodes a pointer can click, and
+            filtering never leaves a focus ring on something invisible.
           </p>
         </A11yTopic>
+
         <A11yTopic title="Pointer and motion">
           <p>
-            Drag to pan, hold Ctrl and scroll to zoom around the pointer, and
-            click to select. Touch supports dragging and tapping; use the
-            buttons to zoom. No animated physics or transitions are required;
-            the optional inspector uses a short slide that honours{" "}
-            <C>prefers-reduced-motion</C>. Canvas rendering does not expose
-            each connector as a DOM element.
+            Three gestures, and the component keeps them apart carefully. A drag
+            pans only once the pointer has moved more than four pixels, and the
+            click that ends it is then swallowed, so a pan never selects a node by
+            accident. Wheel zoom needs <C>Ctrl</C> — without it the page scrolls
+            as pages do — and it zooms around the pointer rather than the middle.
+            A click selects, but only when the graph is not locked and the pointer
+            did not move.
           </p>
-        </A11yTopic>
-        <A11yTopic title="Internationalization and layout">
           <p>
-            Controls, instructions and status messages use{" "}
-            <C>kit.networkGraph.*</C> in all five built-in catalogs. Supply
-            localized node and community labels. Automatic layout creates stable
-            clusters, not a force simulation; provide <C>x</C>/<C>y</C> from
-            your own layout engine when graph topology needs a specialized
-            arrangement.
+            Hover is a preview and nothing more. While <C>hoverHighlight</C> is on
+            and the graph is neither disabled nor loading, the node under the
+            pointer gets a ring, its label and full opacity, and the canvas
+            carries <C>data-hovered</C>; no callback fires, no selection changes,
+            no dock opens. That is the difference between a canvas that feels
+            responsive and one that decides things for you.
+          </p>
+          <p>
+            Motion is opt-out at two points, both reading the same media query:
+            the reveal that follows a selection skips its wait, and the camera
+            commits a pan or a zoom instantly instead of easing it for 300
+            milliseconds. The canvas backing store is capped at twice the device
+            pixel ratio, so a 3× phone does not buy a third of the pixels nobody
+            asked for.
+          </p>
+          <A11yCode code={block("Nothing moves when the reader asked for less motion")} />
+          <A11yCode code={block("A canvas that knows its own resolution")} />
+        </A11yTopic>
+
+        <A11yTopic title="Internationalization">
+          <p>
+            Every word this component prints comes out of{" "}
+            <C>kit.networkGraph.*</C>, and there is no English hiding behind it:
+            the graph&apos;s name, the five control labels, the empty state&apos;s
+            title and subtitle, the legend&apos;s heading, Select all, the
+            instruction sentence, both status sentences, the dock&apos;s eyebrow,
+            its two field names, Connected nodes, Center on node, Close and the
+            loading line. The catalog has no dead keys and the component has no
+            unlisted ones — the two lists are the same twenty-one.
+          </p>
+          <p>
+            {TRANSLATED.map((entry, index) => (
+              <span key={entry.owner}>
+                {index > 0 && ", "}
+                <C>{`\u201c${entry.text}\u201d`}</C>
+              </span>
+            ))}{" "}
+            are the strings, and all five built-in catalogs — English, German,
+            Spanish, French and Portuguese — carry every one of them. The German
+            one is a useful check on the instruction sentence, because it localises
+            the key names too: where English says <C>Home</C>, German says{" "}
+            <C>Pos1</C>, which is what a German keyboard actually has printed on
+            that key.
+          </p>
+          <A11yCode code={block("The instructions, as the catalog writes them")} />
+          <p>
+            What is not localised is arithmetic. {ENGLISH_ONLY.map((entry, index) => (
+              <span key={entry.key}>
+                {index > 0 && "; "}
+                <C>{entry.key}</C> is {entry.text}
+              </span>
+            ))}
+            . That is a defensible choice for ids and counts, and it is worth
+            knowing before a graph goes into a locale where a number is written
+            differently.
+          </p>
+          <p>
+            There is no <C>kit.networkGraph.node</C>, <C>edge</C> or{" "}
+            <C>community</C> to translate —{" "}
+            {NEVER_TRANSLATED.map((key, index) => (
+              <span key={key}>
+                {index > 0 && ", "}
+                <C>{key}</C>
+              </span>
+            ))}{" "}
+            and their siblings are absent from all five catalogs, because the
+            component has no such sentence to print: nodes, edges and groups are
+            the caller&apos;s data and are drawn exactly as written. Two props let
+            a page supply its own words where the kit has its own:{" "}
+            <C>emptyMessage</C> replaces the built-in empty state entirely, Select
+            all included, and <C>inspectorTitle</C> replaces the eyebrow above the
+            node&apos;s name. Direction is half answered: the legend, the dock and
+            the graph row are flex and grid boxes, so they follow the page, while
+            the zoom pill and the floating legend are pinned to a physical right
+            corner and stay there. The graph itself is a coordinate system with no
+            left or right in it.
           </p>
         </A11yTopic>
       </A11ySection>
+
+      {NETWORK_TABLES.map((props, index) => (
+        <PropsTable
+          key={NETWORK_TABLE_TITLES[index] ?? index}
+          title={NETWORK_TABLE_TITLES[index]}
+          props={props}
+        />
+      ))}
+
+      <p className="text-xs leading-5 text-neutral-500 dark:text-neutral-400">
+        The files behind this page: <C>{QUOTE_FILES.component}</C> for the
+        component and every attribute it puts on the document,{" "}
+        <C>{QUOTE_FILES.model}</C> for the model that dedupes, places and searches,{" "}
+        <C>{QUOTE_FILES.canvas}</C> for the camera and the reduced-motion answer,{" "}
+        <C>{QUOTE_FILES.types}</C> for the props a page may set, and{" "}
+        <C>{QUOTE_FILES.catalog}</C> for the twenty-one strings the chrome is
+        made of.
+      </p>
     </div>
   );
 }

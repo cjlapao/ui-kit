@@ -435,6 +435,11 @@ describe("the Knowledge Explorer snippet", () => {
       "autoRevealSelected",
       "showTitleDivider",
       "grid:",
+      "size:",
+      "dotSize",
+      "opacity:",
+      "fade:",
+      "fadeStart",
       "height:",
     ]) {
       expect(tag, `${silent} printed while untouched`).not.toContain(silent);
@@ -567,7 +572,9 @@ describe("the Knowledge Explorer snippet", () => {
 
   it("folds the map's options into map={{…}} and the lattice into grid", () => {
     const lines = tagText(snippet({ view: "map", gridPattern: "grid", gridShimmer: true }));
-    expect(lines).toContain('grid: { pattern: "grid", shimmer: true }');
+    // Shimmer belongs to the dots: on lines the lever is hidden, so it prints nothing.
+    expect(lines).toContain('grid: { pattern: "grid" }');
+    expect(lines).not.toContain("shimmer");
 
     const dots = tagText(snippet({ view: "map", gridShimmer: true }));
     expect(dots).toContain("grid: { shimmer: true }");
@@ -579,6 +586,47 @@ describe("the Knowledge Explorer snippet", () => {
     expect(flat).not.toContain("shimmer");
 
     expect(tagText(snippet({ view: "map" }))).not.toContain("map={{");
+  });
+
+  it("prints the lattice settings the reader tuned, and only those", () => {
+    const tuned = tagText(
+      snippet({
+        view: "map",
+        gridSize: 48,
+        gridDotSize: 4,
+        gridOpacity: 80,
+        gridFade: "vertical",
+        gridFadeStart: 40,
+      }),
+    );
+    // Every member the component receives, in the order `GridBackground` takes them.
+    expect(tuned).toContain(
+      'grid: { size: 48, dotSize: 4, opacity: 0.8, fade: "vertical", fadeStart: 40 }',
+    );
+
+    // Only the solid core moves: the fade itself stays the component's own radial.
+    const centre = tagText(snippet({ view: "map", gridFadeStart: 40 }));
+    expect(centre).toContain("grid: { fadeStart: 40 }");
+
+    // Off is off — a hidden lever's leftover value never reaches the code.
+    const flat = tagText(
+      snippet({
+        view: "map",
+        gridPattern: "none",
+        gridSize: 48,
+        gridOpacity: 80,
+        gridFadeStart: 40,
+      }),
+    );
+    expect(flat).toContain("grid: false");
+    expect(flat).not.toContain("size:");
+    expect(flat).not.toContain("opacity:");
+    expect(flat).not.toContain("fadeStart");
+
+    // On lines the dot levers are hidden, so their leftover values stay out too.
+    const lined = tagText(snippet({ view: "map", gridPattern: "grid", gridDotSize: 4 }));
+    expect(lined).toContain('grid: { pattern: "grid" }');
+    expect(lined).not.toContain("dotSize");
   });
 
   it("writes the map's opt-outs as false rather than as an absent key", () => {

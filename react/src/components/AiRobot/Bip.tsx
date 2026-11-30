@@ -7,7 +7,7 @@ export function Bip({ variant, maskId }: { variant: AiRobotVariant; maskId: stri
       <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
         <rect width="24" height="24" fill="white" />
         <g className="cj-ai-robot-eyes" fill="black"><circle cx="9" cy="16" r="1" /><circle cx="15" cy="16" r="1" /></g>
-        <path d="M7.382 9h9.236l-1.447 2.894A2 2 0 0 1 13.382 13h-2.764a2 2 0 0 1-1.789-1.106Z" fill="black" />
+        <path d="M6.882 9h10.236l-1.67 3.342A2.5 2.5 0 0 1 13.212 13.724h-2.424a2.5 2.5 0 0 1-2.236-1.382Z" fill="black" />
       </mask>
     </defs>}
     <g fill="currentColor">

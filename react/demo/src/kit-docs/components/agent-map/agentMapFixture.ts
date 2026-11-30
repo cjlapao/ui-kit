@@ -62,7 +62,7 @@ export const CLASSES = {
   legend: "cj-agent-map__legend",
   inspector: "cj-agent-map__inspector",
   details: "cj-agent-map__details",
-  eyebrow: "cj-agent-map__eyebrow",
+  eyebrow: "cj-inspector-dock__eyebrow",
   detailsName: "cj-agent-map__details-name",
   status: "cj-agent-map__status",
   activity: "cj-agent-map__activity",

@@ -47,6 +47,28 @@ describe("knowledge model", () => {
   });
 });
 
+describe('knowledge inspector sizing', () => {
+  it('centers from the library and closes the inspector', () => {
+    const onSelectionChange = vi.fn();
+    render(<KnowledgeExplorer memories={records} defaultSelectedId="retry" defaultView="library" onSelectionChange={onSelectionChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Center on node" }));
+    expect(screen.getByRole("button", { name: /show library/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onSelectionChange).toHaveBeenCalledWith(null);
+    expect(screen.queryByText("Inspector")).toBeNull();
+  });
+  it('resizes the docked inspector and applies configured bounds', () => {
+    const onWidth = vi.fn();
+    const { container, rerender } = render(<KnowledgeExplorer memories={records} defaultSelectedId="retry" inspectorWidth={520} inspectorStackBelow={0} inspectorMaxWidth={600} inspectorResizable onInspectorWidthChange={onWidth} />);
+    const handle = screen.getByRole('separator', { name: /resize/i });
+    fireEvent.keyDown(handle, { key: 'End' });
+    expect(onWidth).toHaveBeenCalledWith(600);
+    expect(container.querySelector<HTMLElement>('.kit-knowledge-explorer-grid')!.style.getPropertyValue('--kit-knowledge-inspector-width')).toBe('600px');
+    rerender(<KnowledgeExplorer memories={records} defaultSelectedId="retry" inspectorStackBelow={0} />);
+    expect(screen.queryByRole('separator', { name: /resize/i })).toBeNull();
+  });
+});
+
 describe("memory components", () => {
   it("inks the kind word in the card's own tone", () => {
     const { container, rerender } = render(<MemoryCard memory={records[0]} />);
@@ -467,8 +489,8 @@ describe("knowledge map and composition", () => {
     // The detail override owns only the body — the shell keeps its panel,
     // pinned title and scroll area, and its padded body wraps the custom node.
     expect(detail.querySelector(".kit-memory-detail")).toBeTruthy();
-    expect(detail.querySelector(".kit-memory-detail-eyebrow")!.textContent).toBe("Inspector");
-    expect(detail.querySelector(".kit-memory-detail-scroll .kit-memory-detail-body button")).toBeTruthy();
+    expect(detail.querySelector(".cj-inspector-dock__eyebrow")!.textContent).toBe("Inspector");
+    expect(detail.querySelector('[data-slot="scrollarea-viewport"] .kit-memory-detail-body button')).toBeTruthy();
     // The default body is gone with its summary — only the override renders.
     expect(detail).not.toHaveTextContent("Avoid concurrent refresh.");
     fireEvent.click(screen.getByRole("button", { name: "Share refresh lock" }));
@@ -627,25 +649,43 @@ describe("knowledge map and composition", () => {
   it("uses Panel padding independently of the main view and permits overrides", () => {
     const { container, rerender } = render(<KnowledgeExplorer memories={records} defaultSelectedId="retry" padding="none" />);
     const detail = container.querySelector(".kit-memory-detail")!;
+    // The dock panel itself is never padded — the exposed inspectorPadding
+    // scale paints the pinned header/footer and the body's vertical inset.
     expect(detail).toHaveClass("p-0");
-    expect(detail.querySelector(".kit-memory-detail-eyebrow")).toHaveClass("p-4", "sm:p-5");
-    expect(detail.querySelector(".kit-memory-detail-body")).toHaveClass("p-4", "sm:p-5", "kit-memory-detail-body--titled");
+    expect(detail.getAttribute("style")).toContain("--cj-inspector-dock-inset: 16px");
+    expect(detail.getAttribute("style")).toContain("--cj-inspector-dock-inset-sm: 20px");
     rerender(<KnowledgeExplorer memories={records} defaultSelectedId="retry" padding="none" inspectorPadding="lg" />);
     expect(detail).toHaveClass("p-0");
-    expect(detail.querySelector(".kit-memory-detail-eyebrow")).toHaveClass("p-8", "sm:p-10");
-    expect(detail.querySelector(".kit-memory-detail-body")).toHaveClass("p-8", "sm:p-10");
+    expect(detail.getAttribute("style")).toContain("--cj-inspector-dock-inset: 32px");
+    expect(detail.getAttribute("style")).toContain("--cj-inspector-dock-inset-sm: 40px");
     rerender(<KnowledgeExplorer memories={records} defaultSelectedId="retry" padding="lg" inspectorPadding="none" />);
-    expect(detail.querySelector(".kit-memory-detail-eyebrow")).toHaveClass("p-0");
-    expect(detail.querySelector(".kit-memory-detail-body")).toHaveClass("p-0");
+    expect(detail.getAttribute("style")).toContain("--cj-inspector-dock-inset: 0px");
+    expect(detail.getAttribute("style")).toContain("--cj-inspector-dock-inset-sm: 0px");
   });
   it("lets a user template replace the default body inside the scroll area", () => {
     const { container } = render(<MemoryDetail memory={records[1]!} renderBody={(memory) => <p>custom body for {memory.id}</p>} />);
-    const scroll = container.querySelector(".kit-memory-detail-scroll");
+    const scroll = container.querySelector('[data-slot="scrollarea-viewport"]');
     expect(scroll).toBeTruthy();
     expect(scroll!.textContent).toContain("custom body for retry");
     // The default template is gone; the title stays the shell's pinned job.
     expect(screen.queryByText("Mutations require keys.")).toBeNull();
     expect(screen.queryByText("Sources")).toBeNull();
+  });
+  it("pins the memory action row in the dock footer, or a custom renderer in its place", () => {
+    const actions = [{ id: "pin", label: (memory: { id: string }) => `Pin ${memory.id}`, onClick: vi.fn() }];
+    const { container } = render(<MemoryDetail memory={records[1]!} actions={actions} />);
+    const footer = container.querySelector("[data-inspector-footer]");
+    expect(footer).toBeTruthy();
+    expect(footer!.textContent).toContain("Pin retry");
+    // Pinned, not scrolling: the footer sits beside the viewport, never inside it.
+    expect(container.querySelector('[data-slot="scrollarea-viewport"]')!.querySelector("[data-inspector-footer]")).toBeNull();
+    // The consumer's renderer replaces the standard row outright.
+    const custom = render(<MemoryDetail memory={records[1]!} actions={actions} renderInspectorActions={(memory) => <button type="button">Export {memory.title}</button>} />);
+    expect(custom.container.querySelector("[data-inspector-footer]")!.textContent).toContain("Export");
+    expect(within(custom.container as HTMLElement).queryByRole("button", { name: "Pin retry" })).toBeNull();
+    // No actions at all, no footer chrome.
+    const bare = render(<MemoryDetail memory={records[1]!} />);
+    expect(bare.container.querySelector("[data-inspector-footer]")).toBeNull();
   });
 
   it("paints source links with the detail card's tone ink", () => {
@@ -664,20 +704,20 @@ describe("knowledge map and composition", () => {
   it("titles the inspector with an eyebrow, NetworkGraph-style", () => {
     const { rerender } = render(<KnowledgeExplorer memories={records} defaultSelectedId="retry" />);
     const detail = screen.getByRole("region", { name: "Memory details" });
-    const eyebrow = detail.querySelector(".kit-memory-detail-eyebrow");
+    const eyebrow = detail.querySelector(".cj-inspector-dock__eyebrow");
     // Default copy, same word NetworkGraph's inspector wears.
     expect(eyebrow).toBeTruthy();
     expect(eyebrow!.textContent).toBe("Inspector");
     // Pinned title: the whole body scrolls inside the kit ScrollArea and the
     // eyebrow stays outside the viewport, in the panel's header slot.
-    const scroll = detail.querySelector(".kit-memory-detail-scroll");
+    const scroll = detail.querySelector('[data-slot="scrollarea-viewport"]');
     expect(scroll).toBeTruthy();
     expect(scroll!.querySelector(".kit-memory-detail-body")).toBeTruthy();
-    expect(scroll!.querySelector(".kit-memory-detail-eyebrow")).toBeNull();
+    expect(scroll!.querySelector(".cj-inspector-dock__eyebrow")).toBeNull();
     // All detail sections scroll together below the title.
     expect(detail.querySelectorAll('[data-slot="scrollarea"]')).toHaveLength(1);
     rerender(<KnowledgeExplorer memories={records} defaultSelectedId="retry" inspectorTitle="Session log" />);
-    expect(detail.querySelector(".kit-memory-detail-eyebrow")!.textContent).toBe("Session log");
+    expect(detail.querySelector(".cj-inspector-dock__eyebrow")!.textContent).toBe("Session log");
   });
   it("blocks disabled card actions and selection", () => {
     const select = vi.fn(), pin = vi.fn();
@@ -774,6 +814,16 @@ describe("knowledge map auto reveal and inspector fit", () => {
     act(flushFrames);
     const before = change.mock.lastCall![0]; change.mockClear(); return before;
   };
+  it("centers the selected memory when the inspector action is clicked", () => {
+    vi.useFakeTimers(); mockBox();
+    const change = vi.fn();
+    render(<KnowledgeExplorer memories={records} points={points} defaultSelectedId="old" defaultView="map" map={{ autoRevealSelected: false, onViewportChange: change }} />);
+    act(() => vi.advanceTimersByTime(10));
+    change.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Center on node" }));
+    runTween();
+    expect(change.mock.lastCall![0]).toEqual(expect.objectContaining({ x: 0, y: -150 * (26 / 30), zoom: 1 }));
+  });
   it("eases the selected point into view by the shortest pan, keeping the zoom", () => {
     vi.useFakeTimers(); mockBox();
     const change = vi.fn();

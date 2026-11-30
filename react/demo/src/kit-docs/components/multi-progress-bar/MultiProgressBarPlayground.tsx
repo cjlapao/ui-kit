@@ -1,127 +1,126 @@
-import React, { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MultiProgressBar } from "@cjlapao/ui-kit";
-import type { ControlSize, Orientation } from "@cjlapao/ui-kit";
-import { PlaygroundPanel, SelectControl, Control, ToggleRow } from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import { controlSizeOptions } from "../../shared/options";
+import type { MultiProgressBarProps } from "@cjlapao/ui-kit";
+import { Playground, usePlayground } from "../../shared/playground";
+import type { PlaygroundPreviewProps } from "../../shared/playground";
+import {
+  APP_COPY,
+  CAPTION_ATTR,
+  CUSTOM_ATTR,
+  CUSTOM_COPY,
+  EMPTY_FACTS,
+  FACT_ATTR,
+  METER_ATTR,
+  REPORT_ATTR,
+  ROOT_ATTR,
+  STAGE_ATTR,
+  STAGE_CLASS,
+  captionOf,
+  factRowsOf,
+  meterFactsOf,
+  sameFacts,
+} from "./multiProgressBarFixture";
+import type { MeterFacts } from "./multiProgressBarFixture";
+import {
+  MULTI_PROGRESS_BAR_CONFIG,
+  hintFor,
+  multiProgressBarCode,
+  multiProgressBarPropsOf,
+} from "./multiProgressBarPlayground";
 
-const orientationOptions = ["horizontal", "vertical"].map((v) => ({ label: v, value: v }));
-const labelPositionOptions = ["end", "start"].map((v) => ({ label: v, value: v }));
+/**
+ * The stage.
+ *
+ * It is the frame the page opened with before this page moved onto the engine —
+ * the capsule breakdown, four states against a ceiling of 20, a heading block and
+ * a `max-w-lg` — and it renders the component exactly once, from the props the
+ * playground module derives. Everything the report says is read back out of that
+ * rendered document, so the page cannot claim a figure the meter did not publish.
+ */
+function MultiProgressBarStage({ state }: PlaygroundPreviewProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [facts, setFacts] = useState<MeterFacts>(EMPTY_FACTS);
 
-const SERIES = [
-  { key: "running", label: "Running", value: 12 },
-  { key: "paused", label: "Paused", value: 4 },
-  { key: "stopped", label: "Stopped", value: 3 },
-  { key: "failed", label: "Failed", value: 1 },
-];
+  useEffect(() => {
+    const next = meterFactsOf(rootRef.current);
+    setFacts((previous) => (sameFacts(previous, next) ? previous : next));
+  }, [state]);
 
-export const MultiProgressBarPlayground: React.FC = () => {
-  const [size, setSize] = useState<ControlSize>("md");
-  const [hideLegend, setHideLegend] = useState(false);
-  const [withTotal, setWithTotal] = useState(true);
-  const [withSecondary, setWithSecondary] = useState(true);
-  const [toned, setToned] = useState(false);
-  const [orientation, setOrientation] = useState<Orientation>("horizontal");
-  const [labelPosition, setLabelPosition] = useState<"start" | "end">("end");
-  const [labelOrientation, setLabelOrientation] = useState<Orientation>("horizontal");
-  const [showPercent, setShowPercent] = useState(false);
-  const [withIcons, setWithIcons] = useState(false);
-  const [state, setState] = useState<"normal" | "loading" | "error" | "empty">("normal");
+  const props = multiProgressBarPropsOf(state);
+  const custom =
+    state.customFallback === true ? (
+      <p
+        {...{ [CUSTOM_ATTR]: "true" }}
+        className="text-xs italic text-neutral-500 dark:text-neutral-400"
+      >
+        {CUSTOM_COPY}
+      </p>
+    ) : null;
+  const customProp =
+    custom === null
+      ? null
+      : state.dataState === "loading"
+        ? { loadingState: custom }
+        : state.dataState === "error"
+          ? { errorState: custom }
+          : state.dataState === "empty"
+            ? { emptyState: custom }
+            : null;
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <SelectControl label="Size" options={controlSizeOptions} value={size}
-                      onChange={(v) => setSize(v as ControlSize)} />
-                    <SelectControl label="Orientation" options={orientationOptions} value={orientation}
-                      onChange={(v) => setOrientation(v as Orientation)} />
-                    <SelectControl label="Legend position" options={labelPositionOptions} value={labelPosition}
-                      onChange={(v) => setLabelPosition(v as "start" | "end")} />
-                    <SelectControl label="Legend layout" options={orientationOptions} value={labelOrientation}
-                      onChange={(v) => setLabelOrientation(v as Orientation)} />
-                    <SelectControl label="State"
-                      options={["normal", "loading", "error", "empty"].map((v) => ({ label: v, value: v }))}
-                      value={state} onChange={(v) => setState(v as "normal")} />
-                  </>
-                ),
-              },
-              {
-                id: "content",
-                title: "Content",
-                controls: (
-                  <Control label="Content">
-                    <div className="space-y-1.5">
-                      <ToggleRow label="Legend" checked={!hideLegend} onChange={(v) => setHideLegend(!v)} />
-                      <ToggleRow label="Total label" checked={withTotal} onChange={setWithTotal} />
-                      <ToggleRow label="Secondary label" checked={withSecondary} onChange={setWithSecondary} />
-                      <ToggleRow label="Explicit tones" checked={toned} onChange={setToned} />
-                      <ToggleRow label="Percentages" checked={showPercent} onChange={setShowPercent} />
-                      <ToggleRow label="Legend icons" checked={withIcons} onChange={setWithIcons} />
-                    </div>
-                  </Control>
-                ),
-              },
-            ]}
-          />
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            Hover a segment for its value. The bar itself is{" "}
-            <code>role="img"</code> with a text alternative naming every slice —
-            it used to have no role and no label, so the whole chart was
-            invisible to a screen reader and its numbers lived only in that
-            hover tooltip.
-          </p>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            This component absorbed <code>MeterGroup</code>: the orientation,
-            legend placement, icons, percentages and the loading / error /
-            empty states all came from it. <code>MeterGroup</code> is
-            deprecated and no longer in the demo.
-          </p>
+    <div
+      ref={rootRef}
+      className="flex w-full flex-col gap-4"
+      {...{ [ROOT_ATTR]: "true" }}
+    >
+      <p className="text-xs text-neutral-500 dark:text-neutral-400" {...{ [CAPTION_ATTR]: "true" }}>
+        {captionOf(facts)}
+      </p>
+
+      <div className="flex w-full justify-center" {...{ [STAGE_ATTR]: "true" }}>
+        <div className={`w-full max-w-lg ${STAGE_CLASS}`}>
+          <div {...{ [METER_ATTR]: "true" }}>
+            <MultiProgressBar
+              {...({ ...props, ...(customProp ?? {}) } as unknown as MultiProgressBarProps)}
+            />
+          </div>
         </div>
-      }
-      preview={
-        <div className="w-full max-w-lg">
-          <MultiProgressBar
-            label="Capsules"
-            secondaryLabel={withSecondary ? "across 3 regions" : undefined}
-            totalLabel={withTotal ? "20 total" : undefined}
-            max={20}
-            size={size}
-            orientation={orientation}
-            height={200}
-            labelPosition={labelPosition}
-            labelOrientation={labelOrientation}
-            showPercent={showPercent}
-            showLabels={!hideLegend}
-            loading={state === "loading"}
-            error={state === "error" ? "Could not reach the registry" : undefined}
-            series={
-              state === "empty"
-                ? []
-                : withIcons
-                ? SERIES.map((s, i) => ({
-                    ...s,
-                    icon: ["Rocket", "Clock", "Database", "Error"][i],
-                  }))
-                : toned
-                ? [
-                    { ...SERIES[0], tone: "emerald" },
-                    { ...SERIES[1], tone: "amber" },
-                    { ...SERIES[2], tone: "slate" },
-                    { ...SERIES[3], tone: "rose" },
-                  ]
-                : SERIES
-            }
-          />
-        </div>
-      }
+      </div>
+
+      <dl
+        className="grid grid-cols-1 gap-x-6 gap-y-1.5 rounded-lg border border-neutral-200 bg-white p-3 text-xs dark:border-neutral-800 dark:bg-neutral-900 sm:grid-cols-2"
+        {...{ [REPORT_ATTR]: "true" }}
+      >
+        {factRowsOf(facts).map((row) => (
+          <div
+            key={row.label}
+            className="flex items-baseline justify-between gap-3"
+            {...{ [FACT_ATTR]: row.label }}
+          >
+            <dt className="shrink-0 text-neutral-500 dark:text-neutral-400">{row.label}</dt>
+            <dd className="text-right font-medium text-neutral-800 dark:text-neutral-200">
+              {row.read}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">{APP_COPY.tooltipHint}</p>
+    </div>
+  );
+}
+
+export const MultiProgressBarPlayground = () => {
+  const playground = usePlayground(MULTI_PROGRESS_BAR_CONFIG);
+  return (
+    <Playground
+      playground={playground}
+      preview={MultiProgressBarStage}
+      code={multiProgressBarCode}
+      filename="CapsuleBreakdown.tsx"
+      hint={hintFor}
     />
   );
 };
+
+export default MultiProgressBarPlayground;

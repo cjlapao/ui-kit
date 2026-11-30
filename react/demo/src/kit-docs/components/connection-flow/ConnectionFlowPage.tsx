@@ -342,7 +342,8 @@ export const ConnectionFlowPage = () => (
         <p>
           The item row&apos;s <C>“Show &#123;count&#125; more”</C> and <C>“Show less”</C> are
           overridable on <C>ConnectionFlowNodeBody</C> — <C>moreLabel</C> and{" "}
-          <C>lessLabel</C>, both prop defaults — and unreachable from{" "}
+          <C>lessLabel</C>, both optional, the English above being what the body falls back
+          to when neither is supplied — and unreachable from{" "}
           <C>ConnectionFlow</C>, which never passes them. Words no catalog has, in any
           of the five languages: {NEVER_TRANSLATED.map((text, index) => (
             <span key={text}>
@@ -390,7 +391,11 @@ export const ConnectionFlowPage = () => (
         <C>off</C> look identical until work starts. And <C>interactive=&#123;false&#125;</C>{" "}
         removes the wheel and the drag but not the layout effect that re-fits and
         reports a scale, so a listener can still watch <C>onZoomChange</C> fire under
-        a flow that is not supposed to move.
+        a flow that is not supposed to move. And there is no{" "}
+        <C>spinnerVariant</C> to reach for: the header&apos;s completion spinner and
+        the loader&apos;s are the same <C>ProgressSpinner</C> with their size and
+        colour already chosen for them — the only difference is that one is handed an{" "}
+        <C>ariaLabel</C> and the other is not.
       </p>
       <A11yCode code={SURFACE_EXCERPTS.join("\n")} filename="ConnectionFlow.tsx" />
       <A11yCode code={STATE_EXCERPTS.join("\n")} filename="common/connectionFlow/layout.ts" />

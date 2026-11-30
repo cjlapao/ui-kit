@@ -65,6 +65,7 @@ export const itemsFor = (state: PlaygroundState): SideMenuItem[] => {
         actions: on(state.groupActions),
         actionsOnHover: on(state.actionsOnHover),
         tag: state.groupTag === "none" ? undefined : (state.groupTag as TrueColor),
+        linkTag: state.linkTag === "none" ? undefined : (state.linkTag as TrueColor),
         loadingSession: on(state.loadingSession),
         pageSize: state.childrenPageSize === "off" ? undefined : Number(state.childrenPageSize),
         emojiIdentities: on(state.emojiIdentities),
@@ -390,6 +391,24 @@ export const SIDE_MENU: PlaygroundConfig = {
         { label: "Violet", value: "violet" },
       ],
       default: "none",
+      when: (s) => on(s.workspaces),
+    },
+    {
+      id: "linkTag",
+      group: "content",
+      label: "Link tag",
+      prop: null,
+      kind: "choice",
+      control: "segments",
+      options: [
+        { label: "None", value: "none" },
+        { label: "Blue", value: "blue" },
+        { label: "Amber", value: "amber" },
+        { label: "Violet", value: "violet" },
+      ],
+      default: "none",
+      // Tags the two workspace rows' heads — the link's counterpart of the
+      // group tag. Needs the Workspaces section to have rows to tag.
       when: (s) => on(s.workspaces),
     },
     {

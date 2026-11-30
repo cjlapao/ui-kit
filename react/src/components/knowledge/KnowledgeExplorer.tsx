@@ -2,14 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { filterMemories } from "../../../../common/knowledge/model";
 import { MemoryLibrary } from "./MemoryLibrary";
 import { MemoryDetail } from "./MemoryDetail";
+import { InspectorResizeHandle, useInspectorResize } from "../internal/InspectorResize";
 import { KnowledgeMap } from "./KnowledgeMap";
 import { useKnowledgeCopy, useKnowledgeState } from "./shared";
-import type { KnowledgeExplorerContext, KnowledgeExplorerProps, KnowledgeExplorerView, KnowledgeRegion } from "./types";
+import type { KnowledgeExplorerContext, KnowledgeExplorerProps, KnowledgeExplorerView, KnowledgeMapHandle, KnowledgeRegion } from "./types";
 
 /** Inspector column geometry, mirroring NetworkGraph's docked inspector. */
 const INSPECTOR_WIDTH_DEFAULT = 340;
-const INSPECTOR_WIDTH_MIN = 180;
-const INSPECTOR_WIDTH_MAX = 480;
 const INSPECTOR_MIN_MAIN_WIDTH_DEFAULT = 360;
 
 /** Only forward chrome the slot actually pins: an `undefined` key (an
@@ -49,8 +48,9 @@ function follow<V>(pinned: V | "auto", base: V | undefined): V | undefined {
 export function KnowledgeExplorer({ memories, points, relationships, selectedId,
   defaultSelectedId = null, onSelectionChange, query: queryProp, defaultQuery = "", onQueryChange,
   filters: filtersProp, defaultFilters = {}, onFiltersChange, library, view: viewProp, defaultView = "library",
-  onViewChange, inspector = true, fullHeight = false, inspectorWidth, inspectorMinMainWidth, inspectorStackBelow,
+  onViewChange, inspector = true, fullHeight = false, inspectorWidth, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth, inspectorStackBelow,
   inspectorTone = "auto", inspectorVariant = "auto", inspectorPadding = "auto", inspectorCorner = "auto", inspectorTitle,
+  renderInspectorActions, renderInspectorHeaderExtra,
   map,
   regions, renderRegion, actions, labels, loading = false, disabled = false,
   // The parts keep their own `onError` semantics; the root is a structural
@@ -69,6 +69,19 @@ export function KnowledgeExplorer({ memories, points, relationships, selectedId,
   const enabled = (["library", "map", "detail"] as const).filter(region => regions?.[region] !== false);
   const views: KnowledgeExplorerView[] = (["library", "map"] as const).filter(region => enabled.includes(region));
   const view: KnowledgeExplorerView | undefined = views.includes(innerView) ? innerView : views[0];
+  const mapRef = useRef<KnowledgeMapHandle>(null);
+  const pendingCenter = useRef<string | null>(null);
+  useEffect(() => {
+    if (view !== 'map' || !pendingCenter.current) return;
+    const id = pendingCenter.current;
+    const frame = requestAnimationFrame(() => { mapRef.current?.centerOnNode(id); pendingCenter.current = null; });
+    return () => cancelAnimationFrame(frame);
+  }, [view, selection]);
+  const centerSelected = () => {
+    if (!selectedMemory || disabled || loading || !views.includes('map') || renderRegion?.map) return;
+    if (view === 'map') mapRef.current?.centerOnNode(selectedMemory.id);
+    else { pendingCenter.current = selectedMemory.id; setInnerView('map'); }
+  };
   // NetworkGraph's rule: the inspector column exists while the detail region
   // is enabled, but it only opens with a selected memory — nothing selected,
   // nothing shown. Loading hides it outright too: while the workspace is
@@ -80,7 +93,8 @@ export function KnowledgeExplorer({ memories, points, relationships, selectedId,
   // inspector docks while the component is at least the main view's floor
   // wide, and moves under the view below it. The inspector column's own
   // width never counts; `inspectorStackBelow` replaces the comparison outright.
-  const width = Math.min(INSPECTOR_WIDTH_MAX, Math.max(INSPECTOR_WIDTH_MIN, inspectorWidth ?? INSPECTOR_WIDTH_DEFAULT));
+  const inspectorResize = useInspectorResize({ inspectorWidth, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange }, INSPECTOR_WIDTH_DEFAULT, gridRef);
+  const width = inspectorResize.width;
   const threshold = inspectorStackBelow ?? (inspectorMinMainWidth ?? INSPECTOR_MIN_MAIN_WIDTH_DEFAULT);
   const [stacked, setStacked] = useState(false);
   useEffect(() => {
@@ -121,12 +135,12 @@ export function KnowledgeExplorer({ memories, points, relationships, selectedId,
     // panel, its pinned title and the scroll area stay the shell's job.
     if (region !== "detail" && renderRegion?.[region]) return renderRegion[region]!(context);
     if (region === "library") return <MemoryLibrary {...surface} {...shared} actions={actions} {...library} {...(fullHeight ? { flexBody: true } : {})} onShowMap={views.includes("map") ? () => setInnerView("map") : undefined} memories={memories} query={query} onQueryChange={setQuery} filters={filters} onFiltersChange={setFilters} selectedId={selection} onSelectionChange={select} />;
-    if (region === "map") return <KnowledgeMap {...surface} {...shared} {...(fullHeight ? { fullHeight: true } : {})} {...map} onShowLibrary={views.includes("library") ? () => setInnerView("library") : undefined} memories={memories} points={points} relationships={relationships} selectedId={selection} onSelectionChange={select} highlightedIds={query || filters.kind?.length || filters.status?.length ? matchingIds : []} selectedTopic={filters.topic} onTopicSelect={topics => setFilters({ ...filters, topic: topics })} />;
-    if (region === "detail") return <MemoryDetail {...surface} {...inspectorChrome} actions={actions} padding={inspectorPadding === "auto" ? undefined : inspectorPadding} labels={labels} title={inspectorTitle ?? copy("inspector")} memory={selectedMemory} relatedMemories={(selectedMemory?.relatedIds ?? []).flatMap(id => { const record = records.get(id); return record ? [record] : []; })} onRelatedSelect={disabled ? undefined : select} renderBody={renderRegion?.detail ? () => renderRegion.detail!(context) : undefined} />;
+    if (region === "map") return <KnowledgeMap {...surface} {...shared} {...(fullHeight ? { fullHeight: true } : {})} {...map} ref={mapRef} onShowLibrary={views.includes("library") ? () => setInnerView("library") : undefined} memories={memories} points={points} relationships={relationships} selectedId={selection} onSelectionChange={select} highlightedIds={query || filters.kind?.length || filters.status?.length ? matchingIds : []} selectedTopic={filters.topic} onTopicSelect={topics => setFilters({ ...filters, topic: topics })} />;
+    if (region === "detail") return <MemoryDetail {...surface} {...inspectorChrome} actions={actions} padding={inspectorPadding === "auto" ? undefined : inspectorPadding} labels={labels} title={inspectorTitle ?? copy("inspector")} onCenter={views.includes('map') && !renderRegion?.map && !disabled && !loading ? centerSelected : undefined} onClose={() => select(null)} renderInspectorActions={renderInspectorActions} headerActions={selectedMemory ? renderInspectorHeaderExtra?.(selectedMemory) : undefined} memory={selectedMemory} relatedMemories={(selectedMemory?.relatedIds ?? []).flatMap(id => { const record = records.get(id); return record ? [record] : []; })} onRelatedSelect={disabled ? undefined : select} renderBody={renderRegion?.detail ? () => renderRegion.detail!(context) : undefined} />;
     return null;
   };
   return <div className={`kit-knowledge kit-knowledge-explorer${fullHeight ? " kit-knowledge-explorer--full-height" : ""} ${className}`} aria-busy={loading || undefined} aria-disabled={disabled || undefined}>
-    {(view || inspectorVisible) && <div ref={gridRef} className={`kit-knowledge-explorer-grid${inspectorOpen ? " kit-knowledge-explorer-grid--inspector-open" : ""}${stacked && inspectorVisible ? " kit-knowledge-explorer-grid--stacked" : ""}${view ? "" : " kit-knowledge-explorer-grid--inspector-only"}`}
+    {(view || inspectorVisible) && <div ref={gridRef} className={`kit-knowledge-explorer-grid${inspectorResize.dragging ? " cj-inspector-resizing" : ""}${inspectorOpen ? " kit-knowledge-explorer-grid--inspector-open" : ""}${stacked && inspectorVisible ? " kit-knowledge-explorer-grid--stacked" : ""}${view ? "" : " kit-knowledge-explorer-grid--inspector-only"}`}
       style={{ "--kit-knowledge-inspector-width": `${width}px`, ...(viewHeight ? { "--kit-knowledge-inspector-height": `${viewHeight}px` } : {}) } as React.CSSProperties}>
       {view && <section key={view} ref={viewSectionRef} className={`kit-knowledge-region kit-knowledge-region-${view}`} aria-label={copy(view)}>{content(view)}</section>}
       {/* Mounted like NetworkGraph's inspector column so the dock/stack and
@@ -134,7 +148,7 @@ export function KnowledgeExplorer({ memories, points, relationships, selectedId,
           collapsed 0px column keep it out of sight and out of the tab order
           until a memory is selected. Loading unmounts it outright — while the
           workspace is busy the inspector never shows, not even collapsed. */}
-      {inspectorVisible && !loading && <section className="kit-knowledge-region kit-knowledge-region-detail kit-knowledge-inspector" aria-label={copy("details")} inert={!inspectorOpen || undefined}>{content("detail")}</section>}
+      {inspectorVisible && !loading && <section className="kit-knowledge-region kit-knowledge-region-detail kit-knowledge-inspector" style={!stacked ? { position: 'relative' } : undefined} aria-label={copy("details")} inert={!inspectorOpen || undefined}>{inspectorResizable && inspectorOpen && !!view && !stacked && !disabled && <InspectorResizeHandle resize={inspectorResize} tone={follow(inspectorTone, surface.tone) ?? 'none'} />}{content("detail")}</section>}
     </div>}
   </div>;
 }

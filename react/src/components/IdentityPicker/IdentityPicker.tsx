@@ -1,8 +1,8 @@
 import { getSurfaceAccentColor } from "../../theme/Theme";
-import React, { useId, useState } from "react";
+import React, { useState } from "react";
 import classNames from "classnames";
 import Panel, { type PanelProps } from "../Panel";
-import Tabs, { type TabItem } from "../Tabs";
+import MultiToggle, { type MultiToggleVariant } from "../MultiToggle";
 import SearchBar from "../SearchBar";
 import Input from "../Input";
 import Select from "../Select";
@@ -61,7 +61,7 @@ export interface IdentityPickerProps extends Pick<PanelProps, "variant" | "tone"
    * Scales the header preview — the identity avatar holding the emoji, image or
    * monogram — independently of `size`, so a compact `sm` card can wear an `lg`
    * avatar. Box and glyph grow as one step on the same ladder. The emoji tiles,
-   * the tabs, the fields, the typography and the spacing are the card's furniture
+   * the segmented selector, the fields, the typography and the spacing are the card's furniture
    * and keep following `size`.
    * @default the component `size`
    */
@@ -86,7 +86,7 @@ export interface IdentityPickerProps extends Pick<PanelProps, "variant" | "tone"
    * box is rose and whose category box is white reads as one control in two states, not
    * as two decisions. Focus border, ring and `ghost`'s hover rim follow `tone` too —
    * or `inputTone`, once the fields are given an accent of their own. The emoji tiles,
-   * the category chips and the segmented tabs are the card's furniture and always
+   * the category chips and the segmented selector are the card's furniture and always
    * follow `tone`.
    * @default "none" — whatever the variant paints today
    */
@@ -98,13 +98,39 @@ export interface IdentityPickerProps extends Pick<PanelProps, "variant" | "tone"
    * `inputTone="blue"` is a neutral card holding white fields that still focus blue, which
    * is the combination the split exists for. Omit it and the fields follow the card's
    * accent, exactly as they always did. The emoji tiles, the category chips, the segmented
-   * tabs and the preview are the card's furniture: they answer `tone` and never this.
+   * selector segments and the preview are the card's furniture: they answer `tone` and never this.
    * @default "auto" — the card's accent
    */
   inputTone?: TrueColor;
   /**
+   * The segmented mode selector's track surface, from the Panel family. The
+   * track is a surface, so at the card's accent the bar reads as a slice of
+   * the card rather than as furniture dropped on it. Only the selector's
+   * track is meant here — the fields are `inputFillTone`'s, and the card
+   * itself is `variant`.
+   * @default "subtle"
+   */
+  trackVariant?: MultiToggleVariant;
+  /**
+   * The accent the segmented selector answers — track fill and hover, the
+   * sliding indicator, the active label ink and the focus ring — when that
+   * should disagree with the card's accent. Omit it and the selector follows
+   * the card's `tone`, like the tiles and the chips. The fields inside stay
+   * `inputTone`'s, and never come here.
+   * @default the card's accent
+   */
+  trackTone?: TrueColor;
+  /**
+   * Paints the selector's track at all. `false` drops the surface entirely —
+   * no fill, border, shadow or blur — so the segments float on the card, like
+   * a filter row on a page header. The geometry and the sliding indicator are
+   * untouched.
+   * @default true
+   */
+  trackBackground?: boolean;
+  /**
    * Identity kinds to offer, in the order to show them. Unknown names and duplicates are
-   * dropped; omit for all three. With one mode the tab bar disappears and that panel
+   * dropped; omit for all three. With one mode the segmented selector disappears and that panel
    * renders on its own, and with none only the preview and reset remain.
    * @default ["emoji", "image", "monogram"]
    */
@@ -126,7 +152,8 @@ export const IDENTITY_EMOJI_FONT_FAMILY = '"Apple Color Emoji", "Segoe UI Emoji"
 
 export function IdentityPicker({ value, defaultValue = null, onChange, onReject, name = "", emojis = IDENTITY_EMOJIS,
   fontFamily = IDENTITY_EMOJI_FONT_FAMILY, size = "md", iconSize, compact = true, disabled = false, loading = false, error,
-  maxImageSize = 5 * 1024 * 1024, modes, labels: overrides, uploadLabels, className, inputFillTone, inputTone, bareImagePreview = false, ...surface }: IdentityPickerProps) {
+  maxImageSize = 5 * 1024 * 1024, modes, labels: overrides, uploadLabels, className, inputFillTone, inputTone,
+  trackVariant = "subtle", trackTone, trackBackground = true, bareImagePreview = false, ...surface }: IdentityPickerProps) {
   const density = identitySizeTokens[size];
   const spacing = compact ? compactIdentitySpacing[size] : density;
   const monogramLayout = compact
@@ -135,7 +162,6 @@ export function IdentityPicker({ value, defaultValue = null, onChange, onReject,
   // Match SearchBar's line box and override base-select's intrinsic minimum.
   // This keeps both controls vertically aligned in the compact toolbar.
   const categoryLineHeight = size === "xs" || size === "sm" ? "1rem" : size === "md" ? "1.25rem" : "1.5rem";
-  const tabsId = useId();
   const [internal, setInternal] = useState<IdentityValue>(defaultValue);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("recommended");
@@ -144,7 +170,7 @@ export function IdentityPicker({ value, defaultValue = null, onChange, onReject,
   const locked = disabled || loading;
   const tone = getSurfaceAccentColor(surface.tone ?? "none");
   // The fields may answer a different accent from the card they sit in. The card's
-  // furniture — tiles, chips, tabs, preview — is `tone`'s and never comes here.
+  // furniture — tiles, chips, selector segments, preview — is `tone`'s and never comes here.
   const fieldTone = inputTone ?? tone;
   const tokens = getSideMenuItemTokens(tone);
   const automatic = initials(name);
@@ -168,8 +194,10 @@ export function IdentityPicker({ value, defaultValue = null, onChange, onReject,
   const preview = selected?.type === "image" ? <ImagePreview file={selected.file} src={selected.src} alt={labels.preview} className="h-full w-full object-contain" />
     : <span style={{ fontFamily }} aria-hidden="true">{selected?.type === "emoji" ? selected.emoji : selected?.type === "monogram" ? selected.text : automatic}</span>;
   // One entry per identity kind; `modes` decides which of these the app offers.
-  const panels: Record<IdentityMode, TabItem> = {
-    emoji: { id: `${tabsId}-emoji`, label: labels.emoji, disabled: locked, panel: <div className={spacing.panel}>
+  // The selector's segments wear the same copy the panels are named by.
+  const selectorLabels: Record<IdentityMode, string> = { emoji: labels.emoji, image: labels.upload, monogram: labels.monogram };
+  const panels: Record<IdentityMode, React.ReactNode> = {
+    emoji: <div className={spacing.panel}>
       {compact ? <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1"><SearchBar onSearch={setQuery} debounceMs={0} placeholder={labels.search} color={fieldTone} size={size} variant="flat" fillTone={inputFillTone} disabled={locked} /></div>
         <div className="w-36 max-w-[45%] shrink-0"><Select aria-label={labels.categories} style={{ lineHeight: categoryLineHeight, height: categoryLineHeight, minHeight: 0, alignItems: "center" }} value={category} onChange={event => setCategory(event.target.value)} size={size} tone={fieldTone} variant="flat" fillTone={inputFillTone} disabled={locked}>
@@ -200,41 +228,58 @@ export function IdentityPicker({ value, defaultValue = null, onChange, onReject,
           }}>{emoji.emoji}</button>)}
       </div>
       {!filtered.length && <p role="status" className="py-4 text-center text-sm text-neutral-500">{labels.empty}</p>}
-    </div> },
-    image: { id: `${tabsId}-upload`, label: labels.upload, disabled: locked, panel: <div className={spacing.panel}><FileUpload embedded compact={compact}
+    </div>,
+    image: <div className={spacing.panel}><FileUpload embedded compact={compact}
       variant={surface.variant} tone={surface.tone ?? "none"} corner={surface.corner} padding="none" size={size} accept="image/png,image/svg+xml" maxSize={maxImageSize}
       disabled={disabled} loading={loading} labels={{ title: "Drop an image here", description: "SVG or PNG · drag and drop, or browse your device", ...uploadLabels }}
       value={selected?.type === "image" && selected.file ? [selected.file] : []} onReject={onReject}
-      onChange={files => change(files[0] ? { type: "image", file: files[0] } : null)} /></div> },
-    monogram: { id: `${tabsId}-monogram`, label: labels.monogram, disabled: locked, panel: <div className={monogramLayout}>
+      onChange={files => change(files[0] ? { type: "image", file: files[0] } : null)} /></div>,
+    monogram: <div className={monogramLayout}>
       <label className={classNames("block", density.description, compact && "min-w-0 flex-1")}><span className="mb-2 block">{labels.initials}</span><Input aria-label={labels.initials} size={size} tone={fieldTone} fillTone={inputFillTone} disabled={locked}
         value={selected?.type === "monogram" ? selected.text : automatic} maxLength={4} onChange={event => change({ type: "monogram", text: event.target.value.toLocaleUpperCase() })} /></label>
       <Button size={size} variant="soft" color={tone} disabled={locked} onClick={() => change({ type: "monogram", text: automatic })}>{labels.automatic}</Button>
-    </div> },
+    </div>,
   };
 
   // An allowlist: only the modes the app supports survive, in the order it asked for.
   const allowed = Array.from(new Set((modes ?? ALL_IDENTITY_MODES).filter(mode => mode in panels)));
-  const items = allowed.map(mode => panels[mode]);
   // Composed from the offered modes unless the app supplies its own copy.
   const description = overrides?.description ?? describeModes(allowed);
-  // A value whose own mode is hidden would name a tab that no longer exists.
-  const wantedTab = `${tabsId}-${selected?.type === "image" ? "upload" : selected?.type === "monogram" ? "monogram" : "emoji"}`;
-  const defaultTab = items.some(item => item.id === wantedTab) ? wantedTab : items[0]?.id;
+  // The selector opens on the mode matching the identity's kind and falls back to the
+  // first offered one, uncontrolled: a value arriving later for another kind is drawn
+  // in the header, it does not move the segments. A kind the app does not offer never
+  // owns the selector.
+  const [mode, setMode] = useState<IdentityMode>(() => {
+    const wanted: IdentityMode = selected?.type === "image" ? "image" : selected?.type === "monogram" ? "monogram" : "emoji";
+    return allowed.includes(wanted) ? wanted : allowed[0] ?? "emoji";
+  });
   return <Panel {...surface} variant={surface.variant ?? "outlined"} tone={surface.tone ?? "none"} padding={surface.padding ?? (compact ? "xs" : "sm")} className={className} aria-busy={loading || undefined}>
     <div className={classNames("flex items-start", density.headerGap)}>
       <div className={previewClass} role={selected?.type === "image" ? undefined : "img"} aria-label={selected?.type === "image" ? undefined : `${labels.preview}: ${selected?.type === "emoji" ? selected.emoji : selected?.type === "monogram" ? selected.text : automatic}`}>{preview}</div>
       <div className="min-w-0 flex-1"><h3 className={classNames("font-semibold", density.title)}>{labels.title}</h3>{description && <p className={classNames("mt-1 text-neutral-500 dark:text-neutral-400", density.description)}>{description}</p>}</div>
       <Button size={density.action} variant="ghost" color="neutral" disabled={locked} onClick={() => change(null)}>{labels.reset}</Button>
     </div>
-    {items.length > 1 && <div className={spacing.section}>
-      <Tabs panelIdPrefix={tabsId} defaultValue={defaultTab} variant="segmented" color={tone} size={size} fullWidth
-        containerClassName=""
-        listClassName="rounded-xl border border-neutral-200 bg-neutral-50 p-1 dark:border-neutral-700 dark:bg-white/5"
-        className="[&_[role=tab]]:rounded-lg"
-        items={items} />
+    {allowed.length > 1 && <div className={spacing.section}>
+      <MultiToggle
+        options={allowed.map(segment => ({ value: segment, label: selectorLabels[segment] }))}
+        value={mode}
+        onChange={next => setMode(next as IdentityMode)}
+        size={size}
+        fullWidth
+        disabled={locked}
+        rounded="xl"
+        variant={trackVariant}
+        tone={trackTone ?? tone}
+        background={trackBackground}
+      />
     </div>}
-    {items.length === 1 && <div className={spacing.section}>{items[0].panel}</div>}
+    {/* Every offered panel stays mounted; the inactive ones are hidden, exactly as
+        Tabs kept them — controls leave the document only when their mode leaves
+        `modes`. The orphan tabpanel role is gone: a tabpanel without a tablist
+        parent is the ARIA rule axe flags, and the radios own the state now. */}
+    {allowed.map(panelMode => <div key={panelMode} className={spacing.section}
+      hidden={allowed.length > 1 && panelMode !== mode}
+      aria-hidden={allowed.length > 1 && panelMode !== mode || undefined}>{panels[panelMode]}</div>)}
     {error && <div role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-300">{error}</div>}
   </Panel>;
 }

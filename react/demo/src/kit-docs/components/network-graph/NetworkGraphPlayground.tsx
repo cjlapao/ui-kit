@@ -1,452 +1,194 @@
-import { SurfaceToneSwatches } from "../../shared/SurfaceToneControl";
-import type { SurfaceTone } from "@cjlapao/ui-kit";
-import { useMemo, useState } from "react";
-import {
-  ColorSwatches,
-  NetworkGraph,
-  findNetworkPath,
-} from "@cjlapao/ui-kit";
+/**
+ * The Network Graph page's playground, driven by the schema in
+ * `networkGraphPlayground.ts`.
+ *
+ * A graph drawn on a `<canvas>` is one blank box to a test and one blank box to a
+ * screen reader, so the stage reads back the chrome instead: whether the canvas is
+ * a tab stop and what it is called, what the one polite line currently says, how
+ * many legend rows are on, what the zoom pill's buttons are named, whether the
+ * dock is open or sitting `inert`. Every line is read out of the document rather
+ * than derived from the knobs — a control that claimed the legend was hidden would
+ * be a claim, and the legend either is or it is not.
+ *
+ * The frame, the community data, the custom dock body, the lit path and the event
+ * log are the ones this page has always had; only the controls came from the
+ * schema.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { NetworkGraph } from "@cjlapao/ui-kit";
 import type {
-  ButtonVariant,
-  GridBackgroundPattern,
-  SurfaceVariant,
-  SurfaceCorner,
-  GlassOpacity,
-  GlassVibrancy,
-  TrueColor,
+  NetworkGraphNode,
+  NetworkGraphSelectionInfo,
 } from "@cjlapao/ui-kit";
-import {
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
+import { Playground, usePlayground } from "../../shared/playground";
+import type { PlaygroundPreviewProps } from "../../shared/playground";
 import { EventLogControl, useEventLog } from "../../shared/EventLog";
 import {
-  buttonVariantOptions,
-  surfaceVariantOptions,
-  panelCornerOptions,
-} from "../../shared/options";
-import { communities, makeNetwork } from "./data";
+  CAPTION_ATTR,
+  EMPTY_NETWORK_FACTS,
+  FACT_ATTR,
+  HINT_ATTR,
+  PANEL_HINT_ATTR,
+  ROOT_ATTR,
+  STAGE_ATTR,
+  STAGE_CLASS,
+  STAGE_HINT,
+  captionOf,
+  factRowsOf,
+  factsOf,
+  sameFacts,
+  type NetworkFacts,
+} from "./networkGraphFixture";
+import {
+  NETWORK_GRAPH_CONFIG,
+  customBodyOf,
+  networkGraphCode,
+  networkGraphHintFor,
+  networkGraphPropsOf,
+  on,
+  stageKeyOf,
+} from "./networkGraphPlayground";
 
-export function NetworkGraphPlayground() {
-  const [variant, setVariant] = useState<SurfaceVariant>("glass");
-  const [tone, setTone] = useState<SurfaceTone>("none");
-  const [corner, setCorner] = useState<SurfaceCorner>("rounded-md");
-  const [raisedSurface, setRaisedSurface] = useState(false);
-  const [opacity, setOpacity] = useState<GlassOpacity>("frosted");
-  const [vibrancy, setVibrancy] = useState<GlassVibrancy>("medium");
-  const [count, setCount] = useState("180");
-  const [legendPosition, setLegendPosition] = useState<
-    "auto" | "right" | "bottom"
-  >("auto");
-  const [legendPanel, setLegendPanel] = useState(false);
-  const [legendVariant, setLegendVariant] = useState<"auto" | SurfaceVariant>(
-    "auto",
-  );
-  const [legendTone, setLegendTone] = useState<"auto" | SurfaceTone>("auto");
-  const [legend, setLegend] = useState(true);
-  const [labels, setLabels] = useState(false);
-  const [path, setPath] = useState(false);
-  const [disabled, setDisabled] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [empty, setEmpty] = useState(false);
-  const [inspector, setInspector] = useState(true);
-  const [inspectorVariant, setInspectorVariant] = useState<
-    "auto" | SurfaceVariant
-  >("auto");
-  const [inspectorTone, setInspectorTone] = useState<"auto" | SurfaceTone>(
-    "auto",
-  );
-  const [inspectorButtonVariant, setInspectorButtonVariant] =
-    useState<ButtonVariant>("solid");
-  const [inspectorButtonTone, setInspectorButtonTone] =
-    useState<TrueColor>("sky");
-  const [customBody, setCustomBody] = useState(false);
-  const [autoRevealSelected, setAutoRevealSelected] = useState(true);
-  const [autoCenterSelected, setAutoCenterSelected] = useState(true);
-  const [autoFitOnInspector, setAutoFitOnInspector] = useState(false);
-  const [grid, setGrid] = useState(true);
-  const [gridPattern, setGridPattern] = useState<GridBackgroundPattern>("dots");
-  const [gridTone, setGridTone] = useState<"auto" | TrueColor>("auto");
-  const [gridShimmer, setGridShimmer] = useState(false);
-  const [hoverHighlight, setHoverHighlight] = useState(true);
-  const [fullHeight, setFullHeight] = useState(false);
-  const [fullWidth, setFullWidth] = useState(true);
-  const [log, pushLog] = useEventLog();
-  const graph = useMemo(
-    () => makeNetwork(empty ? 0 : Number(count)),
-    [count, empty],
-  );
-  const highlighted = useMemo(
-    () =>
-      path
-        ? findNetworkPath(graph.edges, "node-22", `node-${Number(count) - 1}`)
-        : [],
-    [path, graph, count],
-  );
+/** The body the reader can hand the dock, kept from the page's first version. */
+function inspectorBody(
+  node: NetworkGraphNode,
+  info: NetworkGraphSelectionInfo,
+) {
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "appearance",
-                title: "Appearance",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Variant"
-                      value={variant}
-                      options={surfaceVariantOptions}
-                      onChange={(v) => setVariant(v as SurfaceVariant)}
-                    />
-                    <Control label="Tone">
-                      <SurfaceToneSwatches value={tone} onSelect={setTone} />
-                    </Control>
-                    <SelectControl
-                      label="Corner"
-                      value={corner}
-                      options={panelCornerOptions}
-                      onChange={(v) => setCorner(v as SurfaceCorner)}
-                    />
-                    <SelectControl
-                      label="Glass opacity"
-                      value={String(opacity)}
-                      options={[
-                        { label: "Clear", value: "clear" },
-                        { label: "Frosted", value: "frosted" },
-                        { label: "Light", value: "light" },
-                      ]}
-                      onChange={(v) => setOpacity(v as GlassOpacity)}
-                    />
-                    <SelectControl
-                      label="Vibrancy"
-                      value={String(vibrancy)}
-                      options={[
-                        { label: "Low", value: "low" },
-                        { label: "Medium", value: "medium" },
-                        { label: "High", value: "high" },
-                      ]}
-                      onChange={(v) => setVibrancy(v as GlassVibrancy)}
-                    />
-                    {/* One depth step up, for graphs that blend into the page. */}
-                    <ToggleRow
-                      label="Raised surface"
-                      checked={raisedSurface}
-                      onChange={setRaisedSurface}
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "network",
-                title: "Network",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Nodes"
-                      value={count}
-                      options={[
-                        { label: "60 nodes", value: "60" },
-                        { label: "180 nodes", value: "180" },
-                        { label: "2,000 nodes", value: "2000" },
-                      ]}
-                      onChange={setCount}
-                    />
-                    <ToggleRow
-                      label="Legend panel"
-                      checked={legendPanel}
-                      onChange={setLegendPanel}
-                    />
-                    <SelectControl
-                      label="Legend variant"
-                      value={legendVariant}
-                      options={[
-                        { label: "Auto (parent)", value: "auto" },
-                        ...surfaceVariantOptions,
-                      ]}
-                      onChange={(v) =>
-                        setLegendVariant(v as typeof legendVariant)
-                      }
-                    />
-                    <Control label="Legend tone">
-                      <ToggleRow
-                        label="Follow parent tone"
-                        checked={legendTone === "auto"}
-                        onChange={(follow) =>
-                          setLegendTone(follow ? "auto" : tone)
-                        }
-                      />
-                      {legendTone !== "auto" && (
-                        <SurfaceToneSwatches value={legendTone} onSelect={setLegendTone} />
-                      )}
-                    </Control>
-                    <SelectControl
-                      label="Legend position"
-                      value={legendPosition}
-                      options={[
-                        { label: "Auto", value: "auto" },
-                        { label: "Right", value: "right" },
-                        { label: "Bottom", value: "bottom" },
-                      ]}
-                      onChange={(v) =>
-                        setLegendPosition(v as typeof legendPosition)
-                      }
-                    />
-                    <ToggleRow
-                      label="Community legend"
-                      checked={legend}
-                      onChange={setLegend}
-                    />
-                    <ToggleRow
-                      label="Node labels"
-                      checked={labels}
-                      onChange={setLabels}
-                    />
-                    <ToggleRow
-                      label="Grid background"
-                      checked={grid}
-                      onChange={setGrid}
-                    />
-                    {grid && (
-                      <>
-                        <SelectControl
-                          label="Grid pattern"
-                          value={gridPattern}
-                          options={[
-                            { label: "Dots", value: "dots" },
-                            { label: "Lines", value: "grid" },
-                          ]}
-                          onChange={(v) =>
-                            setGridPattern(v as GridBackgroundPattern)
-                          }
-                        />
-                        <Control label="Grid tone">
-                          <ToggleRow
-                            label="Follow parent tone"
-                            checked={gridTone === "auto"}
-                            onChange={(follow) =>
-                              setGridTone(follow ? "auto" : tone === "none" ? "blue" : tone)
-                            }
-                          />
-                          {gridTone !== "auto" && (
-                            <ColorSwatches
-                              selectable
-                              size="sm"
-                              value={gridTone}
-                              onSelect={setGridTone}
-                              defaultExpanded
-                            />
-                          )}
-                        </Control>
-                        {gridPattern === "dots" && (
-                          <ToggleRow
-                            label="Grid shimmer"
-                            checked={gridShimmer}
-                            onChange={setGridShimmer}
-                          />
-                        )}
-                      </>
-                    )}
-                    <ToggleRow
-                      label="Highlight a path"
-                      checked={path}
-                      onChange={setPath}
-                    />
-                    <ToggleRow
-                      label="Hover highlight"
-                      checked={hoverHighlight}
-                      onChange={setHoverHighlight}
-                    />
-                    <ToggleRow
-                      label="Full height"
-                      checked={fullHeight}
-                      onChange={setFullHeight}
-                    />
-                    <ToggleRow
-                      label="Full width"
-                      checked={fullWidth}
-                      onChange={setFullWidth}
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "inspector",
-                title: "Inspector",
-                controls: (
-                  <>
-                    <ToggleRow
-                      label="Inspector panel"
-                      checked={inspector}
-                      onChange={setInspector}
-                    />
-                    <ToggleRow
-                      label="Auto-reveal selected"
-                      checked={autoRevealSelected}
-                      onChange={setAutoRevealSelected}
-                    />
-                    {autoRevealSelected && (
-                      <ToggleRow
-                        label="Auto-center selected"
-                        checked={autoCenterSelected}
-                        onChange={setAutoCenterSelected}
-                      />
-                    )}
-                    <ToggleRow
-                      label="Auto-fit on inspector open"
-                      checked={autoFitOnInspector}
-                      onChange={setAutoFitOnInspector}
-                    />
-                    <SelectControl
-                      label="Inspector variant"
-                      value={inspectorVariant}
-                      options={[
-                        { label: "Auto (parent)", value: "auto" },
-                        ...surfaceVariantOptions,
-                      ]}
-                      onChange={(v) =>
-                        setInspectorVariant(v as typeof inspectorVariant)
-                      }
-                    />
-                    <Control label="Inspector tone">
-                      <ToggleRow
-                        label="Follow parent tone"
-                        checked={inspectorTone === "auto"}
-                        onChange={(follow) =>
-                          setInspectorTone(follow ? "auto" : tone)
-                        }
-                      />
-                      {inspectorTone !== "auto" && (
-                        <SurfaceToneSwatches
-                          value={inspectorTone}
-                          onSelect={setInspectorTone}
-                        />
-                      )}
-                    </Control>
-                    <SelectControl
-                      label="Button variant"
-                      value={inspectorButtonVariant}
-                      options={buttonVariantOptions}
-                      onChange={(v) =>
-                        setInspectorButtonVariant(v as ButtonVariant)
-                      }
-                    />
-                    <Control label="Button tone">
-                      <ColorSwatches
-                        selectable
-                        size="sm"
-                        value={inspectorButtonTone}
-                        onSelect={setInspectorButtonTone}
-                        defaultExpanded
-                      />
-                    </Control>
-                    <ToggleRow
-                      label="Custom body"
-                      checked={customBody}
-                      onChange={setCustomBody}
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "states",
-                title: "States",
-                controls: (
-                  <>
-                    <ToggleRow
-                      label="Disabled"
-                      checked={disabled}
-                      onChange={setDisabled}
-                    />
-                    <ToggleRow
-                      label="Loading"
-                      checked={loading}
-                      onChange={setLoading}
-                    />
-                    <ToggleRow
-                      label="Empty"
-                      checked={empty}
-                      onChange={setEmpty}
-                    />
-                  </>
-                ),
-              },
-            ]}
-          />
-          <EventLogControl log={log} />
-        </div>
-      }
-      preview={
-        <div className="w-full" style={{ height: fullHeight ? 640 : undefined }}>
-          <NetworkGraph
-            {...graph}
-            communities={communities}
-            variant={variant}
-            tone={tone}
-            corner={corner}
-            raisedSurface={raisedSurface}
-            glassOpacity={opacity}
-            vibrancy={vibrancy}
-            height={440}
-            fullHeight={fullHeight}
-            fullWidth={fullWidth}
-            showCommunities={legend}
-            legendPosition={legendPosition}
-            legendPanel={legendPanel}
-            legendVariant={legendVariant}
-            legendTone={legendTone}
-            inspector={inspector}
-            autoRevealSelected={autoRevealSelected}
-            autoCenterSelected={autoCenterSelected}
-            autoFitOnInspector={autoFitOnInspector}
-            inspectorVariant={inspectorVariant}
-            inspectorTone={inspectorTone}
-            inspectorButtonVariant={inspectorButtonVariant}
-            inspectorButtonTone={inspectorButtonTone}
-            renderInspectorBody={
-              customBody
-                ? (node, info) => (
-                    <div className="space-y-2 text-sm">
-                      <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                        Custom body · {node.id}
-                      </p>
-                      <p>
-                        {info.connectionCount} connection
-                      {info.connectionCount === 1 ? "" : "s"}
-                      {info.community ? ` in ${info.community.label}` : ""}
-                    </p>
-                    <div className="flex flex-wrap gap-1">
-                      {info.neighbors.map((neighbor) => (
-                        <span
-                          key={neighbor.id}
-                          className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs dark:bg-neutral-800"
-                        >
-                          {neighbor.label ?? neighbor.id}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )
-              : undefined
-          }
-          showLabels={labels}
-          highlightedEdgeIds={highlighted}
-          grid={grid ? { pattern: gridPattern, shimmer: gridShimmer } : false}
-          gridTone={gridTone}
-          hoverHighlight={hoverHighlight}
-          disabled={disabled}
-          loading={loading}
-          onNodeSelect={(node) => pushLog(`Selected: ${node?.label ?? "none"}`)}
-          onVisibleCommunitiesChange={(ids) =>
-            pushLog(`Communities: ${ids.length}`)
-          }
-        />
-        </div>
-      }
-    />
+    <div className="space-y-2 text-sm">
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        Custom body · {node.id}
+      </p>
+      <p>
+        {info.connectionCount} connection{info.connectionCount === 1 ? "" : "s"}
+        {info.community ? ` in ${info.community.label}` : ""}
+      </p>
+      <div className="flex flex-wrap gap-1">
+        {info.neighbors.map((neighbor) => (
+          <span
+            key={neighbor.id}
+            className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs dark:bg-neutral-800"
+          >
+            {neighbor.label ?? neighbor.id}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
+
+function Stage({ state }: PlaygroundPreviewProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [facts, setFacts] = useState<NetworkFacts>(() => EMPTY_NETWORK_FACTS);
+  const [log, push] = useEventLog();
+  const lastZoom = useRef("");
+
+  const props = useMemo(() => networkGraphPropsOf(state), [state]);
+  const wantsBody = customBodyOf(state);
+
+  const read = useCallback(() => {
+    const node = rootRef.current;
+    if (!node) return;
+    const next = factsOf(node);
+    setFacts((previous) => (sameFacts(previous, next) ? previous : next));
+  }, []);
+
+  // The knobs change the graph; a click, a key or a legend row changes it from
+  // inside. Both end here, in the same read.
+  useEffect(() => {
+    read();
+  }, [read, state]);
+
+  useEffect(() => {
+    const node = rootRef.current;
+    if (!node) return;
+    const observer = new MutationObserver(read);
+    observer.observe(node, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+    });
+    return () => observer.disconnect();
+  }, [read]);
+
+  return (
+    <div {...{ [ROOT_ATTR]: "true" }} ref={rootRef} className="flex w-full flex-col gap-4">
+      <div
+        {...{ [STAGE_ATTR]: "true" }}
+        className={`${STAGE_CLASS} min-h-[36rem] w-full`}
+        style={on(state, "fullHeight") ? { height: 640 } : undefined}
+      >
+        <NetworkGraph
+          key={stageKeyOf(state)}
+          {...props}
+          renderInspectorBody={wantsBody ? inspectorBody : undefined}
+          onNodeSelect={(node) => push(`Selected: ${node?.label ?? node?.id ?? "none"}`)}
+          onVisibleCommunitiesChange={(ids) => push(`Communities: ${ids.length}`)}
+          onViewportChange={(viewport: { zoom: number }) => {
+            // The callback fires on every frame of a pan or a zoom; one line per
+            // visible percentage is what a reader of this log can actually use.
+            const zoom = `${Math.round(viewport.zoom * 100)}%`;
+            if (lastZoom.current === zoom) return;
+            lastZoom.current = zoom;
+            push(`Viewport: ${zoom}`);
+          }}
+        />
+      </div>
+
+      <p
+        {...{ [CAPTION_ATTR]: "true" }}
+        className="text-sm leading-6 text-neutral-700 dark:text-neutral-300"
+      >
+        {captionOf(facts)}
+      </p>
+
+      <dl
+        className="grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2"
+        aria-label="What the graph rendered"
+      >
+        {factRowsOf(facts).map((row) => (
+          <div
+            key={row.label}
+            {...{ [FACT_ATTR]: row.label }}
+            className="flex items-baseline justify-between gap-3 border-b border-dashed border-neutral-200 py-1 last:border-0 dark:border-neutral-800"
+          >
+            <dt className="text-neutral-500 dark:text-neutral-400">{row.label}</dt>
+            <dd className="text-right font-medium">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <EventLogControl log={log} emptyText="No callbacks yet — select a node or filter a community." />
+
+      <p
+        {...{ [HINT_ATTR]: "true" }}
+        className="text-xs leading-5 text-neutral-500 dark:text-neutral-400"
+      >
+        {STAGE_HINT}
+      </p>
+    </div>
+  );
+}
+
+export const NetworkGraphPlayground = () => {
+  const playground = usePlayground(NETWORK_GRAPH_CONFIG);
+  return (
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={networkGraphCode}
+      filename="ServiceGraph.tsx"
+      hint={(current) => (
+        <p
+          {...{ [PANEL_HINT_ATTR]: "true" }}
+          className="text-xs leading-5 text-neutral-500 dark:text-neutral-400"
+        >
+          {networkGraphHintFor(current)}
+        </p>
+      )}
+    />
+  );
+};
+
+export default NetworkGraphPlayground;

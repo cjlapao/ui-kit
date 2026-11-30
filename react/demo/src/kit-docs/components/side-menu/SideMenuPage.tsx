@@ -184,8 +184,8 @@ export const SideMenuPage: React.FC = () => (
         <MultiLayout />
       </ExampleCard>
       <ExampleCard
-        title="Workspaces (group actions, tag, loading rows, lazy children)"
-        description="A workspace navigator from the kit's own props — collapse it to see the rail: session times (`meta`) hide, and icon-less sessions show their initials. The group header carries `actions` (here only on hover) and a tone `tag`; a running session swaps its icon for a spinner with `loading`; each workspace shows its sessions a page at a time with `childrenPageSize`, and asks a (fake) server for the next page through `childrenTotal` + `onLoadMoreChildren` + `loadingChildren`."
+        title="Workspaces (group actions, tags, loading rows, lazy children)"
+        description="A workspace navigator from the kit's own props — collapse it to see the rail: session times (`meta`) hide, icon-less sessions show their initials, and the row `tag` bar stands down. The group header carries `actions` (here only on hover) and a tone `tag`; the running `new_agents` row leads with its own `tag` — the link's counterpart of the group bar; a running session swaps its icon for a spinner with `loading`; each workspace shows its sessions a page at a time with `childrenPageSize`, and asks a (fake) server for the next page through `childrenTotal` + `onLoadMoreChildren` + `loadingChildren`."
         code={workspacesCode}
         filename="Workspaces.tsx"
       >
@@ -281,6 +281,7 @@ export const SIDE_MENU_PROPS: PropDoc[] = [
         { name: "group: label / hasDivider", type: "string / boolean", description: "A section header; hasDivider draws a rule above it." },
         { name: "group: actions / actionsOnHover", type: "ReactNode / boolean", description: "Controls at the end of the header — search, filter, add. Hover-only reveals on hover or when focus enters the header." },
         { name: "group: tag", type: "TrueColor", description: "A coloured vertical line before the group label, tagging the section with a tone." },
+        { name: "link: tag", type: "TrueColor", description: "A coloured vertical line at the head of the row, tagging the entry with a tone — the link's counterpart of the group bar. Independent of the row's `color`; hidden in the icon rail." },
         { name: "guards / hidden", type: "SideMenuItemGuard[] / boolean", description: "Per item: guard rules (all must pass, evaluated by guardEvaluator) or a plain hide." },
         { name: "variant / side / color", type: "SidebarVariant / SidebarSide / TrueColor", default: '"sidebar" / "left" / "blue"', description: "Surface treatment, docked edge and accent. `raisedSurface` forces the first nested-panels depth step on the panel — the tinted-card-on-matching-background fix." },
         { name: "collapsible", type: "SidebarCollapsible | boolean", default: '"none"', description: "Opt-in collapsing. Without it the panel stays expanded, shows no collapse control, ignores collapsed and does not open on hover. true / \"icon\" is the icon rail; \"offcanvas\" hides the panel behind an edge handle. The mobile drawer (responsive) is separate." },

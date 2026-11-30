@@ -35,10 +35,11 @@ import {
  *
  * The card is driven by one discriminated union, so the controls are arranged
  * the way the component reads itself: which member of the union it carries,
- * which kinds the app offers, what the Panel around it wears, what the three
- * fields nested inside it answer for their accents, how it is behaving, and what
- * copy the app has taken over. `defaultValue` prints as the very object the
- * stage mounts, hoisted above the card the way `LOGO_SRC` is.
+ * which kinds the app offers, what the Panel around it and the segmented
+ * selector wear, what the three fields nested inside it answer for their
+ * accents, how it is behaving, and what copy the app has taken over.
+ * `defaultValue` prints as the very object the stage mounts, hoisted above the
+ * card the way `LOGO_SRC` is.
  */
 
 export const IDENTITY_PICKER_GROUPS: PlaygroundGroup[] = [
@@ -204,7 +205,7 @@ export const identityPickerConfig: PlaygroundConfig = {
     },
     {
       id: "tone",
-      label: "tone — the card, and the tiles, chips, tabs and avatar on it",
+      label: "tone — the card, and the tiles, chips, selector segments and avatar on it",
       group: "card",
       kind: "custom",
       prop: "tone",
@@ -261,6 +262,39 @@ export const identityPickerConfig: PlaygroundConfig = {
       kind: "toggle",
       prop: "raisedSurface",
       default: false,
+    },
+    {
+      id: "trackVariant",
+      label: "trackVariant — the segmented selector’s own surface",
+      group: "card",
+      kind: "choice",
+      prop: "trackVariant",
+      default: "subtle",
+      options: VARIANT_OPTIONS,
+    },
+    {
+      id: "trackTone",
+      label: "trackTone — the selector’s accent, over the card’s",
+      group: "card",
+      kind: "custom",
+      prop: "trackTone",
+      default: "",
+      render: ({ state, set }) =>
+        createElement(HueSwatches, {
+          value: passed(state, "trackTone") as TrueColor | undefined,
+          onSelect: (next?: TrueColor) => set("trackTone", next ?? ""),
+          autoLabel: "Auto — the card’s accent",
+        }),
+      emit: (value, _state, h) =>
+        String(value ?? "").trim() === "" ? null : `trackTone=${h.lit(value)}`,
+    },
+    {
+      id: "trackBackground",
+      label: "trackBackground — the selector’s track painted at all",
+      group: "card",
+      kind: "toggle",
+      prop: "trackBackground",
+      default: true,
     },
     {
       id: "bareImagePreview",

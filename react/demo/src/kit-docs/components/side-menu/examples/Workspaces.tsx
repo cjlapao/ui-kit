@@ -5,6 +5,9 @@ import { GroupAction, sessionsFor } from "../demoData";
 /**
  * A workspace navigator built from the kit's own props:
  * - the Workspaces group carries `actions` (search, filter, add) and a `tag`;
+ * - the running workspace leads its row with its own tone `tag` — the link's
+ *   counterpart of the group bar, and the row beside it shows it stays
+ *   opt-in per entry;
  * - a running session swaps its icon for a spinner with `loading`;
  * - each workspace shows its sessions a page at a time (`childrenPageSize`),
  *   and fetches more from the "server" when the loaded ones run out
@@ -49,6 +52,7 @@ export default function Workspaces() {
       label: "new_agents",
       path: "/ws/new_agents",
       icon: "Folder",
+      tag: "amber",
       groupName: "workspaces",
       defaultOpen: true,
       children: [

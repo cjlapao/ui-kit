@@ -3,10 +3,10 @@ import { IdentityPicker, type IdentityPickerLabels } from "@cjlapao/ui-kit";
 /**
  * Every string this card draws is the app’s to supply.
  *
- * The component holds no translated copy of its own: the heading, the tab
- * labels, the search placeholder, the empty-state sentence, the name the header
- * avatar announces itself as — all of it comes from `labels`, and the dropzone’s
- * own lines from `uploadLabels`. Supplying `description` also replaces the
+ * The component holds no translated copy of its own: the heading, the selector
+ * segment labels, the search placeholder, the empty-state sentence, the name the
+ * header avatar announces itself as — all of it comes from `labels`, and the
+ * dropzone’s own lines from `uploadLabels`. Supplying `description` also replaces the
  * sentence the card would otherwise compose from the kinds it offers, which is
  * why the French card below does not read like the English one above.
  */

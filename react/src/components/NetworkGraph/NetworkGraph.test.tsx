@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { NetworkGraph } from "./NetworkGraph";
 import type { NetworkGraphProps } from "./types";
@@ -38,6 +39,17 @@ afterEach(() => {
 });
 
 describe("NetworkGraph interactions", () => {
+  it("resizes a docked inspector and can disable its handle", () => {
+    const onWidth = vi.fn();
+    const { container, rerender } = render(<NetworkGraph {...props} inspector inspectorStackBelow={0} defaultSelectedNodeId="a" inspectorWidth={520} inspectorResizable onInspectorWidthChange={onWidth} />);
+    const handle = screen.getByRole('separator', { name: /resize/i });
+    expect(container.querySelector<HTMLElement>('.cj-network-graph')!.style.getPropertyValue('--cj-network-graph-inspector-width')).toBe('520px');
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    expect(onWidth).toHaveBeenCalledWith(540);
+    expect(container.querySelector<HTMLElement>('.cj-network-graph')!.style.getPropertyValue('--cj-network-graph-inspector-width')).toBe('540px');
+    rerender(<NetworkGraph {...props} inspector inspectorStackBelow={0} defaultSelectedNodeId="a" />);
+    expect(screen.queryByRole('separator', { name: /resize/i })).toBeNull();
+  });
   it("uses Panel variants and supports keyboard selection and clearing", () => {
     const onNodeSelect = vi.fn();
     const { container } = render(
@@ -441,7 +453,7 @@ describe("NetworkGraph inspector", () => {
     expect(details()).toHaveAttribute("data-variant", "outlined");
     expect(details()).toHaveAttribute("data-tone", "amber");
   });
-  it("styles the built-in buttons and replaces them through renderInspectorActions", () => {
+  it("styles the header buttons and retains them with custom footer actions", () => {
     const { container, rerender } = render(
       <NetworkGraph
         {...props}
@@ -469,9 +481,7 @@ describe("NetworkGraph inspector", () => {
         )}
       />,
     );
-    expect(
-      screen.queryByRole("button", { name: "Center on node" }),
-    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Center on node" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Custom action" }));
     expect(container.querySelector(".cj-network-graph")).not.toHaveClass(
       "cj-network-graph--inspector-open",
@@ -537,17 +547,17 @@ describe("NetworkGraph inspector", () => {
     expect(
       graphPanel?.querySelector(".cj-network-graph__inspector"),
     ).toBeNull();
-    const body = container.querySelector(".cj-network-graph__body");
-    const actions = container.querySelector(".cj-network-graph__actions");
-    expect(body).toBeInTheDocument();
-    expect(actions).toBeInTheDocument();
-    // Details scroll above the footer; the buttons live in the footer only.
-    expect(body?.querySelector(".cj-network-graph__eyebrow")).not.toBeNull();
-    expect(actions?.querySelector(".cj-network-graph__eyebrow")).toBeNull();
-    expect(actions?.querySelector("[data-variant]")).not.toBeNull();
-    expect(body?.querySelector('[data-variant="solid"]')).toBeNull();
+    // The unified dock owns the chrome: one scroll area for the body, its
+    // content flush with the panel edges, and the pinned header cluster.
+    const viewport = container.querySelector('[data-slot="scrollarea-viewport"]');
+    expect(viewport).toBeInTheDocument();
+    expect(viewport?.querySelector(".cj-inspector-dock__content")).toBeInTheDocument();
+    const header = container.querySelector("[data-network-inspector-header]");
+    expect(header?.querySelector(".cj-inspector-dock__eyebrow")).not.toBeNull();
+    expect(within(header as HTMLElement).getByRole("button", { name: "Center on node" })).toBeInTheDocument();
+    expect(within(header as HTMLElement).getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
-  it("wraps a long neighbour list in a scroll area", () => {
+  it("renders a long neighbour list inside the dock's single scroll area", () => {
     const hubbed = [
       { id: "hub", label: "Hub" },
       ...Array.from({ length: 30 }, (_, index) => ({
@@ -572,10 +582,53 @@ describe("NetworkGraph inspector", () => {
     expect(
       container.querySelector(".cj-network-graph__inspector"),
     ).toHaveTextContent("Hub");
+    // One scroller only: the neighbours ride in the dock body, no nested list scroller.
+    expect(
+      container.querySelector('[data-slot="scrollarea-viewport"]')?.querySelector(".cj-network-graph__neighbors"),
+    ).toBeInTheDocument();
     expect(
       container.querySelector(".cj-network-graph__neighbor-scroll"),
-    ).toBeInTheDocument();
+    ).toBeNull();
     expect(container.querySelectorAll(".cj-network-graph__neighbor")).toHaveLength(30);
+  });
+  it("pins footer actions outside the scroll area and exposes the header extras", () => {
+    const { container } = render(
+      <NetworkGraph
+        {...props}
+        inspector
+        height={360}
+        renderInspectorActions={(node) => <button type="button">Pin {node.label}</button>}
+        renderInspectorHeaderExtra={(node) => <button type="button">Tag {node.label}</button>}
+      />,
+    );
+    selectAlpha();
+    const footer = container.querySelector("[data-inspector-footer]");
+    expect(footer).toBeInTheDocument();
+    expect(within(footer as HTMLElement).getByRole("button", { name: "Pin Alpha" })).toBeInTheDocument();
+    // The footer is pinned — it lives beside the scroll area, never inside it.
+    expect(
+      container.querySelector('[data-slot="scrollarea-viewport"]')?.querySelector("[data-inspector-footer]"),
+    ).toBeNull();
+    const header = container.querySelector("[data-network-inspector-header]");
+    expect(within(header as HTMLElement).getByRole("button", { name: "Tag Alpha" })).toBeInTheDocument();
+  });
+  it("omits the resize handle by default and mounts it when inspectorResizable", () => {
+    const callbacks: (() => void)[] = [];
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => ({ width: 900, height: 480, x: 0, y: 0, top: 0, left: 0, right: 900, bottom: 480, toJSON() {} }),
+    );
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { callbacks.push(callback); }
+      observe() {}
+      disconnect() {}
+    });
+    const { container, rerender } = render(<NetworkGraph {...props} inspector defaultSelectedNodeId="a" height={360} />);
+    expect(container.querySelector("[data-inspector-resize]")).toBeNull();
+    rerender(<NetworkGraph {...props} inspector defaultSelectedNodeId="a" height={360} inspectorResizable />);
+    const handle = container.querySelector("[data-inspector-resize]");
+    expect(handle).toBeInTheDocument();
+    expect(handle?.getAttribute("style")).toContain("--inspector-resize-idle");
+    expect(handle?.getAttribute("style")).toContain("--inspector-resize-active");
   });
 });
 

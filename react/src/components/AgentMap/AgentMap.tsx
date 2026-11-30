@@ -2,13 +2,16 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import Panel, { SkeletonBar, type PanelTone, type PanelVariant } from "../Panel";
 import Loader from "../Loader";
 import IconButton from "../IconButton";
-import type { TrueColor } from "../../theme/Theme";
+import { useKitT } from "../../i18n";
+import { DEFAULT_SURFACE_PADDING, type SurfacePadding, type TrueColor } from "../../theme/Theme";
 import { AiRobot, type AiRobotIdentity, type AiRobotVariant } from "../AiRobot";
 import { GridBackground, type GridBackgroundProps } from "../GridBackground";
 import { ScrollArea } from "../ScrollArea";
 import EmptyState from "../EmptyState";
 import { agentPositions, layoutProjectsHorizontally, scatterProjects, type MapCircle } from "./layout";
 import "./agent-map.css";
+import { InspectorResizeHandle, useInspectorResize, type InspectorSizingProps } from "../internal/InspectorResize";
+import { InspectorDock } from "../internal/InspectorDock";
 
 export type AgentMapStatus = "working" | "attention" | "blocked" | "idle" | "completed";
 /**
@@ -27,7 +30,7 @@ export interface AgentMapAgent {
   identity?: AiRobotIdentity;
 }
 export interface AgentMapProject { id: string; name: string; agents: readonly AgentMapAgent[]; }
-export interface AgentMapProps {
+export interface AgentMapProps extends InspectorSizingProps {
   projects: readonly AgentMapProject[];
   expandedProjectId?: string | null;
   defaultExpandedProjectId?: string | null;
@@ -39,6 +42,17 @@ export interface AgentMapProps {
   onSelectionClear?: () => void;
   /** Consumer-owned detail content, for example a project-chat link. */
   renderAgentDetails?: (agent: AgentMapAgent, project: AgentMapProject) => ReactNode;
+  /** Pinned footer below the inspector's scroll area — one row per property of the selection. */
+  renderInspectorActions?: (agent: AgentMapAgent, project: AgentMapProject) => ReactNode;
+  /** Extra actions rendered in the inspector header, before the center/close cluster. */
+  renderInspectorHeaderExtra?: (agent: AgentMapAgent, project: AgentMapProject) => ReactNode;
+  /**
+   * Inset of the inspector's pinned header and footer, and its body's
+   * vertical padding — the body content itself stays flush with the panel's
+   * left and right edges. `"auto"` uses the surface padding default ("sm").
+   * @default "auto"
+   */
+  inspectorPadding?: SurfacePadding | "auto";
   ariaLabel?: string;
   /** Show a live indicator when the consumer supplies live data. */
   live?: boolean;
@@ -88,8 +102,8 @@ export interface AgentMapProps {
   inspectorTitle?: ReactNode;
   /**
    * Agent-map column floor behind the dock/stack decision, measured on the map
-   * column alone — the inspector's own width never counts toward it. The docked
-   * inspector takes `280 + 16px` from the map, and the inspector docks beside
+   * column alone — the inspector's width never changes the breakpoint. The initial
+   * 280px inspector and 16px gap are reserved when deciding whether to dock beside
    * the map only while the map still keeps this floor underneath; below it the
    * inspector stacks under the map. Raise it if the map needs more room to stay
    * legible. @default 360
@@ -159,7 +173,8 @@ const AgentMapSkeleton = ({ projects: count }: { projects: number }) => (
   </div>
 );
 
-export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId = null, onExpandedProjectChange, selectedAgentId, defaultSelectedAgentId = null, onAgentSelect, onSelectionClear, renderAgentDetails, ariaLabel = "Agent activity", live = false, scattered = false, grid, panelVariant = "elevated", detailsVariant = "elevated", listVariant = "subtle", panelTone = "none", detailsTone = "none", listTone = "none", raisedSurface = false, gridTone = "auto", glowTone = "blue", emptyProjects, noActiveAgentsMessage, robotVariant = "solid", loading = false, loadingMessage, loaderType = "spinner", loaderProgress, skeletonProjects = 3, inspectorTitle = "Inspector", inspectorMinMainWidth = INSPECTOR_MIN_MAIN_WIDTH_DEFAULT, inspectorStackBelow, narrowBelow = NARROW_BELOW_DEFAULT, zoomable = true, fullHeight = false, fullWidth = true, className, style }: AgentMapProps) {
+export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId = null, onExpandedProjectChange, selectedAgentId, defaultSelectedAgentId = null, onAgentSelect, onSelectionClear, renderAgentDetails, renderInspectorActions, renderInspectorHeaderExtra, inspectorPadding = "auto", ariaLabel = "Agent activity", live = false, scattered = false, grid, panelVariant = "elevated", detailsVariant = "elevated", listVariant = "subtle", panelTone = "none", detailsTone = "none", listTone = "none", raisedSurface = false, gridTone = "auto", glowTone = "blue", emptyProjects, noActiveAgentsMessage, robotVariant = "solid", loading = false, loadingMessage, loaderType = "spinner", loaderProgress, skeletonProjects = 3, inspectorTitle = "Inspector", inspectorWidth = INSPECTOR_WIDTH, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth = INSPECTOR_MIN_MAIN_WIDTH_DEFAULT, inspectorStackBelow, narrowBelow = NARROW_BELOW_DEFAULT, zoomable = true, fullHeight = false, fullWidth = true, className, style }: AgentMapProps) {
+  const t = useKitT();
   // The lattice follows the panel tone unless the caller pins one; an
   // untinted map keeps the NetworkGraph blue it has always worn.
   const resolvedGridTone = gridTone === "auto" ? (panelTone === "none" ? "blue" : panelTone) : gridTone;
@@ -177,6 +192,7 @@ export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId
   const orbsViewportRef = useRef<HTMLDivElement>(null);
   const expanded = expandedProjectId === undefined ? internalExpanded : expandedProjectId;
   const selected = selectedAgentId === undefined ? internalSelected : selectedAgentId;
+  const inspectorResize = useInspectorResize({ inspectorWidth, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange }, INSPECTOR_WIDTH, rootRef);
   const narrow = width < narrowBelow;
   useEffect(() => {
     const el = viewportRef.current;
@@ -188,20 +204,18 @@ export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId
     return () => observer.disconnect();
   }, [fullHeight, projects]);
   useEffect(() => {
-    const main = panelRef.current;
+    const main = fullWidth ? rootRef.current : panelRef.current;
     if (!main) return;
-    // Width-only decision, measured on the main component alone: the rule asks
-    // how much room the map column keeps once the docked inspector exists, and
-    // the inspector's own 280px column + 16px gap is predicted, never measured.
-    // (While docked the grid already gives that squeeze, so no double-counting.)
-    const squeeze = fullWidth && !!selected && !stacked ? 0 : fullWidth ? INSPECTOR_WIDTH + INSPECTOR_GAP : 0;
+    // Decide from the host width and the original dock size. Resizing the
+    // inspector itself must not change the breakpoint and interrupt a drag.
+    const squeeze = fullWidth ? INSPECTOR_WIDTH + INSPECTOR_GAP : 0;
     const threshold = inspectorStackBelow ?? inspectorMinMainWidth;
     const measure = () => { const w = main.getBoundingClientRect().width; if (w > 0) setStacked(w - squeeze < threshold); };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure); observer.observe(main);
     return () => observer.disconnect();
-  }, [inspectorMinMainWidth, inspectorStackBelow, fullWidth, selected, stacked, projects.length]);
+  }, [inspectorMinMainWidth, inspectorStackBelow, fullWidth, projects.length]);
   const expandedProject = projects.find(project => project.id === expanded);
   const focused = !narrow && !!expandedProject && expandedProject.agents.length > MAX_ORBIT_AGENTS && expandedProject.agents.length <= MAX_FOCUS_AGENTS;
   const showLargeAgentList = !!expandedProject && expandedProject.agents.length > MAX_FOCUS_AGENTS;
@@ -236,6 +250,22 @@ export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId
     return () => viewport.removeEventListener("scroll", onScroll);
   }, [narrow, projects.length]);
   const selection = projects.flatMap(project => project.agents.map(agent => ({ project, agent }))).find(item => item.agent.id === selected);
+  const closeInspector = () => { if (selectedAgentId === undefined) setInternalSelected(null); onSelectionClear?.(); };
+  const centerSelectedAgent = () => {
+    if (!selection) return;
+    if (expanded !== selection.project.id) {
+      if (expandedProjectId === undefined) setInternalExpanded(selection.project.id);
+      onExpandedProjectChange?.(selection.project.id);
+    }
+    requestAnimationFrame(() => {
+      const target = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-agent-map-id]') ?? []).find(element => element.dataset.agentMapId === selection.agent.id);
+      const viewport = target?.closest<HTMLElement>('[data-slot="scrollarea-viewport"]');
+      if (!target || !viewport) return;
+      const node = target.getBoundingClientRect(), area = viewport.getBoundingClientRect();
+      viewport.scrollLeft += node.left + node.width / 2 - (area.left + area.width / 2);
+      viewport.scrollTop += node.top + node.height / 2 - (area.top + area.height / 2);
+    });
+  };
   useEffect(() => {
     if (!selection) return;
     // NetworkGraph click model: an action happens on pointer-up only when the
@@ -252,8 +282,7 @@ export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId
       // Controls that belong to the map itself (zoom pill, scroll thumbs) are
       // not "outside" either.
       if (root?.contains(target) && (target.closest(".cj-agent-map__inspector") || target.closest(".cj-agent-map__agent, .cj-agent-map__list-agent, .cj-agent-map__hub, .cj-agent-map__list-project, .cj-agent-map__zoom") || target.closest('[data-slot="scrollarea-scrollbar"]'))) return;
-      if (selectedAgentId === undefined) setInternalSelected(null);
-      onSelectionClear?.();
+      closeInspector();
     };
     const handlePointerCancel = () => { origin = null; };
     document.addEventListener("pointerdown", handlePointerDown);
@@ -326,9 +355,9 @@ export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId
   }, [zoomable, narrow, loading, showSkeleton, projects.length]);
   function toggle(project: AgentMapProject) { const next = expanded === project.id ? null : project.id; if (selection) { if (selectedAgentId === undefined) setInternalSelected(null); onSelectionClear?.(); } if (expandedProjectId === undefined) setInternalExpanded(next); onExpandedProjectChange?.(next); }
   function select(agent: AgentMapAgent, project: AgentMapProject) { if (selectedAgentId === undefined) setInternalSelected(agent.id); onAgentSelect?.(agent, project); }
-  function agentList(project: AgentMapProject) { return <Panel variant={listVariant} tone={listTone} padding="sm" scrollable={false} flexBody className="cj-agent-map__agent-list"><div className="cj-agent-map__list-heading"><strong>{project.name} agents</strong><span>{project.agents.length} total</span></div><ScrollArea variant="auto" horizontal={false} className="cj-agent-map__list-scroll" aria-label={`${project.name} agents`}><div className="cj-agent-map__list-rows">{project.agents.length === 0 && <p className="cj-agent-map__list-empty">No agents assigned to this project.</p>}{project.agents.map(agent => <button type="button" className="cj-agent-map__list-agent" key={agent.id} aria-pressed={selected === agent.id} onClick={() => select(agent, project)}><span className={["cj-agent-map__list-avatar", (agent.status === "attention" || agent.status === "blocked") && "cj-agent-map__attention-ring"].filter(Boolean).join(" ")} style={{ "--agent-color": COLORS[agent.status] } as CSSProperties}><AiRobot identity={agent.identity} size={26} tone={TONES[agent.status]} variant={robotVariant} paused={agent.status !== "working"} /></span><span className="cj-agent-map__list-content"><strong>{agent.name}</strong><small>{agent.activity}</small></span><span className="cj-agent-map__list-status"><i style={{ background: COLORS[agent.status] }} />{LABELS[agent.status]}</span></button>)}</div></ScrollArea></Panel>; }
+  function agentList(project: AgentMapProject) { return <Panel variant={listVariant} tone={listTone} padding="sm" scrollable={false} flexBody className="cj-agent-map__agent-list"><div className="cj-agent-map__list-heading"><strong>{project.name} agents</strong><span>{project.agents.length} total</span></div><ScrollArea variant="auto" horizontal={false} className="cj-agent-map__list-scroll" aria-label={`${project.name} agents`}><div className="cj-agent-map__list-rows">{project.agents.length === 0 && <p className="cj-agent-map__list-empty">No agents assigned to this project.</p>}{project.agents.map(agent => <button type="button" className="cj-agent-map__list-agent" key={agent.id} data-agent-map-id={agent.id} aria-pressed={selected === agent.id} onClick={() => select(agent, project)}><span className={["cj-agent-map__list-avatar", (agent.status === "attention" || agent.status === "blocked") && "cj-agent-map__attention-ring"].filter(Boolean).join(" ")} style={{ "--agent-color": COLORS[agent.status] } as CSSProperties}><AiRobot identity={agent.identity} size={26} tone={TONES[agent.status]} variant={robotVariant} paused={agent.status !== "working"} /></span><span className="cj-agent-map__list-content"><strong>{agent.name}</strong><small>{agent.activity}</small></span><span className="cj-agent-map__list-status"><i style={{ background: COLORS[agent.status] }} />{LABELS[agent.status]}</span></button>)}</div></ScrollArea></Panel>; }
   const inactiveMessage = noActiveAgentsMessage === undefined ? (agents.length === 0 ? "No agents are assigned to these projects yet." : "No agents are currently working.") : noActiveAgentsMessage;
-  return <div ref={rootRef} className={["cj-agent-map", (stacked || projects.length === 0) && "cj-agent-map--stacked", selection && "cj-agent-map--inspector-open", fullHeight && "cj-agent-map--full-height", fullWidth ? "cj-agent-map--full-width" : "cj-agent-map--intrinsic-width", className].filter(Boolean).join(" ")} style={style}>
+  return <div ref={rootRef} className={["cj-agent-map", (stacked || projects.length === 0) && "cj-agent-map--stacked", inspectorResize.dragging && "cj-inspector-resizing", selection && "cj-agent-map--inspector-open", fullHeight && "cj-agent-map--full-height", fullWidth ? "cj-agent-map--full-width" : "cj-agent-map--intrinsic-width", className].filter(Boolean).join(" ")} style={{ ...style, "--cj-agent-map-inspector-width": `${inspectorResize.width}px` } as CSSProperties}>
     <Panel ref={panelRef} variant={panelVariant} tone={panelTone} raisedSurface={raisedSurface} padding="none" scrollable={false} flexBody className="cj-agent-map__panel">
       <div className="cj-agent-map__header"><strong>{ariaLabel}</strong>{live && <span className="cj-agent-map__live">● Live</span>}{loading ? <span className="cj-agent-map__counts"><SkeletonBar width="12rem" className="animate-pulse motion-reduce:animate-none" /></span> : <span className="cj-agent-map__counts">{activeCount} active · {projects.length} projects · {attentionCount} need attention{blockedCount > 0 && <> · {blockedCount} blocked</>}</span>}</div>
       <div ref={viewportRef} className="cj-agent-map__viewport" aria-busy={loading || undefined} style={{ ...(gridTone ? { "--cj-agent-map-grid-color": `var(--color-${resolvedGridTone}-500)` } : {}), ...(glowTone ? { "--cj-agent-map-glow-color": `var(--color-${glowTone}-500)` } : {}) } as CSSProperties}>
@@ -346,7 +375,7 @@ export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId
               {orbit && <svg className="cj-agent-map__lines" aria-hidden="true" viewBox="-164 -164 328 328">{project.agents.map((agent, j) => <line key={agent.id} x1="0" y1="0" x2={points[j].x} y2={points[j].y} stroke={COLORS[agent.status]} />)}</svg>}
               <button type="button" className={["cj-agent-map__hub", (attention || blocked) && "cj-agent-map__hub--attention"].filter(Boolean).join(" ")} style={{ "--agent-color": color, "--hub-scale": hubScale } as CSSProperties} disabled={focused && !open} title={project.name} aria-expanded={open} aria-label={`${project.name}, ${project.agents.length} agents${blocked ? `, ${blocked} blocked` : ""}${attention && !blocked ? `, ${attention} need attention` : ""}`} onClick={() => toggle(project)}><strong>{project.name}</strong><span>{project.agents.length} agents</span></button>
               {!open && <span className="cj-agent-map__overflow">{blocked ? `${blocked} blocked` : attention ? `${attention} need attention` : completed ? `${completed} completed` : "Select to expand"}</span>}
-              {orbit && project.agents.map((agent, j) => <button key={agent.id} type="button" className="cj-agent-map__agent" style={{ left: points[j].x, top: points[j].y, "--agent-color": COLORS[agent.status], "--agent-scale": scale } as CSSProperties} aria-label={`${agent.name}, ${project.name}, ${LABELS[agent.status]}: ${agent.activity}`} aria-pressed={selected === agent.id} onClick={() => select(agent, project)}><span className={["cj-agent-map__orb", (agent.status === "attention" || agent.status === "blocked") && "cj-agent-map__attention-ring"].filter(Boolean).join(" ")}><AiRobot identity={agent.identity} size={24} tone={TONES[agent.status]} variant={robotVariant} paused={agent.status !== "working"} /></span><strong>{agent.name}</strong><small>{LABELS[agent.status]}</small></button>)}
+              {orbit && project.agents.map((agent, j) => <button key={agent.id} type="button" className="cj-agent-map__agent" data-agent-map-id={agent.id} style={{ left: points[j].x, top: points[j].y, "--agent-color": COLORS[agent.status], "--agent-scale": scale } as CSSProperties} aria-label={`${agent.name}, ${project.name}, ${LABELS[agent.status]}: ${agent.activity}`} aria-pressed={selected === agent.id} onClick={() => select(agent, project)}><span className={["cj-agent-map__orb", (agent.status === "attention" || agent.status === "blocked") && "cj-agent-map__attention-ring"].filter(Boolean).join(" ")}><AiRobot identity={agent.identity} size={24} tone={TONES[agent.status]} variant={robotVariant} paused={agent.status !== "working"} /></span><strong>{agent.name}</strong><small>{LABELS[agent.status]}</small></button>)}
               {open && !orbit && <span className="cj-agent-map__overflow">See agents below</span>}
             </div>;
           })}
@@ -357,9 +386,8 @@ export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId
       </div>
       {!loading && projects.length > 0 && <div className="cj-agent-map__legend">{(Object.keys(LABELS) as AgentMapStatus[]).map(status => <span key={status}><i style={{ background: COLORS[status] }} />{LABELS[status]}</span>)}</div>}
     </Panel>
-    {!loading && projects.length > 0 && <div className="cj-agent-map__inspector" aria-hidden={!selection} inert={!selection}><div className="cj-agent-map__inspector-inner"><Panel variant={detailsVariant} tone={detailsTone} scrollable={false} className="cj-agent-map__details">{selection && <><div className="cj-agent-map__eyebrow">{inspectorTitle}</div><h3 className="cj-agent-map__details-name"><AiRobot identity={selection.agent.identity} size={24} tone={TONES[selection.agent.status]} variant={robotVariant} paused={selection.agent.status !== "working"} />{selection.agent.name}</h3><p>{selection.project.name}</p><span className="cj-agent-map__status"><i style={{ background: COLORS[selection.agent.status] }} />{LABELS[selection.agent.status]}</span><div className="cj-agent-map__activity"><small>Current activity</small><p>{selection.agent.activity}</p></div>{renderAgentDetails?.(selection.agent, selection.project)}</>}</Panel></div></div>}
+    {!loading && projects.length > 0 && <div className="cj-agent-map__inspector relative" aria-hidden={!selection} inert={!selection}>{inspectorResizable && selection && !stacked && <InspectorResizeHandle resize={inspectorResize} tone={detailsTone} />}<div className="cj-agent-map__inspector-inner"><InspectorDock className="cj-agent-map__details" title={selection ? inspectorTitle : undefined} headerData={{ "data-agent-inspector-header": "" }} headerExtra={selection ? renderInspectorHeaderExtra?.(selection.agent, selection.project) : undefined} onCenter={selection ? centerSelectedAgent : undefined} onClose={selection ? closeInspector : undefined} centerLabel={t("kit.networkGraph.centerOnNode")} closeLabel={t("kit.networkGraph.close")} padding={inspectorPadding === "auto" ? DEFAULT_SURFACE_PADDING : inspectorPadding} variant={detailsVariant} tone={detailsTone} raisedSurface={raisedSurface} actions={selection ? renderInspectorActions?.(selection.agent, selection.project) : undefined}>{selection && <><h3 className="cj-agent-map__details-name"><AiRobot identity={selection.agent.identity} size={24} tone={TONES[selection.agent.status]} variant={robotVariant} paused={selection.agent.status !== "working"} />{selection.agent.name}</h3><p>{selection.project.name}</p><span className="cj-agent-map__status"><i style={{ background: COLORS[selection.agent.status] }} />{LABELS[selection.agent.status]}</span><div className="cj-agent-map__activity"><small>Current activity</small><p>{selection.agent.activity}</p></div>{renderAgentDetails?.(selection.agent, selection.project)}</>}</InspectorDock></div></div>}
   </div>;
 }
 
 export default AgentMap;
-

@@ -1,5 +1,5 @@
 .cj-agent-map.cj-agent-map { display:grid; grid-template-columns:minmax(0, 1fr) 0px; gap:0; transition:grid-template-columns 240ms ease, gap 240ms ease; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
-.cj-agent-map.cj-agent-map--inspector-open { grid-template-columns:minmax(0, 1fr) 280px; gap:16px; }
+.cj-agent-map.cj-agent-map--inspector-open { grid-template-columns:minmax(0, 1fr) var(--cj-agent-map-inspector-width, 280px); gap:16px; }
 .cj-agent-map.cj-agent-map--stacked { grid-template-columns:1fr; }
 .cj-agent-map.cj-agent-map--stacked.cj-agent-map--inspector-open { grid-template-columns:1fr; }
 .cj-agent-map--full-width { width:100%; }
@@ -105,7 +105,7 @@
 .cj-agent-map__list-status i { display:inline-block; width:7px; height:7px; margin-right:5px; border-radius:50%; }
 /* No viewport media rule here: the dock/stack decision is width-only and measured
    on the main component alone — the map column against inspectorMinMainWidth,
-   with the docked inspector's 280px + 16px gap predicted (never measured), so the
+   with the default inspector width + 16px gap predicted (never measured), so the
    inspector's own width never feeds the calculation (AgentMap.tsx). A viewport rule
    would be the wrong axis and could contradict that decision. */
 @media (max-width:420px) { .cj-agent-map__header { flex-wrap:wrap; } .cj-agent-map__counts { width:100%; margin-left:0; } }

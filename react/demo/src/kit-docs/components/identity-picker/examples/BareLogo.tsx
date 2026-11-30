@@ -8,7 +8,7 @@ import { LOGO_SRC } from "../identityPickerFixture";
  * chrome that seats an emoji or a monogram against the card. The second sheds
  * both, so a logo drawn with transparent margins sits as it was drawn. The
  * corner class and the clipping stay either way, and because the gate reads the
- * value’s kind, the mark is bare before anyone opens the Upload tab.
+ * value’s kind, the mark is bare before anyone switches to the Upload segment.
  */
 export default function BareLogo() {
   return (

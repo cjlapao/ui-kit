@@ -1,9 +1,12 @@
 import { getSurfaceAccentColor } from "../../theme/Theme";
+import { DEFAULT_SURFACE_PADDING } from "../../theme/Theme";
+import { InspectorDock } from "../internal/InspectorDock";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import Panel, { SkeletonBar } from "../Panel";
 import EmptyState from "../EmptyState";
 import Button from "../Button";
 import IconButton from "../IconButton";
+import { InspectorResizeHandle, useInspectorResize } from "../internal/InspectorResize";
 import { GridBackground } from "../GridBackground";
 import Checkbox from "../Checkbox";
 import Combobox from "../Combobox";
@@ -25,17 +28,8 @@ const NO_HIGHLIGHTS: readonly string[] = [];
 
 /** The `inspectorWidth` default and its sanity clamp. */
 const INSPECTOR_WIDTH_DEFAULT = 280;
-const INSPECTOR_WIDTH_MIN = 180;
-const INSPECTOR_WIDTH_MAX = 480;
 /** Main-column floor — the sole contributor to the stack breakpoint. */
 const INSPECTOR_MIN_MAIN_WIDTH_DEFAULT = 320;
-
-/** One clamp, so the CSS column and the dock threshold never disagree. */
-const clampInspectorWidth = (value: number | undefined): number =>
-  Math.max(
-    INSPECTOR_WIDTH_MIN,
-    Math.min(INSPECTOR_WIDTH_MAX, Number.isFinite(value) ? (value as number) : INSPECTOR_WIDTH_DEFAULT),
-  );
 
 export function NetworkGraph({
   nodes,
@@ -57,14 +51,20 @@ export function NetworkGraph({
   inspectorVariant = "auto",
   inspectorTone = "auto",
   inspectorWidth = INSPECTOR_WIDTH_DEFAULT,
+  inspectorResizable = false,
+  inspectorMinWidth,
+  inspectorMaxWidth,
+  onInspectorWidthChange,
   inspectorMinMainWidth = INSPECTOR_MIN_MAIN_WIDTH_DEFAULT,
   inspectorStackBelow,
   inspectorTitle,
-  inspectorButtonVariant = "solid",
-  inspectorButtonTone = "slate",
+  inspectorButtonVariant = "ghost",
+  inspectorButtonTone = "neutral",
   inspectorButtonWeight,
   renderInspectorBody,
   renderInspectorActions,
+  inspectorPadding = "auto",
+  renderInspectorHeaderExtra,
   showLabels = false,
   showControls = true,
   grid = true,
@@ -96,7 +96,8 @@ export function NetworkGraph({
   const [inspectorStacked, setInspectorStacked] = useState(false);
   const legendOnRight =
     legendPosition === "right" || (legendPosition === "auto" && hasLegendSpace);
-  const resolvedInspectorWidth = clampInspectorWidth(inspectorWidth);
+  const inspectorResize = useInspectorResize({ inspectorWidth, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange }, INSPECTOR_WIDTH_DEFAULT, rootRef);
+  const resolvedInspectorWidth = inspectorResize.width;
   useEffect(() => {
     const element = layoutRef.current;
     if (!element || legendPosition !== "auto") return;
@@ -397,11 +398,32 @@ export function NetworkGraph({
   };
   const inspectorContent =
     selectedNode && selectionInfo ? (
-      <>
-        <div className="cj-network-graph__body">
-        <div className="cj-network-graph__eyebrow">
-          {inspectorTitle ?? t("kit.networkGraph.inspector")}
-        </div>
+      <InspectorDock
+        className="cj-network-graph__details"
+        title={inspectorTitle ?? t("kit.networkGraph.inspector")}
+        headerData={{ "data-network-inspector-header": "" }}
+        headerExtra={renderInspectorHeaderExtra?.(selectedNode, selectionInfo)}
+        onCenter={centerOnSelected}
+        onClose={closeInspector}
+        centerLabel={t("kit.networkGraph.centerOnNode")}
+        closeLabel={t("kit.networkGraph.close")}
+        buttonVariant={inspectorButtonVariant}
+        buttonTone={inspectorButtonTone}
+        buttonWeight={inspectorButtonWeight}
+        padding={inspectorPadding === "auto" ? DEFAULT_SURFACE_PADDING : inspectorPadding}
+        variant={resolvedInspectorVariant}
+        tone={resolvedInspectorTone}
+        corner={panelProps.corner}
+        glassOpacity={panelProps.glassOpacity}
+        vibrancy={panelProps.vibrancy}
+        specularMode={panelProps.specularMode}
+        actions={renderInspectorActions
+          ? renderInspectorActions(selectedNode, selectionInfo, {
+              centerOnNode: centerOnSelected,
+              close: closeInspector,
+            })
+          : undefined}
+      >
         <h3>{selectionInfo.label}</h3>
         {selectionInfo.community && (
           <span
@@ -434,13 +456,7 @@ export function NetworkGraph({
           selectionInfo.neighbors.length > 0 && (
             <div className="cj-network-graph__neighbors">
               <small>{t("kit.networkGraph.neighbors")}</small>
-              <ScrollArea
-                variant="auto"
-                horizontal={false}
-                className="cj-network-graph__neighbor-scroll"
-                aria-label={t("kit.networkGraph.neighbors")}
-              >
-                <div className="cj-network-graph__neighbor-rows">
+              <div className="cj-network-graph__neighbor-rows">
                 {selectionInfo.neighbors.map((neighbor) => (
                   <button
                     key={neighbor.id}
@@ -466,44 +482,11 @@ export function NetworkGraph({
                     <span>{neighbor.label ?? neighbor.id}</span>
                   </button>
                 ))}
-                </div>
-              </ScrollArea>
+              </div>
             </div>
           )
         )}
-        </div>
-        <div className="cj-network-graph__actions">
-          {renderInspectorActions ? (
-            renderInspectorActions(selectedNode, selectionInfo, {
-              centerOnNode: centerOnSelected,
-              close: closeInspector,
-            })
-          ) : (
-            <>
-              <Button
-                size="sm"
-                fullWidth
-                variant={inspectorButtonVariant}
-                color={inspectorButtonTone}
-                weight={inspectorButtonWeight}
-                onClick={centerOnSelected}
-              >
-                {t("kit.networkGraph.centerOnNode")}
-              </Button>
-              <Button
-                size="sm"
-                fullWidth
-                variant={inspectorButtonVariant}
-                color={inspectorButtonTone}
-                weight={inspectorButtonWeight}
-                onClick={closeInspector}
-              >
-                {t("kit.networkGraph.close")}
-              </Button>
-            </>
-          )}
-        </div>
-      </>
+      </InspectorDock>
     ) : null;
   const legendVisible =
     showCommunities && model.groups.length > 0 && visibleNodes.length > 0;
@@ -621,6 +604,7 @@ export function NetworkGraph({
           inspectorStacked &&
           "cj-network-graph--stacked",
         fullHeight && "cj-network-graph--full-height",
+        inspectorResize.dragging && "cj-inspector-resizing",
         fullWidth
           ? "cj-network-graph--full-width"
           : "cj-network-graph--intrinsic-width",
@@ -913,26 +897,13 @@ export function NetworkGraph({
       </div>
       {inspector && (
         <aside
-          className="cj-network-graph__inspector"
+          className="cj-network-graph__inspector relative"
           aria-hidden={!selectedNode || undefined}
           inert={!selectedNode || undefined}
         >
+          {inspectorResizable && selectedNode && !inspectorStacked && !locked && <InspectorResizeHandle resize={inspectorResize} tone={resolvedInspectorTone} />}
           <div className="cj-network-graph__inspector-inner">
-            <Panel
-              variant={resolvedInspectorVariant}
-              tone={resolvedInspectorTone}
-              padding="sm"
-              corner={panelProps.corner}
-              glassOpacity={panelProps.glassOpacity}
-              vibrancy={panelProps.vibrancy}
-              specularMode={panelProps.specularMode}
-              clickable={false}
-              scrollable={false}
-              flexBody
-              className="cj-network-graph__details"
-            >
-              {inspectorContent}
-            </Panel>
+            {inspectorContent}
           </div>
         </aside>
       )}

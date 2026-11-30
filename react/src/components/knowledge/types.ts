@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { InspectorSizingProps } from "../internal/InspectorResize";
 import type { GridBackgroundProps } from "../GridBackground";
 import type { PanelAction, PanelProps } from "../Panel";
 import type { ControlSize, InputVariant, SurfacePadding, SurfaceCorner, SurfaceTone, SurfaceVariant, TrueColor } from "../../theme";
@@ -75,6 +76,14 @@ export interface MemoryDetailProps extends KnowledgeSurfaceProps, MemoryActions,
   /** Pinned eyebrow label above the scrollable body, as NetworkGraph's
    * inspector carries one — the explorer fills it from inspectorTitle. */
   title?: ReactNode;
+  /** Optional actions in the pinned header, before the center/close cluster. */
+  headerActions?: ReactNode;
+  /** Renders the header's center button when given — centres the memory on the map. */
+  onCenter?: () => void;
+  /** Renders the header's close button when given — clears the selection. */
+  onClose?: () => void;
+  /** Pinned footer below the scroll area. Replaces the standard action row. */
+  renderInspectorActions?: (memory: MemoryRecord) => ReactNode;
   /** @default false — stretch the scroll body to a host-given height instead
    * of the standalone 26rem cap, the companion of KnowledgeMap's fullHeight:
    * pass it on both sides of a stretched two-column row so the detail card
@@ -82,6 +91,8 @@ export interface MemoryDetailProps extends KnowledgeSurfaceProps, MemoryActions,
    * docked inspector does. Without a defined-height host it stays content-sized. */
   fullHeight?: boolean;
 }
+/** Camera actions exposed by KnowledgeMap. */
+export interface KnowledgeMapHandle { centerOnNode: (id: string) => void }
 /** Scroll and incremental loading shared by the library body and the explorer's library region. */
 export interface MemoryScrollProps {
   /**
@@ -351,7 +362,11 @@ export interface KnowledgeExplorerContext {
   filters: MemoryFilters;
   setFilters: (filters: MemoryFilters) => void;
 }
-export interface KnowledgeExplorerProps extends KnowledgeSurfaceProps, MemorySelection, MemoryActions {
+export interface KnowledgeExplorerProps extends KnowledgeSurfaceProps, MemorySelection, MemoryActions, InspectorSizingProps {
+  /** Initial docked inspector width in CSS pixels. @default 340 */
+  inspectorWidth?: number;
+  /** Allow the docked inspector to be resized. @default false */
+  inspectorResizable?: boolean;
   memories: readonly MemoryRecord[];
   points?: readonly KnowledgePoint[];
   relationships?: readonly KnowledgeRelationship[];
@@ -387,8 +402,6 @@ export interface KnowledgeExplorerProps extends KnowledgeSurfaceProps, MemorySel
    * @default false
    */
   fullHeight?: boolean;
-  /** Inspector column width in CSS pixels. Never moves the dock/stack breakpoint. @default 340 */
-  inspectorWidth?: number;
   /** The main view column's floor — the single width the dock/stack switch
    * measures against: the inspector docks while the component is at least
    * this wide, and moves under the view below it. The inspector's own column
@@ -407,6 +420,10 @@ export interface KnowledgeExplorerProps extends KnowledgeSurfaceProps, MemorySel
   inspectorPadding?: SurfacePadding | "auto";
   /** Inspector Panel corner radius; `"auto"` follows the main panel's. @default "auto" */
   inspectorCorner?: SurfaceCorner | "auto";
+  /** Pinned footer below the inspector's scroll area. Replaces the standard action row. */
+  renderInspectorActions?: (memory: MemoryRecord) => ReactNode;
+  /** Extra actions in the inspector header, before the center/close cluster. */
+  renderInspectorHeaderExtra?: (memory: MemoryRecord) => ReactNode;
   /** Scroll, paging and toolbar options for the explorer's library view. */
   library?: MemoryScrollProps & MemoryControlsProps & Pick<MemoryLibraryProps, "groupByTopic" | "renderMemory" | "emptyState" | "showSearch" | "showFilterBar">;
   /** Surface and geometry for the explorer's map view. */

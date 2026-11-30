@@ -107,16 +107,19 @@ expected, so they are done when their prose is accurate:
 
 `utilities`, `a11y`, `i18n`, `charts` (the charts index), `icons` (icon gallery),
 `charts-synced`, `charts-annotations` (compositions of other charts — a playground
-would print a page of plumbing; a static `ExampleCard` set is honest).
+would print a page of plumbing; a static `ExampleCard` set is honest). The `Done` box
+on one of these says its prose was checked, not that a playground was built: the charts
+index is ✅ because `charts/chartsPage.test.tsx` reads its card grid back against the
+side-menu registry and checks every claim in its two panels against the chart sources.
 
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **86 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 86 on the engine · 51 legacy `PlaygroundPanel` · 1 inline · 5 without one.
-- Standard sections: API 97 · Screen reader 92 · Keyboard 90 · i18n 89.
-- Honest controls: 0 pages still wear a source citation as a control's label · 12 pages print a default the props do not document.
-- Tests: 86 pages have one · examples missing on 8 pages.
+- **143 pages** in the side menu, **106 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 105 on the engine · 33 legacy `PlaygroundPanel` · 1 inline · 5 without one.
+- Standard sections: API 115 · Screen reader 110 · Keyboard 108 · i18n 107.
+- Honest controls: 0 pages still wear a source citation as a control's label · 14 pages print a default the props do not document.
+- Tests: 106 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/24 done
 
@@ -196,7 +199,7 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Dynamic Form Field](dynamic-form-field/DynamicFormFieldPage.tsx) | `dynamic-form-field` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 3 | `dynamicFormFieldPreview.test.tsx` `dynamicFormFieldSnippet.test.ts` |
 | ✅ | [Combobox](combobox/ComboboxPage.tsx) | `combobox` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 5 | `comboboxPreview.test.tsx` `comboboxSnippet.test.ts` |
 
-### Data — 22/31 done
+### Data — 29/31 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -224,31 +227,31 @@ would print a page of plumbing; a static `ExampleCard` set is honest).
 | ✅ | [Trace Graph](trace-graph/TraceGraphPage.tsx) | `trace-graph` | 🟢 engine | 43 fields | ✅ | ✅ | ✅ | ✅ | 7 | `traceGraphPreview.test.tsx` `traceGraphSnippet.test.ts` |
 | ✅ | [Stat Card](stat-card/StatCardPage.tsx) | `stat-card` | 🟢 engine | 46 fields | ✅ | ✅ | ✅ | ✅ | 17 | `statCardPreview.test.tsx` `statCardSnippet.test.ts` |
 | ☐ | [Diagram Flow](diagram-flow/DiagramFlowPage.tsx) | `diagram-flow` | 🟠 inline | — | ✅ | ✅ | ✅ | ✅ | 2 | — |
-| ☐ | [Connection Flow](connection-flow/ConnectionFlowPage.tsx) | `connection-flow` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 16 | — |
-| ☐ | [Metric Bar](metric-bar/MetricBarPage.tsx) | `metric-bar` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 2 | — |
-| ☐ | [Multi Progress Bar](multi-progress-bar/MultiProgressBarPage.tsx) | `multi-progress-bar` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 5 | — |
-| ☐ | [Truncated Text](truncated-text/TruncatedTextPage.tsx) | `truncated-text` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 1 | — |
-| ☐ | [Stat Tiles](stat-tile/StatTilePage.tsx) | `stat-tile` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 3 | — |
-| ☐ | [Smart Value](smart-value/SmartValuePage.tsx) | `smart-value` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 1 | — |
-| ☐ | [Network Graph](network-graph/NetworkGraphPage.tsx) | `network-graph` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 6 | — |
+| ✅ | [Connection Flow](connection-flow/ConnectionFlowPage.tsx) | `connection-flow` | 🟢 engine | 36 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 20 | `connectionFlowPreview.test.tsx` `connectionFlowSnippet.test.ts` |
+| ✅ | [Metric Bar](metric-bar/MetricBarPage.tsx) | `metric-bar` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 8 | `metricBarPreview.test.tsx` `metricBarSnippet.test.ts` |
+| ✅ | [Multi Progress Bar](multi-progress-bar/MultiProgressBarPage.tsx) | `multi-progress-bar` | 🟢 engine | 30 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 7 | `multiProgressBarPreview.test.tsx` `multiProgressBarSnippet.test.ts` |
+| ✅ | [Truncated Text](truncated-text/TruncatedTextPage.tsx) | `truncated-text` | 🟢 engine | 10 fields | ✅ | ✅ | ✅ | ✅ | 4 | `truncatedTextPreview.test.tsx` `truncatedTextSnippet.test.ts` |
+| ✅ | [Stat Tiles](stat-tile/StatTilePage.tsx) | `stat-tile` | 🟢 engine | 66 fields | ✅ | ✅ | ✅ | ✅ | 4 | `statTilePreview.test.tsx` `statTileSnippet.test.ts` |
+| ✅ | [Smart Value](smart-value/SmartValuePage.tsx) | `smart-value` | 🟢 engine | 14 fields | ✅ | ✅ | ✅ | ✅ | 3 | `smartValuePreview.test.tsx` `smartValueSnippet.test.ts` |
+| ✅ | [Network Graph](network-graph/NetworkGraphPage.tsx) | `network-graph` | 🟢 engine | 42 fields | ✅ | ✅ | ✅ | ✅ | 7 | `networkGraphPreview.test.tsx` `networkGraphSnippet.test.ts` |
 
-### Charts — 0/18 done
+### Charts — 13/18 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
-| ☐ | [Charts](charts/ChartsPage.tsx) | `charts` | 🔴 none | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Line](charts/LineChartPage.tsx) | `charts-line` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Bar](charts/BarChartPage.tsx) | `charts-bar` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Pie & Donut](charts/PieChartPage.tsx) | `charts-pie` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Candlestick](charts/CandlestickChartPage.tsx) | `charts-candlestick` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Range Area](charts/RangeAreaChartPage.tsx) | `charts-range-area` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Radar](charts/RadarChartPage.tsx) | `charts-radar` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Polar](charts/PolarChartPage.tsx) | `charts-polar` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Gauge](charts/GaugeChartPage.tsx) | `charts-gauge` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Nightingale](charts/NightingaleChartPage.tsx) | `charts-nightingale` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Combo](charts/ComboChartPage.tsx) | `charts-combo` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Synced charts](charts/SyncedChartPage.tsx) | `charts-synced` | 🔴 none | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Treemap](charts/TreemapChartPage.tsx) | `charts-treemap` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
+| ✅ | [Charts](charts/ChartsPage.tsx) | `charts` | 🔴 none | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | `chartsPage.test.tsx` |
+| ✅ | [Line](charts/LineChartPage.tsx) | `charts-line` | 🟢 engine | 18 fields | ✅ | ✅ | ✅ | ✅ | 42 | `lineChartPreview.test.tsx` `lineChartSnippet.test.ts` |
+| ✅ | [Bar](charts/BarChartPage.tsx) | `charts-bar` | 🟢 engine | 22 fields | ✅ | ✅ | ✅ | ✅ | 42 | `barChartPreview.test.tsx` `barChartSnippet.test.ts` |
+| ✅ | [Pie & Donut](charts/PieChartPage.tsx) | `charts-pie` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 42 | `pieChartPreview.test.tsx` `pieChartSnippet.test.ts` |
+| ✅ | [Candlestick](charts/CandlestickChartPage.tsx) | `charts-candlestick` | 🟢 engine | 22 fields | ✅ | ✅ | ✅ | ✅ | 42 | `candlestickPreview.test.tsx` `candlestickSnippet.test.ts` |
+| ✅ | [Range Area](charts/RangeAreaChartPage.tsx) | `charts-range-area` | 🟢 engine | 30 fields | ✅ | ✅ | ✅ | ✅ | 42 | `rangeAreaPreview.test.tsx` `rangeAreaSnippet.test.ts` |
+| ✅ | [Radar](charts/RadarChartPage.tsx) | `charts-radar` | 🟢 engine | 30 fields | ✅ | ✅ | ✅ | ✅ | 42 | `radarPreview.test.tsx` `radarSnippet.test.ts` |
+| ✅ | [Polar](charts/PolarChartPage.tsx) | `charts-polar` | 🟢 engine | 36 fields | ✅ | ✅ | ✅ | ✅ | 42 | `polarPreview.test.tsx` `polarSnippet.test.ts` |
+| ✅ | [Gauge](charts/GaugeChartPage.tsx) | `charts-gauge` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 42 | `gaugePreview.test.tsx` `gaugeSnippet.test.ts` |
+| ✅ | [Nightingale](charts/NightingaleChartPage.tsx) | `charts-nightingale` | 🟢 engine | 30 fields | ✅ | ✅ | ✅ | ✅ | 42 | `nightingalePreview.test.tsx` `nightingaleSnippet.test.ts` |
+| ✅ | [Combo](charts/ComboChartPage.tsx) | `charts-combo` | 🟢 engine | 41 fields | ✅ | ✅ | ✅ | ✅ | 42 | `comboPreview.test.tsx` `comboSnippet.test.ts` |
+| ✅ | [Synced charts](charts/SyncedChartPage.tsx) | `charts-synced` | 🟢 engine | 30 fields | ✅ | ✅ | ✅ | ✅ | 42 | `syncedPreview.test.tsx` `syncedSnippet.test.ts` |
+| ✅ | [Treemap](charts/TreemapChartPage.tsx) | `charts-treemap` | 🟢 engine | 30 fields | ✅ | ✅ | ✅ | ✅ | 42 | `treemapPreview.test.tsx` `treemapSnippet.test.ts` |
 | ☐ | [Funnel](charts/FunnelChartPage.tsx) | `charts-funnel` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
 | ☐ | [Heatmap](charts/HeatmapChartPage.tsx) | `charts-heatmap` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
 | ☐ | [Waterfall](charts/WaterfallChartPage.tsx) | `charts-waterfall` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |

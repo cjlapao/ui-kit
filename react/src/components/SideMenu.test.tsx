@@ -1426,6 +1426,37 @@ describe("SideMenu — group actions and tag", () => {
     renderMenu({ items: WORKSPACE_ITEMS() });
     expect(document.querySelector("[data-sidemenu-group-tag]")).toBeNull();
   });
+
+  it("a link's tag paints a coloured vertical line at the head of the row", () => {
+    renderMenu({
+      items: [{ slug: "t", label: "Tagged", path: "/t", icon: "Folder", tag: "violet" } as SideMenuItem],
+    });
+    const tag = document.querySelector("[data-sidemenu-link-tag]") as HTMLElement;
+    expect(tag).toBeTruthy();
+    expect(tag.getAttribute("aria-hidden")).toBe("true");
+    expect(tag.className).toContain("bg-violet-500");
+    expect(tag.className).toContain("w-0.5");
+    // The row leads with the bar: the label (and its icon slot) follow it.
+    const label = screen.getByText("Tagged");
+    expect(tag.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("a link without a tag paints no line", () => {
+    renderMenu({
+      items: [{ slug: "t", label: "Plain", path: "/t", icon: "Folder" } as SideMenuItem],
+    });
+    expect(document.querySelector("[data-sidemenu-link-tag]")).toBeNull();
+  });
+
+  it("the link's tag stands down in the icon rail", () => {
+    renderMenu({
+      items: [{ slug: "t", label: "Tagged", path: "/t", icon: "Folder", tag: "violet" } as SideMenuItem],
+      collapsible: true,
+      collapsed: true,
+      onToggleCollapse: () => {},
+    });
+    expect(document.querySelector("[data-sidemenu-link-tag]")).toBeNull();
+  });
 });
 
 describe("SideMenu — loading rows", () => {

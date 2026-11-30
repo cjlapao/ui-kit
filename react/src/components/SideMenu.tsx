@@ -139,6 +139,13 @@ export interface SideMenuItemLink extends SideMenuItemBase {
    * emoji: identity?.type === "emoji" ? identity.emoji : undefined
    */
   emoji?: string;
+  /**
+   * A coloured vertical line at the head of the row — tags the entry with a
+   * tone, the link's counterpart of a group header's `tag`. Independent of
+   * the row's `color` (the accent); the bar marks, the accent selects.
+   * Hidden in the icon rail, where the row is a centred tile.
+   */
+  tag?: TrueColor;
   groupName?: string;
   /**
    * Optional badge rendered to the right of the label (e.g. active job count).
@@ -1675,6 +1682,17 @@ export const SideMenu = ({
 
     const rowInner = (
       <>
+            {link.tag && !contentCollapsed && (
+              // The row's tone mark — the link's counterpart of the group
+              // header's `tag`. Same geometry, same 500-step fill; the
+              // rail's centred tile leaves no room for it, so it stands
+              // down there. Decorative: the label carries the name.
+              <span
+                aria-hidden="true"
+                data-sidemenu-link-tag
+                className={`h-3.5 w-0.5 shrink-0 rounded-full bg-${link.tag}-500`}
+              />
+            )}
             {(link.icon || link.emoji || link.loading || contentCollapsed) && (
               <div
                 className={`flex items-center justify-center relative shrink-0 ${

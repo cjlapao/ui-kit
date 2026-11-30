@@ -183,26 +183,30 @@ export const createDrilldownFetcher = (
     return drilldownPageOf(page, pageSize);
   };
 
-/** The verbatim source the Code view prints for the app's endpoint. */
+/**
+ * The value the Code view prints for the app's endpoint. `h.const` supplies the
+ * `const fetchItems = ` prefix and the closing semicolon, so these lines are the
+ * right-hand side only — a second declaration in here would print twice.
+ */
 export const DRILLDOWN_FETCHER_SOURCE = [
-  "const fetchItems = async ({ page, pageSize, signal }) => {",
+  "async ({ page, pageSize, signal }) => {",
   "  await new Promise((resolve) => setTimeout(resolve, 260));",
   "  if (signal.aborted) throw new Error(\"aborted\");",
   "  const start = page * pageSize;",
   "  const items = ITEMS.slice(start, start + pageSize);",
   "  return { items, hasMore: start + pageSize < ITEMS.length, total: ITEMS.length };",
-  "};",
+"}",
 ].join("\n");
 
 export const DRILLDOWN_ITEMS_SOURCE = [
-  "const ITEMS = Array.from({ length: 60 }, (_, i) => ({",
+  "Array.from({ length: 60 }, (_, i) => ({",
   "  id: `e${i}`,",
   '  title: `Capsule ${String(i + 1).padStart(3, "0")}`,',
   '  subtitle: ["running", "queued", "retrying"][i % 3],',
   '  icon: ["Check", "Send", "Target"][i % 3],',
   '  tone: ["emerald", "blue", "amber"][i % 3],',
   "  count: ((i * 5) % 19) + 1,",
-  "}));",
+"}))",
 ].join("\n");
 
 /* ------------------------------------------------------------ the facts read */

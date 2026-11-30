@@ -23,10 +23,10 @@ describe("IdentityPicker", () => {
   });
   it("edits monograms and emits image File values", () => {
     const onChange = vi.fn(); render(<IdentityPicker name="Project Atlas" onChange={onChange} />);
-    fireEvent.click(screen.getByRole("tab", {name:"Monogram"}));
+    fireEvent.click(screen.getByRole("radio", {name:"Monogram"}));
     fireEvent.change(screen.getByRole("textbox", {name:"Initials"}), {target:{value:"ui"}});
     expect(onChange).toHaveBeenLastCalledWith({type:"monogram",text:"UI"});
-    fireEvent.click(screen.getByRole("tab", {name:"Upload image"}));
+    fireEvent.click(screen.getByRole("radio", {name:"Upload image"}));
     const file = new File(["image"], "logo.png", {type:"image/png"});
     fireEvent.change(screen.getByLabelText("Choose files"), {target:{files:[file]}});
     expect(onChange).toHaveBeenLastCalledWith({type:"image",file});
@@ -34,7 +34,7 @@ describe("IdentityPicker", () => {
   it("accepts dropped images inside the upload tab and rejects non-images", () => {
     const onChange = vi.fn(); const onReject = vi.fn();
     render(<IdentityPicker onChange={onChange} onReject={onReject} />);
-    fireEvent.click(screen.getByRole("tab", { name: "Upload image" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Upload image" }));
     const target = screen.getByRole("group", { name: "Drop an image here" });
     const image = new File(["image"], "dropped.png", { type: "image/png" });
     fireEvent.drop(target, { dataTransfer: { files: [image] } });
@@ -48,17 +48,18 @@ describe("IdentityPicker", () => {
     render(<IdentityPicker value={{type:"emoji",emoji:"⚡"}} onChange={onChange} onReject={onReject} />);
     fireEvent.click(screen.getByRole("button", {name:"Rocket"}));
     expect(screen.getByRole("button", {name:"Lightning"})).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("tab", {name:"Upload image"}));
+    fireEvent.click(screen.getByRole("radio", {name:"Upload image"}));
     fireEvent.change(screen.getByLabelText("Choose files"), {target:{files:[new File(["text"],"text.txt",{type:"text/plain"})]}});
     expect(onReject).toHaveBeenCalledWith([expect.objectContaining({code:"type"})]);
     expect(onChange).toHaveBeenCalledTimes(1);
   });
-  it("gives multiple instances distinct accessible tab identities", () => {
+  it("gives multiple instances a selector of their own, each with exactly one checked segment", () => {
     const { container } = render(<><IdentityPicker name="One" /><IdentityPicker name="Two" /></>);
-    const ids = Array.from(container.querySelectorAll("[role=tab]")).map(tab => tab.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    for (const tab of container.querySelectorAll("[role=tab][aria-selected=true]")) {
-      expect(container.querySelector(`[id="${tab.getAttribute("aria-controls")}"]`)).not.toBeNull();
+    const groups = container.querySelectorAll("[role=radiogroup]");
+    expect(groups).toHaveLength(2);
+    for (const group of groups) {
+      expect(group.querySelectorAll("[role=radio]")).toHaveLength(3);
+      expect(group.querySelectorAll('[role=radio][aria-checked=true]')).toHaveLength(1);
     }
   });
   it("renders persisted images and locks interactions when disabled", () => {
@@ -98,7 +99,7 @@ it("resizes previews, emoji glyphs and upload controls without resetting selecti
   expect(screen.getByRole("img", { name: "Identity preview: 🚀" })).toHaveClass("h-24", "w-24");
   expect(screen.getByRole("button", { name: "Rocket" })).toHaveClass("h-14", "text-3xl");
   expect(screen.getByRole("button", { name: "Rocket" })).toHaveAttribute("aria-pressed", "true");
-  fireEvent.click(screen.getByRole("tab", { name: "Upload image" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Upload image" }));
   expect(screen.getByRole("group", { name: "Drop an image here" })).toHaveClass("p-6");
   rerender(<IdentityPicker size="xs" />);
   expect(screen.getByRole("group", { name: "Drop an image here" })).toHaveClass("p-2");
@@ -116,7 +117,7 @@ it("detaches the preview from the component size through iconSize", () => {
 it("scales the monogram and emoji previews with iconSize alike", () => {
   render(<IdentityPicker defaultValue={{ type: "monogram", text: "AB" }} size="xs" iconSize="xl" />);
   expect(screen.getByRole("img", { name: "Identity preview: AB" })).toHaveClass("h-24", "w-24", "text-5xl");
-  fireEvent.click(screen.getByRole("tab", { name: "Emoji picker" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Emoji picker" }));
   fireEvent.click(screen.getByRole("button", { name: "Rocket" }));
   expect(screen.getByRole("img", { name: "Identity preview: 🚀" })).toHaveClass("h-24", "w-24", "text-5xl");
 });
@@ -163,22 +164,22 @@ it("switches compact arrangements without losing selected identity", () => {
 describe("IdentityPicker modes", () => {
   it("still offers all three kinds and their subtitle by default", () => {
     render(<IdentityPicker />);
-    expect(screen.getAllByRole("tab").map(tab => tab.textContent?.trim())).toEqual(["Emoji picker", "Upload image", "Monogram"]);
+    expect(screen.getAllByRole("radio").map(segment => segment.textContent?.trim())).toEqual(["Emoji picker", "Upload image", "Monogram"]);
     expect(screen.getByText("Choose an emoji, upload an image, or use monogram initials.")).toBeInTheDocument();
   });
-  it("drops the tab bar entirely when a single mode remains", () => {
+  it("drops the segmented selector entirely when a single mode remains", () => {
     const onChange = vi.fn();
     render(<IdentityPicker modes={["emoji"]} onChange={onChange} />);
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Rocket" }));
     expect(onChange).toHaveBeenLastCalledWith({ type: "emoji", emoji: "🚀" });
     expect(screen.getByText("Choose an emoji.")).toBeInTheDocument();
   });
-  // A filtered-out panel is never handed to Tabs, so its controls leave the document
-  // instead of sitting around hidden behind an inactive tab.
+  // A filtered-out panel is never handed to the selector, so its controls leave the
+  // document instead of sitting around hidden behind an inactive segment.
   it("renders only the dropzone when image is the only offered mode", () => {
     render(<IdentityPicker modes={["image"]} />);
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.getByRole("group", { name: "Drop an image here" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Rocket" })).toBeNull();
     expect(screen.queryByPlaceholderText(/Search emoji/)).toBeNull();
@@ -186,30 +187,30 @@ describe("IdentityPicker modes", () => {
   });
   it("renders only the initials field when monogram is the only offered mode", () => {
     render(<IdentityPicker modes={["monogram"]} />);
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Initials" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Choose files")).toBeNull();
     expect(screen.queryByRole("button", { name: "Rocket" })).toBeNull();
   });
-  it("keeps exactly the two offered tabs", () => {
+  it("keeps exactly the two offered segments", () => {
     render(<IdentityPicker modes={["emoji", "monogram"]} />);
-    expect(screen.getAllByRole("tab").map(tab => tab.textContent?.trim())).toEqual(["Emoji picker", "Monogram"]);
-    expect(screen.queryByRole("tab", { name: "Upload image" })).toBeNull();
+    expect(screen.getAllByRole("radio").map(segment => segment.textContent?.trim())).toEqual(["Emoji picker", "Monogram"]);
+    expect(screen.queryByRole("radio", { name: "Upload image" })).toBeNull();
     expect(screen.queryByLabelText("Choose files")).toBeNull();
     expect(screen.getByText("Choose an emoji or use monogram initials.")).toBeInTheDocument();
   });
   it("follows the order of the modes array", () => {
     render(<IdentityPicker modes={["monogram", "emoji"]} />);
-    expect(screen.getAllByRole("tab").map(tab => tab.textContent?.trim())).toEqual(["Monogram", "Emoji picker"]);
+    expect(screen.getAllByRole("radio").map(segment => segment.textContent?.trim())).toEqual(["Monogram", "Emoji picker"]);
   });
   it("collapses duplicate and unknown mode names", () => {
     render(<IdentityPicker modes={["emoji", "emoji", "hologram"] as IdentityMode[]} />);
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.getByRole("button", { name: "Rocket" })).toBeInTheDocument();
   });
   it("keeps the preview and reset when no modes are offered", () => {
     render(<IdentityPicker name="Project Atlas" modes={[]} />);
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.getByRole("img", { name: "Identity preview: PA" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reset" })).toBeEnabled();
     expect(screen.queryByText(/Choose an emoji/)).toBeNull();
@@ -218,22 +219,53 @@ describe("IdentityPicker modes", () => {
     const onChange = vi.fn();
     render(<IdentityPicker value={{ type: "image", src: "https://example.com/logo.png" }} modes={["emoji"]} onChange={onChange} />);
     expect(screen.getByRole("img", { name: "Identity preview" })).toHaveAttribute("src", "https://example.com/logo.png");
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
   });
-  it("falls back to the first offered tab when the value names a hidden mode", () => {
+  it("falls back to the first offered segment when the value names a hidden mode", () => {
     render(<IdentityPicker value={{ type: "monogram", text: "PA" }} modes={["emoji", "image"]} />);
-    expect(screen.getByRole("tab", { name: "Emoji picker" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByRole("tab", { name: "Monogram" })).toBeNull();
+    expect(screen.getByRole("radio", { name: "Emoji picker" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("radio", { name: "Monogram" })).toBeNull();
   });
-  it("still opens on the tab matching the value when that mode is offered", () => {
+  it("still opens on the segment matching the value when that mode is offered", () => {
     render(<IdentityPicker value={{ type: "monogram", text: "PA" }} />);
-    expect(screen.getByRole("tab", { name: "Monogram" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("radio", { name: "Monogram" })).toHaveAttribute("aria-checked", "true");
   });
   it("lets an app override the composed subtitle", () => {
     render(<IdentityPicker modes={["emoji"]} labels={{ description: "Pick a glyph." }} />);
     expect(screen.getByText("Pick a glyph.")).toBeInTheDocument();
     expect(screen.queryByText(/Choose an emoji/)).toBeNull();
+  });
+});
+
+describe("IdentityPicker mode selector track", () => {
+  // The segmented selector is a MultiToggle, so the three properties that style
+  // its track are the MultiToggle ones — asserted on the rendered track, since
+  // the question is which element wears which surface and hue.
+  const track = () => screen.getByRole("radiogroup");
+
+  it("paints the track with the Panel-family variant it is given", () => {
+    render(<IdentityPicker trackVariant="glass" />);
+    expect(track()).toHaveClass("backdrop-blur-xl");
+  });
+  it("can be told to paint no track at all, leaving the segments floating", () => {
+    render(<IdentityPicker trackVariant="glass" trackBackground={false} />);
+    expect(track()).not.toHaveClass("backdrop-blur-xl");
+    expect(track()).toHaveAttribute("role", "radiogroup");
+  });
+  it("follows the card's accent by default — the selector is the card's furniture", () => {
+    render(<IdentityPicker tone="emerald" />);
+    expect(track()).toHaveClass("bg-emerald-50/80");
+    // The sliding indicator carries the tone-following hairline.
+    expect(Array.from(document.body.querySelectorAll<HTMLElement>("[class]")).flatMap(el => (el.getAttribute("class") ?? "").split(/\s+/))
+      .some(token => token === "border-emerald-300")).toBe(true);
+  });
+  it("takes an accent of its own through trackTone", () => {
+    render(<IdentityPicker tone="emerald" trackTone="rose" />);
+    expect(track()).toHaveClass("bg-rose-50/80");
+    expect(track()).not.toHaveClass("bg-emerald-50/80");
+    expect(Array.from(document.body.querySelectorAll<HTMLElement>("[class]")).flatMap(el => (el.getAttribute("class") ?? "").split(/\s+/))
+      .some(token => token === "border-rose-300")).toBe(true);
   });
 });
 

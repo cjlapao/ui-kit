@@ -158,4 +158,60 @@ describe("AiRobot", () => {
     expect(container.querySelector("svg")?.getAttribute("data-paused")).toBe("true");
   });
 
+  it.each(["pixel", "orbit", "nova", "echo", "dash", "mochi", "gizmo"] as const)(
+    "renders %s in both variants with accessible labels and independent masks",
+    (identity) => {
+      const { container, rerender } = render(<AiRobot identity={identity} tone="teal" size="lg" label={identity} />);
+      const robot = screen.getByRole("img", { name: identity });
+      expect(robot.getAttribute("viewBox")).toBe("0 0 32 32");
+      expect(robot.getAttribute("class")).toContain("text-teal-500");
+      expect(robot.style.width).toBe("96px");
+      expect(robot.querySelector(".cj-ai-robot-eyes")).toBeTruthy();
+      expect(robot.querySelector("mask")).toBeNull();
+      rerender(<><AiRobot identity={identity} variant="solid" paused /><AiRobot identity={identity} variant="solid" /></>);
+      const masks = container.querySelectorAll("mask");
+      expect(masks).toHaveLength(2);
+      expect(masks[0].id).not.toBe(masks[1].id);
+      expect(masks[0].querySelector(".cj-ai-robot-eyes")).toBeTruthy();
+      expect(container.querySelector("svg")?.getAttribute("data-paused")).toBe("true");
+    },
+  );
+
+  it.each(["outline", "solid"] as const)("joins Echo's animated wave to its ears in %s style", (variant) => {
+    const { container, rerender } = render(<AiRobot identity="echo" variant={variant} />);
+    expect(container.querySelector(".cj-ai-robot-echo-wave")?.getAttribute("d")).toContain("M8.5 4.2");
+    const css = container.querySelector("style")?.textContent ?? "";
+    expect(css).toContain('data-paused="true"] .cj-ai-robot-echo-wave');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.cj-ai-robot-echo-wave/);
+    rerender(<AiRobot identity="echo" variant={variant} paused />);
+    expect(container.querySelector("svg")?.getAttribute("data-paused")).toBe("true");
+  });
+
+  it.each(["outline", "solid"] as const)("renders Dash's wave and exterior fins in %s style", (variant) => {
+    const { container, rerender } = render(<AiRobot identity="dash" variant={variant} />);
+    expect(container.querySelector(".cj-ai-robot-wave")).toBeTruthy();
+    expect(container.querySelector('path[d="M5 10.5 1.5 7 3 14l1.5.7M27 10.5 30.5 7 29 14l-1.5.7"]')).toBeTruthy();
+    rerender(<AiRobot identity="dash" variant={variant} paused />);
+    expect(container.querySelector("svg")?.getAttribute("data-paused")).toBe("true");
+  });
+
+  it.each(["outline", "solid"] as const)("renders Mochi's animated ears in %s style", (variant) => {
+    const { container, rerender } = render(<AiRobot identity="mochi" variant={variant} />);
+    expect(container.querySelector(".cj-ai-robot-mochi-ear-left")).toBeTruthy();
+    expect(container.querySelector(".cj-ai-robot-mochi-ear-right")).toBeTruthy();
+    const css = container.querySelector("style")?.textContent ?? "";
+    expect(css).toContain('data-paused="true"] .cj-ai-robot-mochi-ear-left');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.cj-ai-robot-mochi-ear-right/);
+    rerender(<AiRobot identity="mochi" variant={variant} paused />);
+    expect(container.querySelector("svg")?.getAttribute("data-paused")).toBe("true");
+  });
+
+  it.each(["outline", "solid"] as const)("renders Gizmo's visor, jaw and antenna in %s style", (variant) => {
+    const { container } = render(<AiRobot identity="gizmo" variant={variant} />);
+    expect(container.querySelector(".cj-ai-robot-antenna circle")).toBeTruthy();
+    expect(container.querySelector(".cj-ai-robot-gear")).toBeNull();
+    expect(container.querySelector(".cj-ai-robot-eyes")).toBeTruthy();
+    expect(container.querySelectorAll(".cj-ai-robot-bar")).toHaveLength(3);
+  });
+
 });

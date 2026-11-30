@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import "./knowledge.css";
 import Checkbox from "../Checkbox";
 import { GridBackground } from "../GridBackground";
@@ -8,7 +8,7 @@ import ScrollArea from "../ScrollArea";
 import { buildKnowledgeScene } from "../../../../common/knowledge/model";
 import type { KnowledgeScenePoint, KnowledgeRelationship } from "../../../../common/knowledge/model";
 import { resolveControlChain, useKnowledgeCopy, useKnowledgeState } from "./shared";
-import type { KnowledgeMapProps } from "./types";
+import type { KnowledgeMapHandle, KnowledgeMapProps } from "./types";
 import type { TrueColor } from "../../theme";
 
 // Canvas hex per cluster, with the same-index TrueColor name — the hex paints
@@ -20,11 +20,11 @@ const NO_RELATIONSHIPS: readonly KnowledgeRelationship[] = [];
 interface Camera { x: number; y: number; zoom: number }
 const INITIAL_CAMERA: Camera = { x: 0, y: 0, zoom: 1 };
 
-export function KnowledgeMap({ memories, points, relationships = NO_RELATIONSHIPS, selectedId, defaultSelectedId = null,
+export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(function KnowledgeMap({ memories, points, relationships = NO_RELATIONSHIPS, selectedId, defaultSelectedId = null,
   onSelectionChange, highlightedIds = [], selectedTopic, onTopicSelect, legendPosition = "auto", showLegend = true, showTitleDivider = false, height = 360, fullHeight = false, glow = true, showControls = true, onShowLibrary, hoverHighlight = true, grid = true, gridTone = "auto",
   autoRevealSelected = true, autoCenterSelected = true, autoFitOnInspector = false, onViewportChange,
   size: controlSize = "sm", controlsTone = "auto",
-  onDiagnostics, labels, className = "", loading = false, loaderType = "skeleton", loaderMessage, disabled = false, ...surface }: KnowledgeMapProps) {
+  onDiagnostics, labels, className = "", loading = false, loaderType = "skeleton", loaderMessage, disabled = false, ...surface }, ref) {
   const copy = useKnowledgeCopy(labels), helpId = useId();
   // One chain for the map's chrome — the camera pill and the legend's Select all.
   const chain = resolveControlChain({ tone: surface.tone, variant: surface.variant, controlsTone });
@@ -257,6 +257,11 @@ export function KnowledgeMap({ memories, points, relationships = NO_RELATIONSHIP
   // they read the freshest size when the timer finally lands, post-dock.
   const cameraMove = useRef({ reveal: revealPoint, fit: animateView });
   cameraMove.current = { reveal: revealPoint, fit: animateView };
+  useImperativeHandle(ref, () => ({ centerOnNode: id => {
+    if (disabled || loading) return;
+    const point = scene.points.find(item => item.memoryId === id);
+    if (point) { cancelPan(); cameraMove.current.reveal(point, true); }
+  } }), [scene, disabled, loading, cancelPan]);
   const wasSelected = useRef(false);
   useEffect(() => {
     const opening = !!selection && !wasSelected.current;
@@ -389,4 +394,4 @@ export function KnowledgeMap({ memories, points, relationships = NO_RELATIONSHIP
     <p id={helpId} className="sr-only">{copy(scene.projected ? "projectionNote" : "topicLayout")} {copy("mapHelp")}</p>
     {!loading && selectableRelationships.length > 0 && <section className="kit-knowledge-relationships"><h4>{copy("relationships")}</h4><ul>{selectableRelationships.map(edge => <li key={edge.id}>{edge.source.memory.title} · {edge.label} · {edge.target.memory.title}</li>)}</ul></section>}
   </Panel>;
-}
+});

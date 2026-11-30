@@ -293,15 +293,34 @@ const Workspace = ({ state }: PlaygroundPreviewProps) => {
         const lattice = map.querySelector<HTMLElement>(".kit-knowledge-map-grid");
         /* The lattice's look is its own inline background: dots paint radial
          * gradients, grid lines paint linear ones, and a shimmer only exists
-         * over dots. Every word here is read back off that markup. */
-        const ink =
-          lattice?.querySelector<HTMLElement>("div[aria-hidden]")?.style.backgroundImage ?? "";
+         * over dots. The step is the painted tile size, the opacity the layer's
+         * own (or the shimmer base's custom property), and a fade is the mask
+         * draped over it. Every word here is read back off that markup — a
+         * value the browser did not apply is a word this report never says. */
+        const layer = lattice?.querySelector<HTMLElement>("div[aria-hidden]");
+        const ink = layer?.style.backgroundImage ?? "";
         const latticeName = ink.includes("radial-gradient")
           ? "dots"
           : ink.includes("linear-gradient")
             ? "grid lines"
             : "lattice";
         const shimmering = lattice !== null && lattice.querySelector(".cj-grid-background-shimmer") !== null;
+        const stepMatch = /^(\d+(?:\.\d+)?)px/.exec(layer?.style.backgroundSize ?? "");
+        const stepNote = stepMatch ? ` on a ${stepMatch[1]}px step` : "";
+        const paintedOpacity =
+          (layer?.style.getPropertyValue("--cj-grid-opacity").trim() ||
+            (layer?.style.opacity ?? "").trim()) ?? "";
+        const opacityNote =
+          paintedOpacity !== "" && Number.isFinite(Number(paintedOpacity))
+            ? ` at ${Math.round(Number(paintedOpacity) * 100)}% opacity`
+            : "";
+        const mask = (layer?.style.maskImage ?? "").trim();
+        const maskStart = /black (\d+(?:\.\d+)?)%/.exec(mask);
+        const fadeNote = mask.includes("radial-gradient")
+          ? `, faded from the centre beyond ${maskStart?.[1] ?? "?"}%"`
+          : mask.includes("linear-gradient")
+            ? ", faded from the top"
+            : ", faded nowhere";
         const hue = host?.style.getPropertyValue("--kit-knowledge-map-grid-color").trim();
         const box = host?.style.height
           ? `the box standing ${host.style.height} tall`
@@ -310,9 +329,9 @@ const Workspace = ({ state }: PlaygroundPreviewProps) => {
             : "the box at the kit's own height";
         parts.push(
           lattice
-            ? `the canvas carries a lattice of ${latticeName}${
+            ? `the canvas carries a lattice of ${latticeName}${stepNote}${opacityNote}${
                 shimmering ? " that shimmers" : ""
-              } tinted ${quote(hue || "the card's accent")}, ${box}`
+              } tinted ${quote(hue || "the card's accent")}${fadeNote}, ${box}`
             : `the canvas carries no lattice, ${box}`,
         );
         const checks = Array.from(map.querySelectorAll<HTMLInputElement>("input[type=checkbox]"));
@@ -523,11 +542,13 @@ const Workspace = ({ state }: PlaygroundPreviewProps) => {
             inspector={inspector}
             inspectorTitle={inspectorTitleOf(state)}
             inspectorWidth={inspectorWidthOf(state)}
+            inspectorResizable={state.inspectorResizable === true}
             inspectorMinMainWidth={dock === "auto" ? minMainWidthOf(state) : undefined}
             inspectorStackBelow={
               dock === "always-dock" ? 0 : dock === "always-stack" ? 1200 : undefined
             }
             inspectorTone={inspectorToneOf(state) as KnowledgeExplorerProps["inspectorTone"]}
+            inspectorPadding={state.inspectorPadding as KnowledgeExplorerProps["inspectorPadding"] | undefined}
             library={{
               ...(filterBarShownOf(state) ? {} : { showFilterBar: false }),
               ...(searchShownOf(state) ? {} : { showSearch: false }),

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AgentMap, type AgentMapProject } from "./AgentMap";
 import { layoutProjects, layoutProjectsHorizontally, scatterProjects } from "./layout";
@@ -6,6 +6,37 @@ import { layoutProjects, layoutProjectsHorizontally, scatterProjects } from "./l
 const projects: AgentMapProject[] = [{ id: "atlas", name: "Atlas", agents: [{ id: "builder", name: "Builder", activity: "Writing code", status: "working" }, { id: "reviewer", name: "Reviewer", activity: "Waiting for approval", status: "attention" }] }, { id: "orbit", name: "Orbit", agents: [{ id: "done", name: "Tester", activity: "Tests passed", status: "completed" }] }];
 
 describe("AgentMap", () => {
+  it('supports a configurable and resizable inspector width', () => {
+    const onWidth = vi.fn();
+    const { container, rerender } = render(<AgentMap projects={projects} defaultSelectedAgentId="builder" inspectorWidth={520} inspectorStackBelow={0} inspectorResizable onInspectorWidthChange={onWidth} />);
+    const handle = screen.getByRole('separator', { name: /resize/i });
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    expect(onWidth).toHaveBeenCalledWith(540);
+    expect(container.querySelector<HTMLElement>('.cj-agent-map')!.style.getPropertyValue('--cj-agent-map-inspector-width')).toBe('540px');
+    rerender(<AgentMap projects={projects} defaultSelectedAgentId="builder" inspectorStackBelow={0} />);
+    expect(screen.queryByRole('separator', { name: /resize/i })).toBeNull();
+  });
+  it('keeps the inspector docked as its resize handle widens it', () => {
+    let mapWidth = 400;
+    const callbacks: Array<() => void> = [];
+    const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = this.classList.contains('cj-agent-map__panel') ? mapWidth : 700;
+      return { width, height: 420, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 420, toJSON() {} };
+    });
+    vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { callbacks.push(callback); } observe() {} disconnect() {} });
+    try {
+      const { container } = render(<AgentMap projects={projects} defaultSelectedAgentId="builder" inspectorResizable />);
+      const handle = screen.getByRole('separator', { name: /resize/i });
+      handle.setPointerCapture = vi.fn(); handle.hasPointerCapture = vi.fn(() => true); handle.releasePointerCapture = vi.fn();
+      fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500 });
+      mapWidth = 300;
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 400 });
+      act(() => callbacks.forEach(callback => callback()));
+      expect(container.querySelector('.cj-agent-map')).not.toHaveClass('cj-agent-map--stacked');
+      expect(handle).toHaveAttribute('aria-valuenow', '380');
+      fireEvent.pointerUp(handle, { pointerId: 1, clientX: 400 });
+    } finally { measure.mockRestore(); vi.unstubAllGlobals(); }
+  });
   it("retains the full project title for tooltips and assistive technology", () => {
     const name = "A very long project title with SupercalifragilisticUnbrokenIdentifier";
     const project: AgentMapProject = { id: "long", name, agents: [] };
@@ -80,6 +111,53 @@ describe("AgentMap", () => {
   it("uses Inspector as the default title", () => {
     render(<AgentMap projects={projects} defaultSelectedAgentId="builder" />);
     expect(screen.getByText("Inspector")).toBeTruthy();
+  });
+  it("docks the unified shell: body in the scroll area, actions pinned in the footer", () => {
+    const { container } = render(
+      <AgentMap projects={projects} defaultSelectedAgentId="reviewer"
+        renderInspectorActions={(agent) => <button type="button">Chat with {agent.name}</button>}
+        renderInspectorHeaderExtra={(agent) => <button type="button">Flag {agent.name}</button>} />,
+    );
+    const inspector = container.querySelector(".cj-agent-map__inspector")!;
+    const viewport = inspector.querySelector('[data-slot="scrollarea-viewport"]')!;
+    expect(viewport).toBeTruthy();
+    expect(viewport.querySelector(".cj-inspector-dock__content")).toBeTruthy();
+    expect(viewport.textContent).toContain("Current activity");
+    const footer = inspector.querySelector("[data-inspector-footer]");
+    expect(footer).toBeTruthy();
+    expect(within(footer as HTMLElement).getByRole("button", { name: "Chat with Reviewer" })).toBeTruthy();
+    expect(viewport.querySelector("[data-inspector-footer]")).toBeNull();
+    const header = inspector.querySelector("[data-agent-inspector-header]")!;
+    expect(within(header as HTMLElement).getByRole("button", { name: "Flag Reviewer" })).toBeTruthy();
+    // Resize is off unless asked for; the handle then carries the tone at rest.
+    expect(inspector.querySelector("[data-inspector-resize]")).toBeNull();
+  });
+  it("mounts the tone-carrying resize handle when inspectorResizable", () => {
+    const { container } = render(<AgentMap projects={projects} defaultSelectedAgentId="reviewer" detailsTone="violet" inspectorResizable />);
+    const handle = container.querySelector("[data-inspector-resize]") as HTMLElement;
+    expect(handle).toBeTruthy();
+    expect(handle.style.getPropertyValue("--inspector-resize-idle")).toContain("violet-400");
+    expect(handle.style.getPropertyValue("--inspector-resize-active")).toContain("violet-500");
+  });
+  it("centers the selected agent and closes the inspector from its header", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { frames.push(callback); return frames.length; });
+    try {
+      const clear = vi.fn();
+      const { container } = render(<AgentMap projects={projects} defaultExpandedProjectId="atlas" defaultSelectedAgentId="builder" onSelectionClear={clear} />);
+      const target = container.querySelector<HTMLElement>('[data-agent-map-id="builder"]')!;
+      const viewport = target.closest<HTMLElement>('[data-slot="scrollarea-viewport"]')!;
+      vi.spyOn(target, "getBoundingClientRect").mockReturnValue({ left: 500, top: 300, width: 40, height: 40 } as DOMRect);
+      vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 200, height: 200 } as DOMRect);
+      frames.length = 0;
+      fireEvent.click(screen.getByRole("button", { name: "Center on node" }));
+      act(() => frames.pop()?.(0));
+      expect(viewport.scrollLeft).toBe(420);
+      expect(viewport.scrollTop).toBe(220);
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(clear).toHaveBeenCalledOnce();
+      expect(screen.queryByText("Inspector")).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
   });
   it("dismisses the inspector on outside clicks but keeps it open inside the inspector", () => {
     const { container } = render(<AgentMap projects={projects} defaultExpandedProjectId="atlas" defaultSelectedAgentId="builder" />);
@@ -456,15 +534,16 @@ describe("AgentMap zoom", () => {
     const initialHeight = height();
     expect(initialHeight).toBe("420px");
     expect(zoomLabel()).toBe("100%");
-    expect(container.querySelector('[data-orientation="vertical"]')).toBeNull();
+    // Scope to the map card: the inspector dock contributes its own scrollbars.
+    expect(container.querySelector('.cj-agent-map__panel [data-orientation="vertical"]')).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     expect(canvas().style.transform).toBe("scale(1.25)");
     expect(zoomLabel()).toBe("125%");
     expect(height()).toBe(initialHeight); // component size never changes with zoom
-    expect(container.querySelector('[data-orientation="vertical"]')).not.toBeNull(); // pan while zoomed
+    expect(container.querySelector('.cj-agent-map__panel [data-orientation="vertical"]')).not.toBeNull(); // pan while zoomed
     fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
     expect(canvas().style.transform).toBe("scale(1)");
-    expect(container.querySelector('[data-orientation="vertical"]')).toBeNull();
+    expect(container.querySelector('.cj-agent-map__panel [data-orientation="vertical"]')).toBeNull();
   });
   it("fits the canvas to the viewport and hides controls when zoomable is false", () => {
     const { container, rerender } = render(<AgentMap projects={projects} />);
