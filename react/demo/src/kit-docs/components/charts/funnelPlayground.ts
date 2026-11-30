@@ -164,6 +164,7 @@ export const FUNNEL_FIELDS: PlaygroundField[] = [
     kind: "choice",
     group: "data",
     options: floorOptions,
+    control: "select",
     valueType: "number",
     default: "0.22",
     docDefault: "0.22",
@@ -336,6 +337,7 @@ export const FUNNEL_FIELDS: PlaygroundField[] = [
     kind: "number",
     group: "chrome",
     default: 420,
+    docDefault: "none",
     min: 160,
     max: 720,
     step: 20,
@@ -385,6 +387,7 @@ export const FUNNEL_FIELDS: PlaygroundField[] = [
     kind: "choice",
     group: "motion",
     options: easingOptions,
+    control: "select",
     default: "easeOutQuart",
     prop: null,
   },
@@ -477,7 +480,14 @@ export const secondFunnelOf = (state: PlaygroundState): boolean => flag(state, "
 export const legendOnOf = (state: PlaygroundState): boolean => flag(state, "legend");
 export const titleOnOf = (state: PlaygroundState): boolean => flag(state, "title");
 export const loadingOf = (state: PlaygroundState): boolean => flag(state, "loading");
-export const loaderTypeOf = (state: PlaygroundState): string => String(state.loaderType);
+export type FunnelLoaderType = "skeleton" | "spinner" | "progress";
+
+export const loaderTypeOf = (state: PlaygroundState): FunnelLoaderType => {
+  const raw = String(state.loaderType);
+  return raw === "spinner" || raw === "progress" || raw === "skeleton"
+    ? raw
+    : "skeleton";
+};
 export const animateOf = (state: PlaygroundState): boolean => flag(state, "animate");
 export const animTypeOf = (state: PlaygroundState): string => String(state.animType);
 export const easingOf = (state: PlaygroundState): string => String(state.easing);

@@ -732,6 +732,18 @@ export const FUNNEL_SERIES_TABLE: PropDoc[] = [
     description:
       "What the figure inside a stage says. The kit's own formatter writes a lowercase k from 10 000 up and a capital M from a million up.",
   },
+  {
+    name: "id",
+    type: "string",
+    description:
+      "The name the root routes the chip and the pointer under. Two funnels handed the same id are one series to the root: hiding one hides both.",
+  },
+  {
+    name: "animation",
+    type: "false | ChartAnimation",
+    description:
+      "Accepted and never looked at. Nothing in the chart tree reads an entrance off a series; the only object that reaches the funnel is the one on the root, and even that is read as a switch.",
+  },
 ];
 
 export const FUNNEL_FEATURES_TABLE: PropDoc[] = [
@@ -880,7 +892,14 @@ export const FUNNEL_SERIES_EXCERPTS: Excerpt[] = [
     from: `${SERIES} — what a gap says, and the one decimal it says it to`,
     filename: SERIES,
     code: lines(
-      "            {(cn.conversion * 100).toFixed(1)}%}",
+      '            textAnchor="start"',
+      '            dominantBaseline="middle"',
+      "            fontSize={11}",
+      '            fill={isDark ? "rgba(148,163,184,0.9)" : "rgba(100,116,139,0.95)"}',
+      '            pointerEvents="none"',
+      "          >",
+      "            {(cn.conversion * 100).toFixed(1)}%",
+      "          </text>",
     ),
   },
 ];
@@ -980,8 +999,8 @@ export const HINT_CARD =
 export const HINT_CARD_NAMED =
   "A named funnel puts its own name on the card row and leaves the stage's label to the header, so a card over a named funnel reads as the series twice over.";
 
-export const HINT_CARD_GREY =
-  "The card's colour dot is taken from the caller's colors array, or from a grey fallback, and never from the stage the pointer is actually inside. Without a colors array the dot is grey while the stage you pointed at is violet.";
+export const HINT_CARD_DOT =
+  "The card's colour dot is not read off the polygon the pointer was inside. It is taken from the caller's colors array by stage index, and failing that from the series colour the root resolved for the funnel as a whole — which agrees with the stages only because a funnel without a colors array paints every stage with that same colour. The grey the root keeps for itself is written into the hit test and cannot be reached by a funnel at all.";
 
 export const HINT_CARD_SILENT =
   "Nothing answered the pointer here, and the stage says why rather than hiding it: this root has something cartesian in it, and a funnel is only asked when there is nothing else to ask.";
