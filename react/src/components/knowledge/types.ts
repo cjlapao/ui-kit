@@ -352,6 +352,8 @@ export interface KnowledgeMapSurfaceProps {
   controlsTone?: TrueColor | "auto";
   /** @default "sm" */
   size?: ControlSize;
+  /** Notified with the camera on every pan/zoom commit, NetworkGraph's viewport callback — the bag forwards it, so a workspace can also hear the inspector's Center action move the camera. */
+  onViewportChange?: (viewport: KnowledgeMapViewport) => void;
 }
 export interface KnowledgeExplorerContext {
   selectedMemory: MemoryRecord | null;

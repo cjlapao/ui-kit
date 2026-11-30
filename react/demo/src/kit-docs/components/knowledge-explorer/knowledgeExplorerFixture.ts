@@ -875,7 +875,7 @@ export const EXPLORER_PROPS: PropRow[] = [
     name: "map",
     type: "KnowledgeMapSurfaceProps",
     description:
-      "The map view&rsquo;s options in one object: `height` (or `fullHeight`), `glow`, the camera pill (`showControls`), the hover preview (`hoverHighlight`), the lattice (`grid`, `gridTone`), the legend (`legendPosition`, `showLegend`), the title hairline (`showTitleDivider`) and the reveal choreography (`autoRevealSelected`, `autoCenterSelected`, `autoFitOnInspector`). Its panel surface is the shared one — the explorer&rsquo;s own surface props paint it (types.ts:301-344, KnowledgeExplorer.tsx:124). The map&rsquo;s own `onDiagnostics` and `onViewportChange` are not in this bag, so a workspace cannot hear them: reach for the standalone `KnowledgeMap` when you need either.",
+      "The map view&rsquo;s options in one object: `height` (or `fullHeight`), `glow`, the camera pill (`showControls`), the hover preview (`hoverHighlight`), the lattice (`grid`, `gridTone`), the legend (`legendPosition`, `showLegend`), the title hairline (`showTitleDivider`), the reveal choreography (`autoRevealSelected`, `autoCenterSelected`, `autoFitOnInspector`) and the camera callback (`onViewportChange`). Its panel surface is the shared one — the explorer&rsquo;s own surface props paint it (types.ts:301-346, KnowledgeExplorer.tsx:124). The map&rsquo;s own `onDiagnostics` is not in this bag, so a workspace cannot hear it: reach for the standalone `KnowledgeMap` when you need it.",
   },
   {
     name: "regions",
@@ -1034,5 +1034,11 @@ export const MAP_PROPS: PropRow[] = [
     default: '"sm" / "auto"',
     description:
       "The scale and tint the map&rsquo;s own controls wear; `&quot;auto&quot;` follows the hosting card (KnowledgeMap.tsx:26, 318-322, shared.tsx:91-100).",
+  },
+  {
+    name: "onViewportChange",
+    type: "(viewport: KnowledgeMapViewport) => void",
+    description:
+      "The camera callback the bag forwards to the map: it fires on every pan/zoom commit, so a workspace hears the inspector&rsquo;s Center action move the camera without reaching for the standalone map (KnowledgeMap.tsx:170).",
   },
 ];
