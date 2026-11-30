@@ -115,11 +115,11 @@ side-menu registry and checks every claim in its two panels against the chart so
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **107 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 106 on the engine · 32 legacy `PlaygroundPanel` · 1 inline · 5 without one.
-- Standard sections: API 116 · Screen reader 111 · Keyboard 109 · i18n 108.
+- **143 pages** in the side menu, **108 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 107 on the engine · 31 legacy `PlaygroundPanel` · 1 inline · 5 without one.
+- Standard sections: API 117 · Screen reader 112 · Keyboard 110 · i18n 109.
 - Honest controls: 0 pages still wear a source citation as a control's label · 14 pages print a default the props do not document.
-- Tests: 107 pages have one · examples missing on 8 pages.
+- Tests: 108 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/24 done
 
@@ -235,7 +235,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Smart Value](smart-value/SmartValuePage.tsx) | `smart-value` | 🟢 engine | 14 fields | ✅ | ✅ | ✅ | ✅ | 3 | `smartValuePreview.test.tsx` `smartValueSnippet.test.ts` |
 | ✅ | [Network Graph](network-graph/NetworkGraphPage.tsx) | `network-graph` | 🟢 engine | 42 fields | ✅ | ✅ | ✅ | ✅ | 7 | `networkGraphPreview.test.tsx` `networkGraphSnippet.test.ts` |
 
-### Charts — 14/18 done
+### Charts — 15/18 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -253,7 +253,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Synced charts](charts/SyncedChartPage.tsx) | `charts-synced` | 🟢 engine | 30 fields | ✅ | ✅ | ✅ | ✅ | 42 | `syncedPreview.test.tsx` `syncedSnippet.test.ts` |
 | ✅ | [Treemap](charts/TreemapChartPage.tsx) | `charts-treemap` | 🟢 engine | 30 fields | ✅ | ✅ | ✅ | ✅ | 42 | `treemapPreview.test.tsx` `treemapSnippet.test.ts` |
 | ✅ | [Funnel](charts/FunnelChartPage.tsx) | `charts-funnel` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 42 | `funnelPreview.test.tsx` `funnelSnippet.test.ts` |
-| ☐ | [Heatmap](charts/HeatmapChartPage.tsx) | `charts-heatmap` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
+| ✅ | [Heatmap](charts/HeatmapChartPage.tsx) | `charts-heatmap` | 🟢 engine | 37 fields | ✅ | ✅ | ✅ | ✅ | 42 | `heatmapPreview.test.tsx` `heatmapSnippet.test.ts` |
 | ☐ | [Waterfall](charts/WaterfallChartPage.tsx) | `charts-waterfall` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
 | ☐ | [Scatter & Bubble](charts/ScatterChartPage.tsx) | `charts-scatter` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
 | ☐ | [Reference & Callouts](charts/AnnotationsChartPage.tsx) | `charts-annotations` | 🔴 none | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
