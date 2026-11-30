@@ -115,11 +115,11 @@ side-menu registry and checks every claim in its two panels against the chart so
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **111 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 109 on the engine · 29 legacy `PlaygroundPanel` · 1 inline · 5 without one.
-- Standard sections: API 119 · Screen reader 114 · Keyboard 112 · i18n 111.
+- **143 pages** in the side menu, **112 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 110 on the engine · 28 legacy `PlaygroundPanel` · 1 inline · 5 without one.
+- Standard sections: API 119 · Screen reader 114 · Keyboard 113 · i18n 111.
 - Honest controls: 0 pages still wear a source citation as a control's label · 14 pages print a default the props do not document.
-- Tests: 111 pages have one · examples missing on 8 pages.
+- Tests: 112 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/24 done
 
@@ -258,12 +258,12 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Scatter & Bubble](charts/ScatterChartPage.tsx) | `charts-scatter` | 🟢 engine | 43 fields | ✅ | ✅ | ✅ | ✅ | 42 | `scatterPreview.test.tsx` `scatterSnippet.test.ts` |
 | ✅ | [Reference & Callouts](charts/AnnotationsChartPage.tsx) | `charts-annotations` | 🔴 none | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | `annotationsPage.test.ts` |
 
-### Feedback — 1/20 done
+### Feedback — 2/20 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
 | ☐ | [AI Robot](ai-robot/AiRobotPage.tsx) | `ai-robot` | 🟡 panel | — | ✅ | ✅ | ⬜ | ⬜ | 1 | — |
-| ☐ | [AI Orb](ai-orb/AiOrbPage.tsx) | `ai-orb` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 3 | — |
+| ✅ | [AI Orb](ai-orb/AiOrbPage.tsx) | `ai-orb` | 🟢 engine | 14 fields | ✅ | ✅ | ✅ | ✅ | 3 | `aiOrbPreview.test.tsx` `aiOrbSnippet.test.ts` |
 | ☐ | [Action Panel](action-panel/ActionPanelPage.tsx) | `action-panel` | 🟡 panel | — | ✅ | ⬜ | ⬜ | ⬜ | 0 | — |
 | ☐ | [Alert](alert/AlertPage.tsx) | `alert` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 5 | — |
 | ☐ | [Badge](badge/BadgePage.tsx) | `badge` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 8 | — |
