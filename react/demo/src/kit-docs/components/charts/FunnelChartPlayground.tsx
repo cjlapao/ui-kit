@@ -8,6 +8,7 @@ import {
   attributeOf,
   CARD_REPORT_ATTR,
   cardReading,
+  clampedCountOf,
   CHART_TITLE,
   conversionTextsOf,
   EMPTY_TEXT,
@@ -51,6 +52,7 @@ import {
   PANEL_HINT_ATTR,
   PLOT_REPORT_ATTR,
   RANK_REPORT_ATTR,
+  SECOND_FUNNEL_NAME,
   SERIES_GROUP_SELECTOR,
   SKELETON_SELECTOR,
   STAGE_ARIA_LABEL,
@@ -243,9 +245,7 @@ const Stage = ({ state }: PlaygroundPreviewProps) => {
       } else {
         const tops = stagePolys.map(topWidthOf);
         const widestPainted = Math.max(...tops, 1);
-        const floors = shapes.filter(
-          (shape) => shape.share >= floor - 1e-9 && floor > 0,
-        ).length;
+        const floors = clampedCountOf(rows, scale, floor);
         stageRef.current.textContent = `${stagePolys.length} trapezoids, their top edges from ${pct(
           Math.min(...tops) / widestPainted,
         )} to ${pct(Math.max(...tops) / widestPainted)} of the widest one, which on the ${
@@ -301,7 +301,7 @@ const Stage = ({ state }: PlaygroundPreviewProps) => {
         : gapTexts.length === 0
           ? expected.length === 0
             ? "there are no gaps without a stage above and a stage below, so there is nothing to compare"
-            : `${expected.length} gaps would have stood here, and the conversion was switched off, so the only percentages left in the picture are the ones nobody can see`
+            : `${expected.length} gaps would have stood here and the conversion was switched off, so no percentage is printed at all — while the gaps themselves stay, because their height is taken from the box whether or not anything is written in them`
           : `${gapTexts.length} percentages in the gaps, reading ${gapTexts
               .map((text) => `“${text}”`)
               .join(", ")} — each one a stage over the stage directly above it${
@@ -339,9 +339,11 @@ const Stage = ({ state }: PlaygroundPreviewProps) => {
           card.figures.join(", ") || "nothing"
         }, its dot ${swatch || "unpainted"}${
           colours === undefined
-            ? ` — the colour the root resolved for the series as a whole, which matches the ${
-                painted[0] ?? "unpainted"
-              } stages only because they are all painted with it`
+            ? painted.includes(swatch)
+              ? ` — the colour the root resolved for the series as a whole, which matches the ${
+                  painted[0] ?? "unpainted"
+                } stages only because they are all painted with it`
+              : ` — a colour no stage of this funnel was painted with, which is the tell that the card belongs to another series in the same root`
             : " — taken from the caller's colours array by stage index, which the hit test happens to index the same way"
         }${named ? ", and the row is named after the series rather than after the stage" : ""}`;
       } else if (!hoverOnOf(state)) {
@@ -353,7 +355,7 @@ const Stage = ({ state }: PlaygroundPreviewProps) => {
           "nothing answers the pointer, and it is not the funnel's fault: the root only asks a funnel when there is nothing cartesian to ask, and there is one here";
       } else if (secondFunnelOf(state)) {
         cardRef.current.textContent =
-          "the second funnel paints and never answers: the root consults the funnel it found first, both for the geometry and for the pointer";
+          "the second funnel is the first one again — the same id on its group, the same colours, the same rows — because the series asks the registry for the first funnel it can find, and both the geometry and the pointer are answered from that one descriptor";
       } else {
         cardRef.current.textContent =
           "the pointer is not over the plot; when it is, only the bright trapezoids answer — a gap, a connector or the arrow at the bottom is a polygon the hit test was never given";
@@ -447,7 +449,7 @@ const Stage = ({ state }: PlaygroundPreviewProps) => {
           {secondFunnelOf(state) ? (
             <Chart.Funnel
               data={rows.map((entry) => ({ ...entry }))}
-              name={`${nameOf(state)} again`}
+              name={SECOND_FUNNEL_NAME}
             />
           ) : null}
           {withBarOf(state) ? (
@@ -518,7 +520,7 @@ export function FunnelChartPlayground() {
   const floor = floorOf(state);
   const shapes = stageShapesOf(rows, scale, floor);
   const painted = stageColoursOf(shapes.length, colourOf(state), coloursOf(state), 0);
-  const clamped = shapes.filter((shape) => shape.share >= floor - 1e-9 && floor > 0).length;
+  const clamped = clampedCountOf(rows, scale, floor);
   const loaded = loadingOf(state);
   const dropped = rows.length - visible.length;
 
