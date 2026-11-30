@@ -115,11 +115,11 @@ side-menu registry and checks every claim in its two panels against the chart so
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **110 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- **143 pages** in the side menu, **111 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
 - Playground: 109 on the engine · 29 legacy `PlaygroundPanel` · 1 inline · 5 without one.
 - Standard sections: API 119 · Screen reader 114 · Keyboard 112 · i18n 111.
 - Honest controls: 0 pages still wear a source citation as a control's label · 14 pages print a default the props do not document.
-- Tests: 110 pages have one · examples missing on 8 pages.
+- Tests: 111 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/24 done
 
@@ -235,7 +235,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Smart Value](smart-value/SmartValuePage.tsx) | `smart-value` | 🟢 engine | 14 fields | ✅ | ✅ | ✅ | ✅ | 3 | `smartValuePreview.test.tsx` `smartValueSnippet.test.ts` |
 | ✅ | [Network Graph](network-graph/NetworkGraphPage.tsx) | `network-graph` | 🟢 engine | 42 fields | ✅ | ✅ | ✅ | ✅ | 7 | `networkGraphPreview.test.tsx` `networkGraphSnippet.test.ts` |
 
-### Charts — 17/18 done
+### Charts — 18/18 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -256,7 +256,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Heatmap](charts/HeatmapChartPage.tsx) | `charts-heatmap` | 🟢 engine | 37 fields | ✅ | ✅ | ✅ | ✅ | 42 | `heatmapPreview.test.tsx` `heatmapSnippet.test.ts` |
 | ✅ | [Waterfall](charts/WaterfallChartPage.tsx) | `charts-waterfall` | 🟢 engine | 29 fields | ✅ | ✅ | ✅ | ✅ | 42 | `waterfallPreview.test.tsx` `waterfallSnippet.test.ts` |
 | ✅ | [Scatter & Bubble](charts/ScatterChartPage.tsx) | `charts-scatter` | 🟢 engine | 43 fields | ✅ | ✅ | ✅ | ✅ | 42 | `scatterPreview.test.tsx` `scatterSnippet.test.ts` |
-| ☐ | [Reference & Callouts](charts/AnnotationsChartPage.tsx) | `charts-annotations` | 🔴 none | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
+| ✅ | [Reference & Callouts](charts/AnnotationsChartPage.tsx) | `charts-annotations` | 🔴 none | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | `annotationsPage.test.ts` |
 
 ### Feedback — 1/20 done
 
