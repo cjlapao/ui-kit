@@ -1,3 +1,4 @@
+import { dropdownWidthRatio, type DropdownWidth } from "../../../common/utils/dropdownWidth";
 import {
   useCallback,
   useEffect,
@@ -80,6 +81,7 @@ export const useAnchoredPopupPosition = ({
   popupRef,
   maxHeight: maxHeightCap = 280,
   matchAnchorWidth = true,
+  dropdownWidth,
   zIndexLadder = "layer",
   zIndexFloor,
   heightWhenUnmeasured,
@@ -91,6 +93,8 @@ export const useAnchoredPopupPosition = ({
   maxHeight?: number;
   /** Grow to the anchor's width when the anchor is wider (fields do). */
   matchAnchorWidth?: boolean;
+  /** Fix width relative to the anchor instead of measuring content. */
+  dropdownWidth?: DropdownWidth;
   /** The z computation the component has always used — see `ZIndexLadder`. */
   zIndexLadder?: ZIndexLadder;
   /**
@@ -126,7 +130,9 @@ export const useAnchoredPopupPosition = ({
     const minMargin = 8;
 
     const computedWidth = Math.min(
-      Math.max(matchAnchorWidth ? anchorRect.width : 0, menuWidth),
+      dropdownWidth != null
+        ? anchorRect.width * dropdownWidthRatio(dropdownWidth)
+        : Math.max(matchAnchorWidth ? anchorRect.width : 0, menuWidth),
       boundary.width - minMargin * 2,
     );
     // An unmeasured popup is not a zero-height one: callers that flip
@@ -179,6 +185,7 @@ export const useAnchoredPopupPosition = ({
     popupRef,
     maxHeightCap,
     matchAnchorWidth,
+    dropdownWidth,
     zIndexLadder,
     zIndexFloor,
     heightWhenUnmeasured,

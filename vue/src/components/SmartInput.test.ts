@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import SmartInput, { type SmartInputProps } from "./SmartInput.vue";
 
@@ -49,5 +49,23 @@ describe("SmartInput — surface", () => {
     expect(field(mountInput({ variant: "ghost" }))).toMatch(
       /(^|\s)bg-blue-100(\s|$)/,
     );
+  });
+});
+
+
+describe("SmartInput dropdown width", () => {
+  it("sizes the picker relative to its field and clamps it to the viewport", async () => {
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      x: 900, y: 20, left: 900, right: 1100, top: 20, bottom: 60,
+      width: 200, height: 40, toJSON: () => ({}),
+    });
+    const wrapper = mount(SmartInput, { props: { value: "", dropdownWidth: "120%" }, attachTo: document.body });
+    await wrapper.get('[aria-label="Insert variable"]').trigger("click");
+    const heading = Array.from(document.querySelectorAll("h3")).find(el => el.textContent?.includes("Insert variable"));
+    const popup = heading?.closest(".fixed, [style*=absolute]") as HTMLElement;
+    expect(popup.style.width).toBe("240px");
+    expect(Number.parseFloat(popup.style.left) + 240).toBeLessThanOrEqual(window.innerWidth - 8);
+    wrapper.unmount();
+    rect.mockRestore();
   });
 });

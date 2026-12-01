@@ -1,4 +1,5 @@
 <script lang="ts">
+import { dropdownWidthRatio, type DropdownWidth } from "../../../common/utils/dropdownWidth";
 import type { VNode } from "vue";
 import {
   VALIDATION_STATUSES,
@@ -28,6 +29,8 @@ export interface ComboboxOption {
 export type ComboboxOptionInput = string | ComboboxOption;
 
 export interface ComboboxProps {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   value?: string;
   options: ComboboxOptionInput[];
   /** @default "md" */
@@ -252,6 +255,32 @@ const onPointerDown = (event: MouseEvent) => {
   if (!containerRef.value?.contains(event.target as Node)) close();
 };
 
+// Keep an expanded list inside the viewport even when the field is near an edge.
+const dropdownLayout = ref<{ width: string; left: string }>();
+watch([open, () => props.dropdownWidth], ([isOpen], _prev, onCleanup) => {
+  if (!isOpen) {
+    dropdownLayout.value = undefined;
+    return;
+  }
+  const update = () => {
+    const anchor = containerRef.value?.getBoundingClientRect();
+    if (!anchor) return;
+    const width = Math.min(anchor.width * dropdownWidthRatio(props.dropdownWidth), Math.max(0, window.innerWidth - 16));
+    const left = Math.min(Math.max(anchor.left, 8), Math.max(8, window.innerWidth - width - 8));
+    dropdownLayout.value = { width: `${width}px`, left: `${left - anchor.left}px` };
+  };
+  const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : undefined;
+  if (containerRef.value) observer?.observe(containerRef.value);
+  window.addEventListener("resize", update);
+  window.addEventListener("scroll", update, true);
+  update();
+  onCleanup(() => {
+    observer?.disconnect();
+    window.removeEventListener("resize", update);
+    window.removeEventListener("scroll", update, true);
+  });
+}, { flush: "post" });
+
 watch(open, (isOpen) => {
   if (isOpen) document.addEventListener("mousedown", onPointerDown);
   else document.removeEventListener("mousedown", onPointerDown);
@@ -415,12 +444,12 @@ const onFocus = () => {
       :aria-label="placeholder ?? 'Options'"
       :class="
         classNames(
-          'absolute z-20 mt-1 w-full overflow-auto rounded-lg border border-neutral-200 bg-white py-1 shadow-lg',
+          'absolute z-20 mt-1 overflow-auto rounded-lg border border-neutral-200 bg-white py-1 shadow-lg',
           'dark:border-neutral-700 dark:bg-neutral-900',
           listClass,
         )
       "
-      :style="{ maxHeight: `${visibleRows * 2.5}rem` }"
+      :style="{ maxHeight: `${visibleRows * 2.5}rem`, ...dropdownLayout }"
     >
       <li
         v-if="loading"

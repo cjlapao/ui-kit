@@ -298,3 +298,16 @@ describe("DropdownMenu — optionHoverTone (menu row wash)", () => {
     w.unmount();
   });
 });
+
+
+describe("DropdownMenu width", () => {
+  it.each([[undefined, "380px"], [600, "600px"]] as const)("caps content and honours explicit width %s", async (width, expected) => {
+    setViewport(1000, 1000);
+    mockLayout({ top: 100, bottom: 120, left: 400, right: 520, width: 120, height: 20 },
+      { width: 900, height: 120 });
+    const wrapper = await mountMenu(ITEMS, width === undefined ? {} : { width });
+    await openMenu(wrapper);
+    expect(menu()!.style.maxWidth).toBe(expected);
+    wrapper.unmount();
+  });
+});

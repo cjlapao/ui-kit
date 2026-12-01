@@ -1,3 +1,4 @@
+import type { DropdownWidth } from "../../../common/utils/dropdownWidth";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import classNames from "classnames";
@@ -118,6 +119,8 @@ export interface TagPickerItem {
 }
 
 export interface TagPickerProps {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   /** Known options shown in the dropdown */
   items: TagPickerItem[];
   /**
@@ -269,6 +272,7 @@ export interface TagPickerProps {
 // ── TagPicker ─────────────────────────────────────────────────────────────────
 
 const TagPicker: React.FC<TagPickerProps> = ({
+  dropdownWidth = "100%",
   items,
   value,
   onChange,
@@ -418,6 +422,7 @@ const TagPicker: React.FC<TagPickerProps> = ({
     open,
     anchorRef: triggerRef,
     popupRef: dropdownRef,
+    dropdownWidth,
     maxHeight: MAX_DROPDOWN_HEIGHT,
     zIndexLadder: "stack",
     heightWhenUnmeasured: MAX_DROPDOWN_HEIGHT,

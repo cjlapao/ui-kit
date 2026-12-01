@@ -1,4 +1,5 @@
 <script lang="ts">
+import { dropdownWidthRatio, type DropdownWidth } from "../../../common/utils/dropdownWidth";
 import type {
   SmartVariable,
   SmartVariableGroup,
@@ -12,6 +13,8 @@ import type { SmartViewMode } from "./SmartVariableBadge.vue";
 export type SmartInputSize = "sm" | "md" | "lg";
 
 export interface SmartInputProps {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   value: string;
   placeholder?: string;
   /**
@@ -168,12 +171,14 @@ const positionPicker = () => {
   // bottom of the viewport.
   const below = window.innerHeight - rect.bottom;
   const flip = below < PICKER_HEIGHT && rect.top > below;
+  const width = Math.min(rect.width * dropdownWidthRatio(props.dropdownWidth), Math.max(0, window.innerWidth - 16));
+  const left = Math.min(Math.max(rect.left, 8), Math.max(8, window.innerWidth - width - 8));
   pickerPos.value = {
     top: flip
       ? rect.top + window.scrollY - PICKER_HEIGHT - 4
       : rect.bottom + window.scrollY + 4,
-    left: rect.left + window.scrollX,
-    width: rect.width,
+    left: left + window.scrollX,
+    width,
   };
 };
 
@@ -200,13 +205,16 @@ watch([showPicker, isEditing], ([open, editing]) => {
   }
 });
 
-watch(showPicker, (open) => {
+watch([showPicker, () => props.dropdownWidth], ([open], _old, onCleanup) => {
   if (open) {
     positionPicker();
     // The old version measured once on open, so the panel stayed behind when
     // the page scrolled or the window resized.
     window.addEventListener("scroll", positionPicker, true);
     window.addEventListener("resize", positionPicker);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(positionPicker) : undefined;
+    if (containerRef.value) observer?.observe(containerRef.value);
+    onCleanup(() => observer?.disconnect());
   } else {
     window.removeEventListener("scroll", positionPicker, true);
     window.removeEventListener("resize", positionPicker);
@@ -481,11 +489,12 @@ const toggleLabel = computed(() =>
           position: 'absolute',
           top: `${pickerPos.top}px`,
           left: `${pickerPos.left}px`,
-          minWidth: `${Math.max(pickerPos.width, 320)}px`,
+          width: `${pickerPos.width}px`,
           zIndex: 9999,
         }"
       >
         <VariablePicker
+          class="!w-full !max-w-full"
           :groups="groups"
           :resolve="resolver"
           :tone="tone"

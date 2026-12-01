@@ -290,7 +290,13 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
     const offset = 8;
     const minMargin = 8;
 
-    const maxAllowedWidth = Math.max(120, boundary.width - minMargin * 2);
+    // Match Menu's content-growth cap while allowing an explicitly sized menu
+    // or a wide trigger to keep its requested width.
+    const viewportWidth = Math.max(0, boundary.width - minMargin * 2);
+    const maxAllowedWidth = Math.min(
+      viewportWidth,
+      typeof width === "number" ? Math.max(0, width) : Math.max(380, anchorRect.width),
+    );
     const unclampedWidth =
       typeof width === "number"
         ? width
@@ -377,6 +383,7 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
       top: `${clampedTop}px`,
       left: `${clampedLeft}px`,
       maxWidth: `${maxAllowedWidth}px`,
+      minWidth: Math.min(160, maxAllowedWidth),
       zIndex,
     };
 
@@ -522,7 +529,7 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
                   {item.label}
                 </span>
                 {item.description && (
-                  <span className="text-xs text-neutral-500 dark:text-neutral-400">
+                  <span className="break-words text-xs text-neutral-500 dark:text-neutral-400">
                     {item.description}
                   </span>
                 )}

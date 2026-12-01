@@ -1,4 +1,5 @@
 <script lang="ts">
+import { dropdownWidthRatio, type DropdownWidth } from "../../../common/utils/dropdownWidth";
 import type { VNode } from "vue";
 import {
   TRUE_COLORS,
@@ -121,6 +122,8 @@ export interface TagPickerItem {
 }
 
 export interface TagPickerProps {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   /** Known options shown in the dropdown */
   items: TagPickerItem[];
   /**
@@ -323,7 +326,7 @@ const updatePosition = () => {
   const vp = viewportBounds();
 
   const computedWidth = Math.min(
-    Math.max(anchorRect.width, menuRect.width),
+    anchorRect.width * dropdownWidthRatio(props.dropdownWidth),
     Math.min(boundary.width, vp.width) - minMargin * 2,
   );
   // When the menu hasn't rendered yet its height is 0; assume max height so the
@@ -371,7 +374,7 @@ const updatePosition = () => {
 };
 
 watch(
-  [open, () => props.escapeBoundary],
+  [open, () => props.escapeBoundary, () => props.dropdownWidth],
   ([isOpen], _prev, onCleanup) => {
     if (!isOpen) {
       style.value = undefined;

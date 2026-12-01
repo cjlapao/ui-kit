@@ -540,3 +540,22 @@ describe("SmartInput (kit conventions)", () => {
     ).toBeTruthy();
   });
 });
+
+describe("SmartInput dropdown width", () => {
+  it.each([[undefined, 200], ["120%" as const, 240], ["900%" as const, window.innerWidth - 16]])(
+    "sizes and clamps the dropdown for %s", (dropdownWidth, width) => {
+      const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        x: 900, y: 20, left: 900, right: 1100, top: 20, bottom: 60,
+        width: 200, height: 40, toJSON: () => ({}),
+      });
+      const { unmount } = render(<SmartInput value="" onChange={() => {}} dropdownWidth={dropdownWidth} />);
+      fireEvent.click(screen.getByRole("button", { name: "Insert variable" }));
+      const heading = screen.getByRole("heading", { name: "Insert variable" });
+      const popup = heading.closest('[id]') as HTMLElement;
+      expect(popup.style.width).toBe(`${width}px`);
+      expect(Number.parseFloat(popup.style.left) + width).toBeLessThanOrEqual(window.innerWidth - 8);
+      unmount();
+      rect.mockRestore();
+    },
+  );
+});

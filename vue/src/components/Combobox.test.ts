@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 
 import Combobox from "./Combobox.vue";
@@ -250,5 +250,22 @@ describe("Combobox — optionHoverTone / optionSelectedTone (popup row washes)",
     expect(apple2.classes()).toEqual(
       expect.arrayContaining(["bg-blue-500/15", "dark:bg-blue-500/20"]),
     );
+  });
+});
+
+
+describe("Combobox dropdown width", () => {
+  it("expands relative to the field and stays within the viewport", async () => {
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      x: 900, y: 20, left: 900, right: 1100, top: 20, bottom: 60,
+      width: 200, height: 40, toJSON: () => ({}),
+    });
+    const w = mountBox({ dropdownWidth: "120%" });
+    await field(w).trigger("focus");
+    const list = w.get('[role="listbox"]').element as HTMLElement;
+    expect(list.style.width).toBe("240px");
+    expect(900 + Number.parseFloat(list.style.left) + 240).toBeLessThanOrEqual(window.innerWidth - 8);
+    w.unmount();
+    rect.mockRestore();
   });
 });

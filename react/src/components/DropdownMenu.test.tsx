@@ -19,13 +19,14 @@ const ITEMS: DropdownMenuOption[] = [
 type HarnessProps = {
   items?: DropdownMenuOption[];
   side?: "auto" | "top" | "bottom";
+  width?: number | "trigger";
   onClose?: () => void;
   onSelect?: (item: DropdownMenuOption) => void;
 };
 
 // A minimal host that owns the `open` state and points the menu at a real
 // (mock-measured) anchor div, the way DropdownButton does in production.
-function Harness({ items = ITEMS, side = "auto", onClose, onSelect }: HarnessProps) {
+function Harness({ items = ITEMS, side = "auto", width, onClose, onSelect }: HarnessProps) {
   const anchorRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(true);
   return (
@@ -40,6 +41,7 @@ function Harness({ items = ITEMS, side = "auto", onClose, onSelect }: HarnessPro
         }}
         items={items}
         side={side}
+        width={width}
         onSelect={onSelect}
       />
     </div>
@@ -379,5 +381,16 @@ describe("DropdownMenu — optionHoverTone (menu row wash)", () => {
         "dark:hover:bg-blue-500/20",
       ]),
     );
+  });
+});
+
+
+describe("DropdownMenu width", () => {
+  it.each([[undefined, "380px"], [600, "600px"]] as const)("caps content and honours explicit width %s", (width, expected) => {
+    setViewport(1000, 1000);
+    mockLayout({ top: 100, bottom: 120, left: 400, right: 520, width: 120, height: 20 },
+      { width: 900, height: 120 });
+    render(<Harness width={width} />);
+    expect(menu()!.style.maxWidth).toBe(expected);
   });
 });

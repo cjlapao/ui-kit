@@ -297,7 +297,12 @@ const updatePosition = () => {
   const offset = 8;
   const minMargin = 8;
 
-  const maxAllowedWidth = Math.max(120, boundary.width - minMargin * 2);
+  // Match Menu's content-growth cap while preserving explicit and trigger widths.
+  const viewportWidth = Math.max(0, boundary.width - minMargin * 2);
+  const maxAllowedWidth = Math.min(
+    viewportWidth,
+    typeof width === "number" ? Math.max(0, width) : Math.max(380, anchorRect.width),
+  );
   const unclampedWidth =
     typeof width === "number"
       ? width
@@ -381,6 +386,7 @@ const updatePosition = () => {
     top: `${clampedTop}px`,
     left: `${clampedLeft}px`,
     maxWidth: `${maxAllowedWidth}px`,
+    minWidth: `${Math.min(160, maxAllowedWidth)}px`,
     zIndex,
   };
 
@@ -539,7 +545,7 @@ const itemClass = (item: DropdownMenuOption) =>
               </span>
               <span
                 v-if="item.description"
-                class="text-xs text-neutral-500 dark:text-neutral-400"
+                class="break-words text-xs text-neutral-500 dark:text-neutral-400"
               >
                 <VNodeRenderer :nodes="item.description" />
               </span>

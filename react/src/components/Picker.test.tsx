@@ -1048,3 +1048,21 @@ describe("TagPicker — optionHoverTone / optionSelectedTone (popup row washes)"
     );
   });
 });
+
+describe("field dropdown widths", () => {
+  it.each([
+    [undefined, "200px"],
+    ["120%" as const, "240px"],
+    ["900%" as const, `${window.innerWidth - 16}px`],
+  ])("sizes Picker relative to its trigger (%s)", (dropdownWidth, expected) => {
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const width = this.getAttribute("data-slot") === "picker-popup" ? 1800 : 200;
+      return { x: 20, y: 20, top: 20, left: 20, right: 20 + width, bottom: 60, width, height: 40, toJSON: () => ({}) };
+    });
+    const { unmount } = render(<Picker items={[{ id: "long", title: "A long option" }]} dropdownWidth={dropdownWidth} />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(document.querySelector<HTMLElement>('[data-slot="picker-popup"]')?.style.width).toBe(expected);
+    unmount();
+    rect.mockRestore();
+  });
+});

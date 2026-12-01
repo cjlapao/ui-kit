@@ -1,3 +1,4 @@
+import type { DropdownWidth } from "../../../common/utils/dropdownWidth";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import classNames from "classnames";
@@ -131,6 +132,8 @@ export interface PickerFilter {
 }
 
 export interface PickerProps {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   /** Trigger corner radius on the shared field scale, matching Select. @default "auto" */
   corner?: SurfaceCorner;
   /** Fixed trigger icon (registry name or element). Overrides the selected item's
@@ -272,6 +275,7 @@ export interface PickerProps {
 // ── Picker ────────────────────────────────────────────────────────────────────
 
 const Picker: React.FC<PickerProps> = ({
+  dropdownWidth = "100%",
   corner = "auto",
   leadingIcon,
   hideCaret = false,
@@ -438,6 +442,7 @@ const Picker: React.FC<PickerProps> = ({
     open,
     anchorRef: triggerRef,
     popupRef: dropdownRef,
+    dropdownWidth,
     zIndexLadder: "stack",
     zIndexFloor: menuPopupZ ?? 0,
   });

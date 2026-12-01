@@ -1,4 +1,5 @@
 <script lang="ts">
+import { dropdownWidthRatio, type DropdownWidth } from "../../../common/utils/dropdownWidth";
 import type { VNodeChild } from "vue";
 import {
   TRUE_COLORS,
@@ -130,6 +131,8 @@ export interface PickerFilter {
 }
 
 export interface PickerProps {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   items: PickerItem[];
   loading?: boolean;
   /** Single-select: the currently selected item id */
@@ -288,7 +291,7 @@ const updatePosition = () => {
   const minMargin = 8;
 
   const computedWidth = Math.min(
-    Math.max(anchorRect.width, menuRect.width),
+    anchorRect.width * dropdownWidthRatio(props.dropdownWidth),
     boundary.width - minMargin * 2,
   );
   const computedHeight = menuRect.height;
@@ -335,8 +338,8 @@ const updatePosition = () => {
 };
 
 watch(
-  open,
-  (isOpen, _prev, onCleanup) => {
+  [open, () => props.escapeBoundary, () => props.dropdownWidth],
+  ([isOpen], _prev, onCleanup) => {
     if (!isOpen) {
       dropdownStyle.value = undefined;
       return;

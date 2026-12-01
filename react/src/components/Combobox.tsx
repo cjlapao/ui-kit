@@ -1,3 +1,4 @@
+import type { DropdownWidth } from "../../../common/utils/dropdownWidth";
 import React, {
   useCallback,
   useEffect,
@@ -107,6 +108,8 @@ export interface ComboboxProps extends Omit<
   // silently widen this component's own callback to a SyntheticEvent one.
   "size" | "color" | "onChange" | "onSelect" | "value" | "className"
 > {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   value?: string;
   onChange: (value: string) => void;
   /** Fired only when a row is chosen, not on every keystroke. */
@@ -210,6 +213,7 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
   function Combobox(
     {
       value = "",
+      dropdownWidth = "100%",
       onChange,
       onSelect,
       options = [],
@@ -458,6 +462,7 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
         open,
         anchorRef: containerRef,
         popupRef,
+        dropdownWidth,
         maxHeight: visibleRows * 40,
       });
 

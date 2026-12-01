@@ -1,3 +1,4 @@
+import type { DropdownWidth } from "../../../common/utils/dropdownWidth";
 import React, {
   useEffect,
   useMemo,
@@ -76,6 +77,8 @@ const toneTokens: Record<
 >;
 
 export interface VariablePickerProps {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   /**
    * The whole truth of the field: literal text, **or** one full variable
    * token (`{{ var::source::name }}` / `env::`). When the trimmed value
@@ -187,6 +190,7 @@ export interface VariablePickerProps {
  * `MarkdownEditor` dock beside their carets, with their own SearchBar.
  */
 export const VariablePicker: React.FC<VariablePickerProps> = ({
+  dropdownWidth = "100%",
   value,
   onChange,
   onSelectVariable,
@@ -375,6 +379,7 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
     open,
     anchorRef: wrapRef,
     popupRef: menuRef,
+    dropdownWidth,
     maxHeight: 320,
     zIndexLadder: "stack",
     zIndexFloor: menuPopupZ ?? 0,
@@ -747,12 +752,6 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
             style={style ?? { visibility: "hidden" }}
             data-slot="variablepicker-popup"
             // The card paints its own surface; the wrapper only positions it.
-            // It carries the card's own width, measured honestly: the
-            // positioning hook grows it to the field's width when the field
-            // is wider, and never past the viewport. Without this cap the
-            // wrapper's natural width is its widest row's max-content, which
-            // the hook would read as "this is the card's width" and stretch
-            // the popup across the whole viewport.
             className={classNames(
               "flex",
               "w-[26rem]",
@@ -760,6 +759,7 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
             )}
           >
             <VariableMenu
+              className="!w-full !max-w-full"
               groups={groups}
               query={query}
               // The field owns the query; the card never shows a SearchBar,

@@ -1,3 +1,4 @@
+import { dropdownWidthRatio, type DropdownWidth } from "../../../common/utils/dropdownWidth";
 import React, {
   useCallback,
   useEffect,
@@ -73,6 +74,8 @@ const PICKER_HEIGHT = 420;
 const SCROLLBAR = `pr-2 ${THIN_SCROLLBAR_FIELD}`;
 
 export interface SmartInputProps {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -158,6 +161,7 @@ export interface SmartInputProps {
 
 export const SmartInput: React.FC<SmartInputProps> = ({
   value = "",
+  dropdownWidth = "100%",
   onChange,
   placeholder,
   className,
@@ -256,14 +260,16 @@ export const SmartInput: React.FC<SmartInputProps> = ({
     // the bottom of the viewport.
     const below = window.innerHeight - rect.bottom;
     const flip = below < PICKER_HEIGHT && rect.top > below;
+    const width = Math.min(rect.width * dropdownWidthRatio(dropdownWidth), Math.max(0, window.innerWidth - 16));
+    const left = Math.min(Math.max(rect.left, 8), Math.max(8, window.innerWidth - width - 8));
     setPickerPos({
       top: flip
         ? rect.top + window.scrollY - PICKER_HEIGHT - 4
         : rect.bottom + window.scrollY + 4,
-      left: rect.left + window.scrollX,
-      width: rect.width,
+      left: left + window.scrollX,
+      width,
     });
-  }, []);
+  }, [dropdownWidth]);
 
   useLayoutEffect(() => {
     if (!showPicker) return undefined;
@@ -272,7 +278,10 @@ export const SmartInput: React.FC<SmartInputProps> = ({
     // the page scrolled or the window resized.
     window.addEventListener("scroll", positionPicker, true);
     window.addEventListener("resize", positionPicker);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(positionPicker) : undefined;
+    if (containerRef.current) observer?.observe(containerRef.current);
     return () => {
+      observer?.disconnect();
       window.removeEventListener("scroll", positionPicker, true);
       window.removeEventListener("resize", positionPicker);
     };
@@ -584,11 +593,12 @@ export const SmartInput: React.FC<SmartInputProps> = ({
               position: "absolute",
               top: pickerPos.top,
               left: pickerPos.left,
-              minWidth: Math.max(pickerPos.width, 320),
+              width: pickerPos.width,
               zIndex: 9999,
             }}
           >
             <VariableMenu
+              className="!w-full !max-w-full"
               groups={groups}
               resolve={resolver}
               tone={tone}
