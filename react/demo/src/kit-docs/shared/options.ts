@@ -1269,6 +1269,7 @@ export const aiOrbPresetOptions: MultiToggleOption[] = [
 export const aiOrbStateOptions: MultiToggleOption[] = [
   { label: "Idle", value: "idle" },
   { label: "Listening", value: "listening" },
+  { label: "Thinking", value: "thinking" },
   { label: "Speaking", value: "speaking" },
 ];
 
