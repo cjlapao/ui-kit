@@ -227,6 +227,7 @@ const FIXTURES: Fixture[] = [
     ),
   },
   { name: "CollapsiblePanel (title, body)", render: () => <CollapsiblePanel title="Filters"><p>Body.</p></CollapsiblePanel> },
+  { name: "CollapsiblePanel (enable switch)", render: () => <CollapsiblePanel title="Filters" enableToggle defaultEnabled><p>Body.</p></CollapsiblePanel> },
   { name: "Panel (title, body)", render: () => <Panel title="Settings"><p>Body.</p></Panel> },
   {
     name: "Modal (open, labelled, footer)",

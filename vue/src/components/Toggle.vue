@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { VNode } from "vue";
-import type { TrueColor } from "../theme/Theme";
+import type { TrueColor, ToggleVariant } from "../theme/Theme";
 import type { TooltipPosition } from "./Tooltip.vue";
 import type { GlassVibrancy, GlassOpacity, SpecularMode } from "../../../common/theme/glass";
 
@@ -28,6 +28,8 @@ export interface ToggleProps {
   size?: ToggleSize;
   padding?: TogglePadding;
   color?: TrueColor;
+  /** Optional track treatment; omitted preserves the legacy styling. */
+  variant?: ToggleVariant;
   alignLabel?: ToggleAlign;
   iconOn?: string | VNode;
   iconOff?: string | VNode;
@@ -99,7 +101,7 @@ const iconWrapSize: Record<ToggleSize, string> = {
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 import classNames from "classnames";
-import { getToggleColorClasses } from "../theme/Theme";
+import { getToggleColorClasses, getToggleVariantTokens } from "../theme/Theme";
 import { useIconRenderer } from "../contexts/IconContext";
 import { useClassAttrs } from "../utils/attrsUtils";
 import TooltipWrapper from "./TooltipWrapper.vue";
@@ -181,11 +183,12 @@ const inputClass = computed(() =>
   ),
 );
 
+const variantTokens = computed(() => props.variant ? getToggleVariantTokens(props.color, props.variant, props.glassOpacity) : undefined);
 const trackClass = computed(() =>
   classNames(
     "block relative rounded-full overflow-hidden border border-transparent bg-neutral-200 dark:bg-neutral-600 transition-colors duration-200 ease-in-out peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-offset-2",
     sizeStyles.value.track,
-    props.glass
+    variantTokens.value ? classNames(variantTokens.value.track, variantTokens.value.ring, props.variant === "glass" && "peer-checked:backdrop-blur-sm") : props.glass
       ? classNames(
           "backdrop-blur-sm",
           _getGlassFillClass(props.color, props.glassOpacity),
@@ -198,7 +201,7 @@ const trackClass = computed(() =>
 );
 
 const effectiveSpecularMode = computed(() =>
-  props.glass ? props.specularMode : "none",
+  props.glass || props.variant === "glass" ? props.specularMode : "none",
 );
 
 // getSpecularClasses returns paint only — the caller owns the geometry, and
@@ -304,7 +307,8 @@ const handleChange = (e: Event) => {
 <template>
   <TooltipWrapper v-if="tooltip" :text="tooltip" :position="tooltipPosition">
     <div
-      :data-glass="glass"
+      :data-glass="glass || variant === 'glass'"
+      :data-variant="variant"
       :class="rootClass"
       @click="handleLabelClick"
     >
@@ -327,7 +331,7 @@ const handleChange = (e: Event) => {
         <span aria-hidden="true" :class="trackClass" />
 
         <div
-          v-if="glass && specularOverlayClasses"
+          v-if="(glass || variant === 'glass') && specularOverlayClasses"
           aria-hidden="true"
           :class="specularOverlayClasses"
         />
@@ -369,7 +373,8 @@ const handleChange = (e: Event) => {
   </TooltipWrapper>
   <div
     v-else
-    :data-glass="glass"
+    :data-glass="glass || variant === 'glass'"
+    :data-variant="variant"
     :class="rootClass"
     @click="handleLabelClick"
   >
@@ -392,7 +397,7 @@ const handleChange = (e: Event) => {
       <span aria-hidden="true" :class="trackClass" />
 
       <div
-        v-if="glass && specularOverlayClasses"
+        v-if="(glass || variant === 'glass') && specularOverlayClasses"
         aria-hidden="true"
         :class="specularOverlayClasses"
       />

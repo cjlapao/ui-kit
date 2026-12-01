@@ -8,6 +8,9 @@ import type {
 } from "../../shared/playground/schema";
 import { SurfaceToneSwatches } from "../../shared/SurfaceToneControl";
 import {
+  controlSizeOptions,
+  trueColorOptions,
+  toggleVariantOptions,
   glassOpacityOptions,
   glassVibrancyOptions,
   panelCornerOptions,
@@ -64,6 +67,7 @@ export const collapsiblePanelConfig: PlaygroundConfig = {
     { id: "surface", title: "Surface", defaultOpen: true },
     { id: "header", title: "Header", defaultOpen: true },
     { id: "content", title: "Content", defaultOpen: true },
+    { id: "enable", title: "Enable switch", defaultOpen: true },
     { id: "glass", title: "Glass" },
   ],
   fields: [
@@ -326,6 +330,71 @@ export const collapsiblePanelConfig: PlaygroundConfig = {
       default: false,
       // Grows to fill the parent instead of scrolling, and while it is doing
       // that `contentMaxHeight` is not read at all (:216-223).
+    },
+
+    // ── Optional enable switch. ─────────────────────────────────────────────
+    {
+      id: "enableToggle", label: "Enable switch", group: "enable",
+      kind: "toggle", prop: "enableToggle", default: false,
+    },
+    {
+      id: "expandOnEnable", label: "Expand on enable", group: "enable",
+      kind: "toggle", prop: "expandOnEnable", default: false,
+      when: (state) => state.enableToggle === true,
+    },
+    {
+      id: "enableMode", label: "Enable state", group: "enable",
+      kind: "choice", prop: null, default: "uncontrolled",
+      options: options([{ label: "Uncontrolled", value: "uncontrolled" }, { label: "Controlled", value: "controlled" }]),
+      when: (state) => state.enableToggle === true,
+    },
+    {
+      id: "defaultEnabled", label: "Enabled at start", group: "enable",
+      kind: "toggle", prop: "defaultEnabled", default: false,
+      when: (state) => state.enableToggle === true && state.enableMode !== "controlled",
+    },
+    {
+      id: "onUncontrolledEnabledChange", label: "Enable handler", group: "enable",
+      kind: "toggle", prop: "onEnabledChange", default: false,
+      when: (state) => state.enableToggle === true && state.enableMode !== "controlled",
+      emit: (value) => value ? "onEnabledChange={handleEnabledChange}" : null,
+    },
+    {
+      id: "enabled", label: "Enabled", group: "enable",
+      kind: "toggle", prop: "enabled", default: false,
+      when: (state) => state.enableToggle === true && state.enableMode === "controlled",
+      alwaysEmit: true,
+      emit: (value, state) => state.onEnabledChange !== false ? "enabled={enabled}" : `enabled={${value === true}}`,
+    },
+    {
+      id: "onEnabledChange", label: "Enable handler", group: "enable",
+      kind: "toggle", prop: "onEnabledChange", default: true,
+      when: (state) => state.enableToggle === true && state.enableMode === "controlled",
+      emit: (value) => value ? "onEnabledChange={setEnabled}" : null,
+    },
+    {
+      id: "toggleSize", label: "Switch size", group: "enable",
+      kind: "choice", prop: "toggleSize", default: "auto", control: "select",
+      options: withAuto(controlSizeOptions), when: (state) => state.enableToggle === true,
+      emit: autoEmit("toggleSize"),
+    },
+    {
+      id: "toggleTone", label: "Switch tone", group: "enable",
+      kind: "choice", prop: "toggleTone", default: "auto", control: "select",
+      options: withAuto(trueColorOptions), when: (state) => state.enableToggle === true,
+      emit: autoEmit("toggleTone"),
+    },
+    {
+      id: "toggleVariant", label: "Switch variant", group: "enable",
+      kind: "choice", prop: "toggleVariant", default: "auto", control: "select",
+      options: withAuto(toggleVariantOptions), when: (state) => state.enableToggle === true,
+      emit: autoEmit("toggleVariant"),
+    },
+    {
+      id: "toggleLabel", label: "Switch accessible label", group: "enable",
+      kind: "text", prop: "toggleLabel", default: "", placeholder: "Uses the panel title",
+      when: (state) => state.enableToggle === true,
+      emit: (value, _state, h) => String(value).trim() ? `toggleLabel=${h.lit(String(value))}` : null,
     },
 
     // ── Glass. ────────────────────────────────────────────────────────────────

@@ -230,3 +230,88 @@ describe("CollapsiblePanel", () => {
     expect(grid().style.gridTemplateRows).toBe("1fr");
   });
 });
+
+describe("CollapsiblePanel enable switch", () => {
+  it("restores expansion and does not toggle the header from the switch", () => {
+    const onEnabledChange = vi.fn();
+    const onToggle = vi.fn();
+    const { container } = render(<CollapsiblePanel title="Rules" enableToggle defaultExpanded onEnabledChange={onEnabledChange} onToggle={onToggle}>Content</CollapsiblePanel>);
+    const header = screen.getByRole("button", { name: "Rules" });
+    const toggle = screen.getByRole("switch", { name: "Rules" });
+    expect(toggle).not.toBeChecked();
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    expect(container.querySelector('[data-slot="collapsible-caret"]')).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(onEnabledChange).toHaveBeenCalledWith(true);
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    expect(container.querySelector('[data-slot="collapsible-caret"]')).not.toBeNull();
+    fireEvent.click(toggle);
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(header).toHaveAttribute("aria-expanded", "true");
+  });
+  it("inherits the panel appearance and keeps switch keys out of the header", () => {
+    const onToggle = vi.fn();
+    const { container } = render(<CollapsiblePanel title="Rules" enableToggle defaultEnabled padding="lg" tone="red" variant="outlined" onToggle={onToggle}>Content</CollapsiblePanel>);
+    const toggle = screen.getByRole("switch", { name: "Rules" });
+    expect(toggle.closest('[data-variant="outline"]')).not.toBeNull();
+    expect(container.querySelector(".h-7.w-14")).not.toBeNull();
+    expect(container.querySelector('[class*="red"]')).not.toBeNull();
+    fireEvent.keyDown(toggle, { key: " " });
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+  it("honours controlled state and appearance overrides", () => {
+    const onEnabledChange = vi.fn();
+    const { container, rerender } = render(<CollapsiblePanel title="Rules" enableToggle enabled={false} onEnabledChange={onEnabledChange} toggleSize="lg" toggleTone="red" toggleVariant="outline">Content</CollapsiblePanel>);
+    const toggle = screen.getByRole("switch", { name: "Rules" });
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(onEnabledChange).toHaveBeenCalledWith(true);
+    expect(toggle.closest('[data-variant="outline"]')).not.toBeNull();
+    expect(container.querySelector(".h-7.w-14")).not.toBeNull();
+    rerender(<CollapsiblePanel title="Rules" enableToggle enabled disabled>Content</CollapsiblePanel>);
+    expect(screen.getByRole("switch", { name: "Rules" })).toBeDisabled();
+  });
+});
+
+describe("expandOnEnable", () => {
+  it("opens when the switch is enabled and can be manually collapsed", () => {
+    const onToggle = vi.fn();
+    render(<CollapsiblePanel title="Rules" enableToggle expandOnEnable onToggle={onToggle}>Content</CollapsiblePanel>);
+    const header = screen.getByRole("button", { name: "Rules" });
+    const toggle = screen.getByRole("switch", { name: "Rules" });
+    fireEvent.click(toggle);
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(onToggle).toHaveBeenLastCalledWith(true);
+    fireEvent.click(header);
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    expect(onToggle).toHaveBeenLastCalledWith(true);
+  });
+  it("waits for controlled enablement and requests controlled expansion once", () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(<CollapsiblePanel title="Rules" enableToggle expandOnEnable enabled={false} expanded={false} onToggle={onToggle}>Content</CollapsiblePanel>);
+    fireEvent.click(screen.getByRole("switch", { name: "Rules" }));
+    expect(onToggle).not.toHaveBeenCalled();
+    rerender(<CollapsiblePanel title="Rules" enableToggle expandOnEnable enabled expanded={false} onToggle={onToggle}>Content</CollapsiblePanel>);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(onToggle).toHaveBeenCalledWith(true);
+    expect(screen.getByRole("button", { name: "Rules" })).toHaveAttribute("aria-expanded", "false");
+    rerender(<CollapsiblePanel title="Rules" enableToggle expandOnEnable enabled expanded onToggle={onToggle}>Content</CollapsiblePanel>);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+  it("does not expand on mount or emit when expansion was already open", () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(<CollapsiblePanel title="Rules" enableToggle expandOnEnable defaultEnabled onToggle={onToggle}>Content</CollapsiblePanel>);
+    expect(screen.getByRole("button", { name: "Rules" })).toHaveAttribute("aria-expanded", "false");
+    expect(onToggle).not.toHaveBeenCalled();
+    rerender(<CollapsiblePanel title="Rules" enableToggle expandOnEnable enabled={false} expanded onToggle={onToggle}>Content</CollapsiblePanel>);
+    rerender(<CollapsiblePanel title="Rules" enableToggle expandOnEnable enabled expanded onToggle={onToggle}>Content</CollapsiblePanel>);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+});

@@ -11,6 +11,8 @@ import {
   type PropDoc,
 } from "../../shared/A11ySections";
 import { CollapsiblePanelPlayground } from "./CollapsiblePanelPlayground";
+import EnabledPanel from "./examples/EnabledPanel";
+import enabledPanelCode from "./examples/EnabledPanel.tsx?raw";
 import DeploymentLogs from "./examples/DeploymentLogs";
 import deploymentLogsCode from "./examples/DeploymentLogs.tsx?raw";
 import Accordion from "./examples/Accordion";
@@ -66,6 +68,30 @@ export const COLLAPSIBLE_PANEL_PROPS: PropDoc[] = [
     default: "— required",
     description:
       "The content, rendered in a role=\"region\" box labelled by the header (:198-201) and reachable by landmark navigation.",
+  },
+  {
+    name: "enableToggle",
+    type: "boolean",
+    default: "false",
+    description: "Shows an enable switch. When off, the caret and body are hidden; switching on restores the previous expansion state.",
+  },
+  {
+    name: "expandOnEnable",
+    type: "boolean",
+    default: "false",
+    description: "Expand on an off-to-on enable transition. Controlled expansion receives onToggle(true); the parent retains control of expanded.",
+  },
+  {
+    name: "enabled / defaultEnabled / onEnabledChange",
+    type: "boolean / boolean / (enabled: boolean) => void",
+    default: "uncontrolled / false / —",
+    description: "Control or initialise the switch separately from expanded; onEnabledChange reports a requested change in either mode.",
+  },
+  {
+    name: "toggleSize / toggleTone / toggleVariant / toggleLabel",
+    type: "ToggleSize / TrueColor / ToggleVariant / string",
+    default: "panel-derived / panel tone / panel-derived / header name",
+    description: "Override the switch appearance or accessible name. Size follows panel padding (small padding uses sm); no-tone panels use blue. Surface variants map to the closest toggle variant.",
   },
   {
     name: "defaultExpanded",
@@ -250,6 +276,14 @@ export const CollapsiblePanelPage: React.FC = () => (
       <h2 className="text-xs font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">
         Examples
       </h2>
+      <ExampleCard
+        title="Optional section"
+        description="Enable a section independently from expanding it."
+        code={enabledPanelCode}
+        filename="EnabledPanel.tsx"
+      >
+        <EnabledPanel />
+      </ExampleCard>
       <ExampleCard
         title="Deployment logs"
         description="Open from the start, with a subtitle and a header action. Fourteen log lines exceed the default contentMaxHeight, so the body scrolls inside its cap; the Copy logs button stops its own clicks, so pressing it never toggles the panel."

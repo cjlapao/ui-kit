@@ -9,6 +9,9 @@ import type {
   PanelVariant,
   SurfaceTone,
   SurfaceTransparency,
+  ToggleSize,
+  ToggleVariant,
+  TrueColor,
 } from "@cjlapao/ui-kit";
 import { Playground } from "../../shared/playground";
 import { defaultDeclarations, usePlayground } from "../../shared/playground";
@@ -47,6 +50,9 @@ import { collapsiblePanelConfig } from "./collapsiblePanelPlayground";
 
 const StageBody: React.FC<{ state: PlaygroundState }> = ({ state }) => {
   const [open, setOpen] = useState(isOpen(state));
+  const [enabled, setEnabled] = useState(state.enabled === true);
+  const showEnable = state.enableToggle === true;
+  const controlledEnable = showEnable && state.enableMode === "controlled";
   const controlled = isControlled(state);
   const tone = String(state.tone ?? "none");
   const subtitle = String(state.subtitle ?? "");
@@ -69,10 +75,19 @@ const StageBody: React.FC<{ state: PlaygroundState }> = ({ state }) => {
             </Button>
           )
         }
-        headerLabel={defined(state.headerLabel)}
+        headerLabel={state.richTitle === true ? defined(state.headerLabel) : undefined}
+        enableToggle={showEnable}
+        expandOnEnable={showEnable && state.expandOnEnable === true}
+        enabled={controlledEnable ? enabled : undefined}
+        defaultEnabled={showEnable && !controlledEnable ? state.defaultEnabled === true : undefined}
+        onEnabledChange={controlledEnable ? (state.onEnabledChange !== false ? setEnabled : undefined) : showEnable && state.onUncontrolledEnabledChange === true ? () => {} : undefined}
+        toggleSize={showEnable ? defined(state.toggleSize) as ToggleSize | undefined : undefined}
+        toggleTone={showEnable ? defined(state.toggleTone) as TrueColor | undefined : undefined}
+        toggleVariant={showEnable ? defined(state.toggleVariant) as ToggleVariant | undefined : undefined}
+        toggleLabel={showEnable && String(state.toggleLabel ?? "").trim() ? String(state.toggleLabel) : undefined}
         defaultExpanded={controlled ? undefined : state.defaultExpanded === true}
         expanded={controlled ? open : undefined}
-        onToggle={controlled ? setOpen : undefined}
+        onToggle={controlled && state.onToggle !== false ? setOpen : undefined}
         contentMaxHeight={Number(state.contentMaxHeight ?? 320)}
         minExpandedHeight={minExpandedHeight > 0 ? minExpandedHeight : undefined}
         fillHeight={state.fillHeight === true}
@@ -100,7 +115,7 @@ const Stage: React.FC<PlaygroundPreviewProps> = ({ state }) => {
   // moves it the way a parent keeping its own state would.
   const key = `${isControlled(state) ? "controlled" : "uncontrolled"}:${isOpen(
     state,
-  )}`;
+  )}:${state.enableToggle === true}:${state.enableMode ?? "uncontrolled"}:${state.enabled === true}:${state.defaultEnabled === true}`;
   return <StageBody key={key} state={state} />;
 };
 
@@ -119,16 +134,26 @@ export const collapsiblePanelCode = ({
       }),
     );
   }
+  if (state.enableToggle === true && state.enableMode !== "controlled" && state.onUncontrolledEnabledChange === true) {
+    decls.push(h.const("handleEnabledChange", {
+      source: "(next: boolean) => {\n  // Respond to the requested enable state.\n}",
+      label: "The requested enable state",
+    }));
+  }
+  const ownsEnabled = state.enableToggle === true && state.enableMode === "controlled" && state.onEnabledChange !== false;
   const children = String(data.children ?? "");
   const imports = ["CollapsiblePanel"];
   if ((state.showActions ?? true) !== false) imports.push("Button");
-  return h.snippet({
+  const element = h.element("CollapsiblePanel", h.props(), 0, children || undefined);
+  const body = ownsEnabled
+    ? `export default function Demo() {\n  const [enabled, setEnabled] = useState(${state.enabled === true});\n  return (\n${h.indent(element, 4)}\n  );\n}`
+    : h.demo(element);
+  const code = h.snippet({
     imports,
     decls: [...decls, ...defaultDeclarations(collapsiblePanelConfig, state, h)],
-    body: h.demo(
-      h.element("CollapsiblePanel", h.props(), 0, children || undefined),
-    ),
+    body,
   });
+  return ownsEnabled ? `import { useState } from "react";\n${code}` : code;
 };
 
 export const CollapsiblePanelPlayground: React.FC = () => {
@@ -174,6 +199,12 @@ export const CollapsiblePanelPlayground: React.FC = () => {
               <code>:277-282</code>).
             </>
           )}
+          {state.enableToggle === true && <>
+            <br />
+            Turning the switch off hides the body and caret. Turning it on
+            {state.expandOnEnable === true ? " expands the panel" : " restores the expansion state"}.
+            Its appearance follows the panel unless an override is selected.
+          </>}
           <br />
           {fills ? (
             <>

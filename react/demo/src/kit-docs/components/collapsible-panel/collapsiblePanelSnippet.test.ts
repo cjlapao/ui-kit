@@ -325,3 +325,45 @@ describe("the guard", () => {
     expect(code).not.toContain("Auto —");
   });
 });
+
+describe("the enable switch", () => {
+  it("omits the switch and its overrides while disabled", () => {
+    const code = snippet({ enableToggle: false, defaultEnabled: true, toggleSize: "lg", toggleTone: "red", toggleVariant: "outline", toggleLabel: "Enable rules" });
+    expect(tagOf(code)).not.toMatch(/enableToggle|defaultEnabled|toggleSize|toggleTone|toggleVariant|toggleLabel/);
+  });
+  it("prints uncontrolled enablement and the selected overrides", () => {
+    const code = snippet({ enableToggle: true, defaultEnabled: true, toggleSize: "lg", toggleTone: "red", toggleVariant: "outline", toggleLabel: "Enable rules" });
+    expect(tagOf(code)).toContain("enableToggle");
+    expect(tagOf(code)).toContain("defaultEnabled");
+    expect(tagOf(code)).toContain('toggleSize="lg"');
+    expect(tagOf(code)).toContain('toggleTone="red"');
+    expect(tagOf(code)).toContain('toggleVariant="outline"');
+    expect(tagOf(code)).toContain('toggleLabel="Enable rules"');
+    expect(tagOf(code)).not.toMatch(/enabled=|onEnabledChange/);
+  });
+  it("prints working controlled state, or a fixed value without a handler", () => {
+    const controlled = snippet({ enableToggle: true, enableMode: "controlled", enabled: true });
+    expect(controlled).toContain('import { useState } from "react"');
+    expect(controlled).toContain("useState(true)");
+    expect(controlled).toContain("enabled={enabled}");
+    expect(controlled).toContain("onEnabledChange={setEnabled}");
+    expect(controlled).not.toContain("defaultEnabled");
+    const fixed = snippet({ enableToggle: true, enableMode: "controlled", enabled: false, onEnabledChange: false });
+    expect(fixed).toContain("enabled={false}");
+    expect(fixed).not.toMatch(/useState|onEnabledChange/);
+  });
+  it("can report uncontrolled enable changes", () => {
+    const code = snippet({ enableToggle: true, onUncontrolledEnabledChange: true });
+    expect(code).toContain("onEnabledChange={handleEnabledChange}");
+    expect(code).toContain("const handleEnabledChange");
+    expect(code).not.toMatch(/enabled=|useState/);
+  });
+  it("prints auto expansion only when its switch is present and enabled", () => {
+    expect(tagOf(snippet({ enableToggle: true, expandOnEnable: true }))).toContain("expandOnEnable");
+    expect(tagOf(snippet({ enableToggle: false, expandOnEnable: true }))).not.toContain("expandOnEnable");
+    expect(tagOf(snippet({ enableToggle: true }))).not.toContain("expandOnEnable");
+  });
+  it("omits auto overrides", () => {
+    expect(snippet({ enableToggle: true })).not.toMatch(/toggleSize|toggleTone|toggleVariant|toggleLabel/);
+  });
+});

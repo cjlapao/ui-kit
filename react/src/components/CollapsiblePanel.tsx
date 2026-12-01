@@ -1,5 +1,8 @@
-import React, { useId, useState } from "react";
+import { collapsibleToggleVariant } from "../../../common/components/collapsibleToggle";
+import React, { useEffect, useId, useRef, useState } from "react";
 import classNames from "classnames";
+import Toggle, { type ToggleSize, type ToggleVariant } from "./Toggle";
+import type { TrueColor } from "../theme/Theme";
 import Panel, { resolvePanelTone, type PanelProps } from "./Panel";
 import { useIconRenderer } from "../contexts/IconContext";
 import { useSurfaceText } from "../contexts/SurfaceContext";
@@ -24,6 +27,20 @@ export interface CollapsiblePanelProps
    */
   actions?: React.ReactNode;
 
+  /** Show an enable switch in the header. @default false */
+  enableToggle?: boolean;
+  /** Expand on an off-to-on transition. Controlled expansion requests onToggle(true). @default false */
+  expandOnEnable?: boolean;
+  /** Controlled enable state; independent of expanded. */
+  enabled?: boolean;
+  /** Initial enable state when uncontrolled. @default false */
+  defaultEnabled?: boolean;
+  onEnabledChange?: (enabled: boolean) => void;
+  toggleSize?: ToggleSize;
+  toggleTone?: TrueColor;
+  toggleVariant?: ToggleVariant;
+  /** Accessible name for the switch; defaults to the panel title. */
+  toggleLabel?: string;
   defaultExpanded?: boolean;
   expanded?: boolean;
   onToggle?: (expanded: boolean) => void;
@@ -54,6 +71,11 @@ interface CollapsibleBodyProps
     | "fillHeight"
     | "disabled"
     | "headerLabel"
+    | "enableToggle"
+    | "toggleSize"
+    | "toggleTone"
+    | "toggleVariant"
+    | "toggleLabel"
   > {
   tone: NonNullable<PanelProps["tone"]>;
   padding: NonNullable<PanelProps["padding"]>;
@@ -61,6 +83,8 @@ interface CollapsibleBodyProps
   onToggle: () => void;
   contentId: string;
   headerId: string;
+  enabled: boolean;
+  onEnabledChange: (enabled: boolean) => void;
 }
 
 /**
@@ -78,6 +102,13 @@ const CollapsibleBody: React.FC<CollapsibleBodyProps> = ({
   fillHeight = false,
   disabled,
   headerLabel,
+  enableToggle,
+  enabled,
+  onEnabledChange,
+  toggleSize,
+  toggleTone,
+  toggleVariant,
+  toggleLabel,
   tone,
   padding,
   isExpanded,
@@ -112,15 +143,15 @@ const CollapsibleBody: React.FC<CollapsibleBodyProps> = ({
       {/* A div with a button role, not a native <button>: `actions` may render
           its own <button>, which is invalid nested inside one. */}
       <div
-        id={headerId}
-        role="button"
-        tabIndex={disabled ? -1 : 0}
-        aria-expanded={isExpanded}
-        aria-controls={contentId}
-        aria-disabled={disabled || undefined}
-        aria-label={headerLabel}
-        onClick={disabled ? undefined : onToggle}
-        onKeyDown={disabled ? undefined : handleKeyDown}
+        id={enableToggle ? undefined : headerId}
+        role={enableToggle ? undefined : "button"}
+        tabIndex={enableToggle ? undefined : disabled ? -1 : 0}
+        aria-expanded={enableToggle ? undefined : isExpanded}
+        aria-controls={enableToggle ? undefined : contentId}
+        aria-disabled={enableToggle ? undefined : disabled || undefined}
+        aria-label={enableToggle ? undefined : headerLabel}
+        onClick={disabled || (enableToggle && !enabled) ? undefined : onToggle}
+        onKeyDown={disabled || (enableToggle && !enabled) ? undefined : handleKeyDown}
         className={classNames(
           // `items-start`, not `items-center`: with a subtitle the header is a
           // two-line stack, and centring floated the actions and chevron
@@ -132,10 +163,21 @@ const CollapsibleBody: React.FC<CollapsibleBodyProps> = ({
           inset,
           disabled
             ? "cursor-not-allowed opacity-60"
-            : classNames("cursor-pointer", trigger.hover, trigger.focusRing),
+            : enableToggle && !enabled
+              ? "cursor-default"
+              : classNames("cursor-pointer", trigger.hover, trigger.focusRing),
         )}
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className={classNames("flex min-w-0 flex-1 flex-col gap-0.5", enableToggle && enabled && !disabled && trigger.focusRing)}
+          id={enableToggle ? headerId : undefined}
+          role={enableToggle ? "button" : undefined}
+          tabIndex={enableToggle ? (disabled || !enabled ? -1 : 0) : undefined}
+          aria-expanded={enableToggle ? isExpanded : undefined}
+          aria-controls={enableToggle ? contentId : undefined}
+          aria-disabled={enableToggle ? disabled || !enabled || undefined : undefined}
+          aria-label={enableToggle ? headerLabel : undefined}
+          onKeyDown={enableToggle && !disabled && enabled ? handleKeyDown : undefined}
+        >
           <span className={classNames("text-sm font-semibold", surface.heading)}>
             {title}
           </span>
@@ -165,7 +207,16 @@ const CollapsibleBody: React.FC<CollapsibleBodyProps> = ({
             </div>
           )}
 
-          <span
+          {enableToggle && (
+            // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- guards the native switch from the header handler
+            <div onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+              <Toggle checked={enabled} onChange={(event) => onEnabledChange(event.target.checked)}
+                disabled={disabled} size={toggleSize} tone={toggleTone} variant={toggleVariant}
+                padding="none" aria-label={toggleLabel ?? headerLabel ?? (typeof title === "string" ? title : undefined)} aria-labelledby={toggleLabel || headerLabel || typeof title === "string" ? undefined : headerId} />
+            </div>
+          )}
+          {(!enableToggle || enabled) && <span
+            data-slot="collapsible-caret"
             className={classNames(
               // `flex`, or the inline box picks up descender space and stops
               // matching the icon's own height.
@@ -176,7 +227,7 @@ const CollapsibleBody: React.FC<CollapsibleBodyProps> = ({
             aria-hidden="true"
           >
             {renderIcon("ArrowDown", "sm")}
-          </span>
+          </span>}
         </div>
       </div>
 
@@ -239,6 +290,15 @@ const CollapsiblePanel: React.FC<CollapsiblePanelProps> = ({
   title,
   subtitle,
   actions,
+  enableToggle = false,
+  expandOnEnable = false,
+  enabled,
+  defaultEnabled = false,
+  onEnabledChange,
+  toggleSize,
+  toggleTone,
+  toggleVariant,
+  toggleLabel,
   defaultExpanded = false,
   expanded,
   onToggle,
@@ -263,9 +323,28 @@ const CollapsiblePanel: React.FC<CollapsiblePanelProps> = ({
   // when the deprecated `color` alias supplies the tone.
   const resolvedTone = resolvePanelTone(tone, color);
   const resolvedPadding = padding ?? DEFAULT_SURFACE_PADDING;
+  const [internalEnabled, setInternalEnabled] = useState(defaultEnabled);
+  const isEnabled = !enableToggle || (enabled ?? internalEnabled);
+  const effectiveToggleSize = toggleSize ?? (resolvedPadding === "none" || resolvedPadding === "xs" ? "sm" : resolvedPadding);
+  const effectiveToggleTone = toggleTone ?? (resolvedTone === "none" ? "blue" : resolvedTone);
+  const effectiveToggleVariant = toggleVariant ?? collapsibleToggleVariant(variant);
+  const handleEnabledChange = (next: boolean) => {
+    if (disabled) return;
+    if (enabled === undefined) setInternalEnabled(next);
+    onEnabledChange?.(next);
+  };
   const [internalExpanded, setInternalExpanded] = useState(defaultExpanded);
   const isControlled = typeof expanded === "boolean";
-  const isExpanded = isControlled ? expanded : internalExpanded;
+  const requestedExpanded = isControlled ? expanded : internalExpanded;
+  const isExpanded = isEnabled && requestedExpanded;
+  const previousEnabled = useRef(isEnabled);
+  useEffect(() => {
+    const justEnabled = !previousEnabled.current && isEnabled;
+    previousEnabled.current = isEnabled;
+    if (!enableToggle || !expandOnEnable || !justEnabled || requestedExpanded) return;
+    if (!isControlled) setInternalExpanded(true);
+    onToggle?.(true);
+  }, [enableToggle, expandOnEnable, isEnabled, isControlled, requestedExpanded, onToggle]);
 
   // `useId`, not a constant. The ids were hardcoded strings, so two panels on
   // one page produced duplicate ids and every header's `aria-controls` pointed
@@ -307,6 +386,13 @@ const CollapsiblePanel: React.FC<CollapsiblePanelProps> = ({
         fillHeight={fillHeight}
         disabled={disabled}
         headerLabel={headerLabel}
+        enableToggle={enableToggle}
+        enabled={isEnabled}
+        onEnabledChange={handleEnabledChange}
+        toggleSize={effectiveToggleSize}
+        toggleTone={effectiveToggleTone}
+        toggleVariant={effectiveToggleVariant}
+        toggleLabel={toggleLabel}
         tone={resolvedTone}
         padding={resolvedPadding}
         isExpanded={isExpanded}
