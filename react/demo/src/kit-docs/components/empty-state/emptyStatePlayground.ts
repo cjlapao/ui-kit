@@ -29,9 +29,12 @@ import {
 import { defaultDeclarations } from "../../shared/playground";
 import type {
   EmitHelpers,
+  PlaygroundOption,
   PlaygroundCodeContext,
   PlaygroundConfig,
   PlaygroundControlContext,
+  PlaygroundField,
+  PlaygroundGroup,
   PlaygroundState,
 } from "../../shared/playground";
 import {
@@ -42,7 +45,7 @@ import {
   panelCornerOptions,
   panelPaddingOptions,
   panelSpecularOptions,
-  plainSurfaceVariantOptions,
+  emptyStateVariantOptions,
   trueColorOptions,
 } from "../../shared/options";
 import {
@@ -60,7 +63,20 @@ import {
 } from "./emptyStateFixture";
 
 /** The ten surfaces: the nine container variants plus `plain`. */
-export const EMPTY_STATE_VARIANT_OPTIONS = plainSurfaceVariantOptions;
+export const EMPTY_STATE_VARIANT_OPTIONS = emptyStateVariantOptions;
+
+/*
+ * The engine wants `value` and `label` as plain strings; the shared option lists
+ * are the kit's `MultiToggleOption`, whose label may be a node. One adapter, so a
+ * field can never be handed an option the control column could not render — or the
+ * code generator could not print.
+ */
+const choices = (list: readonly MultiToggleOption[]): PlaygroundOption[] =>
+  list.map((option) => ({
+    ...option,
+    value: String(option.value ?? ""),
+    label: typeof option.label === "string" ? option.label : String(option.value ?? ""),
+  }));
 
 const labelise = (value: string): string =>
   value.charAt(0).toUpperCase() + value.slice(1);
@@ -90,6 +106,14 @@ export const ACTION_LEADING_ICON_OPTIONS = PREPEND("None")([
   { label: "Search", value: "Search" },
 ]);
 export const ICON_COLOR_OPTIONS = PREPEND("From the tone")(trueColorOptions);
+/*
+ * `color` is typed `TrueColor`, not a free string, so the plate will not let a
+ * reader type one. It was a text box, which meant the Code view could cheerfully
+ * hand out `color="banana"` — a value the compiler rejects and the component only
+ * happens to survive. Note there is no "none" in the list either: `tone` may be
+ * none, `color` may not.
+ */
+export const COLOR_OPTIONS = PREPEND("Unset — tone decides")(trueColorOptions);
 export const SPECULAR_OPTIONS = PREPEND("From the theme")(panelSpecularOptions);
 export const TRANSPARENCY_OPTIONS = PREPEND("From the variant")(
   SURFACE_TRANSPARENCIES.filter((value) => value !== "none").map((value) => ({
@@ -109,7 +133,7 @@ const showsCard = (state: PlaygroundState): boolean => !isPlainVariant(state);
 const showsGlass = (state: PlaygroundState): boolean =>
   showsCard(state) && isGlassVariant(state);
 
-export const EMPTY_STATE_GROUPS = [
+export const EMPTY_STATE_GROUPS: PlaygroundGroup[] = [
   { id: "surface", title: "Surface", defaultOpen: true },
   { id: "copy", title: "Copy", defaultOpen: true },
   { id: "action", title: "Action" },
@@ -117,9 +141,9 @@ export const EMPTY_STATE_GROUPS = [
   { id: "fill", title: "See-through fill" },
   { id: "legacy", title: "Deprecated, still read" },
   { id: "demo", title: "In the demo" },
-] as const;
+];
 
-export const EMPTY_STATE_FIELDS = [
+export const EMPTY_STATE_FIELDS: PlaygroundField[] = [
   // ── Surface ───────────────────────────────────────────────────────────────
   {
     id: "variant",
@@ -128,7 +152,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "variant",
     default: "outlined",
-    options: EMPTY_STATE_VARIANT_OPTIONS,
+    options: choices(EMPTY_STATE_VARIANT_OPTIONS),
     control: "select",
   },
   {
@@ -138,17 +162,18 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "tone",
     default: "none",
-    options: TONE_OPTIONS,
+    options: choices(TONE_OPTIONS),
     control: "select",
   },
   {
     id: "color",
     label: "Colour alias",
     group: "surface",
-    kind: "text",
+    kind: "choice",
     prop: "color",
     default: "",
-    placeholder: "amber",
+    options: choices(COLOR_OPTIONS),
+    control: "select",
   },
   {
     id: "corner",
@@ -157,7 +182,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "corner",
     default: DEFAULT_SURFACE_CORNER,
-    options: panelCornerOptions,
+    options: choices(panelCornerOptions),
     control: "select",
     when: showsCard,
   },
@@ -168,7 +193,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "padding",
     default: "lg",
-    options: panelPaddingOptions,
+    options: choices(panelPaddingOptions),
     when: showsCard,
   },
   {
@@ -196,7 +221,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "size",
     default: "md",
-    options: controlSizeOptions,
+    options: choices(controlSizeOptions),
   },
 
   // ── Copy ──────────────────────────────────────────────────────────────────
@@ -259,7 +284,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "icon",
     default: "Add",
-    options: ICON_OPTIONS,
+    options: choices(ICON_OPTIONS),
     control: "select",
   },
   {
@@ -277,7 +302,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "iconSize",
     default: "",
-    options: ICON_SIZE_LADDER,
+    options: choices(ICON_SIZE_LADDER),
     control: "select",
   },
   {
@@ -287,7 +312,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "iconColor",
     default: "",
-    options: ICON_COLOR_OPTIONS,
+    options: choices(ICON_COLOR_OPTIONS),
     control: "select",
   },
 
@@ -300,6 +325,19 @@ export const EMPTY_STATE_FIELDS = [
     prop: "actionLabel",
     default: "",
     placeholder: ACTION_LABEL_TEXT,
+    /*
+     * With the footer on, `actions` wins and the label the reader typed is dead
+     * text: the component reads `actions ?? (actionLabel ? …)`. The control stays
+     * on the plate because it is what decides whether the footer replaced anything
+     * — but a snippet that printed `actionLabel="…"` beside a footer would be
+     * describing a prop with no effect, which is the one thing a Code view may not
+     * do. Same reason an empty label prints nothing: an empty title is not a title.
+     */
+    emit: (value, state, h) => {
+      const label = String(value ?? "");
+      if (label === "" || customFooterOnOf(state)) return null;
+      return `actionLabel=${h.lit(label)}`;
+    },
   },
   {
     id: "actionVariant",
@@ -308,7 +346,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "actionVariant",
     default: "soft",
-    options: buttonVariantOptions,
+    options: choices(buttonVariantOptions),
     control: "select",
     when: hasGeneratedAction,
   },
@@ -319,7 +357,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "actionColor",
     default: "",
-    options: ACTION_COLOR_OPTIONS,
+    options: choices(ACTION_COLOR_OPTIONS),
     control: "select",
     when: hasGeneratedAction,
   },
@@ -330,7 +368,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "actionSize",
     default: "",
-    options: ACTION_SIZE_OPTIONS,
+    options: choices(ACTION_SIZE_OPTIONS),
     control: "select",
     when: hasGeneratedAction,
   },
@@ -341,7 +379,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "actionLeadingIcon",
     default: "",
-    options: ACTION_LEADING_ICON_OPTIONS,
+    options: choices(ACTION_LEADING_ICON_OPTIONS),
     when: hasGeneratedAction,
   },
   {
@@ -411,7 +449,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "glassOpacity",
     default: "frosted",
-    options: glassOpacityOptions,
+    options: choices(glassOpacityOptions),
     when: showsGlass,
   },
   {
@@ -421,7 +459,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "vibrancy",
     default: "medium",
-    options: glassVibrancyOptions,
+    options: choices(glassVibrancyOptions),
     when: showsGlass,
   },
   {
@@ -431,7 +469,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "specularMode",
     default: "",
-    options: SPECULAR_OPTIONS,
+    options: choices(SPECULAR_OPTIONS),
     control: "select",
     when: showsGlass,
   },
@@ -442,7 +480,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "transparency",
     default: "",
-    options: TRANSPARENCY_OPTIONS,
+    options: choices(TRANSPARENCY_OPTIONS),
     when: showsGlass,
   },
 
@@ -454,7 +492,7 @@ export const EMPTY_STATE_FIELDS = [
     kind: "choice",
     prop: "textSize",
     default: "",
-    options: TEXT_SIZE_OPTIONS,
+    options: choices(TEXT_SIZE_OPTIONS),
     control: "select",
   },
   {
@@ -483,7 +521,7 @@ export const EMPTY_STATE_FIELDS = [
     prop: null,
     default: false,
   },
-] as const;
+];
 
 /** Fields that move the picture but must never reach the printed source. */
 export const EMPTY_STATE_LEVER_IDS: readonly string[] = EMPTY_STATE_FIELDS.filter(
@@ -499,7 +537,7 @@ export const EMPTY_STATE_FIELD_IDS: readonly string[] = EMPTY_STATE_FIELDS.map(
   (field) => field.id,
 );
 
-export const EMPTY_STATE_CONFIG = {
+export const EMPTY_STATE_CONFIG: PlaygroundConfig = {
   groups: [...EMPTY_STATE_GROUPS],
   fields: [...EMPTY_STATE_FIELDS],
   data: [
@@ -539,14 +577,18 @@ export function emptyStateCode({
   return h.snippet({
     imports: importsFor(state),
     decls: defaultDeclarations(EMPTY_STATE_CONFIG, state, h),
-    body: h.demo(h.element("EmptyState", printedAttributes(state, h), 2)),
+    body: h.demo(h.element("EmptyState", printedAttributes(h), 2)),
   });
 }
 
-/** `props()` over the visible fields; the footer's own attribute comes from the data source. */
-function printedAttributes(state: PlaygroundState, h: EmitHelpers): string[] {
-  const visible = EMPTY_STATE_FIELDS.filter(
-    (field) => field.prop !== null && (field.when ? field.when(state) : true),
-  );
-  return h.props({ fields: [...visible] });
+/*
+ * Plain `props()`, on purpose. A hand-filtered field list would look equivalent —
+ * same visible fields, same skips — but it is the argument that silences the data
+ * sources: `props({ fields })` prints only those fields, so the hoisted
+ * `const FOOTER_ACTIONS` would sit in the snippet with nothing mounting it. Left
+ * to itself the printer also skips every field still on its default, hides the
+ * ones whose `when` says no, and drops the levers, which have no `prop` to print.
+ */
+function printedAttributes(h: EmitHelpers): string[] {
+  return h.props();
 }

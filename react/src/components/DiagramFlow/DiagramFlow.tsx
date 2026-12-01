@@ -6,6 +6,7 @@ import Button, { type ButtonVariant, type ButtonWeight } from '../Button';
 import { InspectorResizeHandle, useInspectorResize, type InspectorSizingProps } from '../internal/InspectorResize';
 import { InspectorDock } from '../internal/InspectorDock';
 import '../NetworkGraph/network-graph.css';
+import './diagram-flow.css';
 import ScrollArea from '../ScrollArea';
 import GridBackground, { type GridBackgroundProps } from '../GridBackground';
 import ProgressSpinner from '../ProgressSpinner';
@@ -466,8 +467,14 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     const contentHeight = measureNode(flowNode, layoutOptions, expanded) + (node.subtitle || node.description || node.items?.length || node.progress !== undefined ? 24 : 0) + stepperHeight;
     return { width: sizePreview?.id === node.id ? sizePreview.width : node.width ?? WIDTH, height: sizePreview?.id === node.id ? sizePreview.height : Math.max(node.height ?? Math.max(paddingHeight, contentHeight), minimum) };
   };
-  const followInsetX = (follow !== 'off' || (inspector && selected !== null && autoRevealSelected)) ? viewportSize.width / (2 * zoom) : 0;
-  const followInsetY = (follow !== 'off' || (inspector && selected !== null && autoRevealSelected)) ? viewportSize.height / (2 * zoom) : 0;
+  // The half-viewport inset only widens the scroll range so a centering
+  // camera can pin a node to the middle even next to the graph's origin.
+  // It must stay at zero for plain reveal-on-selection: toggling it when a
+  // node is selected slides every node under the user's view — a jump that
+  // centers nothing.
+  const centeringCamera = follow !== 'off' || (!!inspector && selected !== null && autoRevealSelected && autoCenterSelected);
+  const followInsetX = centeringCamera ? viewportSize.width / (2 * zoom) : 0;
+  const followInsetY = centeringCamera ? viewportSize.height / (2 * zoom) : 0;
   const offsetX = followInsetX + 60 - Math.min(0, ...nodes.map(n => n.position.x - 80));
   const offsetY = followInsetY + 60 - Math.min(0, ...nodes.map(n => n.position.y - 80));
   const width = Math.max(900, ...nodes.map(n => n.position.x + offsetX + nodeSize(n).width + 140 + followInsetX));
@@ -545,8 +552,20 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
   };
   const add = (source: DiagramFlowNode | undefined, child: boolean) => {
     const id = nextId('node');
-    let x = source ? source.position.x + (child ? 40 : 260) : 0;
-    let y = source ? source.position.y + (child ? 140 : 120) : 0;
+    // An unanchored add lands in the middle of the area the user is looking
+    // at instead of the graph's origin, so the toolbar never drags the
+    // camera across the canvas to reveal the new node. The auto origin
+    // margin (offsetX/offsetY) grows when a node crosses 80px from the
+    // origin; clamping there keeps the committed node from sliding the
+    // whole diagram the moment it appears.
+    const view = viewport.current;
+    const centered = !source && !!view && view.clientWidth > 0 && view.clientHeight > 0;
+    let x = source ? source.position.x + (child ? 40 : 260) : centered ? (view!.scrollLeft + view!.clientWidth / 2) / zoom - offsetX - WIDTH / 2 : 0;
+    let y = source ? source.position.y + (child ? 140 : 120) : centered ? (view!.scrollTop + view!.clientHeight / 2) / zoom - offsetY - HEIGHT / 2 : 0;
+    if (centered) {
+      x = Math.max(x, 80 + Math.min(0, ...graph.nodes.map(n => n.position.x - 80)));
+      y = Math.max(y, 80 + Math.min(0, ...graph.nodes.map(n => n.position.y - 80)));
+    }
     while (graph.nodes.some(n => { const size = nodeSize(n); return x < n.position.x + size.width + 20 && x + WIDTH + 20 > n.position.x && y < n.position.y + size.height + 20 && y + HEIGHT + 20 > n.position.y; })) y += 120;
     const node: DiagramFlowNode = { id, title: t('kit.diagramFlow.newStep'), position: { x: snap(x), y: snap(y) }, ...(child && source ? { parentId: source.id } : source?.parentId ? { parentId: source.parentId } : {}) };
     const connection: DiagramFlowConnection | undefined = source && !child ? { id: nextId('edge'), sourceId: source.id, targetId: id, outcome: 'unknown' } : undefined;
@@ -833,7 +852,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     if (target instanceof Element && (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))) return;
     event.preventDefault();
     deleteSelectedConnection();
-  }} className={[showInspector && 'cj-network-graph', loading && 'w-full', fullHeight && 'cj-network-graph--full-height', inspectorResize.dragging && 'cj-inspector-resizing', inspectorOpen && 'cj-network-graph--inspector-open', showInspector && inspectorStacked && 'cj-network-graph--stacked'].filter(Boolean).join(' ')} style={showInspector ? { '--cj-network-graph-inspector-width': `${inspectorResize.width}px` } as React.CSSProperties : undefined}>
+  }} className={['cj-diagram-flow', showInspector && 'cj-network-graph', loading && 'w-full', fullHeight && 'cj-network-graph--full-height', inspectorResize.dragging && 'cj-inspector-resizing', inspectorOpen && 'cj-network-graph--inspector-open', showInspector && inspectorStacked && 'cj-network-graph--stacked'].filter(Boolean).join(' ')} style={showInspector ? { '--cj-network-graph-inspector-width': `${inspectorResize.width}px` } as React.CSSProperties : undefined}>
     <div className="cj-network-graph__main">
     <Panel {...surfaceProps} ref={root} aria-label={surfaceProps['aria-label'] ?? t('kit.diagramFlow.name')} data-diagram-flow aria-busy={loading || undefined} variant={variant} tone={tone} padding={padding} clickable={false} scrollable={false} flexBody={fullHeight || undefined} className={`overflow-hidden ${loading ? 'w-full' : ''} ${fullHeight ? 'h-full min-h-0' : ''} ${className ?? ''}`} style={style}>
     <style>{`[data-diagram-terminal]{border-color:transparent!important;outline:none!important;box-shadow:none!important}[data-diagram-flow]{--diagram-caption-fill:var(--color-neutral-100,#f5f5f5);--diagram-caption-text:var(--color-neutral-700,#404040)} .dark [data-diagram-flow]{--diagram-caption-fill:var(--color-neutral-800,#262626);--diagram-caption-text:var(--color-neutral-100,#f5f5f5)} [data-diagram-terminal][data-hovered][data-tinted]{--ui-surface-color:var(--terminal-light-color);--ui-surface-alpha:var(--terminal-light-alpha)} [data-diagram-terminal][data-hovered][data-tinted]:not(.ui-surface-fill){background-color:var(--terminal-hover-light)} [data-diagram-terminal][data-hovered][data-hover-rim]{border-color:var(--terminal-rim-light)} .dark [data-diagram-terminal][data-hovered][data-hover-rim]{border-color:var(--terminal-rim-dark)} .dark [data-diagram-terminal][data-hovered][data-tinted]{--ui-surface-color:var(--terminal-dark-color);--ui-surface-alpha:var(--terminal-dark-alpha)} .dark [data-diagram-terminal][data-hovered][data-tinted]:not(.ui-surface-fill){background-color:var(--terminal-hover-dark)} [data-diagram-terminal][data-hovered]:not([data-tinted]) [data-terminal-hover-overlay]{background-color:rgb(0 0 0 / .045)} .dark [data-diagram-terminal][data-hovered]:not([data-tinted]) [data-terminal-hover-overlay]{background-color:rgb(255 255 255 / .1)} [data-diagram-terminal-dot][data-contrast]{fill:var(--diagram-contrast-light)} .dark [data-diagram-terminal-dot][data-contrast]{fill:var(--diagram-contrast-dark)}`}</style>
@@ -898,7 +917,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
           onKeyDown={event => { if (event.target !== event.currentTarget) return; if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.currentTarget.click(); return; } if (editDisabled || connecting) return; const delta: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }; const direction = delta[event.key]; if (direction) { event.preventDefault(); move(node.id, { x: snap(node.position.x + direction[0] * spacing), y: snap(node.position.y + direction[1] * spacing) }); } }}
           onPointerCancel={() => { drag.current = null; setPreview(null); }}
           className={`text-left ${dropTarget?.node.id === node.id ? 'ring-4 ring-blue-400/60 ring-offset-2' : ''} ${panel.className ?? ''}`}
-          style={{ ...panel.style, ...(isActive ? { boxShadow: 'inset 0 0 0 2px var(--color-blue-500, #3b82f6)' } : {}), position: 'absolute', left: node.position.x + offsetX, top: node.position.y + offsetY, ...nodeSize(node), ...(bulbPorts.has(node.id) ? { maskImage: `url(#${maskId(index)})`, WebkitMaskImage: `url(#${maskId(index)})` } : {}), touchAction: 'none' }}>
+          style={{ ...panel.style, ...(isActive && selected !== node.id ? { boxShadow: 'inset 0 0 0 2px var(--color-blue-500, #3b82f6)' } : {}), position: 'absolute', left: node.position.x + offsetX, top: node.position.y + offsetY, ...nodeSize(node), ...(bulbPorts.has(node.id) ? { maskImage: `url(#${maskId(index)})`, WebkitMaskImage: `url(#${maskId(index)})` } : {}), touchAction: 'none' }}>
           {hasControls && <button type="button" disabled={nodeDisabled(node)} className="sr-only focus:not-sr-only" onClick={event => { event.stopPropagation(); activateNode(node); }}>{t('kit.diagramFlow.selectNode', { title: node.title })}</button>}
           <div className="flex h-full min-h-0 gap-2 overflow-y-auto">
             <div className="min-w-0 flex-1"><ConnectionFlowNodeBody node={laid} metrics={NODE_METRICS[size]} options={layoutOptions} scrollable expanded={expanded} moreLabel={count => t('kit.diagramFlow.more', { count })} lessLabel={t('kit.diagramFlow.less')} onToggleExpanded={id => setExpanded(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; })} showProgress={(node.progressType ?? progressType) === 'bar'} />{node.dotStepper && <div data-no-drag data-diagram-stepper={node.id} className="mt-2 w-full max-w-full overflow-x-auto"><DotStepper variant="none" {...node.dotStepper} fullWidth={node.dotStepper.fullWidth ?? true} readOnly={stepperReadOnly} aria-label={node.dotStepper['aria-label'] ?? t('kit.diagramFlow.nodeSteps', { title: node.title })} /></div>}{node.join === 'all' && <span className="text-xs text-neutral-500">{t(node.joinReady ? 'kit.diagramFlow.joinReady' : 'kit.diagramFlow.joinWaiting')}</span>}{hasCustomBody && <div data-no-drag data-diagram-node-body={node.id} className="mt-2 min-w-0">{customBody}</div>}</div>

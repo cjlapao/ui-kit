@@ -13,6 +13,7 @@
 @import "./components/knowledge/knowledge.css";
 @import "./components/AgentMap/agent-map.css";
 @import "./components/NetworkGraph/network-graph.css";
+@import "./components/DiagramFlow/diagram-flow.css";
 @import "./components/internal/inspector-resize.css";
 @import "./components/internal/inspector-dock.css";
 /* Component stylesheets must be imported BOTH here and by their .tsx. The

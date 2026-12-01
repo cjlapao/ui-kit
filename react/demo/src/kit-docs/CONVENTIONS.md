@@ -110,3 +110,34 @@ stale — `curl -s http://127.0.0.1:5174/src/kit-docs/components/<slug>/<Page>.t
 then returns a ~180-byte body that is only a sourcemap comment. The file on
 disk is fine; the transform cache is not. `touch` the page file (any mtime
 bump) and the next request is fully transformed again.
+
+## Engine traps that produce a passing test and a wrong page
+
+- **`props({ fields })` drops the `data` block.** Passing `fields:` to
+  `props()` limits it to those fields, and a data source is not one of them,
+  so the snippet silently stops printing `prop={CONST}` and its hoisted
+  declaration. Use plain `props()` and gate the data source with its own
+  `when`.
+- **A data source needs `decls` to hoist.** `emit: "source"` prints
+  `prop={CONST}`, but `const CONST = …` appears only if the code function
+  passes `decls: defaultDeclarations(config, state, h)` to `snippet()`. Assert
+  the declaration, never just the attribute.
+- **`as const` on `GROUPS`/`FIELDS` breaks the config type.** It strips the
+  optional `when`/`default`/`emit`/`options` members, so vitest (esbuild)
+  stays green while `tsc` rejects the page. Type them `PlaygroundGroup[]` and
+  `PlaygroundField[]`.
+- **A re-exported alias can import `undefined`.** Re-exporting a fixture
+  sentinel under another name from the config module has imported `undefined`
+  at runtime with no error, turning a test into a no-op. Import such sentinels
+  from one place.
+- **`transpileModule` hears nothing by default.** Parsing an emitted snippet
+  needs `reportDiagnostics: true` plus a negative control, or the "the snippet
+  compiles" assertion passes on any text.
+- **Reader-facing text never carries a source citation.** Assert `hasCitation`
+  over labels, group titles, option labels, placeholders, data-source notes,
+  stage captions and hints, and example comments; citations live in
+  `PropsTable` and page prose only.
+- **`A11ySections`'s entity decoder has no `apos` key**, so `&apos;` written in
+  a `PropDoc` description reaches the reader literally. Use `&rsquo;` there and
+  a plain apostrophe in `KeyboardSupportTable` action strings, which are not
+  decoded at all.

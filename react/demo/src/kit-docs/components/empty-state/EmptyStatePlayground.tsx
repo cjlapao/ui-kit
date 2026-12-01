@@ -3,6 +3,7 @@ import type {
   ButtonColor,
   ButtonVariant,
   ControlSize,
+  EmptyStateSize,
   EmptyStateVariant,
   GlassOpacity,
   GlassVibrancy,
@@ -10,6 +11,8 @@ import type {
   SurfaceCorner,
   SurfacePadding,
   SurfaceTone,
+  SurfaceTransparency,
+  TrueColor,
 } from "@cjlapao/ui-kit";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Playground, usePlayground } from "../../shared/playground";
@@ -24,7 +27,6 @@ import {
   captionOf,
   customFooterOnOf,
   iconOf,
-  isPlainVariant,
   textOf,
 } from "./emptyStateFixture";
 
@@ -178,17 +180,17 @@ const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
               actionVariant={pick(
                 state,
                 "actionVariant",
-                state.actionVariant as ButtonVariant | undefined,
+                str("actionVariant") as ButtonVariant | undefined,
               )}
               actionColor={pick(
                 state,
                 "actionColor",
-                state.actionColor as ButtonColor | undefined,
+                str("actionColor") as ButtonColor | undefined,
               )}
               actionSize={pick(
                 state,
                 "actionSize",
-                state.actionSize as ControlSize | undefined,
+                str("actionSize") as ControlSize | undefined,
               )}
               actionLeadingIcon={pick(state, "actionLeadingIcon", str("actionLeadingIcon"))}
               actionLoading={pick(state, "actionLoading", flag(state, "actionLoading"))}
@@ -262,7 +264,7 @@ export const EmptyStatePlayground: React.FC = () => {
       filename={EMPTY_STATE_FILENAME}
       preview={Stage}
       hint={
-        <>
+        <p className="text-xs opacity-70" data-playground-hint="true">
           <span className="font-semibold">Plain</span> draws no card at all — for
           an empty state dropped inside a panel the app already owns, which is
           also why its corner, padding, raised-surface and dashed-rule controls
@@ -279,7 +281,7 @@ export const EmptyStatePlayground: React.FC = () => {
           <span className="font-semibold">Action colour</span>. The icon is
           decoration: the kit never gives it an accessible name, so a reader hears
           the copy and never the glyph.
-        </>
+        </p>
       }
     />
   );

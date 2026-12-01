@@ -1,0 +1,10 @@
+/* The diagram canvas belongs to pointer gestures — panning, node drags and
+   connector drags must never start a text selection, so the whole diagram
+   surface (nodes, captions, status, toolbar) is unselectable, like the AgentMap
+   map (agent-map.css). The inspector keeps its header and footer chrome
+   unselectable while its scrolling body is the one region where text can be
+   selected. Fields always keep caret selection wherever they live. */
+.cj-diagram-flow [data-diagram-flow] { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.cj-diagram-flow .cj-network-graph__inspector { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.cj-diagram-flow .cj-inspector-dock__content { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
+.cj-diagram-flow input, .cj-diagram-flow textarea, .cj-diagram-flow select, .cj-diagram-flow [contenteditable]:not([contenteditable="false"]) { -webkit-user-select:text; user-select:text; }

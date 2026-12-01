@@ -83,11 +83,16 @@ describe('DiagramFlow', () => {
       const { container, rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector />);
       const view = container.querySelector<HTMLDivElement>('[data-slot="scrollarea-viewport"]')!;
       const first = container.querySelector<HTMLElement>('[data-diagram-node="a"]')!;
+      const settledLeft = first.style.left;
       fireEvent.click(first);
       act(() => vi.advanceTimersByTime(300));
-      expect(view.scrollLeft).toBeCloseTo(parseFloat(first.style.left) + parseFloat(first.style.width) - 400 + 16);
-      fireEvent.click(container.querySelector('[data-diagram-node="c"]')!);
+      // A visible selection must not slide the canvas: selecting stays put.
+      expect(first.style.left).toBe(settledLeft);
+      expect(view.scrollLeft).toBe(0);
+      const far = container.querySelector<HTMLElement>('[data-diagram-node="c"]')!;
+      fireEvent.click(far);
       act(() => vi.advanceTimersByTime(300));
+      expect(view.scrollLeft).toBeCloseTo(parseFloat(far.style.left) + parseFloat(far.style.width) - 400 + 16);
       expect(view.scrollLeft).toBeGreaterThan(0);
       fireEvent.click(screen.getByRole('button', { name: 'Close' }));
       rerender(<DiagramFlow graph={graph} onChange={vi.fn()} inspector autoFitOnInspector autoRevealSelected={false} />);
@@ -181,6 +186,17 @@ describe('DiagramFlow', () => {
     expect(node('a')).not.toHaveAttribute('data-diagram-active');
     expect(node('b')).not.toHaveAttribute('data-diagram-active');
     expect(node('c')).toHaveAttribute('data-diagram-active');
+  });
+  it('uses one rim when a selected node is also active, and restores the activity rim when deselected', () => {
+    const { container } = render(<DiagramFlow graph={graph} onChange={vi.fn()} activeNodeIds={['a']} />);
+    const node = container.querySelector<HTMLElement>('[data-diagram-node="a"]')!;
+    expect(node.style.boxShadow).toContain('inset');
+    fireEvent.click(node);
+    expect(node).toHaveAttribute('aria-current', 'step');
+    expect(node).toHaveAttribute('aria-pressed', 'true');
+    expect(node.style.boxShadow).toBe('');
+    fireEvent.click(container.querySelector<HTMLElement>('[data-diagram-node="b"]')!);
+    expect(node.style.boxShadow).toContain('inset');
   });
   it('follows active work, pauses for manual navigation and resumes without selecting', () => {
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
@@ -787,6 +803,25 @@ describe('DiagramFlow', () => {
   it('rejects dangling edges and duplicate IDs', () => {
     expect(applyDiagramFlowOperation(graph, { type: 'connect', connection: { id: 'bad', sourceId: 'a', targetId: 'missing', outcome: 'failure' } })).toBeNull();
     expect(applyDiagramFlowOperation(graph, { type: 'connect', connection: { id: 'ab', sourceId: 'a', targetId: 'c', outcome: 'success' } })).toBeNull();
+  });
+  it('drops a toolbar-added node at the center of the current view without moving the camera', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    try {
+      function EmptyEditor() { const [value, setValue] = useState<DiagramFlowGraph>({ nodes: [], connections: [] }); return <><DiagramFlow graph={value} onChange={setValue} /><output data-testid="empty-graph">{JSON.stringify(value)}</output></>; }
+      const { container } = render(<EmptyEditor />);
+      const view = container.querySelector<HTMLDivElement>('[data-slot="scrollarea-viewport"]')!;
+      view.scrollLeft = 110; view.scrollTop = 28;
+      fireEvent.click(screen.getByRole('button', { name: 'Add step' }));
+      const added = (JSON.parse(screen.getByTestId('empty-graph').textContent!) as DiagramFlowGraph).nodes[0];
+      expect(added.position).toEqual({ x: 160, y: 80 });
+      const node = container.querySelector<HTMLElement>(`[data-diagram-node="${added.id}"]`)!;
+      // Centered in the scrolled viewport, and the camera never moved.
+      expect(parseFloat(node.style.left) + parseFloat(node.style.width) / 2).toBeCloseTo(110 + 200);
+      expect(parseFloat(node.style.top) + parseFloat(node.style.height) / 2).toBeCloseTo(28 + 150);
+      expect(view.scrollLeft).toBe(110);
+      expect(view.scrollTop).toBe(28);
+    } finally { width.mockRestore(); height.mockRestore(); }
   });
   it('adds one branch, connects it to the join, and supports undo and redo', () => {
     render(<Editor />);
