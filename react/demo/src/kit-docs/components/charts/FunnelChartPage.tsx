@@ -177,11 +177,16 @@ export const FunnelChartPage: React.FC = () => (
         </p>
         <p>
           Two conditions turn the funnel mute without anything on screen changing. A second funnel in the
-          same root paints and is never consulted, because the root takes the first one it found — the
-          playground mounts one so the reader can watch the card keep answering the top funnel while the
-          second sits there. And a cartesian series in the same root silences both, because the root only
-          asks a funnel when there is nothing cartesian to ask; the stage says so in words rather than
-          leaving the reader to conclude the chart was simply empty.
+          same root is not really a second funnel: the series component asks the registry for the first
+          funnel it can find and draws from that one descriptor, so the extra element
+          paints the same trapezoids in the same colours, carries the first series&apos; id on its group,
+          and is never consulted for the pointer either. Its legend chip is a descriptor the painter never
+          reads, which is why pressing it changes nothing on screen. Giving each series an <C>id</C> is the
+          only thing that makes a second <C>Chart.Funnel</C> look up its own props; the playground mounts
+          one without it so the reader can watch the card keep answering the top funnel while the second
+          sits there wearing its colours. And a cartesian series in the same root silences both, because
+          the root only asks a funnel when there is nothing cartesian to ask; the stage says so in words
+          rather than leaving the reader to conclude the chart was simply empty.
         </p>
         <p>
           There is one entrance, and one only: the series group fades in while standing ten pixels under

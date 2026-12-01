@@ -218,13 +218,21 @@ type SizeToken = {
   bar: string;
   iconSize: ControlSize;
   /**
+   * Custom square box for the copy `IconButton` when the control scale's
+   * box would stand taller than the row's padded line — the ratio rule is
+   * that the button fits *inside* the row, box + 4px of breathing. Only
+   * `xs` opts out (`h-6 w-6`, below the scale's `h-7` floor); every other
+   * size takes `getControlSizeTokens(iconSize).box`.
+   */
+  copyBox?: string;
+  /**
    * Indent sub-items and body content to the title's edge — the icon box
    * (`h-4`…`h-8`) plus the main line's gap, per size. Applied only when an
    * icon is actually rendered; without one the title *is* the left edge.
    */
   iconIndent: string;
   /**
-   * The copy reveal spacer's width — the copy button's own box (`w-7`…`w-10`),
+   * The copy reveal spacer's width — the copy button's own box (`w-6`…`w-10`),
    * as a literal `w-*` class so Tailwind can scan it. The button itself is
    * absolutely centred over this space; the spacer is the only copy-related
    * element in flow, and an empty div is zero pixels tall.
@@ -234,18 +242,23 @@ type SizeToken = {
 
 const sizeTokens: Record<InfoRowSize, SizeToken> = {
   xs: {
-    defaultPadding: "py-1",
+    // 16px line (`leading-4`) + 12px padding = a 28px row holding a 24px
+    // copy box with the same 2px-per-side breathing as md and lg.
+    defaultPadding: "py-1.5",
     horizontalPadding: "px-3",
     defaultLabelWidth: "w-16",
-    text: "text-[11px]",
+    text: "text-[11px] leading-4",
     gap: "gap-2",
     bar: "h-2",
     iconSize: "xs",
+    copyBox: "h-6 w-6",
     iconIndent: "pl-6",
-    copySpacer: "w-7",
+    copySpacer: "w-6",
   },
   sm: {
-    defaultPadding: "py-1.5",
+    // 16px line + 16px padding = a 32px row, so the scale's 28px `xs` box
+    // sits inside it instead of flush against the hairlines.
+    defaultPadding: "py-2",
     horizontalPadding: "px-3",
     defaultLabelWidth: "w-20",
     text: "text-xs",
@@ -302,8 +315,9 @@ const paddingTokens: Record<InfoRowPadding, string> = {
 /**
  * Pill size per row size: the pill box (`h-4`/`h-5`/`h-6`/`h-7`) must not
  * exceed the value line it annotates, or the pill would grow the row.
- * `xs` rows are the documented exception — Pill's floor is `h-4`, ~3px over
- * the `text-[11px]` line. Pinned by the test table.
+ * The `xs` line is `text-[11px]` pinned to `leading-4`, so Pill's `h-4`
+ * floor sits flush against it rather than standing ~3px proud. Pinned by
+ * the test table.
  */
 const PILL_SIZE_BY_ROW_SIZE: Record<InfoRowSize, PillSize> = {
   xs: "xs",
@@ -858,6 +872,9 @@ const view = computed<InfoRowView>(() => ({
   hasError: hasError.value,
   tone: resolvedAccentTone.value,
   iconSize: tokens.value.iconSize,
+  // Off the control scale only at `xs`, where the scale's box is taller
+  // than the row can carry; `undefined` elsewhere takes the scale's box.
+  copyBoxClass: tokens.value.copyBox,
   headerId: headerId,
   contentId: contentId,
   mainLineClass: mainLineClass.value,

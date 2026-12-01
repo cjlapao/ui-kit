@@ -179,6 +179,7 @@ const barrelSource = chartFile("index.ts");
 const pageSource = read("./FunnelChartPage.tsx");
 const stageSource = read("./FunnelChartPlayground.tsx");
 const fixtureSource = read("./funnelFixture.ts");
+const playgroundSource = read("./funnelPlayground.ts");
 const dataSource = read("./data.ts");
 const multiSource = read("./examples/FunnelMulti.tsx");
 const basicSource = read("./examples/FunnelBasic.tsx");
@@ -351,13 +352,20 @@ describe("the snippet", () => {
   it("prints a colour the kit will not understand, because the caller was allowed to", () => {
     const code = printed({ colour: "unknown" });
     expect(code).toContain('color="not-a-colour-at-all"');
-    expect(stageSource).toContain("UNNAMED_COLOUR");
+    expect(playgroundSource).toContain("UNNAMED_COLOUR");
+    expect(seriesSource).toContain("d.funnelColor ??");
+    expect(seriesSource).toContain(
+      "DEFAULT_SERIES_PALETTE[d.paletteIndex % DEFAULT_SERIES_PALETTE.length];",
+    );
+    expect(chartRootSource).toContain(
+      "DEFAULT_SERIES_PALETTE[me.paletteIndex % DEFAULT_SERIES_PALETTE.length];",
+    );
   });
 
   it("prints the per-stage colours as an expression and not as a quoted list", () => {
     const code = printed({ colourSet: "six" });
     expect(code).toContain("colors={[");
-    for (const colour of coloursOf(defaultState())) {
+    for (const colour of coloursOf({ ...defaultState(), colourSet: "six" }) ?? []) {
       if (colour === undefined) throw new Error("no colours");
       expect(code).toContain(`"${colour}"`);
     }
@@ -454,7 +462,8 @@ describe("the snippet", () => {
 
   it("mounts a second funnel and a bar as children of the same root", () => {
     expect(countOf(printed({ secondFunnel: true }), "<Chart.Funnel")).toBe(2);
-    expect(printed({ secondFunnel: true })).toContain("again");
+    expect(printed({ secondFunnel: true })).toContain("repeat visitors");
+    expect(printed()).toContain("Sign-up pipeline");
     const code = printed({ withBar: true });
     expect(code).toContain("<Chart.Bar");
     expect(code).toContain('name="Sessions behind the funnel"');
@@ -481,11 +490,12 @@ describe("the snippet", () => {
       "ariaLabel",
       "className",
     ]);
-    for (const changes of [
+    const probeSets: Changes[] = [
       {},
       { scale: "linear", floor: "0.05", colour: "caller", colourSet: "six" },
       { figureFormat: "caller", cardFormat: true, loading: true, secondFunnel: true },
-    ]) {
+    ];
+    for (const changes of probeSets) {
       const code = printed(changes);
       for (const match of code.matchAll(/<Chart\.Funnel\b([^>]*)>/gs)) {
         for (const attr of match[1].matchAll(/(\w+)=/g)) {
@@ -696,7 +706,11 @@ describe("the controls", () => {
       expect(typeof field.default).toBe("string");
       expect(field.valueType).toBe("number");
     }
-    expect(numberField("height").valueType).toBe(undefined);
+    const height = numberField("height");
+    expect(height.default).toBe(420);
+    expect(height.min).toBe(160);
+    expect(height.max).toBe(720);
+    expect(height.step).toBe(20);
   });
 
   it("falls back to the kit's own answer for nonsense from a control", () => {
@@ -746,6 +760,10 @@ describe("the controls", () => {
       duration: { duration: 2500 },
     };
     expect(new Set(FUNNEL_LEVER_IDS).size).toBe(Object.keys(probes).length);
+    expect([...new Set(FUNNEL_LEVER_IDS)].sort()).toEqual(Object.keys(probes).sort());
+    const boundIds = FUNNEL_FIELDS.filter((field) => field.prop !== null).map((field) => field.id);
+    expect(FUNNEL_LEVER_IDS.filter((id) => boundIds.includes(id))).toEqual([]);
+    expect(FUNNEL_LEVER_IDS.length + boundIds.length).toBe(FUNNEL_FIELDS.length);
     for (const id of FUNNEL_LEVER_IDS) {
       const probe = probes[id];
       expect(probe).not.toBe(undefined);
@@ -779,16 +797,38 @@ describe("the controls", () => {
   it("moves the replay key with everything that redraws and nothing else", () => {
     const state = defaultState();
     const before = replayKeyOf(state);
-    for (const field of FUNNEL_FIELDS) {
-      const moves =
-        field.kind === "toggle"
-          ? { [field.id]: !(field.default === true) }
-          : field.kind === "number"
-            ? { [field.id]: Number(field.default) + 20 }
-            : field.kind === "text"
-              ? { [field.id]: "changed" }
-              : { [field.id]: (field.options ?? [])[1]?.value };
-      expect(replayKeyOf({ ...state, ...moves })).not.toBe(before);
+    const probes: Record<string, Changes> = {
+      rows: { rows: "three" },
+      scale: { scale: "linear" },
+      floor: { floor: "1" },
+      colour: { colour: "pale" },
+      colourSet: { colourSet: "six" },
+      name: { name: "Renewals only" },
+      figureFormat: { figureFormat: "caller" },
+      showLabels: { showLabels: false },
+      showValues: { showValues: false },
+      showConversion: { showConversion: false },
+      arrow: { arrow: false },
+      hover: { hover: false },
+      card: { card: false },
+      cardFormat: { cardFormat: true },
+      hoverDim: { hoverDim: "0.15" },
+      withBar: { withBar: true },
+      secondFunnel: { secondFunnel: true },
+      legend: { legend: false },
+      title: { title: false },
+      renderer: { renderer: "canvas" },
+      height: { height: 440 },
+      loading: { loading: true },
+      loaderType: { loaderType: "spinner" },
+      animate: { animate: false },
+      animType: { animType: "sweep" },
+      easing: { easing: "linear" },
+      duration: { duration: 2500 },
+    };
+    expect(Object.keys(probes).sort()).toEqual([...FUNNEL_FIELD_IDS].sort());
+    for (const id of Object.keys(probes)) {
+      expect(replayKeyOf({ ...state, ...probes[id] }), id).not.toBe(before);
     }
     expect(replayKeyOf(state)).toBe(before);
   });
@@ -816,7 +856,7 @@ describe("the controls", () => {
 
   it("keeps the stage's own sentences in the file the page mounts", () => {
     const seeds = stageSeeds();
-    expect(seeds.length).toBe(9);
+    expect(seeds.length).toBe(8);
     for (const seed of seeds) {
       expect(seed.length > 8).toBe(true);
       expect(hasCitation(seed)).toBe(false);
@@ -826,6 +866,19 @@ describe("the controls", () => {
     expect(fixtureSource).toContain("export const FUNNEL_SERIES_TABLE");
     expect(fixtureSource).toContain("export const FUNNEL_FEATURES_TABLE");
     expect(pageSource).toContain("<FunnelChartPlayground />");
+  });
+
+  it("switches on the four things the kit switches on by itself", () => {
+    // The descriptor reads each of these as `?? true`, so a playground whose switch starts off would
+    // be showing the reader a picture the kit does not paint by default.
+    for (const id of ["showLabels", "showValues", "showConversion", "arrow"] as const) {
+      const field = toggleField(id);
+      expect(field.default).toBe(true);
+      expect(String(field.docDefault)).toBe("true");
+      expect(field.prop).toBe(id);
+    }
+    expect(utilsSource).toContain("funnelShowLabels: fp.showLabels ?? true");
+    expect(utilsSource).toContain("funnelArrow: fp.arrow ?? true");
   });
 });
 
@@ -946,8 +999,10 @@ describe("the excerpts", () => {
         .split("\n")
         .map((line) => line.replace(/^\s+/, "").split("…")[0].trim())
         .filter((line) => line !== "");
-      expect(body.length > 1).toBe(true);
-      for (const line of body) expect(available.has(line)).toBe(true);
+      expect(body.length > 1, `${excerpt.filename}: ${excerpt.code}`).toBe(true);
+      for (const line of body) {
+        expect(available.has(line), `${excerpt.filename}: ${line}`).toBe(true);
+      }
     }
   });
 
@@ -1002,12 +1057,12 @@ describe("the keyboard table", () => {
       "Enter",
       "Space",
     ]);
-    for (const row of FUNNEL_KEYBOARD) expect(row.action.length > 30).toBe(true);
+    for (const row of FUNNEL_KEYBOARD) expect(String(row.action ?? "").length > 30).toBe(true);
   });
 
   it("says what each row does, and cites no source while doing it", async () => {
     const { FUNNEL_KEYBOARD } = await import("./FunnelChartPage");
-    for (const row of FUNNEL_KEYBOARD) expect(hasCitation(row.action)).toBe(false);
+    for (const row of FUNNEL_KEYBOARD) expect(hasCitation(String(row.action ?? ""))).toBe(false);
   });
 
   it("invents no binding, because the chart tree has no key handling at all", () => {
@@ -1022,7 +1077,9 @@ describe("the keyboard table", () => {
   it("credits the browser for the chip it makes focusable", () => {
     expect(legendSource).toContain("aria-pressed={!e.hidden}");
     expect(legendSource).toContain("<button");
-    expect(hoverSource).toContain("fill=\"transparent\"");
+    expect(chartRootSource).toContain('fill="transparent"');
+    expect(hoverSource).toContain("  return null;");
+    expect(hoverSource).toContain("props.onHover?.(ctx.hover)");
     expect(pageSource).toContain("<KeyboardSupportTable bindings={FUNNEL_KEYBOARD} />");
   });
 });
@@ -1092,14 +1149,20 @@ describe("the claims on the page", () => {
 
   it("says the pointer is answered only by the bright stages, and only alone", () => {
     expect(page).toContain("The pointer is answered by containment, and by containment alone");
-    expect(page).toContain("A second funnel in the same root paints and is never consulted");
+    expect(page).toContain("is not really a second funnel");
+    expect(page).toContain("the only thing that makes a second");
     expect(page).toContain("the root only asks a funnel when there is nothing cartesian to ask");
     expect(HIT_GREY).toBe("#888888");
+    // The claim the sentence rests on, in the series' own words.
+    expect(seriesSource).toContain('s.descriptor.type === "funnel" &&');
+    expect(seriesSource).toContain("(props.id === undefined || s.descriptor.id === props.id)");
+    expect(seriesSource).toContain('const seriesId = me?.descriptor.id ?? "funnel";');
   });
 
   it("says the arrow is painted where a reader will aim and answers nothing", () => {
     expect(page).toContain("painted under the last stage where a reader will aim");
-    expect(engineSource).toContain("const arrow: FunnelArrow | null = null;");
+    expect(engineSource).toContain("let arrow: FunnelArrow | null = null;");
+    expect(engineSource).toContain("color: darkenStage(last.color)");
   });
 
   it("says the entrance is one fade and one rise that no type can change", () => {
@@ -1182,6 +1245,17 @@ describe("the claims on the page", () => {
     expect(engineSource).toContain("const stageH = (H - (n - 1) * gap - arrowH) / n;");
     expect(page).toContain("less a tenth for the arrow and nine hundredths per gap");
     expect(page).toContain("widens the column from 62 to 86 percent of the plot");
+  });
+
+  it("writes the card's row from the item the hit test chose, not from the stage", () => {
+    // The card is built from the hovered item alone: the name and the colour the hit test put on it,
+    // and a figure produced from the number, so a caller's `itemFormat` never sees which stage it is.
+    expect(tooltipSource).toContain('{it.name ?? ""}');
+    expect(tooltipSource).toContain("background: it.color");
+    expect(tooltipSource).toContain("props.itemFormat");
+    expect(tooltipSource).toContain("formatSI(it.value)");
+    expect(propsSource).toContain("itemFormat?: (value: number, name: string) => string");
+    expect(page).toContain("is handed the value and the series name and nothing else");
   });
 });
 

@@ -296,6 +296,34 @@ describe("InfoRow", () => {
       // `md` row → `sm` icon button → `w-8` box reserved by the spacer.
       expect(spacer.className).toContain("w-8");
     });
+
+    it("sizes padding so the copy box fits inside the row at every size", () => {
+      // The padding-to-button ratio: the padded row stands 4px taller than
+      // the copy IconButton's box — 2px of breathing per side — so the
+      // square button sits inside the hairlines instead of bleeding past
+      // them (`xs` and `sm` used to run a 28px box on 22–28px rows). `xs`
+      // takes an off-scale `h-6 w-6` box below the control scale's `h-7`
+      // floor; every other size takes the scale's box.
+      const cases: Array<[string, string, string]> = [
+        ["xs", "py-1.5", "h-6 w-6"],
+        ["sm", "py-2", "h-7 w-7"],
+        ["md", "py-2", "h-8 w-8"],
+        ["lg", "py-2.5", "h-10 w-10"],
+        ["xl", "py-3", "h-10 w-10"],
+      ];
+      for (const [size, pad, box] of cases) {
+        const w = mountRow({ value: "v", size, variant: "plain" });
+        expect(w.classes()).toContain(pad);
+        expect(copyButton(w).classes().join(" ")).toContain(box);
+        if (size === "xs") {
+          // The `text-[11px]` line is pinned to 16px, so the row height is
+          // font-independent — and Pill's `h-4` floor sits flush on it.
+          const valueSpan = w.findAll("span").find((s) => s.text() === "v");
+          expect(valueSpan?.classes()).toContain("leading-4");
+        }
+        w.unmount();
+      }
+    });
   });
 
   describe("pill value", () => {

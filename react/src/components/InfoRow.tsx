@@ -252,6 +252,14 @@ type SizeToken = {
   bar: string;
   iconSize: ControlSize;
   /**
+   * Custom square box for the copy `IconButton` when the control scale's
+   * box would stand taller than the row's padded line — the ratio rule is
+   * that the button fits *inside* the row, box + 4px of breathing. Only
+   * `xs` opts out (`h-6 w-6`, below the scale's `h-7` floor); every other
+   * size takes `getControlSizeTokens(iconSize).box`.
+   */
+  copyBox?: string;
+  /**
    * Indent sub-items and body content to the title's edge — the icon box
    * (`h-4`…`h-8`) plus the main line's gap, per size. Applied only when an
    * icon is actually rendered; without one the title *is* the left edge.
@@ -270,8 +278,9 @@ type SizeToken = {
 /**
  * Pill size per row size: the pill box (`h-4`/`h-5`/`h-6`/`h-7`) must not
  * exceed the value line it annotates, or the pill would grow the row.
- * `xs` rows are the documented exception — Pill's floor is `h-4`, ~3px over
- * the `text-[11px]` line. Pinned by the test table.
+ * The `xs` line is `text-[11px]` pinned to `leading-4`, so Pill's `h-4`
+ * floor sits flush against it rather than standing ~3px proud. Pinned by
+ * the test table.
  */
 const PILL_SIZE_BY_ROW_SIZE: Record<InfoRowSize, PillSize> = {
   xs: "xs",
@@ -283,18 +292,23 @@ const PILL_SIZE_BY_ROW_SIZE: Record<InfoRowSize, PillSize> = {
 
 const sizeTokens: Record<InfoRowSize, SizeToken> = {
   xs: {
-    defaultPadding: "py-1",
+    // 16px line (`leading-4`) + 12px padding = a 28px row holding a 24px
+    // copy box with the same 2px-per-side breathing as md and lg.
+    defaultPadding: "py-1.5",
     horizontalPadding: "px-3",
     defaultLabelWidth: "w-16",
-    text: "text-[11px]",
+    text: "text-[11px] leading-4",
     gap: "gap-2",
     bar: "h-2",
     iconSize: "xs",
+    copyBox: "h-6 w-6",
     iconIndent: "pl-6",
-    copyReveal: "group-hover:w-9 [.group\\/inforow:has(button:focus-visible)_&]:w-9",
+    copyReveal: "group-hover:w-8 [.group\\/inforow:has(button:focus-visible)_&]:w-8",
   },
   sm: {
-    defaultPadding: "py-1.5",
+    // 16px line + 16px padding = a 32px row, so the scale's 28px `xs` box
+    // sits inside it instead of flush against the hairlines.
+    defaultPadding: "py-2",
     horizontalPadding: "px-3",
     defaultLabelWidth: "w-20",
     text: "text-xs",
@@ -783,10 +797,14 @@ const InfoRowBody: React.FC<
 
         {showCopy && (
           /*
-            The copy button must never claim row *height*: in flow its 28–40px
-            box outranks the value's 16–28px text line, so a copyable row
-            stood taller than its plain neighbours — `copyable={false}` was
-            the difference a caller could see between two identical rows.
+            The copy button must never claim row *height*: in flow its box
+            would outrank the value's text line, so a copyable row stood
+            taller than its plain neighbours — `copyable={false}` was the
+            difference a caller could see between two identical rows.
+            The other half of the contract is the fit: the box is sized from
+            the row (24–40px against a row 4px taller), so the square button
+            sits inside the padded line with 2px of breathing per side
+            instead of bleeding past the hairline at the small sizes.
             Neither half is in flow for height now: the button is absolutely
             centred on the cluster, and what animates in flow is an empty
             (zero-height) spacer. At rest the value runs the full length of
@@ -831,6 +849,9 @@ const InfoRowBody: React.FC<
               icon={copyState === "copied" ? "Check" : "Copy"}
               variant="ghost"
               size={tokens.iconSize}
+              // `undefined` everywhere but `xs`, where the control scale's
+              // box is taller than the row can carry.
+              customSizeClass={tokens.copyBox}
               color={copyState === "copied" ? "emerald" : rowTone}
               srLabel={
                 copyState === "copied"

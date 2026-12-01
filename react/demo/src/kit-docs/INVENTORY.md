@@ -115,11 +115,11 @@ side-menu registry and checks every claim in its two panels against the chart so
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **106 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 105 on the engine · 33 legacy `PlaygroundPanel` · 1 inline · 5 without one.
-- Standard sections: API 115 · Screen reader 110 · Keyboard 108 · i18n 107.
+- **143 pages** in the side menu, **117 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 115 on the engine · 23 legacy `PlaygroundPanel` · 1 inline · 5 without one.
+- Standard sections: API 123 · Screen reader 119 · Keyboard 118 · i18n 116.
 - Honest controls: 0 pages still wear a source citation as a control's label · 14 pages print a default the props do not document.
-- Tests: 106 pages have one · examples missing on 8 pages.
+- Tests: 117 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/24 done
 
@@ -235,7 +235,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Smart Value](smart-value/SmartValuePage.tsx) | `smart-value` | 🟢 engine | 14 fields | ✅ | ✅ | ✅ | ✅ | 3 | `smartValuePreview.test.tsx` `smartValueSnippet.test.ts` |
 | ✅ | [Network Graph](network-graph/NetworkGraphPage.tsx) | `network-graph` | 🟢 engine | 42 fields | ✅ | ✅ | ✅ | ✅ | 7 | `networkGraphPreview.test.tsx` `networkGraphSnippet.test.ts` |
 
-### Charts — 13/18 done
+### Charts — 18/18 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -252,23 +252,23 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Combo](charts/ComboChartPage.tsx) | `charts-combo` | 🟢 engine | 41 fields | ✅ | ✅ | ✅ | ✅ | 42 | `comboPreview.test.tsx` `comboSnippet.test.ts` |
 | ✅ | [Synced charts](charts/SyncedChartPage.tsx) | `charts-synced` | 🟢 engine | 30 fields | ✅ | ✅ | ✅ | ✅ | 42 | `syncedPreview.test.tsx` `syncedSnippet.test.ts` |
 | ✅ | [Treemap](charts/TreemapChartPage.tsx) | `charts-treemap` | 🟢 engine | 30 fields | ✅ | ✅ | ✅ | ✅ | 42 | `treemapPreview.test.tsx` `treemapSnippet.test.ts` |
-| ☐ | [Funnel](charts/FunnelChartPage.tsx) | `charts-funnel` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Heatmap](charts/HeatmapChartPage.tsx) | `charts-heatmap` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Waterfall](charts/WaterfallChartPage.tsx) | `charts-waterfall` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Scatter & Bubble](charts/ScatterChartPage.tsx) | `charts-scatter` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
-| ☐ | [Reference & Callouts](charts/AnnotationsChartPage.tsx) | `charts-annotations` | 🔴 none | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | — |
+| ✅ | [Funnel](charts/FunnelChartPage.tsx) | `charts-funnel` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 42 | `funnelPreview.test.tsx` `funnelSnippet.test.ts` |
+| ✅ | [Heatmap](charts/HeatmapChartPage.tsx) | `charts-heatmap` | 🟢 engine | 37 fields | ✅ | ✅ | ✅ | ✅ | 42 | `heatmapPreview.test.tsx` `heatmapSnippet.test.ts` |
+| ✅ | [Waterfall](charts/WaterfallChartPage.tsx) | `charts-waterfall` | 🟢 engine | 29 fields | ✅ | ✅ | ✅ | ✅ | 42 | `waterfallPreview.test.tsx` `waterfallSnippet.test.ts` |
+| ✅ | [Scatter & Bubble](charts/ScatterChartPage.tsx) | `charts-scatter` | 🟢 engine | 43 fields | ✅ | ✅ | ✅ | ✅ | 42 | `scatterPreview.test.tsx` `scatterSnippet.test.ts` |
+| ✅ | [Reference & Callouts](charts/AnnotationsChartPage.tsx) | `charts-annotations` | 🔴 none | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | `annotationsPage.test.ts` |
 
-### Feedback — 1/20 done
+### Feedback — 7/20 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
 | ☐ | [AI Robot](ai-robot/AiRobotPage.tsx) | `ai-robot` | 🟡 panel | — | ✅ | ✅ | ⬜ | ⬜ | 1 | — |
-| ☐ | [AI Orb](ai-orb/AiOrbPage.tsx) | `ai-orb` | 🟡 panel | — | ✅ | ✅ | ✅ | ✅ | 3 | — |
-| ☐ | [Action Panel](action-panel/ActionPanelPage.tsx) | `action-panel` | 🟡 panel | — | ✅ | ⬜ | ⬜ | ⬜ | 0 | — |
-| ☐ | [Alert](alert/AlertPage.tsx) | `alert` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 5 | — |
-| ☐ | [Badge](badge/BadgePage.tsx) | `badge` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 8 | — |
-| ☐ | [Badge Icon](badge-icon/BadgeIconPage.tsx) | `badge-icon` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 5 | — |
-| ☐ | [ECG Monitor](ecg-monitor/EcgMonitorPage.tsx) | `ecg-monitor` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 3 | — |
+| ✅ | [AI Orb](ai-orb/AiOrbPage.tsx) | `ai-orb` | 🟢 engine | 14 fields | ✅ | ✅ | ✅ | ✅ | 3 | `aiOrbPreview.test.tsx` `aiOrbSnippet.test.ts` |
+| ✅ | [Action Panel](action-panel/ActionPanelPage.tsx) | `action-panel` | 🟢 engine | 22 fields | ✅ | ✅ | ✅ | ✅ | 0 | `actionPanelPreview.test.tsx` `actionPanelSnippet.test.ts` |
+| ✅ | [Alert](alert/AlertPage.tsx) | `alert` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 5 | `alertPreview.test.tsx` `alertSnippet.test.ts` |
+| ✅ | [Badge](badge/BadgePage.tsx) | `badge` | 🟢 engine | 13 fields | ✅ | ✅ | ✅ | ✅ | 8 | `badgePreview.test.tsx` `badgeSnippet.test.ts` |
+| ✅ | [Badge Icon](badge-icon/BadgeIconPage.tsx) | `badge-icon` | 🟢 engine | 21 fields | ✅ | ✅ | ✅ | ✅ | 5 | `badgeIconPreview.test.tsx` `badgeIconSnippet.test.ts` |
+| ✅ | [ECG Monitor](ecg-monitor/EcgMonitorPage.tsx) | `ecg-monitor` | 🟢 engine | 9 fields | ✅ | ✅ | ✅ | ✅ | 3 | `ecgMonitorPreview.test.tsx` `ecgMonitorSnippet.test.ts` |
 | ☐ | [API Error State](api-error-state/ApiErrorStatePage.tsx) | `api-error-state` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 4 | — |
 | ☐ | [Empty State](empty-state/EmptyStatePage.tsx) | `empty-state` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 4 | — |
 | ☐ | [Progress](progress/ProgressPage.tsx) | `progress` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 4 | — |

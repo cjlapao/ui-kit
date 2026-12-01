@@ -1,4 +1,4 @@
-export type AiOrbState = "idle" | "listening" | "speaking";
+export type AiOrbState = "idle" | "listening" | "thinking" | "speaking";
 export type AiOrbPreset = "solar" | "ion" | "ember";
 export type AiOrbQuality = "low" | "balanced" | "high";
 

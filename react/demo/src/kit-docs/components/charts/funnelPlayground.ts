@@ -337,7 +337,7 @@ export const FUNNEL_FIELDS: PlaygroundField[] = [
     kind: "number",
     group: "chrome",
     default: 420,
-    docDefault: "none",
+    docDefault: 400,
     min: 160,
     max: 720,
     step: 20,

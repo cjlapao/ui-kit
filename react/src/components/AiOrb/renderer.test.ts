@@ -13,6 +13,79 @@ function context() {
 afterEach(() => vi.restoreAllMocks());
 
 describe("AiOrb Canvas renderer", () => {
+  it("moves inner thinking planets faster without sampling audio or rebuilding textures", () => {
+    const ctx = context();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    const renderer = createOrbRenderer(document.createElement("canvas"), { state: "thinking", preset: "solar", quality: "balanced" })!;
+    const audio = { waveform: new Float32Array(128), sample: vi.fn(() => 1), dispose: vi.fn() };
+    ctx.arc.mockClear();
+    renderer.draw(0, false, audio);
+    const start = ctx.arc.mock.calls as unknown as number[][];
+    expect(start).toHaveLength(7); // Three planets with halos, plus the core clip.
+    const phase = (point: number[], ring: number, clock = 0) => {
+      const tilt = Math.sin(clock * 0.65) * 0.6 + (ring - 1) * 0.16, x = point[0] - 240, y = point[1] - 240;
+      return Math.atan2((y * Math.cos(tilt) - x * Math.sin(tilt)) / 0.8, x * Math.cos(tilt) + y * Math.sin(tilt));
+    };
+    const initial = [phase(start[1], 0), phase(start[3], 1), phase(start[5], 2)];
+    ctx.arc.mockClear(); renderer.draw(0.1, true, audio);
+    const moved = ctx.arc.mock.calls as unknown as number[][];
+    const shifts = initial.map((angle, ring) => phase(moved[ring * 2 + 1], ring, 0.1 * 0.75) - angle);
+    expect(shifts[0]).toBeGreaterThan(shifts[1]);
+    expect(shifts[1]).toBeGreaterThan(shifts[2]);
+    expect(shifts[2]).toBeGreaterThan(0);
+    expect(audio.sample).not.toHaveBeenCalled();
+    expect(ctx.createRadialGradient).toHaveBeenCalledTimes(2);
+  });
+  it("keeps compact thinking planets legible and freezes their positions when motion stops", () => {
+    const ctx = context();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    const renderer = createOrbRenderer(document.createElement("canvas"), { state: "thinking", preset: "ember", quality: "high" })!;
+    renderer.resize(64, 2); ctx.arc.mockClear();
+    renderer.draw(0.1, true);
+    const moving = ctx.arc.mock.calls as unknown as number[][];
+    expect(moving).toHaveLength(5);
+    expect(moving[1][2] * 64 / 480).toBeCloseTo(1.3);
+    ctx.arc.mockClear(); renderer.draw(1, false);
+    expect(ctx.arc.mock.calls).toEqual(moving);
+  });
+  it("morphs existing listening rings instead of drawing duplicate paths during thinking transitions", () => {
+    const ctx = context();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    const renderer = createOrbRenderer(document.createElement("canvas"), { state: "listening", preset: "ion", quality: "balanced" })!;
+    renderer.draw(0, true);
+    const first = (ctx.moveTo.mock.calls as unknown as number[][])[0];
+    renderer.update({ state: "thinking", preset: "ion", quality: "balanced" });
+    ctx.moveTo.mockClear(); ctx.lineTo.mockClear();
+    renderer.draw(0, true);
+    expect((ctx.moveTo.mock.calls as unknown as number[][])[0]).toEqual(first);
+    ctx.moveTo.mockClear(); ctx.lineTo.mockClear(); renderer.draw(0.1, true);
+    const intermediate = (ctx.moveTo.mock.calls as unknown as number[][])[0];
+    expect(intermediate).not.toEqual(first);
+    expect(ctx.lineTo).toHaveBeenCalledTimes(384);
+    ctx.moveTo.mockClear(); renderer.draw(0, false);
+    const last = (ctx.moveTo.mock.calls as unknown as number[][])[0];
+    expect(intermediate[0]).toBeGreaterThan(last[0]);
+    expect(intermediate[1]).toBeGreaterThan(last[1]);
+  });
+  it("rocks thinking orbital planes in both directions while keeping planets on their paths", () => {
+    const ctx = context();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    const renderer = createOrbRenderer(document.createElement("canvas"), { state: "thinking", preset: "solar", quality: "balanced", appearance: { motionIntensity: 1 } })!;
+    const tilts: number[] = [];
+    for (let frame = 0; frame < 100; frame++) {
+      ctx.moveTo.mockClear(); ctx.arc.mockClear(); renderer.draw(0.1, true);
+      const start = (ctx.moveTo.mock.calls as unknown as number[][])[1];
+      const tilt = Math.atan2(start[1] - 240, start[0] - 240);
+      tilts.push(tilt);
+      const planet = (ctx.arc.mock.calls as unknown as number[][])[3];
+      const x = planet[0] - 240, y = planet[1] - 240;
+      const major = (x * Math.cos(tilt) + y * Math.sin(tilt)) / 127;
+      const minor = (y * Math.cos(tilt) - x * Math.sin(tilt)) / (127 * 0.8);
+      expect(major * major + minor * minor).toBeCloseTo(1);
+    }
+    expect(Math.min(...tilts)).toBeLessThan(-0.5);
+    expect(Math.max(...tilts)).toBeGreaterThan(0.5);
+  });
   it("keeps compact waves visible in CSS pixels regardless of pixel density", () => {
     const ctx = { ...context(), lineWidth: 0 };
     const strokes: number[] = [];

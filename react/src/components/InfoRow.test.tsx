@@ -370,6 +370,43 @@ describe("InfoRow", () => {
       expect(button.parentElement!.className).toContain("pointer-events-none");
       expect(container.querySelectorAll("button")).toHaveLength(1);
     });
+
+    it("sizes padding so the copy box fits inside the row at every size", () => {
+      // The padding-to-button ratio: the padded row stands 4px taller than
+      // the copy IconButton's box — 2px of breathing per side — so the
+      // square button sits inside the hairlines instead of bleeding past
+      // them (`xs` and `sm` used to run a 28px box on 22–28px rows). `xs`
+      // takes an off-scale `h-6 w-6` box below the control scale's `h-7`
+      // floor; every other size takes the scale's box. Pinned as classes
+      // because jsdom lays nothing out.
+      const cases: Array<[string, string, string]> = [
+        ["xs", "py-1.5", "h-6 w-6"],
+        ["sm", "py-2", "h-7 w-7"],
+        ["md", "py-2", "h-8 w-8"],
+        ["lg", "py-2.5", "h-10 w-10"],
+        ["xl", "py-3", "h-10 w-10"],
+      ];
+      for (const [size, pad, box] of cases) {
+        const { container, unmount } = render(
+          <InfoRow
+            label="L"
+            value="v"
+            size={size as never}
+            variant="plain"
+          />,
+        );
+        expect(container.firstElementChild?.className).toContain(pad);
+        expect(
+          screen.getByLabelText("Copy to clipboard").className,
+        ).toContain(box);
+        if (size === "xs") {
+          // The `text-[11px]` line is pinned to 16px, so the row height is
+          // font-independent — and Pill's `h-4` floor sits flush on it.
+          expect(screen.getByText("v").className).toContain("leading-4");
+        }
+        unmount();
+      }
+    });
   });
 
   describe("pill value", () => {

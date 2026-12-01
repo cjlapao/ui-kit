@@ -299,16 +299,21 @@ export const stageShapesOf = (
 export const widestShareOf = (shapes: StageShape[]): number =>
   shapes.reduce((best, shape) => Math.max(best, shape.share), 0);
 
-/** How many of the stages were held up by the floor rather than by their own value. */
+/**
+ * How many stages were painted at the floor rather than at the width their own value earned. A
+ * stage whose value happens to want exactly the floor width is counted too: what is being counted
+ * is the width on screen, not the arithmetic behind it.
+ */
 export const clampedCountOf = (
   rows: FunnelRow[],
   scale: "linear" | "log",
   minWidthRatio: number,
 ): number => {
+  if (minWidthRatio <= 0) return 0;
   const visible = visibleRowsOf(rows);
   const values = visible.map((entry) => entry.value);
   return visible.filter(
-    (entry) => ratioOf(entry.value, values, scale) < minWidthRatio,
+    (entry) => ratioOf(entry.value, values, scale) <= minWidthRatio + 1e-9,
   ).length;
 };
 
@@ -534,6 +539,20 @@ export function attributeOf(node: Element | null | undefined, name: string): str
 export const fillOf = (node: Element | null | undefined): string =>
   attributeOf(node, "fill");
 
+/**
+ * A colour as the browser wrote it back out. A style attribute comes through jsdom normalised —
+ * `#8b5cf6` in, `rgb(139, 92, 246)` out — while an SVG `fill` attribute keeps what the kit wrote,
+ * so the two are only comparable after this.
+ */
+export function normaliseColour(written: string): string {
+  const rgb = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(written.trim());
+  if (!rgb) return written.trim().toLowerCase();
+  const parts = [rgb[1], rgb[2], rgb[3]].map((part) =>
+    Number(part).toString(16).padStart(2, "0"),
+  );
+  return `#${parts.join("")}`;
+}
+
 export interface CardReading {
   present: boolean;
   header: string;
@@ -542,24 +561,36 @@ export interface CardReading {
   figures: string[];
 }
 
-/** The card as the kit wrote it: one header, then a swatch, a name and a figure per row. */
+/**
+ * The card as the kit wrote it. The card is HTML laid out by hand rather than SVG: a header `<div>`,
+ * then one `<div>` per hovered item holding a round dot, the item's name and its figure. The name
+ * span is the quiet one and the figure the bold tabular one, which is what tells them apart — a
+ * scraper that looks for the bold text alone reads the number as the name.
+ */
 export function cardReading(root: Element | null): CardReading {
   const card = root?.querySelector(CARD_SELECTOR) ?? null;
   if (!card) return { present: false, header: "", names: [], swatches: [], figures: [] };
   const divs = Array.from(card.querySelectorAll("div"));
-  const spans = Array.from(card.querySelectorAll("span"));
-  const swatches = spans
-    .filter((span) => /border-radius:\s*999px/.test(span.getAttribute("style") ?? ""))
-    .map((span) => {
-      const written = span.getAttribute("style") ?? "";
-      return /background:\s*([^;]+)/.exec(written)?.[1]?.trim() ?? "";
-    });
-  const names = spans
-    .filter((span) => /font-weight:\s*600/.test(span.getAttribute("style") ?? ""))
-    .map((span) => (span.textContent ?? "").trim());
-  const figures = divs
-    .filter((div) => /font-weight:\s*600/.test(div.getAttribute("style") ?? ""))
-    .map((div) => (div.textContent ?? "").trim());
+  const swatches: string[] = [];
+  const names: string[] = [];
+  const figures: string[] = [];
+  for (const row of divs) {
+    const spans = Array.from(row.children).filter(
+      (child) => child.tagName.toLowerCase() === "span",
+    );
+    const dot = spans.find((span) =>
+      /border-radius:\s*999px/.test(span.getAttribute("style") ?? ""),
+    );
+    if (!dot) continue;
+    const written = dot.getAttribute("style") ?? "";
+    swatches.push(normaliseColour(/background:\s*([^;]+)/.exec(written)?.[1]?.trim() ?? ""));
+    const figure = spans.find((span) =>
+      /tabular-nums/.test(span.getAttribute("style") ?? ""),
+    );
+    figures.push((figure?.textContent ?? "").trim());
+    const named = spans.find((span) => span !== dot && span !== figure);
+    names.push((named?.textContent ?? "").trim());
+  }
   const header = divs[0] ? (divs[0].textContent ?? "").trim() : "";
   return { present: true, header, names, swatches, figures };
 }
@@ -583,11 +614,16 @@ export function chipsOf(root: Element | null): ChipReading[] {
       : "";
     const swatch = button.querySelector("span");
     const written = swatch?.getAttribute("style") ?? "";
+    const painted = Array.from(svg?.children ?? [])
+      .map((node) => node.getAttribute("stroke") ?? node.getAttribute("fill") ?? "")
+      .find((value) => value !== "") ?? "";
     return {
       label: (button.textContent ?? "").trim(),
       pressed: button.getAttribute("aria-pressed") === "true",
       glyph: drawn,
-      colour: /background(?:-color)?:\s*([^;]+)/.exec(written)?.[1]?.trim() ?? "",
+      colour: normaliseColour(
+        /background(?:-color)?:\s*([^;]+)/.exec(written)?.[1]?.trim() ?? painted,
+      ),
     };
   });
 }
@@ -603,7 +639,7 @@ export const FUNNEL_ROOT_TABLE: PropDoc[] = [
   {
     name: "height",
     type: "number",
-    default: "none",
+    default: "400",
     description:
       "The box the plot is measured against. The funnel needs the height badly: stage height, the gaps and the arrow are all shares of it, so a short box makes short stages rather than a squeezed funnel.",
   },
@@ -1006,10 +1042,10 @@ export const HINT_CARD_SILENT =
   "Nothing answered the pointer here, and the stage says why rather than hiding it: this root has something cartesian in it, and a funnel is only asked when there is nothing else to ask.";
 
 export const HINT_CARD_SECOND =
-  "Two funnels in one root and only the first is ever consulted, both for the geometry and for the pointer. The second one paints and never answers.";
+  "A second Chart.Funnel in one root is the first one again: the series takes the first funnel out of the registry and paints from that descriptor, id included, so the extra element wears the first series' colours and its own data, name and colours go unread. An explicit id is the only thing that makes it look itself up. Its legend chip names a descriptor the painter never consults, which is why pressing it changes nothing on screen.";
 
 export const HINT_CARD_NO_HOVER =
-  "A card was asked for and none appears, because the element that catches the pointer is not in this chart.";
+  "The card is a sibling of the painted chart, not a part of the series: the root only lays a rectangle over the plot to catch the pointer when a hover element is mounted beside it, so switching that switch off leaves the funnel drawn exactly as it was and entirely mute.";
 
 export const HINT_LEGEND =
   "The legend lists the funnel once, with the line-and-dot glyph a line chart's chip gets: the shape is chosen by chart kind and a funnel is not in the list. Its colour is the series colour, which a colors array leaves unpainted.";

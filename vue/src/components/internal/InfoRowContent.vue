@@ -65,6 +65,8 @@ export interface InfoRowView {
   hasError: boolean;
   tone: TrueColor;
   iconSize: ControlSize;
+  /** Off-scale copy button box (see `InfoRow`'s `SizeToken.copyBox`); `undefined` takes the scale's box. */
+  copyBoxClass?: string;
   /** The main line — layout only, and the region's label anchor; the
    *  disclosure's toggle (role/tabindex) is bound on the row root. */
   headerId: string;
@@ -289,6 +291,7 @@ const bodyHandlers = {
             :icon="view.copyState === 'copied' ? 'Check' : 'Copy'"
             variant="ghost"
             :size="view.iconSize"
+            :custom-size-class="view.copyBoxClass"
             :color="view.copyState === 'copied' ? 'emerald' : view.tone"
             :sr-label="view.copyLabel"
             :tooltip="view.copyState === 'copied' ? 'Copied!' : view.copyLabel"

@@ -18,6 +18,7 @@ export function createOrbRenderer(canvas: HTMLCanvasElement, options: OrbRenderO
   let level = 0;
   let listen = options.state === "listening" ? 1 : 0;
   let speak = options.state === "speaking" ? 1 : 0;
+  let think = options.state === "thinking" ? 1 : 0;
   let time = 0;
   let cssSize = 240;
   let compact = 0;
@@ -76,7 +77,9 @@ export function createOrbRenderer(canvas: HTMLCanvasElement, options: OrbRenderO
       const mix = animated ? Math.min(1, dt / 0.25) : 1;
       listen += ((settings.state === "listening" ? 1 : 0) - listen) * mix;
       speak += ((settings.state === "speaking" ? 1 : 0) - speak) * mix;
-      const target = animated && settings.state !== "idle" ? audio?.sample() ?? 0 : 0;
+      think += ((settings.state === "thinking" ? 1 : 0) - think) * mix;
+      const samplesAudio = settings.state === "listening" || settings.state === "speaking";
+      const target = animated && samplesAudio ? audio?.sample() ?? 0 : 0;
       level += (target - level) * (animated ? Math.min(1, dt * 14) : 1);
       const energy = level * colors.motionIntensity;
       const radius = 75 + compact * 25 + Math.sin(time * 1.8) * (2 + compact * 3) + energy * (12 + compact * 10);
@@ -85,20 +88,42 @@ export function createOrbRenderer(canvas: HTMLCanvasElement, options: OrbRenderO
       ctx.globalAlpha = colors.glow * (0.65 + energy * 0.35) * (1 - compact * 0.45);
       ctx.drawImage(halo, 0, 0);
       ctx.globalAlpha = 1;
-      if (listen > 0.001) {
+      const ringPresence = Math.min(1, listen + think);
+      if (ringPresence > 0.001) {
+        const orbitMix = think / (listen + think);
         const rings = compact > 0.5 ? Math.min(2, budget.rings) : budget.rings;
+        const orbitTilt = Math.sin(time * 0.65) * 0.6;
         for (let ring = 0; ring < rings; ring++) {
+          const orbitRadius = 112 + compact * 25 + ring * (15 + compact * 8);
+          const tilt = orbitTilt + (ring - (rings - 1) / 2) * 0.16;
+          const cosTilt = Math.cos(tilt), sinTilt = Math.sin(tilt);
           ctx.beginPath();
           for (let i = 0; i <= 128; i++) {
             const angle = i / 128 * Math.PI * 2;
             // A taper joins waveform endpoints without a visible seam.
             const sample = animated ? audio?.waveform[i % 128] ?? 0 : 0;
             const wave = sample * Math.sin(angle / 2) * (40 + compact * 28) * colors.motionIntensity;
-            const r = 112 + compact * 25 + ring * (15 + compact * 8) + wave + Math.sin(angle * 7 + time * 2 + ring) * (3 + compact * 10) * colors.motionIntensity;
-            const x = 240 + Math.cos(angle) * r, y = 240 + Math.sin(angle) * r;
+            const r = orbitRadius + wave + Math.sin(angle * 7 + time * 2 + ring) * (3 + compact * 10) * colors.motionIntensity;
+            const cos = Math.cos(angle), sin = Math.sin(angle);
+            const orbitX = orbitRadius * (cos * cosTilt - sin * 0.8 * sinTilt);
+            const orbitY = orbitRadius * (cos * sinTilt + sin * 0.8 * cosTilt);
+            const x = 240 + cos * r * (1 - orbitMix) + orbitX * orbitMix;
+            const y = 240 + sin * r * (1 - orbitMix) + orbitY * orbitMix;
             if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
           }
-          ctx.closePath(); ctx.strokeStyle = colors.accentColor; ctx.globalAlpha = listen * (0.65 + compact * 0.25 - ring * 0.15); ctx.lineWidth = Math.max(1.4, pixel * compact * 1.25); ctx.stroke();
+          ctx.closePath(); ctx.strokeStyle = colors.accentColor; ctx.globalAlpha = ringPresence * (0.65 + compact * 0.25 - ring * 0.15); ctx.lineWidth = Math.max(1.4, pixel * compact * 1.25); ctx.stroke();
+          if (think > 0.001) {
+            // Kepler-inspired angular speeds: inner planets complete their orbit first.
+            const phase = seeds[ring] + time * 1.25 * Math.pow(112 / orbitRadius, 1.5);
+            const cos = Math.cos(phase), sin = Math.sin(phase);
+            const x = 240 + orbitRadius * (cos * cosTilt - sin * 0.8 * sinTilt);
+            const y = 240 + orbitRadius * (cos * sinTilt + sin * 0.8 * cosTilt);
+            const planetRadius = Math.max(4.2 - ring * 0.5, pixel * (0.7 + compact * 0.6));
+            ctx.fillStyle = colors.accentColor; ctx.globalAlpha = think * colors.glow * 0.22;
+            ctx.beginPath(); ctx.arc(x, y, planetRadius * 2.2, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = settings.preset === "ember" ? colors.accentColor : colors.coreColor; ctx.globalAlpha = think * 0.95;
+            ctx.beginPath(); ctx.arc(x, y, planetRadius, 0, Math.PI * 2); ctx.fill();
+          }
         }
       }
       if (speak > 0.001) {

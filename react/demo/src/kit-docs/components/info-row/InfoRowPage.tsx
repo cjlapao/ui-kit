@@ -99,7 +99,9 @@ export const INFOROW_PROPS: PropDoc[] = [
     description: (
       <>
         One token sets the text size, the gap, the padding, the skeleton bar&rsquo;s
-        height, the icon&rsquo;s size and the body indent (:242-293). The shared{" "}
+        height, the icon&rsquo;s size and the body indent (:245-354) — vertical
+        padding is set so the copy button&rsquo;s box fits inside the row with
+        breathing room on every size. The shared{" "}
         <C>ControlSize</C> scale — <C>xl</C> included (:38).
       </>
     ),
@@ -242,7 +244,7 @@ export const INFOROW_PROPS: PropDoc[] = [
         Frames the value text in a <C>Pill</C> — display-only chrome (:107-114,:770-778).
         Copy still writes the raw value; loading, error and the placeholder stay plain
         (:491-493). The pill is sized from the row so it never stands taller than the
-        text line it annotates (:276-283), and its tone paints the text — the row&rsquo;s
+        text line it annotates (:278-291), and its tone paints the text — the row&rsquo;s
         own value colour is withheld so no two <C>text-*</C> classes race (:626), while
         a caller colour in <C>valueClassName</C> still wins.
       </>
