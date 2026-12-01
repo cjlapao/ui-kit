@@ -1,364 +1,288 @@
-import { SurfaceToneControl } from "../../shared/SurfaceToneControl";
-import type { SurfaceTone } from "@cjlapao/ui-kit";
-import React, { useState } from "react";
-import {
-  DEFAULT_SURFACE_CORNER,
-  EmptyState,
-  Input,
-  MultiToggle,
-  Panel,
-} from "@cjlapao/ui-kit";
+import { EmptyState, Panel } from "@cjlapao/ui-kit";
 import type {
+  ButtonColor,
   ButtonVariant,
   ControlSize,
-  EmptyStateSize,
   EmptyStateVariant,
   GlassOpacity,
   GlassVibrancy,
-  IconName,
   SpecularMode,
   SurfaceCorner,
   SurfacePadding,
-  TrueColor,
+  SurfaceTone,
 } from "@cjlapao/ui-kit";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Playground, usePlayground } from "../../shared/playground";
+import type { PlaygroundPreviewProps, PlaygroundState } from "../../shared/playground";
 import {
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
+  EMPTY_STATE_CONFIG,
+  EMPTY_STATE_FILENAME,
+  EMPTY_STATE_FIELDS,
+  emptyStateCode,
+} from "./emptyStatePlayground";
 import {
-  buttonVariantOptions,
-  controlSizeOptions,
-  emptyStateVariantOptions,
-  glassOpacityOptions,
-  glassVibrancyOptions,
-  panelCornerOptions,
-  panelPaddingOptions,
-  panelSpecularOptions,
-  trueColorOptions,
-} from "../../shared/options";
+  captionOf,
+  customFooterOnOf,
+  iconOf,
+  isPlainVariant,
+  textOf,
+} from "./emptyStateFixture";
 
-const iconOptions = [
-  { label: "Add", value: "Add" },
-  { label: "Search", value: "Search" },
-  { label: "Container", value: "Container" },
-  { label: "CloudOff", value: "CloudOff" },
-  { label: "Info", value: "Info" },
-];
+const FIELD_BY_ID = new Map(EMPTY_STATE_FIELDS.map((field) => [field.id, field]));
 
-/** Variants whose fill is see-through, so the glass controls apply. */
-const GLASS_VARIANTS: EmptyStateVariant[] = [
-  "glass",
-  "liquid-glass",
-  "default",
-];
+/**
+ * A prop the reader cannot see is a prop the plate must not wear.
+ *
+ * Every field whose control is hidden by its `when` also stops reaching the
+ * mount, so the Code view can never describe an effect the picture is not
+ * showing — a hidden `corner` on a `plain` empty state would otherwise print on
+ * a card that discards it.
+ */
+const shows = (state: PlaygroundState, id: string): boolean => {
+  const field = FIELD_BY_ID.get(id);
+  if (!field || field.prop === null) return false;
+  return field.when ? field.when(state) : true;
+};
 
-export const EmptyStatePlayground: React.FC = () => {
-  const [variant, setVariant] = useState<EmptyStateVariant>("outlined");
-  const [tone, setTone] = useState<SurfaceTone>("none");
-  const [corner, setCorner] = useState<SurfaceCorner>(DEFAULT_SURFACE_CORNER);
-  const [padding, setPadding] = useState<SurfacePadding>("lg");
-  // The one flip for a tinted placeholder parked on a background of the very
-  // same tint — it forces the nesting ladder's first step back in.
-  const [raisedSurface, setRaisedSurface] = useState(false);
-  const [size, setSize] = useState<EmptyStateSize>("md");
-  const [icon, setIcon] = useState<IconName>("Add");
-  const [title, setTitle] = useState("All caught up");
-  const [subtitle, setSubtitle] = useState(
-    "Connect your first workspace or import data to see activity here.",
-  );
-  const [dashed, setDashed] = useState(true);
-  const [showIcon, setShowIcon] = useState(true);
-  const [iconBackground, setIconBackground] = useState(true);
-  const [showSubtitle, setShowSubtitle] = useState(true);
-  const [showAction, setShowAction] = useState(true);
-  const [actionIcon, setActionIcon] = useState(false);
-  const [fullWidth, setFullWidth] = useState(true);
-  const [onGlass, setOnGlass] = useState(false);
-  const [actionLabel, setActionLabel] = useState("Create workspace");
-  const [actionVariant, setActionVariant] = useState<ButtonVariant>("soft");
-  const [actionColor, setActionColor] = useState<TrueColor>("blue");
-  const [actionSize, setActionSize] = useState<ControlSize | "auto">("auto");
-  const [glassOpacity, setGlassOpacity] = useState<GlassOpacity>("frosted");
-  const [vibrancy, setVibrancy] = useState<GlassVibrancy>("medium");
-  const [specularMode, setSpecularMode] = useState<SpecularMode>("classic");
+const pick = <T,>(state: PlaygroundState, id: string, value: T): T | undefined =>
+  shows(state, id) ? value : undefined;
 
-  const isGlass = GLASS_VARIANTS.includes(variant);
-  const isPlain = variant === "plain";
+const flag = (state: PlaygroundState, id: string): boolean => state[id] === true;
+
+interface Readout {
+  surface: string;
+  named: string;
+  heard: string;
+  icon: string;
+  action: string;
+  rule: string;
+}
+
+/**
+ * Read off the mounted node, never recited from state. A caption written from
+ * the state object would keep describing a card the component decided not to
+ * draw.
+ */
+function measure(wrap: HTMLElement | null, presses: number): Readout {
+  const section = wrap?.querySelector("section") ?? null;
+  if (!section) {
+    return {
+      surface: "no node",
+      named: "no node",
+      heard: "no node",
+      icon: "no node",
+      action: "no node",
+      rule: "no node",
+    };
+  }
+
+  // `Panel`'s own root carries `min-h-0` in its class list; the `plain` branch
+  // writes a bare section without it, which is how the two are told apart here.
+  const isCard = section.className.includes("min-h-0");
+  const labelledBy = section.getAttribute("aria-labelledby");
+  const heading = labelledBy
+    ? section.querySelector<HTMLElement>(`[id="${labelledBy}"]`)
+    : null;
+
+  const words = Array.from(
+    section.querySelectorAll<HTMLElement>("p, button, [data-empty-state-copy]"),
+  )
+    .map((node) => (node.textContent ?? "").trim())
+    .filter((text) => text !== "");
+
+  const glyph = section.querySelector("svg");
+  const placeholder = section.querySelector("span.uppercase");
+  const iconState = placeholder
+    ? `placeholder “${placeholder.textContent ?? "?"}”`
+    : glyph
+      ? "glyph"
+      : "absent";
+  const decorative = section.querySelector("[aria-hidden='true']");
+
+  const buttons = Array.from(section.querySelectorAll("button"));
+  const action =
+    buttons.length === 0
+      ? "no action"
+      : buttons
+          .map((button) => {
+            const label = (button.textContent ?? "").trim() || "(unlabelled)";
+            const type = button.getAttribute("type") ?? "(no type)";
+            const parts = [`“${label}” type=${type}`];
+            if (button.disabled) parts.push("disabled — out of the tab order");
+            const busy = button.getAttribute("aria-busy");
+            if (busy === "true") parts.push("aria-busy");
+            return parts.join(" · ");
+          })
+          .join(" | ");
+
+  return {
+    surface: isCard ? "Panel card" : "bare section — no card",
+    named: heading ? "section titled by its heading" : "unnamed section — not a landmark",
+    heard: words.length > 0 ? words.join(" · ") : "nothing — no words to hear",
+    icon:
+      iconState === "absent"
+        ? "absent"
+        : `${iconState}${decorative ? " · aria-hidden" : ""}`,
+    action: presses > 0 ? `${action} · presses ${presses}` : action,
+    rule: section.className.includes("outline-dashed") ? "dashed outline" : "no rule",
+  };
+}
+
+const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [presses, setPresses] = useState(0);
+  const [readout, setReadout] = useState<Readout>(() => measure(null, 0));
+
+  const handleAction = useCallback(() => setPresses((n) => n + 1), []);
+
+  const signature = JSON.stringify(state) + JSON.stringify(Object.keys(data));
+  useEffect(() => {
+    setReadout(measure(wrapRef.current, presses));
+  }, [signature, presses]);
+
+  const onGlass = flag(state, "onGlass");
+  const tone = (state.tone as SurfaceTone | undefined) ?? "none";
+  const footerOn = customFooterOnOf(state);
+
+  const str = (id: string): string | undefined => textOf(state, id);
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Variant"
-                      options={emptyStateVariantOptions}
-                      value={variant}
-                      onChange={(v) => setVariant(v as EmptyStateVariant)}
-                    />
-                    <SurfaceToneControl label="Tone" value={tone} onChange={setTone} />
-                    {!isPlain && (
-                      <>
-                        <SelectControl
-                          label="Corner"
-                          options={panelCornerOptions}
-                          value={corner}
-                          onChange={(v) => setCorner(v as SurfaceCorner)}
-                        />
-                        <Control label="Padding">
-                          <MultiToggle
-                            fullWidth
-                            size="sm"
-                            options={panelPaddingOptions}
-                            value={padding}
-                            onChange={(v) => setPadding(v as SurfacePadding)}
-                          />
-                        </Control>
-                        <ToggleRow
-                          label="Raised surface"
-                          checked={raisedSurface}
-                          onChange={setRaisedSurface}
-                        />
-                      </>
-                    )}
-                    <Control label="Size">
-                      <MultiToggle
-                        fullWidth
-                        size="sm"
-                        options={controlSizeOptions}
-                        value={size}
-                        onChange={(v) => setSize(v as EmptyStateSize)}
-                      />
-                    </Control>
-                    <Control label="Icon">
-                      <MultiToggle
-                        fullWidth
-                        size="sm"
-                        options={iconOptions}
-                        value={icon}
-                        onChange={(v) => setIcon(v as IconName)}
-                      />
-                    </Control>
-                  </>
-                ),
-              },
-              {
-                id: "states",
-                title: "States",
-                controls: (
-                  <div className="grid grid-cols-2 gap-2">
-                    <ToggleRow
-                      label="Dashed rule"
-                      checked={dashed}
-                      onChange={setDashed}
-                    />
-                    <ToggleRow
-                      label="Icon"
-                      checked={showIcon}
-                      onChange={setShowIcon}
-                    />
-                    <ToggleRow
-                      label="Icon disc"
-                      checked={iconBackground}
-                      onChange={setIconBackground}
-                    />
-                    <ToggleRow
-                      label="Subtitle"
-                      checked={showSubtitle}
-                      onChange={setShowSubtitle}
-                    />
-                    <ToggleRow
-                      label="Action"
-                      checked={showAction}
-                      onChange={setShowAction}
-                    />
-                    <ToggleRow
-                      label="Action icon"
-                      checked={actionIcon}
-                      onChange={setActionIcon}
-                    />
-                    <ToggleRow
-                      label="Full width"
-                      checked={fullWidth}
-                      onChange={setFullWidth}
-                    />
-                    <ToggleRow
-                      label="On a glass panel"
-                      checked={onGlass}
-                      onChange={setOnGlass}
-                    />
-                  </div>
-                ),
-              },
-              {
-                id: "content",
-                title: "Content",
-                controls: (
-                  <>
-                    <Control label="Title">
-                      <Input
-                        size="sm"
-                        value={title}
-                        onChange={(event) => setTitle(event.target.value)}
-                      />
-                    </Control>
-                    <Control label="Subtitle">
-                      <Input
-                        size="sm"
-                        value={subtitle}
-                        onChange={(event) => setSubtitle(event.target.value)}
-                      />
-                    </Control>
-                  </>
-                ),
-              },
-              ...(showAction
-                ? [
-                    {
-                      id: "action",
-                      title: "Action",
-                      controls: (
-                        <div className="flex flex-col gap-3">
-                          <Control label="Action label">
-                            <Input
-                              size="sm"
-                              value={actionLabel}
-                              onChange={(event) =>
-                                setActionLabel(event.target.value)
-                              }
-                            />
-                          </Control>
-                          <SelectControl
-                            label="Action variant"
-                            options={buttonVariantOptions}
-                            value={actionVariant}
-                            onChange={(v) =>
-                              setActionVariant(v as ButtonVariant)
-                            }
-                          />
-                          <SelectControl
-                            label="Action colour"
-                            options={trueColorOptions}
-                            value={actionColor}
-                            onChange={(v) => setActionColor(v as TrueColor)}
-                          />
-                          <Control label="Action size">
-                            <MultiToggle
-                              fullWidth
-                              size="sm"
-                              options={[
-                                { label: "Auto", value: "auto" },
-                                ...controlSizeOptions,
-                              ]}
-                              value={actionSize}
-                              onChange={(v) =>
-                                setActionSize(v as ControlSize | "auto")
-                              }
-                            />
-                          </Control>
-                        </div>
-                      ),
-                    },
-                  ]
-                : []),
-              ...(isGlass
-                ? [
-                    {
-                      id: "glass",
-                      title: "Glass",
-                      controls: (
-                        <div className="flex flex-col gap-3">
-                          <Control label="Specular">
-                            <MultiToggle
-                              fullWidth
-                              size="sm"
-                              options={panelSpecularOptions}
-                              value={specularMode}
-                              onChange={(v) =>
-                                setSpecularMode(v as SpecularMode)
-                              }
-                            />
-                          </Control>
-                          <Control label="Vibrancy">
-                            <MultiToggle
-                              fullWidth
-                              size="sm"
-                              options={glassVibrancyOptions}
-                              value={vibrancy as string}
-                              onChange={(v) => setVibrancy(v as GlassVibrancy)}
-                            />
-                          </Control>
-                          <Control label="Glass opacity">
-                            <MultiToggle
-                              fullWidth
-                              size="sm"
-                              options={glassOpacityOptions}
-                              value={glassOpacity as string}
-                              onChange={(v) => setGlassOpacity(v as GlassOpacity)}
-                            />
-                          </Control>
-                        </div>
-                      ),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-          <p className="text-xs opacity-70">
-            <strong>Plain</strong> draws no card at all — for an empty state
-            dropped inside a panel the app already owns. The{" "}
-            <strong>dashed rule</strong> is an <code>outline</code>, not a
-            border, so it sits on top of any variant without fighting the
-            card&apos;s own edge. The action button defaults to the empty
-            state&apos;s tone and to a size derived from <strong>size</strong>.
+    <div className="w-full">
+      <Panel
+        variant={onGlass ? "liquid-glass" : "outlined"}
+        tone={onGlass ? tone : "neutral"}
+        padding="md"
+      >
+        <div className="flex w-full flex-col gap-3">
+          <p className="text-xs font-medium uppercase tracking-wide opacity-60">
+            {captionOf(state)}
           </p>
-        </div>
-      }
-      preview={
-        <div className="w-full">
-          <Panel
-            variant={onGlass ? "liquid-glass" : "outlined"}
-            tone={onGlass ? tone : "neutral"}
-            padding="md"
-          >
+          <div ref={wrapRef} data-empty-state-stage="true" className="w-full">
             <EmptyState
-              variant={variant}
+              variant={(state.variant as EmptyStateVariant | undefined) ?? "outlined"}
               tone={tone}
-              corner={corner}
-              padding={padding}
-              raisedSurface={raisedSurface}
-              size={size}
-              dashed={dashed}
-              icon={icon}
-              showIcon={showIcon}
-              iconBackground={iconBackground}
-              title={title || undefined}
-              subtitle={showSubtitle ? subtitle || undefined : undefined}
-              fullWidth={fullWidth}
-              className={fullWidth ? undefined : "mx-auto max-w-md"}
-              actionLabel={showAction ? actionLabel || "Create item" : undefined}
-              onAction={() => undefined}
-              actionVariant={actionVariant}
-              actionColor={actionColor}
-              actionSize={actionSize === "auto" ? undefined : actionSize}
-              actionLeadingIcon={actionIcon ? "Add" : undefined}
-              glassOpacity={glassOpacity}
-              vibrancy={vibrancy}
-              specularMode={specularMode}
+              color={pick(state, "color", str("color") as TrueColor | undefined)}
+              corner={pick(state, "corner", state.corner as SurfaceCorner | undefined)}
+              padding={pick(state, "padding", state.padding as SurfacePadding | undefined)}
+              raisedSurface={pick(state, "raisedSurface", flag(state, "raisedSurface"))}
+              dashed={pick(state, "dashed", flag(state, "dashed"))}
+              size={(state.size as EmptyStateSize | undefined) ?? "md"}
+              title={str("title")}
+              subtitle={str("subtitle")}
+              showIcon={flag(state, "showIcon")}
+              icon={iconOf(state)}
+              iconBackground={flag(state, "iconBackground")}
+              iconSize={pick(state, "iconSize", str("iconSize"))}
+              iconColor={pick(state, "iconColor", str("iconColor") as TrueColor | undefined)}
+              actionLabel={str("actionLabel")}
+              actionVariant={pick(
+                state,
+                "actionVariant",
+                state.actionVariant as ButtonVariant | undefined,
+              )}
+              actionColor={pick(
+                state,
+                "actionColor",
+                state.actionColor as ButtonColor | undefined,
+              )}
+              actionSize={pick(
+                state,
+                "actionSize",
+                state.actionSize as ControlSize | undefined,
+              )}
+              actionLeadingIcon={pick(state, "actionLeadingIcon", str("actionLeadingIcon"))}
+              actionLoading={pick(state, "actionLoading", flag(state, "actionLoading"))}
+              actionDisabled={pick(state, "actionDisabled", flag(state, "actionDisabled"))}
+              onAction={
+                shows(state, "onAction") && flag(state, "onAction")
+                  ? handleAction
+                  : undefined
+              }
+              actions={footerOn ? (data.footer as React.ReactNode) : undefined}
+              fullWidth={pick(state, "fullWidth", flag(state, "fullWidth"))}
+              fullHeight={pick(state, "fullHeight", flag(state, "fullHeight"))}
+              glassOpacity={pick(
+                state,
+                "glassOpacity",
+                (str("glassOpacity") as GlassOpacity | undefined) ?? "frosted",
+              )}
+              vibrancy={pick(
+                state,
+                "vibrancy",
+                (str("vibrancy") as GlassVibrancy | undefined) ?? "medium",
+              )}
+              specularMode={pick(
+                state,
+                "specularMode",
+                str("specularMode") as SpecularMode | undefined,
+              )}
+              transparency={pick(
+                state,
+                "transparency",
+                str("transparency") as SurfaceTransparency | undefined,
+              )}
+              textSize={pick(state, "textSize", str("textSize") as ControlSize | undefined)}
+              disableBorder={flag(state, "disableBorder")}
+              transparentBackground={flag(state, "transparentBackground")}
             />
-          </Panel>
+          </div>
+          <dl
+            className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs opacity-80"
+            data-empty-state-readout="true"
+          >
+            {(
+              [
+                ["surface", readout.surface],
+                ["named", readout.named],
+                ["heard", readout.heard],
+                ["icon", readout.icon],
+                ["action", readout.action],
+                ["rule", readout.rule],
+              ] as const
+            ).map(([term, value]) => (
+              <React.Fragment key={term}>
+                <dt className="font-semibold opacity-70">{term}</dt>
+                <dd data-readout={term}>{value}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
         </div>
-      }
-    >
-    </PlaygroundPanel>
+      </Panel>
+    </div>
   );
 };
+
+export const EmptyStatePlayground: React.FC = () => {
+  const playground = usePlayground(EMPTY_STATE_CONFIG);
+
+  return (
+    <Playground
+      playground={playground}
+      code={emptyStateCode}
+      filename={EMPTY_STATE_FILENAME}
+      preview={Stage}
+      hint={
+        <>
+          <span className="font-semibold">Plain</span> draws no card at all — for
+          an empty state dropped inside a panel the app already owns, which is
+          also why its corner, padding, raised-surface and dashed-rule controls
+          leave the plate: the component hands those props to{" "}
+          <span className="font-semibold">Panel</span>, and on the plain branch
+          there is no Panel to hand them to. The{" "}
+          <span className="font-semibold">dashed rule</span> is an{" "}
+          <code>outline</code>, not a border, so it sits on top of any variant
+          without fighting the card&apos;s own edge. The action button takes the
+          empty state&apos;s tone and a size derived from{" "}
+          <span className="font-semibold">size</span> — including the literal{" "}
+          <code>&quot;none&quot;</code>, which is not a button colour, so a
+          toneless card with an untinted action is what you get unless you name{" "}
+          <span className="font-semibold">Action colour</span>. The icon is
+          decoration: the kit never gives it an accessible name, so a reader hears
+          the copy and never the glyph.
+        </>
+      }
+    />
+  );
+};
+
+export default EmptyStatePlayground;
