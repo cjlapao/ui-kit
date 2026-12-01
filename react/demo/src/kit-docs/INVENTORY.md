@@ -115,11 +115,11 @@ side-menu registry and checks every claim in its two panels against the chart so
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **143 pages** in the side menu, **116 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 114 on the engine · 24 legacy `PlaygroundPanel` · 1 inline · 5 without one.
-- Standard sections: API 122 · Screen reader 118 · Keyboard 117 · i18n 115.
+- **143 pages** in the side menu, **117 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 115 on the engine · 23 legacy `PlaygroundPanel` · 1 inline · 5 without one.
+- Standard sections: API 123 · Screen reader 119 · Keyboard 118 · i18n 116.
 - Honest controls: 0 pages still wear a source citation as a control's label · 14 pages print a default the props do not document.
-- Tests: 116 pages have one · examples missing on 8 pages.
+- Tests: 117 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/24 done
 
@@ -258,7 +258,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Scatter & Bubble](charts/ScatterChartPage.tsx) | `charts-scatter` | 🟢 engine | 43 fields | ✅ | ✅ | ✅ | ✅ | 42 | `scatterPreview.test.tsx` `scatterSnippet.test.ts` |
 | ✅ | [Reference & Callouts](charts/AnnotationsChartPage.tsx) | `charts-annotations` | 🔴 none | — | ⬜ | ⬜ | ⬜ | ⬜ | 42 | `annotationsPage.test.ts` |
 
-### Feedback — 6/20 done
+### Feedback — 7/20 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
@@ -268,7 +268,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Alert](alert/AlertPage.tsx) | `alert` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 5 | `alertPreview.test.tsx` `alertSnippet.test.ts` |
 | ✅ | [Badge](badge/BadgePage.tsx) | `badge` | 🟢 engine | 13 fields | ✅ | ✅ | ✅ | ✅ | 8 | `badgePreview.test.tsx` `badgeSnippet.test.ts` |
 | ✅ | [Badge Icon](badge-icon/BadgeIconPage.tsx) | `badge-icon` | 🟢 engine | 21 fields | ✅ | ✅ | ✅ | ✅ | 5 | `badgeIconPreview.test.tsx` `badgeIconSnippet.test.ts` |
-| ☐ | [ECG Monitor](ecg-monitor/EcgMonitorPage.tsx) | `ecg-monitor` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 3 | — |
+| ✅ | [ECG Monitor](ecg-monitor/EcgMonitorPage.tsx) | `ecg-monitor` | 🟢 engine | 9 fields | ✅ | ✅ | ✅ | ✅ | 3 | `ecgMonitorPreview.test.tsx` `ecgMonitorSnippet.test.ts` |
 | ☐ | [API Error State](api-error-state/ApiErrorStatePage.tsx) | `api-error-state` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 4 | — |
 | ☐ | [Empty State](empty-state/EmptyStatePage.tsx) | `empty-state` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 4 | — |
 | ☐ | [Progress](progress/ProgressPage.tsx) | `progress` | 🟡 panel | — | ⬜ | ⬜ | ⬜ | ⬜ | 4 | — |

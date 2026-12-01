@@ -1,179 +1,154 @@
-import React, { useState } from "react";
-import { EcgMonitor, MultiToggle } from "@cjlapao/ui-kit";
-import type { EcgMonitorState } from "@cjlapao/ui-kit";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { EcgMonitor } from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
+import type { PlaygroundPreviewProps } from "../../shared/playground/schema";
 import {
-  Control,
-  PlaygroundPanel,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import { ecgMonitorStateOptions } from "../../shared/options";
+  ECG_CONFIG,
+  ECG_FILENAME,
+  ecgMonitorCode,
+  isFullWidth,
+  lineColorOf,
+  stateOf,
+} from "./ecgMonitorPlayground";
+import {
+  READOUT_ROWS,
+  STAGE_CAPTION,
+  STAGE_READOUT,
+  STAGE_REMOUNT_NOTE,
+  STAGE_RESTORE,
+  STAGE_UNMEASURED,
+  measureOf,
+  type EcgMeasure,
+} from "./ecgMonitorFixture";
 
+/**
+ * The ECG Monitor playground: the schema in `ecgMonitorPlayground.ts` in, the
+ * controls column, the plate and the Code view out.
+ *
+ * The plate is the frame the page has always had — a full-width column holding the
+ * canvas with rounded corners — plus a readout that is measured off the canvas node
+ * rather than recited from the state, and a button that remounts it. The button is
+ * demo chrome, not a prop: the component starts its trace the moment it mounts and
+ * offers no way to restart one, so a reader who wants the opening sweep again has to
+ * be given a new canvas.
+ */
 export const EcgMonitorPlayground: React.FC = () => {
-  const [state, setState] = useState<EcgMonitorState>("healthy");
-  const [bpm, setBpm] = useState(60);
-  const [width, setWidth] = useState(560);
-  const [height, setHeight] = useState(160);
-  const [lineWidth, setLineWidth] = useState(2);
-  const [glow, setGlow] = useState(0.6);
-  const [useFullWidth, setUseFullWidth] = useState(false);
-  const [showGrid, setShowGrid] = useState(false);
-  const [lineColorEnabled, setLineColorEnabled] = useState(false);
-  const [lineColor, setLineColor] = useState("#22d3ee");
+  const playground = usePlayground(ECG_CONFIG);
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <Control label={`Width (${width}px)`}>
-                      <input
-                        type="range"
-                        min={240}
-                        max={960}
-                        step={20}
-                        value={width}
-                        disabled={useFullWidth}
-                        onChange={(event) => setWidth(Number(event.target.value))}
-                        className="w-full accent-blue-500 disabled:opacity-40"
-                      />
-                    </Control>
-                    <Control label={`Height (${height}px)`}>
-                      <input
-                        type="range"
-                        min={80}
-                        max={320}
-                        step={8}
-                        value={height}
-                        onChange={(event) => setHeight(Number(event.target.value))}
-                        className="w-full accent-blue-500"
-                      />
-                    </Control>
-                    <Control label={`Line width (${lineWidth}px)`}>
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={8}
-                        step={0.5}
-                        value={lineWidth}
-                        onChange={(event) =>
-                          setLineWidth(Number(event.target.value))
-                        }
-                        className="w-full accent-blue-500"
-                      />
-                    </Control>
-                    <Control label={`Glow (${Math.round(glow * 100)}%)`}>
-                      <input
-                        type="range"
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        value={glow}
-                        onChange={(event) => setGlow(Number(event.target.value))}
-                        className="w-full accent-blue-500"
-                      />
-                    </Control>
-                  </>
-                ),
-              },
-              {
-                id: "states",
-                title: "States",
-                controls: (
-                  <Control label="State">
-                    <MultiToggle
-                      fullWidth
-                      size="sm"
-                      options={ecgMonitorStateOptions}
-                      value={state}
-                      onChange={(value) => setState(value as EcgMonitorState)}
-                    />
-                  </Control>
-                ),
-              },
-              {
-                id: "content",
-                title: "Content",
-                controls: (
-                  <Control label={`BPM (${bpm})`}>
-                    <input
-                      type="range"
-                      min={20}
-                      max={180}
-                      step={5}
-                      value={bpm}
-                      onChange={(event) => setBpm(Number(event.target.value))}
-                      className="w-full accent-blue-500"
-                    />
-                  </Control>
-                ),
-              },
-              {
-                id: "layout",
-                title: "Layout",
-                controls: (
-                  <>
-                    <div className="grid grid-cols-1 gap-2">
-                      <ToggleRow
-                        label="Use full width"
-                        checked={useFullWidth}
-                        onChange={setUseFullWidth}
-                      />
-                      <ToggleRow
-                        label="Show grid"
-                        checked={showGrid}
-                        onChange={setShowGrid}
-                      />
-                      <ToggleRow
-                        label="Custom line colour"
-                        checked={lineColorEnabled}
-                        onChange={setLineColorEnabled}
-                      />
-                    </div>
-                    <Control label="Line colour">
-                      <input
-                        type="color"
-                        value={lineColor}
-                        disabled={!lineColorEnabled}
-                        onChange={(event) => setLineColor(event.target.value)}
-                        className="h-8 w-full cursor-pointer rounded border border-slate-200 bg-transparent disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700"
-                      />
-                    </Control>
-                  </>
-                ),
-              },
-            ]}
-          />
-          <p className="text-xs opacity-70">
-            The canvas exposes itself as an <code>img</code> with a text
-            description, so screen readers hear “Healthy, 60 beats per minute”
-            instead of pixels.
-          </p>
-        </div>
-      }
-      preview={
-        <div className="flex w-full flex-col gap-6">
-          <EcgMonitor
-            state={state}
-            width={width}
-            height={height}
-            lineColor={lineColorEnabled ? lineColor : undefined}
-            lineGlowIntensity={glow}
-            lineWidth={lineWidth}
-            useFullWidth={useFullWidth}
-            bpm={bpm}
-            showGrid={showGrid}
-            className="rounded-xl"
-          />
-        </div>
-      }
-    >
-    </PlaygroundPanel>
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={ecgMonitorCode}
+      filename={ECG_FILENAME}
+      hint={<Hint />}
+    />
   );
 };
+
+/** The sentence under the controls, every clause of it measured by the preview test. */
+const Hint: React.FC = () => (
+  <div className="flex flex-col gap-2 text-xs leading-5 text-neutral-500 dark:text-neutral-400">
+    <p>
+      The canvas is the whole component: one node, no wrapper, no text. What a screen
+      reader receives is the name in the readout below it.
+    </p>
+    <p>
+      Width is also the time window. The trace is drawn at a fixed number of pixels
+      per second, so a narrow canvas shows a shorter slice of the rhythm rather than
+      squeezing the same slice.
+    </p>
+    <p>
+      Beats per minute, glow and stroke weight are all clamped by the component, and
+      the controls deliberately reach past the clamps so the refusal is visible.
+    </p>
+    <p>
+      A frame is only painted once the canvas has a box: with zero width nothing is
+      drawn at all, which is why the plate gives it one.
+    </p>
+  </div>
+);
+
+const Stage: React.FC<PlaygroundPreviewProps> = ({ state }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [measured, setMeasured] = useState<EcgMeasure | null>(null);
+  const [generation, setGeneration] = useState(0);
+
+  const remount = useCallback(() => setGeneration((value) => value + 1), []);
+
+  useEffect(() => {
+    const next = measureOf(canvasRef.current);
+    setMeasured((previous) =>
+      JSON.stringify(previous) === JSON.stringify(next) ? previous : next,
+    );
+  });
+
+  const stretched = isFullWidth(state);
+  return (
+    <div className="flex w-full flex-col gap-6" data-ecg-stage="true">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[10px] uppercase tracking-[0.3em] text-neutral-400">
+          {STAGE_CAPTION} · {String(state.state)}
+        </span>
+        <button
+          type="button"
+          onClick={remount}
+          className="rounded-md border border-neutral-300 px-2 py-1 text-[11px] text-neutral-600 dark:border-neutral-700 dark:text-neutral-300"
+        >
+          {STAGE_RESTORE}
+        </button>
+      </div>
+      <div className="flex w-full flex-col gap-6">
+        <EcgMonitor
+          key={generation}
+          ref={canvasRef}
+          state={stateOf(state)}
+          width={Number(state.width)}
+          height={Number(state.height)}
+          bpm={Number(state.bpm)}
+          lineWidth={Number(state.lineWidth)}
+          lineGlowIntensity={Number(state.lineGlowIntensity)}
+          useFullWidth={stretched}
+          showGrid={state.showGrid === true}
+          lineColor={lineColorOf(state) ?? undefined}
+          className="rounded-xl"
+        />
+      </div>
+      <p className="text-[11px] opacity-70">{STAGE_REMOUNT_NOTE}</p>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-[11px] sm:grid-cols-2" data-ecg-readout="true">
+        <div className="col-span-full text-[10px] uppercase tracking-widest opacity-60">
+          {STAGE_READOUT}
+        </div>
+        {READOUT_ROWS.map((row) => (
+          <div key={row} className="flex items-baseline justify-between gap-3">
+            <dt className="opacity-60">{row}</dt>
+            <dd
+              data-readout={row}
+              className="font-mono break-all text-right"
+            >
+              {measured === null
+                ? STAGE_UNMEASURED
+                : readoutValueOf(row, measured)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+};
+
+function readoutValueOf(row: string, measured: EcgMeasure): string {
+  switch (row) {
+    case "role":
+      return measured.role;
+    case "announced as":
+      return measured.name;
+    case "css box":
+      return `${measured.cssWidth} × ${measured.cssHeight}`;
+    case "backing store":
+      return `${measured.backingWidth} × ${measured.backingHeight}`;
+    default:
+      return measured.classes;
+  }
+}
