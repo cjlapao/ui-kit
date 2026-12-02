@@ -176,7 +176,6 @@ const Control: React.FC<{
     tooltip={text(state.tooltip)}
     tooltipPosition={pick(state.tooltipPosition, "top") as Props["tooltipPosition"]}
     expandOn={pick(state.expandOn, EXPAND_ON_DEFAULT) as Props["expandOn"]}
-    reserved={state.reserved === true}
     collapseDelay={
       typeof state.collapseDelay === "number"
         ? state.collapseDelay

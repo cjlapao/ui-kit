@@ -11,7 +11,7 @@ import type { PlaygroundState, PlaygroundValue } from "../../shared/playground/s
  *
  * The component has four props and one behavioural quirk worth defending in a
  * test: the actions region either exists or does not (`actions != null &&
- * typeof actions !== "boolean"`, ContentActions.tsx:25), and the Code view must
+ * typeof actions !== "boolean"`, ContentActions.tsx:30), and the Code view must
  * fall silent when it does not — printing `actions={null}` would describe a
  * region the preview is not showing. The other assertions hold the snippet to
  * the preview: same actions, same order, same classes on the children.
@@ -81,7 +81,7 @@ describe("the opening", () => {
   it("prints the content class and the row of actions", () => {
     const code = snippet();
     // gap, align and the root aria-label all open on the component's own values
-    // (:18-19), so only the two class hooks and the region's existence print.
+    // (:22-23), so only the two class hooks and the region's existence print.
     expect(attributes(code)).toEqual(["contentClassName", "actions"]);
     expect(code).toContain('contentClassName="overflow-hidden"');
     expect(code).toContain("actions={ACTIONS}");
@@ -93,13 +93,13 @@ describe("the opening", () => {
 
   it("opens on the values the component destructures", () => {
     const field = (id: string) => contentActionsConfig.fields.find((f) => f.id === id);
-    expect(field("gap")?.default).toBe("md"); // :18
-    expect(field("align")?.default).toBe("start"); // :19
+    expect(field("gap")?.default).toBe("md"); // :22
+    expect(field("align")?.default).toBe("start"); // :23
     // Not the component's defaults, and still printed: their own emit owns the bar.
-    expect(field("contentClassName")?.default).toBe("overflow-hidden"); // :32 adds no class
+    expect(field("contentClassName")?.default).toBe("overflow-hidden"); // :41 adds no class
     expect(field("contentClassName")?.docDefault).toBeUndefined();
-    expect(field("actionsClassName")?.default).toBe(""); // :41 adds no class
-    expect(field("ariaLabel")?.default).toBe("absent"); // :26-47 applies no name
+    expect(field("actionsClassName")?.default).toBe(""); // :52 adds no class
+    expect(field("ariaLabel")?.default).toBe("absent"); // :35-58 applies no name
     // Stage levers are not props: the box width and the two strings live nowhere
     // in the API (:9-12), so they must never reach the reader's snippet.
     for (const lever of ["width", "title", "summary"]) {
@@ -121,7 +121,7 @@ describe("the opening", () => {
 
 describe("the actions region", () => {
   it("falls silent when there are no actions", () => {
-    // :25 rejects undefined, null and false alike and :35 skips the row, so the
+    // :30 rejects undefined, null and false alike and :44 skips the row, so the
     // honest snippet says nothing about actions at all.
     const code = snippet({ actions: "none" });
     expect(attributes(code)).toEqual(["contentClassName"]);
@@ -147,21 +147,24 @@ describe("the actions region", () => {
     expect(code.indexOf("<ExpandableButton")).toBeLessThan(code.indexOf("<h3"));
   });
 
-  it("holds the lane when the actions reserve their width", () => {
-    // `reserved` belongs to the action (:194 of ExpandableButton.tsx), not to
-    // this component, so it is a stage lever: it prints inside `ACTIONS`, where
-    // the row is the preview, and never on the `ContentActions` tag.
-    const field = contentActionsConfig.fields.find((f) => f.id === "reserved");
-    expect(field?.prop, "a lever on the action, not a prop of this component").toBeNull();
-    expect(field?.default, "at rest the row is what it always was").toBe(false);
+  it("puts the reveal room on the row, not on the actions", () => {
+    // The room a reveal costs is a fact about the whole set of actions, so the
+    // switch belongs to the row (`ContentActions.tsx:26`) and prints on its tag —
+    // never on an action, which cannot know what its neighbours measure.
+    const field = contentActionsConfig.fields.find((f) => f.id === "actionsWidth");
+    expect(field?.prop, "a prop of this component").toBe("actionsWidth");
+    expect(field?.default, "at rest the row is what it always was").toBe("auto");
 
-    const reserved = /<ExpandableButton[^>]*\sreserved\b/;
-    expect(snippet().match(new RegExp(reserved.source, "g")) ?? []).toHaveLength(0);
-    const code = snippet({ reserved: true });
-    expect((code.match(new RegExp(reserved.source, "g")) ?? [])).toHaveLength(
+    expect(openingTag(snippet())).not.toMatch(/\bactionsWidth=/);
+    expect(snippet()).not.toMatch(/\breserved\b/);
+
+    const code = snippet({ actionsWidth: "stable" });
+    expect(openingTag(code)).toContain('actionsWidth="stable"');
+    expect(code.match(/<ExpandableButton[^>]*\sactionsWidth/g) ?? []).toHaveLength(0);
+    // One line per action either way — the switch changes the row, not the list.
+    expect((code.match(/<ExpandableButton/g) ?? [])).toHaveLength(
       ACTION_SETS.three.length,
     );
-    expect(openingTag(code)).not.toMatch(/\breserved\b/);
   });
 
   it("keeps the destructive action the only tinted one", () => {
@@ -206,7 +209,7 @@ describe("the two rows", () => {
   });
 
   it("treats a blank class as an absent prop", () => {
-    // :32 and :41 add no classes of their own beyond the layout ones, so an empty
+    // :41 and :52 add no classes of their own beyond the layout ones, so an empty
     // control must not print contentClassName="".
     expect(openingTag(snippet({ contentClassName: "   " }))).not.toMatch(
       /\bcontentClassName=/,

@@ -8,7 +8,7 @@ import type { PlaygroundState } from "../../shared/playground/schema";
  * and the Code view read the same values. `ACTION_SETS` is the single source for
  * the action row: the stage renders those buttons and the snippet prints the
  * same ones, which is the only way the copied example can behave like the
- * preview (`ContentActions.tsx:44` renders `actions` untouched).
+ * preview (`ContentActions.tsx:55` renders `actions` untouched).
  */
 
 export interface StageAction {
@@ -61,14 +61,14 @@ export const actionSet = (state: PlaygroundState): StageAction[] | null =>
   ACTION_SETS[actionsChoice(state) as ActionSetId] ?? null;
 
 /**
- * Whether the actions hold the width of their own open state.
+ * Whether the actions row holds the room a reveal costs.
  *
- * A lever on the *action*, not on this component: `reserved` belongs to
- * `ExpandableButton` (:194), so it never prints on the `ContentActions` tag —
- * it prints inside `ACTIONS`, which is the row the preview renders.
+ * A lever on the *row*, not on any one action: the widest reveal in a set of
+ * actions is a fact about the set, and no action can know it alone. Held at
+ * rest, the row stops buying that width from the content on every hover.
  */
-export const keepsReservedWidth = (state: PlaygroundState): boolean =>
-  state.reserved === true;
+export const holdsRevealRoom = (state: PlaygroundState): boolean =>
+  String(state.actionsWidth ?? "auto") === "stable";
 
 export const DEFAULT_TITLE = "Brainstormer";
 export const DEFAULT_SUMMARY =

@@ -81,20 +81,20 @@ export const SPINNER_VARIANT_OPTIONS: PlaygroundOption[] = [
   { label: "solid", value: "solid" },
 ];
 
-/** `spinnerColor`'s absence is a real answer: it follows `color` (:273-274). */
+/** `spinnerColor`'s absence is a real answer: it follows `color` (:268-269). */
 export const SPINNER_COLOR_OPTIONS: PlaygroundOption[] = [
   { label: "Follow the tone", value: NONE },
   ...trueColorOptions,
 ];
 
-/** `accentColor` has two jobs, and neither needs `accent` to be on (:251-267). */
+/** `accentColor` has two jobs, and neither needs `accent` to be on (:246-262). */
 export const ACCENT_COLOR_OPTIONS: PlaygroundOption[] = [
   { label: "Same as the tone", value: NONE },
   ...trueColorOptions,
 ];
 
 /**
- * `iconColor` is a raw CSS colour (:430-434), so the swatch only ever offers
+ * `iconColor` is a raw CSS colour (:504-508), so the swatch only ever offers
  * strings CSS understands — a tone name is dropped by the browser, which makes
  * the control a lie.
  */
@@ -106,7 +106,7 @@ export const ICON_COLOR_OPTIONS: PlaygroundOption[] = [
 ];
 
 /**
- * `springDuration` overrides the preset's own number (:412), so "unset" is a
+ * `springDuration` overrides the preset's own number (:447), so "unset" is a
  * value the reader has to be able to pick. The listed durations are the four
  * presets' (`common/theme/springs.ts:29-35`) plus one deliberately slow one.
  */
@@ -119,7 +119,7 @@ export const SPRING_DURATION_OPTIONS: PlaygroundOption[] = [
   { label: "1500 ms", value: "1500" },
 ];
 
-/** `fadeDuration` falls back to the stylesheet's 300ms (:413-415, styles.css:1110). */
+/** `fadeDuration` falls back to the stylesheet's 300ms (:448-450, styles.css:1110). */
 export const FADE_DURATION_OPTIONS: PlaygroundOption[] = [
   { label: "The stylesheet's 300 ms", value: NONE },
   { label: "1 ms — arrives, no fade", value: "1" },
@@ -130,7 +130,7 @@ export const FADE_DURATION_OPTIONS: PlaygroundOption[] = [
 
 /**
  * `expanded` is a tri-state in the component: `undefined` means the control
- * answers to its trigger, a boolean means the caller owns it outright (:309).
+ * answers to its trigger, a boolean means the caller owns it outright (:304).
  */
 export const EXPANDED_OPTIONS: PlaygroundOption[] = [
   { label: "Uncontrolled", value: NONE },
@@ -195,18 +195,18 @@ export const isClickMode = (state: PlaygroundState): boolean =>
 export const isAlwaysMode = (state: PlaygroundState): boolean =>
   text(state, "expandOn") === "always";
 
-/** The component's own `ownsOpenState` (:316). */
+/** The component's own `ownsOpenState` (:311). */
 export const ownsOpenState = (state: PlaygroundState): boolean =>
   isControlled(state) || isClickMode(state) || isAlwaysMode(state);
 
-/** The component's own `cssHover` (:323-324) — what the hit box and grace period hang off. */
+/** The component's own `cssHover` (:318-319) — what the hit box and grace period hang off. */
 export const isHoverDriven = (state: PlaygroundState): boolean => {
   if (ownsOpenState(state)) return false;
   const trigger = text(state, "expandOn");
   return trigger === "hover" || trigger === "hover+focus";
 };
 
-/** The component's own `cssFocus` (:325-326). */
+/** The component's own `cssFocus` (:320-321). */
 export const isFocusDriven = (state: PlaygroundState): boolean => {
   if (ownsOpenState(state)) return false;
   const trigger = text(state, "expandOn");
@@ -222,7 +222,7 @@ export const showsSpinnerOptions = isLoading;
 
 export const showsTooltipOptions = hasTooltip;
 
-/** `defaultExpanded` only seeds the uncontrolled click mode (:223,:310). */
+/** `defaultExpanded` only seeds the uncontrolled click mode (:219,:305). */
 export const showsDefaultExpanded = (state: PlaygroundState): boolean =>
   isClickMode(state) && !isControlled(state);
 
@@ -240,44 +240,44 @@ export const showsFocusKnobs = (state: PlaygroundState): boolean =>
  * does not carry them.
  */
 export const stageCaption = (state: PlaygroundState): string => {
-  // loading: data-icon-motion="none" (:528), disabled={disabled||loading} (:531),
-  // spinner replaces the glyph inside an aria-hidden span (:586-593).
+  // loading: data-icon-motion="none" (:601), disabled={disabled||loading} (:604),
+  // spinner replaces the glyph inside an aria-hidden span (:661-668).
   if (isLoading(state)) {
     return "Loading swaps the glyph for a spinner, forces the glyph motion to none, and sets the real disabled attribute — so the pointer and the keyboard cannot open it. The spinner rides inside an aria-hidden slot, so the name a screen reader announces never moves.";
   }
-  // disabled: the attribute (:531), handlers bail (:541,:551), every open selector
-  // says :not(:disabled) (styles.css:1266-1274).
+  // disabled: the attribute (:604), handlers bail (:614,:624), every open selector
+  // says :not(:disabled) (styles.css:1317-1325).
   if (isDisabled(state)) {
     return "Disabled is the real attribute, not a look. The hover and focus handlers bail out before they touch the open state, and every open rule in the stylesheet excludes a disabled button — so there is no pointer trick that opens this label.";
   }
-  // controlled: triggers off (:313-316, :323-326), the callback only reports a composite change (:340-351).
+  // controlled: triggers off (:308-311, :318-321), the callback only reports a composite change (:348-359).
   if (isControlled(state)) {
     return "A caller-set expanded owns the control outright: the hover and focus triggers are switched off, glyph included. And because the caller is the one deciding, onExpandedChange stays silent — a callback that reports someone else's decision is a lie.";
   }
-  // always: openAttribute is true from the first paint (:317-322), and the reset effect seeds reportedRef so nothing is announced (:337-339,:367-369).
+  // always: openAttribute is true from the first paint (:312-317), and the reset effect seeds reportedRef so nothing is announced (:345-347,:388-390).
   if (isAlwaysMode(state)) {
     return "“Always” renders the control open from the first paint: its open attributes are true and never change, and onExpandedChange reports nothing, because nothing ever changed.";
   }
-  // click: aria-expanded on the button (:533), cssHover/cssFocus false (:323-326),
-  // handleClick toggles (:486-493).
+  // click: aria-expanded on the button (:606), cssHover/cssFocus false (:318-321),
+  // handleClick toggles (:560-567).
   if (isClickMode(state)) {
     return "Click owns the open state, so this is the trigger that puts aria-expanded on the button. Enter and Space arrive as clicks on the native <button>, and the pointer is switched off entirely — a mouse hover cannot open what a click owns.";
   }
-  // focus-only: CSS :focus (:1240) gated by data-expand-focus (:526), the focus bookkeeping at :558-570.
+  // focus-only: CSS :focus (:1240) gated by data-expand-focus (:599), the focus bookkeeping at :631-644.
   if (isFocusDriven(state) && !isHoverDriven(state)) {
     return "Focus alone reveals the label, and any focus counts — pointer or keyboard. The stylesheet does the opening; the component only keeps the state in step so onExpandedChange can report it.";
   }
-  // glass: glassClass drops the fill (:281-288), overlay only under glass (:290-305).
+  // glass: glassClass drops the fill (:276-283), overlay only under glass (:285-300).
   if (isGlass(state)) {
     return "Glass drops the variant’s fill and paints its own chrome — text colour, rim, focus ring and vibrancy. The specular overlay exists nowhere but here: on an opaque button it would be a highlight painted over a solid fill.";
   }
-  // element icon: renderIcon clones with the button's size classes (:423-427).
+  // element icon: renderIcon clones with the button's size classes (:497-501).
   if (usesElementIcon(state)) {
     return "The glyph is an element, not a registry name: the kit clones it and merges its own size classes into its className, so the control still decides how big the glyph is.";
   }
-  // Track: .eb-label-track 0fr→1fr (styles.css:1212-1217). Name: :462-463, :562.
-  // Hover grace: :369-379; hit box: styles.css:1138-1142. Placement: :1239-1246.
-  // Elevate: :1250-1256. Squish: :1259-1261.
+  // Track: .eb-label-track 0fr→1fr (styles.css:1252-1268). Name: :462-463, :562.
+  // Hover grace: :369-379; hit box: styles.css:1149-1153. Placement: :1290-1297.
+  // Elevate: :1301-1307. Squish: :1310-1312.
   const pieces = [
     "One circle at rest, one label waiting behind it on a grid column that starts at zero width.",
     usesElementIcon(state)
@@ -291,10 +291,6 @@ export const stageCaption = (state: PlaygroundState): string => {
       : "",
     state.elevate === true
       ? "Elevate rests on a shadow and deepens it on the same open switch."
-      : "",
-    // Reserved: the donor lives at :622-645, its own rules at styles.css:1147-1176.
-    state.reserved === true
-      ? "Reserved keeps the lane the label will need: an invisible copy of the control is held open in the same cell, so the row never resizes under the pointer — and the whole lane, not just the circle, is what the cursor can catch."
       : "",
     state.squish === false
       ? "Squish is off, so the press loses its scale-down."

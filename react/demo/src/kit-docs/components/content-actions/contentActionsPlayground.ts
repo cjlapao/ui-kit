@@ -28,20 +28,24 @@ import {
  * hooks from `common/components/contentActions.ts`), so the interesting work here
  * is deciding what each one is allowed to say:
  *
- *   - `gap` and `align` open on the values the component destructures (:18-19), so
+ *   - `gap` and `align` open on the values the component destructures (:22-23), so
  *     they print only when the reader moves them — and `gap` is worth moving,
- *     because it lands in two places at once (the gap between the regions, :30, and
- *     the gap between the actions, :40).
+ *     because it lands in two places at once (the gap between the regions, :39, and
+ *     the gap between the actions, :51).
  *   - `actions` is not a value but whether a *second region exists at all*. The
- *     component tests `actions != null && typeof actions !== "boolean"` (:25) and
- *     renders nothing otherwise (:35), so the choice that means "no actions" prints
+ *     component tests `actions != null && typeof actions !== "boolean"` (:30) and
+ *     renders nothing otherwise (:44), so the choice that means "no actions" prints
  *     nothing rather than `actions={null}`.
  *   - `contentClassName` opens on `overflow-hidden` even though the component's own
- *     default is nothing (:32): truncating the content needs it, and a snippet that
+ *     default is nothing (:41): truncating the content needs it, and a snippet that
  *     omitted the class would show a header that squashes instead of ellipsizing.
  *     Its own `emit` owns the bar, so the value still prints.
+ *   - `actionsWidth` (:22 of common/components/contentActions.ts) is the one
+ *     switch that changes what the row costs the content. `auto` is the
+ *     component's own default, so it stays unprinted and the preview behaves the
+ *     way it always did; `stable` prints one prop and buys the reflow back.
  *   - `ariaLabel` prints a prop that does very little: the root is a plain div with
- *     no role (:26-47), so most assistive tech ignores the name. It is here to be
+ *     no role (:35-58), so most assistive tech ignores the name. It is here to be
  *     compared against the actions, which must each arrive with their own.
  */
 
@@ -66,6 +70,11 @@ const ALIGN_CHOICES = options([
 const LABEL_CHOICES = options([
   { label: "None", value: "absent" },
   { label: "Agent header", value: "Agent header" },
+]);
+
+const ACTIONS_WIDTH_CHOICES = options([
+  { label: "Grows with the reveal", value: "auto" },
+  { label: "Holds the room for the widest reveal", value: "stable" },
 ]);
 
 /** The width slider is a stage lever: nothing about it belongs in the snippet. */
@@ -114,7 +123,7 @@ export const contentActionsConfig: PlaygroundConfig = {
       kind: "custom",
       prop: null,
       // The width of the box is the demo's business: `ContentActions` fills
-      // whatever it is given (flex-1 content, :32) and never sizes itself.
+      // whatever it is given (flex-1 content, :41) and never sizes itself.
       default: DEFAULT_WIDTH,
       render: ({ state, set }) =>
         createElement(WidthSlider, {
@@ -128,8 +137,8 @@ export const contentActionsConfig: PlaygroundConfig = {
       group: "layout",
       kind: "choice",
       prop: "gap",
-      // One knob, two gaps: between the regions (:30) and between the actions
-      // (:40). `md` is what the component destructures, so it stays unprinted.
+      // One knob, two gaps: between the regions (:39) and between the actions
+      // (:51). `md` is what the component destructures, so it stays unprinted.
       default: "md",
       options: options(controlSizeOptions),
     },
@@ -139,9 +148,9 @@ export const contentActionsConfig: PlaygroundConfig = {
       group: "layout",
       kind: "choice",
       prop: "align",
-      // Cross-axis only — `items-start|center|end` (:30 with the map in
-      // common/components/contentActions.ts:19-23). The horizontal split comes
-      // from flex-1 vs flex-initial (:32,:39), not from this prop.
+      // Cross-axis only — `items-start|center|end` (:39 with the map in
+      // common/components/contentActions.ts:32-36). The horizontal split comes
+      // from flex-1 vs flex-initial (:41,:50), not from this prop.
       default: "start",
       options: ALIGN_CHOICES,
     },
@@ -153,8 +162,8 @@ export const contentActionsConfig: PlaygroundConfig = {
       group: "content",
       kind: "text",
       prop: null,
-      // Children, not a prop (:10): the content region renders whatever it is
-      // given and adds nothing but `min-w-0 flex-1` (:32).
+      // Children, not a prop (:14): the content region renders whatever it is
+      // given and adds nothing but `min-w-0 flex-1` (:41).
       default: DEFAULT_TITLE,
     },
     {
@@ -171,7 +180,7 @@ export const contentActionsConfig: PlaygroundConfig = {
       group: "content",
       kind: "text",
       prop: "contentClassName",
-      // Not the component's default (:32) — the component adds no class beyond
+      // Not the component's default (:41) — the component adds no class beyond
       // `min-w-0 flex-1` — but the honest setting for a truncating title: without
       // it a long word widens the flex item instead of ellipsizing. Own emit, so it
       // still prints, and blank means the prop is absent.
@@ -190,8 +199,8 @@ export const contentActionsConfig: PlaygroundConfig = {
       kind: "custom",
       prop: "actions",
       // Three, one, six (past the edge, where `overflow-x-auto` and
-      // `[&>*]:shrink-0` at :39 take over) or none at all — and "none" prints
-      // nothing, because the region is not rendered (:25,:35) rather than
+      // `[&>*]:shrink-0` at :50 take over) or none at all — and "none" prints
+      // nothing, because the region is not rendered (:30,:44) rather than
       // rendered empty.
       default: DEFAULT_ACTIONS,
       emit: (_value, state) => (hasActions(state) ? "actions={ACTIONS}" : null),
@@ -204,16 +213,16 @@ export const contentActionsConfig: PlaygroundConfig = {
         }),
     },
     {
-      id: "reserved",
-      label: "Reserved width",
+      id: "actionsWidth",
+      label: "Actions width",
       group: "actions",
-      kind: "toggle",
-      // Not a prop of this component — `reserved` belongs to the action
-      // (:194 of ExpandableButton.tsx) — so it is a stage lever like the width
-      // slider and cannot reach the `ContentActions` tag. It does reach the
-      // snippet, through `ACTIONS`, because that row *is* the preview.
-      prop: null,
-      default: false,
+      kind: "choice",
+      prop: "actionsWidth",
+      // A prop of the row, because the number it holds is a fact about the whole
+      // set of actions and no action can compute it alone. `auto` is what the
+      // component destructures (:26), so the at-rest snippet prints neither.
+      default: "auto",
+      options: ACTIONS_WIDTH_CHOICES,
     },
     {
       id: "actionsClassName",
@@ -222,7 +231,7 @@ export const contentActionsConfig: PlaygroundConfig = {
       kind: "text",
       prop: "actionsClassName",
       // The hook for the row that already carries flex-nowrap, items-center and
-      // overflow-x-auto (:39); blank leaves those classes alone.
+      // overflow-x-auto (:50); blank leaves those classes alone.
       default: "",
       emit: (value, _state, h) => {
         const text = defined(value);
@@ -237,7 +246,7 @@ export const contentActionsConfig: PlaygroundConfig = {
       group: "root",
       kind: "choice",
       prop: "aria-label",
-      // A plain div with no role (:26-47): the name lands on an element most
+      // A plain div with no role (:35-58): the name lands on an element most
       // assistive tech will not announce. Kept on purpose, next to actions that
       // each carry a real name — the difference is the lesson.
       default: "absent",
