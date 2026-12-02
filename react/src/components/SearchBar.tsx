@@ -274,7 +274,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       type="button"
       onClick={handleClear}
       className={classNames(
-        "ml-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition",
+        "ml-1 inline-flex shrink-0 items-center justify-center rounded-full transition",
+        size === "xs" || size === "sm" ? "h-4 w-4" : "h-5 w-5",
         "focus-visible:outline-none focus-visible:ring-2",
         tokens.buttonFocusRing,
         "bg-neutral-200/80 text-neutral-500 dark:bg-neutral-700/80 dark:text-neutral-300",

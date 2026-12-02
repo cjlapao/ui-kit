@@ -26,6 +26,7 @@ import {
   type SurfaceTone,
   type SurfaceVariant,
   getFieldSizeTokens,
+  getFieldMinHeightClass,
   getFieldToneTokens,
   getGlowTokens,
   getInputVariantTokens,
@@ -40,19 +41,6 @@ import type { PickerTag } from "./Picker";
 export type TagPickerSize = ControlSize;
 export type TagPickerValidationStatus = ValidationStatus;
 export { VALIDATION_STATUSES as TAG_PICKER_VALIDATION_STATUSES };
-
-/**
- * Minimum trigger height per size. The pills are laid out with `flex-wrap`, so
- * an empty trigger would otherwise be shorter than a populated one and the
- * control would jump as the first tag lands.
- */
-const MIN_HEIGHT: Record<ControlSize, string> = {
-  xs: "min-h-7",
-  sm: "min-h-8",
-  md: "min-h-10.5",
-  lg: "min-h-12",
-  xl: "min-h-13",
-};
 
 // ── Tone tokens (mirrors Picker) ──────────────────────────────────────────────
 
@@ -892,7 +880,7 @@ const TagPicker: React.FC<TagPickerProps> = ({
         "group relative flex w-full flex-wrap items-start gap-1.5 text-left transition",
         // The trigger is a div (role=button), so pointer cursor is explicit.
         !disabled && !loading && "cursor-pointer",
-        MIN_HEIGHT[size] ?? MIN_HEIGHT.md,
+        getFieldMinHeightClass(size, 1),
         // Underline is laid out like Input's: the underline padding scale,
         // no horizontal inset, and no box ring around a borderless rule.
         isUnderline
@@ -952,7 +940,7 @@ const TagPicker: React.FC<TagPickerProps> = ({
           ).map((v) => (
             <span key={v} className="inline-flex items-center">
               <Pill
-                size="sm"
+                size={size === "xs" || size === "sm" ? "xs" : "sm"}
                 tone={
                   sessionAddedSet.has(v)
                     ? "emerald"
@@ -1007,7 +995,7 @@ const TagPicker: React.FC<TagPickerProps> = ({
                 count: value.length - tagLimit,
               })}
             >
-              <Pill size="sm" tone="neutral" variant="soft">
+              <Pill size={size === "xs" || size === "sm" ? "xs" : "sm"} tone="neutral" variant="soft">
                 +{value.length - tagLimit}
               </Pill>
             </button>
@@ -1064,7 +1052,8 @@ const TagPicker: React.FC<TagPickerProps> = ({
           }
         }}
         className={classNames(
-          "ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors",
+          "ml-auto flex shrink-0 items-center justify-center rounded transition-colors",
+          size === "xs" || size === "sm" ? "h-4 w-4" : "h-5 w-5",
           "cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-current",
           disabled && "cursor-not-allowed",
           loading && !disabled && "cursor-wait",

@@ -24,6 +24,17 @@ const field = (wrapper: ReturnType<typeof mountSelect>) =>
 const copy = (wrapper: ReturnType<typeof mountSelect>) =>
   wrapper.find("select").classes().join(" ");
 
+describe("Select shared heights", () => {
+  it.each([
+    ["xs", "py-0"], ["sm", "py-0.5"], ["md", "py-1.5"],
+    ["lg", "py-2.5"], ["xl", "py-3"],
+  ])("keeps the native value line and adjusted padding at %s", (size, padding) => {
+    const wrapper = mountSelect({ size });
+    expect(field(wrapper).split(/\s+/)).toContain(padding);
+    expect(copy(wrapper)).toContain("leading-6");
+  });
+});
+
 describe("Select", () => {
   describe("variant tokens", () => {
     it.each(INPUT_VARIANTS)("applies the %s surface and copy", (variant) => {

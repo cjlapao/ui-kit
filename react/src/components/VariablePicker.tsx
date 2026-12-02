@@ -659,7 +659,7 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
           // Pinned to the text line: the button only exists while editing or
           // a value stands, and its default control box is taller than the
           // line — the field would jump taller the moment it appears.
-          customSizeClass="h-5 w-5"
+          customSizeClass={size === "xs" || size === "sm" ? "h-4 w-4" : "h-5 w-5"}
           variant="ghost"
           color="neutral"
           srLabel={t("kit.variablepicker.clear")}

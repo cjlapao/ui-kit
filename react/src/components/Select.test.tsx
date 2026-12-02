@@ -127,6 +127,15 @@ describe("Select", () => {
   });
 
   describe("size", () => {
+    it.each([
+      ["xs", "py-0"], ["sm", "py-0.5"], ["md", "py-1.5"],
+      ["lg", "py-2.5"], ["xl", "py-3"],
+    ] as const)("fits the native 24px value into the shared %s height", (size, padding) => {
+      const { container } = render(<Select size={size} aria-label="s">{options}</Select>);
+      expect(field(container).split(/\s+/)).toContain(padding);
+      expect(screen.getByLabelText("s").className).toContain("leading-6");
+    });
+
     it("offers the whole shared control scale", () => {
       // Was a local "sm" | "md" | "lg".
       for (const size of CONTROL_SIZES) {

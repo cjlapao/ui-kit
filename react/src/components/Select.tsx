@@ -17,6 +17,7 @@ import {
   getGlowTokens,
   getFieldMinHeightClass,
   getFieldSizeTokens,
+  getSelectBoxPadding,
   getFieldToneTokens,
   getInputVariantTokens,
   resolveGlowGradient,
@@ -312,7 +313,8 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
         multiple ? "w-full" : "flex-1",
         sizeToken.text,
         // After `sizeToken.text` on purpose: it overrides that line height so
-        // the platform centres the value (see `BOXED_VALUE_LEADING`).
+        // the platform centres the value (see `BOXED_VALUE_LEADING`). The
+        // wrapper uses adjusted padding to keep the shared field height.
         !isUnderline && !multiple && BOXED_VALUE_LEADING,
         variantTokens.text,
         optionLine,
@@ -360,7 +362,7 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
         // the rule.
         isUnderline
           ? sizeToken.underlinePy
-          : classNames(sizeToken.px, sizeToken.py),
+          : classNames(sizeToken.px, multiple ? sizeToken.py : getSelectBoxPadding(size)),
         !unstyled && !hasStatus && tokens.focusBorder,
         // A ring around a borderless underline reads as a stray box.
         !unstyled && !isUnderline && !hasStatus && tokens.focusRing,

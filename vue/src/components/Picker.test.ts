@@ -13,6 +13,11 @@ const ITEMS = [
 ];
 
 describe("Picker", () => {
+  it.each([["sm", "py-1.5"], ["md", "py-2"]])("uses shared field padding at %s", (size, padding) => {
+    const wrapper = mount(Picker, { props: { items: ITEMS, size } });
+    expect(wrapper.get("button").classes()).toContain(padding);
+  });
+
   afterEach(() => {
     document.body.innerHTML = "";
   });

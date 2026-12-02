@@ -352,6 +352,11 @@ describe("VariablePicker (one value)", () => {
 });
 
 describe("VariablePicker (field family)", () => {
+  it.each(["xs", "sm"] as const)("keeps the clear action within the %s field line", (size) => {
+    render(<VariablePicker groups={GROUPS} size={size} value="text" />);
+    expect(screen.getByRole("button", { name: "Clear" }).className).toContain("h-4 w-4");
+  });
+
   it("uses the same ghost surface as Picker and still opens its variables", () => {
     const picker = render(<Picker items={[]} variant="ghost" tone="blue" />);
     const pickerClasses = picker.getByRole("button").className;

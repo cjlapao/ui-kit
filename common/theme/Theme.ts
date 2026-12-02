@@ -986,7 +986,7 @@ export const FIELD_SIZE_STYLES: Record<ControlSize, FieldSizeTokens> = {
     underlinePy: "pt-1.5 pb-2.5",
     text: "text-xs",
     icon: "xs",
-    button: "h-5 w-5",
+    button: "h-4 w-4",
   },
   md: {
     px: "px-3",
@@ -1016,6 +1016,18 @@ export const FIELD_SIZE_STYLES: Record<ControlSize, FieldSizeTokens> = {
 
 export const getFieldSizeTokens = (size: ControlSize): FieldSizeTokens =>
   FIELD_SIZE_STYLES[size] ?? FIELD_SIZE_STYLES.md;
+
+/** Vertical inset for a native single select's 24px value line. */
+const SELECT_BOX_PADDING: Record<ControlSize, string> = {
+  xs: "py-0",
+  sm: "py-0.5",
+  md: "py-1.5",
+  lg: "py-2.5",
+  xl: "py-3",
+};
+
+export const getSelectBoxPadding = (size: ControlSize): string =>
+  SELECT_BOX_PADDING[size] ?? SELECT_BOX_PADDING.md;
 
 /**
  * Floor heights for a field trigger that reserves N text lines, so controls

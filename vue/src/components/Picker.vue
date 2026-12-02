@@ -454,7 +454,7 @@ const resolvedSearchPlaceholder = computed(
 // ── Size tokens ───────────────────────────────────────────────────────────
 
 const sm = computed(() => props.size === "sm");
-const triggerPadding = computed(() => (sm.value ? "px-2 py-1" : "px-3 py-2.5"));
+const triggerPadding = computed(() => (sm.value ? "px-2.5 py-1.5" : "px-3 py-2"));
 const triggerText = computed(() => (sm.value ? "text-xs" : "text-sm"));
 const triggerGap = computed(() => (sm.value ? "gap-1.5" : "gap-3"));
 const triggerRadius = "rounded-lg";

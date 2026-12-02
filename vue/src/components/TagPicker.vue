@@ -524,7 +524,7 @@ const handleOptionClick = (item: TagPickerItem) => {
 
 const triggerClass = computed(() =>
   classNames(
-    "flex w-full min-h-10.5 flex-wrap items-start gap-1.5 rounded-lg border px-3 py-2 text-left transition-colors",
+    "flex w-full min-h-[38px] flex-wrap items-start gap-1.5 rounded-lg border px-3 py-2 text-left transition-colors",
     "bg-white dark:bg-neutral-900",
     open.value
       ? colorTokens.value.triggerOpen

@@ -3,6 +3,7 @@ import type { VNode } from "vue";
 import {
   TRUE_COLORS,
   getInputVariantTokens,
+  getSelectBoxPadding,
   stripBorderColor,
 } from "../theme/Theme";
 import { VALIDATION_STATUSES } from "../theme/Theme";
@@ -90,8 +91,8 @@ const SIZE_STYLES: Record<
  * (16–24px) the line box is shorter than that region, so the value sat 2.5px
  * high at `md` and 4px high at `xs`/`sm` (measured against the box centre;
  * an `Input` beside it sat dead-centre). Forcing the line box to the region's
- * height makes the platform centre the value in every size, and the control's
- * height is unchanged because the region — not the line box — drives it.
+ * height makes the platform centre the value in every size. The surrounding
+ * padding is reduced separately so the whole field follows the shared scale.
  *
  * Skipped for `underline` (the value intentionally sits clear of the rule,
  * not centred in a box) and `multiple` (a list, not a single value).
@@ -230,7 +231,7 @@ const fieldClass = computed(() =>
     // and gains a little extra below, so the text is not sitting on the rule.
     isUnderline.value
       ? sizeToken.value.underlinePy
-      : classNames(sizeToken.value.px, sizeToken.value.py),
+      : classNames(sizeToken.value.px, props.multiple ? sizeToken.value.py : getSelectBoxPadding(props.size)),
     !props.unstyled && !hasStatus.value && tokens.value.focusBorder,
     // A ring around a borderless underline reads as a stray box.
     !props.unstyled &&
