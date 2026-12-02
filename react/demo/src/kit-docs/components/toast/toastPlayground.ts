@@ -64,6 +64,23 @@ const WIDTH_OPTIONS: { label: string; value: string }[] = [
   { label: "Fill the corner (92vw, ≤34rem)", value: "min(92vw, 34rem)" },
 ];
 
+/**
+ * Ceilings for a content-sized deck — the other half of the geometry axis.
+ *
+ * `Width` fixes the column; `Max width` lets the column shrink to the copy and
+ * only stops it here. The two work together rather than against each other:
+ * once a ceiling is set, `Width` reads as the floor, so "18.75rem … 30rem" is
+ * one band. `none` is the component's own behaviour — a fixed column — and is
+ * what the deck opens on, so the Code view prints no ceiling until the reader
+ * asks for one.
+ */
+const MAX_WIDTH_OPTIONS: { label: string; value: string }[] = [
+  { label: "None (fixed column)", value: "none" },
+  { label: "24rem", value: "24rem" },
+  { label: "30rem", value: "30rem" },
+  { label: "92vw, ≤34rem", value: "min(92vw, 34rem)" },
+];
+
 /** The progress the playground raises a card with, 0..100. */
 export const PLAYGROUND_PROGRESS = 62;
 
@@ -130,6 +147,18 @@ export const toastConfig: PlaygroundConfig = {
       // `18.75rem` is the kit's own default, so the Code view prints nothing
       // here until the reader widens the column.
       default: "18.75rem",
+      control: "select",
+      set: VIEWPORT_SET,
+    },
+    {
+      kind: "choice",
+      id: "maxWidth",
+      label: "Max width",
+      group: "core",
+      options: MAX_WIDTH_OPTIONS,
+      // A fixed column is the component's own behaviour: `none` prints nothing,
+      // and the snippet grows its ceiling line only when the reader sets one.
+      default: "none",
       control: "select",
       set: VIEWPORT_SET,
     },

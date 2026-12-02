@@ -29,8 +29,12 @@ import {
 } from "../../theme/Theme";
 
 export interface ToastBreakpoints {
-  /** e.g. `{ "479px": { width: "90vw" } }` — PrimeVue parity. */
-  [breakpoint: string]: { width?: string };
+  /**
+   * e.g. `{ "479px": { width: "90vw" } }` — PrimeVue parity. `width` pins the
+   * column there; `maxWidth` only caps it, which is what a phone usually wants
+   * from a content-sized deck.
+   */
+  [breakpoint: string]: { width?: string; maxWidth?: string };
 }
 
 export interface ToastViewportProps {
@@ -48,8 +52,24 @@ export interface ToastViewportProps {
   gap?: number;
   /** How many newest toasts stay visible. @default 3 */
   limit?: number;
-  /** Viewport width. @default "18.75rem" (PrimeVue's 300px) */
+  /**
+   * The column the cards fill — every card is `width: 100%` of it.
+   *
+   * @default "18.75rem" (PrimeVue's 300px) when `maxWidth` is absent. With
+   * `maxWidth` set the column sizes to its content instead, and this becomes
+   * the *floor* with no default of its own: pass it only when a card narrower
+   * than the copy needs is a card you do not want.
+   */
   width?: string;
+  /**
+   * Ceiling for a content-sized column. Its presence is the switch: without it
+   * the deck is the fixed `width` column it has always been, with it the
+   * column becomes the widest card's natural width, never past this.
+   *
+   * Any CSS length works (`"30rem"`, `"min(92vw, 34rem)"`) — the clamp is
+   * CSS's `max-width`, so nothing here has to parse it.
+   */
+  maxWidth?: string;
   /** @default 2000 — above Modal's 1600. */
   zIndex?: number;
   /**
@@ -134,6 +154,39 @@ const deriveStack = (
   };
 };
 
+/**
+ * Pure geometry: the column a content-sized viewport takes — the widest card
+ * still on screen, or `null` when nothing has reported a width yet.
+ *
+ * "Still on screen" includes a *removing* card. The deck's own precedent is that
+ * a card mid-exit keeps the geometry it had when it started leaving
+ * (`deriveStack` freezes its offset the same way), and a card that is
+ * `width: 100%` of the column has to be paid for or it squeezes its own copy
+ * while it flies away — re-wrapping mid-flight is precisely what the exit rules
+ * are written to prevent. The registry prunes it with the message, so holding
+ * it costs nothing past the exit window.
+ *
+ * A card hidden by `limit` counts too: it is only waiting its turn at the
+ * corner, and a column that widens the moment it surfaces is worse than one
+ * already wide enough for it.
+ *
+ * The ceiling stays out of here on purpose. `maxWidth` is a CSS length
+ * (`"30rem"`, `"min(92vw, 34rem)"`), so clamping it in JS would mean parsing
+ * what `max-width` already understands.
+ */
+export const deriveColumnWidth = (
+  messages: readonly ToastMessage[],
+  widths: ReadonlyMap<number, number>,
+): number | null => {
+  let widest: number | null = null;
+  for (const m of messages) {
+    const width = widths.get(m.id);
+    if (width === undefined || width <= 0) continue;
+    if (widest === null || width > widest) widest = width;
+  }
+  return widest;
+};
+
 let instanceSeq = 1;
 
 /**
@@ -153,7 +206,8 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
   mode = DEFAULT_TOAST_MODE,
   gap = DEFAULT_TOAST_GAP_PX,
   limit = DEFAULT_TOAST_LIMIT,
-  width = TOAST_DEFAULT_WIDTH,
+  width,
+  maxWidth,
   zIndex = DEFAULT_TOAST_Z_INDEX,
   breakpoints,
   onClose,
@@ -172,28 +226,47 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
 
   // ── height registry ────────────────────────────────────────────────────
   const [heights, setHeights] = useState<Map<number, number>>(() => new Map());
-  const onMeasure = useCallback((id: number, height: number) => {
-    setHeights((prev) => {
-      if (prev.get(id) === height) return prev;
-      const next = new Map(prev);
-      next.set(id, height);
-      return next;
-    });
-  }, []);
+  // The same bookkeeping for the widths a content-sized column is sized from —
+  // only ever filled when `maxWidth` asks the cards to report one.
+  const [widths, setWidths] = useState<Map<number, number>>(() => new Map());
+  const fitContent = maxWidth !== undefined;
+  const onMeasure = useCallback(
+    (id: number, height: number, width: number) => {
+      if (height > 0) {
+        setHeights((prev) => {
+          if (prev.get(id) === height) return prev;
+          const next = new Map(prev);
+          next.set(id, height);
+          return next;
+        });
+      }
+      if (width > 0) {
+        setWidths((prev) => {
+          if (prev.get(id) === width) return prev;
+          const next = new Map(prev);
+          next.set(id, width);
+          return next;
+        });
+      }
+    },
+    [],
+  );
 
   // Prune heights of messages that left the store (after their exit window).
   const idsKey = slice.map((m) => m.id).join(",");
   useEffect(() => {
-    setHeights((prev) => {
-      const keep = new Set(idsKey ? idsKey.split(",").map(Number) : []);
+    const keep = new Set(idsKey ? idsKey.split(",").map(Number) : []);
+    const prune = (prev: Map<number, number>) => {
       let changed = false;
       const next = new Map<number, number>();
-      prev.forEach((h, id) => {
-        if (keep.has(id)) next.set(id, h);
+      prev.forEach((value, id) => {
+        if (keep.has(id)) next.set(id, value);
         else changed = true;
       });
       return changed ? next : prev;
-    });
+    };
+    setHeights(prune);
+    setWidths(prune);
   }, [idsKey]);
 
   const derived = useMemo(
@@ -259,7 +332,12 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
     for (const [breakpoint, rules] of Object.entries(breakpoints)) {
       const decls = Object.entries(rules)
         .filter((v): v is [string, string] => v[1] !== undefined)
-        .map(([prop, value]) => `${prop}: ${value} !important;`)
+        // The rules are named the way props are (`maxWidth`), the stylesheet
+        // wants them the way CSS is (`max-width`).
+        .map(
+          ([prop, value]) =>
+            `${prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${value} !important;`,
+        )
         .join(" ");
       if (decls) {
         css += `@media screen and (max-width: ${breakpoint}) { ${selector} { ${decls} } }`;
@@ -285,8 +363,18 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
   if (!portalEl) return null;
 
   const raiseFactor = position.startsWith("bottom") ? -1 : 1;
+  // Fixed column, or the widest card's own width clamped by CSS: `maxWidth`
+  // is only ever a ceiling, `width` only ever a floor, and neither is parsed
+  // here, so both stay free to be any CSS length the caller wrote.
+  const columnWidth = fitContent ? deriveColumnWidth(slice, widths) : null;
   const containerStyle: CSSProperties = {
-    width,
+    ...(fitContent
+      ? {
+          width: columnWidth === null ? undefined : `${columnWidth}px`,
+          minWidth: width,
+          maxWidth,
+        }
+      : { width: width ?? TOAST_DEFAULT_WIDTH }),
     zIndex,
     ...style,
     ["--kt-gap" as string]: `${gap}px`,
@@ -307,6 +395,7 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
         visible={entry.visible}
         expanded={expanded}
         orderIndex={slice.indexOf(m)}
+        measureContentWidth={fitContent}
         onMeasure={onMeasure}
         onClose={(id) => store.close(id, "close")}
         onSwipeCommit={(id) => store.close(id, "swipe")}

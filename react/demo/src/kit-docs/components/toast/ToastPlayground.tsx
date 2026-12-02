@@ -8,6 +8,7 @@ import {
   type AlertIntent,
   type AlertVariant,
   type ControlSize,
+  TOAST_DEFAULT_WIDTH,
   type ToastMode,
   type ToastPosition,
   type TrueColor,
@@ -116,6 +117,17 @@ const Controls: React.FC = () => {
     }
   };
 
+  // What the column actually is, in the words the reader set the controls with:
+  // a fixed measure, or a band the copy sits inside. Matches what the Code view
+  // prints, which is the point of the playground.
+  const ceiling = state.maxWidth === "none" ? null : (state.maxWidth as string);
+  const column =
+    ceiling === null
+      ? `a ${state.width as string} column`
+      : state.width === TOAST_DEFAULT_WIDTH
+        ? `a column sized to the copy, up to ${ceiling}`
+        : `a column sized to the copy between ${state.width as string} and ${ceiling}`;
+
   return (
     <>
       <ToastDemoContext.Provider value={{ fire, livePosition, liveMode }}>
@@ -127,12 +139,14 @@ const Controls: React.FC = () => {
           hint={
             <p className="text-xs opacity-70">
               The toast lands in <strong>{livePosition}</strong> as{" "}
-              <strong>{liveMode}</strong> at <strong>{state.width as string}</strong>{" "}
-              — pick a new corner, then raise again. Fire a few to watch the deck
-              stack; hover it to fan out. Width is the deck&apos;s column only: it
+              <strong>{liveMode}</strong> in <strong>{column}</strong> — pick a
+              new corner, then raise again. Fire a few to watch the deck stack;
+              hover it to fan out. Width is the deck&apos;s column only: it
               changes no type and no height, which is what <strong>Size</strong>{" "}
-              is for. Switch the stage to Code to read the{" "}
-              <code>toast.show</code> call these settings make.
+              is for. With a ceiling set, shorten the <strong>Detail</strong> and
+              watch the column shrink with it — and the widest card in the deck
+              decides the width for all of them. Switch the stage to Code to read
+              the <code>toast.show</code> call these settings make.
             </p>
           }
         />
@@ -140,13 +154,26 @@ const Controls: React.FC = () => {
       {/*
         Outside the panel on purpose: the deck survives the switch to the Code
         view, because it was never part of the stage.
+
+        The two halves of the geometry axis are handed over the way the Code view
+        prints them: a `width` the reader never moved is the kit's own default and
+        prints no line, so the preview must not smuggle it in as a floor either —
+        that would hold a two-word toast at 300px while the snippet claims the
+        deck is content-sized.
       */}
       <ToastViewport
         key={`vp-${retargetKey}-${livePosition}`}
         group={liveGroup ? TOAST_PLAYGROUND_GROUP : undefined}
         position={livePosition}
         mode={liveMode}
-        width={state.width as string}
+        width={
+          state.width === TOAST_DEFAULT_WIDTH
+            ? undefined
+            : (state.width as string)
+        }
+        maxWidth={
+          state.maxWidth === "none" ? undefined : (state.maxWidth as string)
+        }
       />
     </>
   );

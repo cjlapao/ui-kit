@@ -186,7 +186,13 @@ export const TOAST_VIEWPORT_PROPS: PropDoc[] = [
     type: "string",
     default: '"18.75rem"',
     description:
-      "The column the cards fill — every card is width:100% of it, so this is the lever for long details.",
+      "The column the cards fill — every card is width:100% of it, so this is the lever for long details. With maxWidth set it becomes the floor instead, with no default of its own.",
+  },
+  {
+    name: "maxWidth",
+    type: "string",
+    description:
+      "The ceiling that makes the deck content-sized: the column becomes the widest card&rsquo;s natural width, never past this. Any CSS length — the clamp is CSS&rsquo;s max-width, so min(92vw, 34rem) is as valid as 30rem.",
   },
   {
     name: "zIndex",
@@ -198,7 +204,7 @@ export const TOAST_VIEWPORT_PROPS: PropDoc[] = [
     name: "breakpoints",
     type: "ToastBreakpoints",
     description:
-      "Responsive widths, PrimeVue parity: a style element scoped to this viewport is injected with the media queries.",
+      "Responsive widths, PrimeVue parity: a style element scoped to this viewport is injected with the media queries. Each rule may pin the column (width) or cap a content-sized one (maxWidth).",
   },
   {
     name: "onClose",
