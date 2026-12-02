@@ -20,7 +20,7 @@ const STACK_BELOW_DEFAULT = 480;
  * The public two-pane inspector: the consumer's content on the left inside a
  * Panel (body), a docked inspector on the right built on the kit's shared
  * `InspectorDock` — pinned eyebrow header with optional extra actions and the
- * center/close cluster, one edge-to-edge scroll body for `inspectorContent`,
+ * center/close cluster, one padded scroll body for `inspectorContent`,
  * and a pinned footer for `inspectorActions`. The split animates like the
  * built-in hosts (240 ms column + gap, aside 0fr→1fr reveal), stacks below a
  * width threshold, and the dock is pointer- and keyboard-resizable.
@@ -81,8 +81,8 @@ export interface InspectorProps {
   /** Pinned footer below the inspector scroll body; rendered only when given. */
   inspectorActions?: ReactNode;
   /**
-   * Inset of the pinned header and footer, and the body's vertical padding —
-   * the body content itself stays flush with the panel edges, left and right.
+   * Inset of the pinned header, the footer and the scroll body's content —
+   * every chrome edge shares one line.
    * @default "sm"
    */
   inspectorPadding?: SurfacePadding;

@@ -82,7 +82,7 @@ const StageBody: React.FC<PlaygroundPreviewProps> = ({ state }) => {
         disabled={state.disabled === true}
         inspectorContent={
           selected && (
-            <div className="space-y-2 px-4 py-3 text-sm">
+            <div className="space-y-2 text-sm">
               <p className="text-base font-semibold">{selected.customer}</p>
               <p className="text-xs text-neutral-500">
                 <span className={STATUS_TONE[selected.status]}>{selected.status}</span> ·{" "}
@@ -192,8 +192,8 @@ export const InspectorPlayground: React.FC = () => {
           close each opt in; the close button rides on <code>onClose</code>.
           The footer is pinned below the scroll, outside it, only when{" "}
           <code>inspectorActions</code> is given. <code>inspectorPadding</code>{" "}
-          insets the header, footer and the body&rsquo;s vertical edge — the
-          body content stays flush left and right.
+          insets the header, the footer and the scroll body&rsquo;s content —
+          one inset, one shared edge at every breakpoint.
           <br />
           {state.fullHeight === true ? (
             <>

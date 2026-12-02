@@ -1,7 +1,7 @@
-/* The unified inspector dock: pinned header, one flush scroll body, pinned
-   footer. Geometry and insets live here — the shell sets the two inset
-   variables inline from the exposed surface padding scale, so no host needs
-   to reproduce utility classes for the chrome. */
+/* The unified inspector dock: pinned header, one scroll body on the shared
+   inset, pinned footer. Geometry and insets live here — the shell sets the
+   two inset variables inline from the exposed surface padding scale, so no
+   host needs to reproduce utility classes for the chrome. */
 .cj-inspector-dock__header {
   flex: 0 0 auto;
   display: flex;
@@ -27,8 +27,8 @@
   align-items: center;
   gap: 4px;
 }
-/* One scroller owns the whole body; its content is flush with the panel's
-   left and right edges — only the vertical inset of the padding scale shows. */
+/* One scroller owns the whole body; its content carries the same inset as the
+   header and footer, at every breakpoint — chrome and content share one edge. */
 .cj-inspector-dock__body {
   flex: 1 1 auto;
   min-height: 0;
@@ -37,7 +37,7 @@
   /* flow-root keeps the first/last child margins inside the inset instead of
      collapsing them through the scroller at the panel edges. */
   display: flow-root;
-  padding: 0 0 var(--cj-inspector-dock-inset, 16px);
+  padding: 0 var(--cj-inspector-dock-inset, 16px) var(--cj-inspector-dock-inset, 16px);
 }
 .cj-inspector-dock__footer {
   flex: 0 0 auto;
@@ -56,6 +56,8 @@
     padding-right: var(--cj-inspector-dock-inset-sm, 20px);
   }
   .cj-inspector-dock__content {
+    padding-left: var(--cj-inspector-dock-inset-sm, 20px);
+    padding-right: var(--cj-inspector-dock-inset-sm, 20px);
     padding-bottom: var(--cj-inspector-dock-inset-sm, 20px);
   }
   .cj-inspector-dock__footer {

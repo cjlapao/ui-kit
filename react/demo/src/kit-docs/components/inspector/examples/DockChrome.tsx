@@ -34,10 +34,10 @@ export default function DockChrome() {
           </Button>
         }
         inspectorContent={
-          <div className="space-y-2 px-4 py-3 text-sm">
+          <div className="space-y-2 text-sm">
             <p>
-              The header keeps the <code>md</code> inset while the body runs
-              edge-to-edge; the footer below the scroll is pinned.
+              Header, body and footer share the <code>md</code> inset — one
+              edge; the footer below the scroll is pinned.
             </p>
             <p className="text-neutral-500">
               Center pressed {centered} × — the component just calls back, the

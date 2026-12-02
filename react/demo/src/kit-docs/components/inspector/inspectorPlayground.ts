@@ -289,7 +289,7 @@ export const inspectorConfig: PlaygroundConfig = {
       source: (state) =>
         state.longDetails === true
           ? `selected && (
-  <div className="space-y-2 px-4 py-3 text-sm">
+  <div className="space-y-2 text-sm">
     <p className="text-base font-semibold">{selected.customer}</p>
     {selected.items.map((item) => (
       <p key={item.name} className="flex justify-between gap-3 text-xs">
@@ -301,7 +301,7 @@ export const inspectorConfig: PlaygroundConfig = {
   </div>
 )`
           : `selected && (
-  <div className="px-4 py-3 text-sm">
+  <div className="text-sm">
     <p className="text-base font-semibold">{selected.customer}</p>
     <p className="mt-2 text-xs text-neutral-500">{selected.status} · {selected.total}</p>
   </div>

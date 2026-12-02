@@ -136,8 +136,8 @@ export const INSPECTOR_PROPS: PropDoc[] = [
     default: "— absent",
     description: (
       <>
-        The dock&rsquo;s scrollable body — edge-to-edge, flush left and right
-        inside one <C>ScrollArea</C> (<C>InspectorDock.tsx:157-166</C>).
+        The dock&rsquo;s scrollable body — padded with the same inset as the
+        chrome, inside one <C>ScrollArea</C> (<C>InspectorDock.tsx:157-166</C>).
       </>
     ),
   },
@@ -207,10 +207,9 @@ export const INSPECTOR_PROPS: PropDoc[] = [
     default: '"sm"',
     description: (
       <>
-        Inset of the pinned header and footer, and the body&rsquo;s vertical
-        padding — the body content stays flush with the panel edges, left and
-        right (the <C>--cj-inspector-dock-inset</C> pair,{" "}
-        <C>InspectorDock.tsx:119-123</C>).
+        Inset of the pinned header, the footer and the scroll body&rsquo;s
+        content — one inset, one shared edge at every breakpoint (the{" "}
+        <C>--cj-inspector-dock-inset</C> pair, <C>InspectorDock.tsx:119-123</C>).
       </>
     ),
   },
@@ -287,7 +286,7 @@ export default function InspectorPage() {
     <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
       <PageHeader
         name="Inspector"
-        description="The detail-pane split the kit's own components use: your content on the left, a docked inspector on the right — the pinned eyebrow header, the edge-to-edge scroll body, the pinned footer, the 16 px gap, the reveal animation and the resizable handle. You bring both contents and the selection state; the chrome, the layout and the resize logic live here once."
+        description="The detail-pane split the kit's own components use: your content on the left, a docked inspector on the right — the pinned eyebrow header, the inset-padded scroll body, the pinned footer, the 16 px gap, the reveal animation and the resizable handle. You bring both contents and the selection state; the chrome, the layout and the resize logic live here once."
       />
 
       <InspectorPlayground />
@@ -307,7 +306,7 @@ export default function InspectorPage() {
 
         <ExampleCard
           title="Dock chrome"
-          description="Header extras before the center/close cluster, the md inset on the header and footer while the body runs edge-to-edge, and the footer pinned below the scroll."
+          description="Header extras before the center/close cluster, one md inset shared by header, body and footer, and the footer pinned below the scroll."
           code={dockChromeCode}
         >
           <DockChrome />

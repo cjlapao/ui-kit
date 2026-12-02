@@ -22,7 +22,7 @@ export default function ResizableStacking() {
           onInspectorWidthChange={setWidth}
           stackBelow={520}
           inspectorContent={
-            <div className="space-y-2 px-4 py-3 text-sm">
+            <div className="space-y-2 text-sm">
               <p>
                 Drag the handle (or focus it and use the arrow keys): the dock
                 clamps between 220 and 420 px and reports each change.

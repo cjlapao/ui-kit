@@ -23,9 +23,9 @@ const INSET_BUMP_PX: Record<SurfacePadding, number> = {
  * The inspector shell shared by every docked inspector in the kit —
  * NetworkGraph, DiagramFlow, AgentMap and KnowledgeExplorer's memory detail.
  * One `Panel` with a pinned header (eyebrow title, optional extra actions,
- * the center/close cluster), a single edge-to-edge `ScrollArea` body whose
- * content is flush with the panel edges, and a pinned footer that never
- * scrolls away. Hosts own only the content; the chrome lives here once.
+ * the center/close cluster), a single `ScrollArea` body padded with the same
+ * inset as the chrome, and a pinned footer that never scrolls away. Hosts
+ * own only the content; the chrome lives here once.
  */
 export interface InspectorDockProps {
   /** Eyebrow label pinned at the top-left of the header. */
@@ -51,8 +51,8 @@ export interface InspectorDockProps {
   /** Pinned footer below the scroll area, kept free of `padding`-inset content; rendered only when given. */
   actions?: ReactNode;
   /**
-   * Inset of the pinned header and footer, and the body's vertical padding —
-   * the body content itself stays flush with the panel edges, left and right.
+   * Inset of the pinned header, the footer and the scroll body's content —
+   * every chrome edge shares one line.
    * @default "sm"
    */
   padding?: SurfacePadding;
