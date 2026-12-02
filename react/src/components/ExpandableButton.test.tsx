@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import ExpandableButton from "./ExpandableButton";
+import ContentActions from "./ContentActions";
 
 // Mock the IconContext so useIconRenderer doesn't throw (mirrors IconButton.test)
 vi.mock("../contexts/IconContext", () => ({
@@ -613,153 +614,255 @@ describe("ExpandableButton — hover stability", () => {
 });
 
 /**
- * `reserved` holds the expanded width by laying an invisible, always-open copy
- * of the control in the same grid cell as the real one. Everything below is a
- * claim about that pair: the donor exists and contributes geometry only, the
- * real control is the single thing the a11y tree and the pointer see, and the
- * lane is now the hover target — because a label that collapses while the
- * cursor is still standing in the space it opened into is a bug, not a feature.
+ * `ContentActions actionsWidth="stable"` holds the row at `Σ resting widths +
+ * the widest single reveal`, so a title or description beside the row stops
+ * changing its line count under the cursor. Two things make that work, and both
+ * live on the control: a pinned pair of renders that prices one reveal honestly
+ * (only the real render knows the font, the label gap and the caller's own
+ * classes, and only a *pinned* render is not caught mid-animation), and a single
+ * slot that lets one action reveal at a time — the pool is spent, not stacked, so
+ * two labels out at once is the row growing past its own box.
  */
-describe("ExpandableButton — reserved width", () => {
-  const cell = (container: HTMLElement) =>
-    container.querySelector(".eb-reserved") as HTMLElement;
-  const donorBox = (container: HTMLElement) =>
-    container.querySelector(".eb-reserved-ghost") as HTMLElement;
-  const donor = (container: HTMLElement) =>
-    donorBox(container).querySelector("button") as HTMLButtonElement;
-  const control = (container: HTMLElement) =>
-    Array.from(container.querySelectorAll("button")).find(
-      (node) => !node.closest(".eb-reserved-ghost"),
+describe("ExpandableButton — in a stable actions row", () => {
+  const row = (container: HTMLElement) =>
+    container.querySelector('[data-slot="content-actions-actions"]') as HTMLElement;
+  const pool = (container: HTMLElement) =>
+    row(container).style.getPropertyValue("--ca-pool");
+  const opened = (container: HTMLElement) =>
+    row(container).style.getPropertyValue("--ca-open");
+  const measure = (cell: Element) =>
+    (cell.querySelector(".eb-action") ?? cell).querySelector(".eb-measure") as HTMLElement;
+  // The two pinned boxes, in the order the component writes them: closed, then
+  // open. Their widths are the whole arithmetic, and neither is the live control.
+  const donorBoxes = (cell: Element) =>
+    Array.from(
+      (cell.querySelector(".eb-action") ?? cell).querySelectorAll(".eb-measure-inner"),
+    ) as HTMLElement[];
+  const donorOf = (cell: Element) =>
+    donorBoxes(cell).map((box) => box.querySelector("button") as HTMLButtonElement);
+  const controlOf = (cell: Element) =>
+    Array.from(cell.querySelectorAll("button")).find(
+      (node) => !node.closest(".eb-measure"),
     ) as HTMLButtonElement;
+  const cells = (container: HTMLElement) =>
+    Array.from(row(container).children) as HTMLElement[];
 
-  it("renders exactly what it rendered before when reserved is off", () => {
-    const { container } = render(<ExpandableButton icon="Edit" label="Edit agent" />);
+  // The measurement is a ResizeObserver contract, so the tests hold the observer
+  // and fire it themselves: mount measures once synchronously, everything after
+  // that — a font swap, a renamed label — arrives through the callback.
+  const observers: Array<{ fire: () => void }> = [];
+  class FakeResizeObserver {
+    private callback: () => void;
+    constructor(callback: () => void) {
+      this.callback = callback;
+      observers.push({ fire: () => this.callback() });
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  const stubWidth = (node: Element | null, width: number) => {
+    Object.defineProperty(node, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({ width }),
+    });
+  };
+  /** Pin closed width, open width per action — what the two donor boxes cost. */
+  const reportWidths = (container: HTMLElement, pairs: Array<[number, number]>) => {
+    cells(container).forEach((cell, index) => {
+      const pair = pairs[index];
+      if (!pair) return;
+      const [closed, open] = donorBoxes(cell);
+      stubWidth(closed, pair[0]);
+      stubWidth(open, pair[1]);
+    });
+    act(() => observers.forEach((observer) => observer.fire()));
+  };
 
-    expect(container.querySelector(".eb-reserved")).toBeNull();
-    expect(container.querySelector(".eb-reserved-ghost")).toBeNull();
-    expect(container.querySelectorAll("button")).toHaveLength(1);
+  beforeEach(() => {
+    observers.length = 0;
   });
 
-  it("donates the width with a copy that is geometry, not a second control", () => {
+  const stable = (actions: React.ReactNode) =>
+    render(<ContentActions actionsWidth="stable" actions={actions}><h3>Brainstormer</h3></ContentActions>);
+
+  it("renders exactly what it rendered before outside a stable row", () => {
+    const { container } = render(<ExpandableButton icon="Edit" label="Edit agent" />);
+
+    expect(container.querySelector(".eb-action")).toBeNull();
+    expect(container.querySelector(".eb-measure")).toBeNull();
+    expect(container.querySelectorAll("button")).toHaveLength(1);
+    // Nothing priced it, so nothing tells its label how far to go: the track keeps
+    // `0fr → 1fr` and opens to its own natural width, as it always did.
+    const control = container.querySelector("button") as HTMLButtonElement;
+    expect(control.style.getPropertyValue("--_eb-cols-open")).toBe("");
+    expect(control.style.getPropertyValue("--_eb-cols-closed")).toBe("");
+  });
+
+  it("prices one reveal from its own render, and the row holds the widest", () => {
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    const { container } = stable(<>
+      <ExpandableButton icon="Edit" label="Edit agent" />
+      <ExpandableButton icon="Trash" label="Delete" />
+    </>);
+
+    // Nothing measured yet: the pool is 0 rather than a guess.
+    expect(pool(container)).toBe("0px");
+
+    // Pinned closed at 36 and open at 128 is a 92px reveal, and 36 → 74 a 38px
+    // one; the row holds 92, which is one label's room — not the two of them, and
+    // not what the icons cost.
+    reportWidths(container, [[36, 128], [36, 74]]);
+    expect(pool(container)).toBe("92px");
+
+    // A longer label arrives (a different locale, a renamed action): the row
+    // re-prices itself rather than clipping the reveal.
+    reportWidths(container, [[36, 200], [36, 74]]);
+    expect(pool(container)).toBe("164px");
+    vi.unstubAllGlobals();
+  });
+
+  it("prices the reveal once, and lets the reveal itself change nothing", () => {
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    const { container } = stable(<ExpandableButton icon="Edit" label="Edit agent" />);
+    reportWidths(container, [[36, 128]]);
+    expect(pool(container)).toBe("92px");
+
+    // The control's own box is the thing a reveal moves, so it is not in the
+    // arithmetic. Read mid-spring it reports a fraction of the reveal: that is the
+    // bug the browser run caught — a 92px reveal priced itself at 11px halfway
+    // through and 0 once the label was fully out, the pool dropped to the next
+    // action's price, and the row grew by a whole label while its padding gave
+    // back nothing. Whatever the control is doing, the pool holds.
+    stubWidth(controlOf(cells(container)[0]), 128);
+    act(() => observers.forEach((observer) => observer.fire()));
+    expect(pool(container)).toBe("92px");
+    expect(opened(container)).toBe("0px");
+
+    // The control is priced with the number the row gives back, both ends of the
+    // trip. `1fr` is the label's own width, which the row has never seen, and a
+    // width the row has not seen is a width it cannot give back: the browser
+    // caught the padding and the track 11px apart at the top of the arc, because
+    // the padding overshot and the track — stopped dead by its content's natural
+    // width — could not. One number on both sides, and the row holds still.
+    const control = controlOf(cells(container)[0]);
+    expect(control.style.getPropertyValue("--_eb-cols-closed")).toBe("0px");
+    expect(control.style.getPropertyValue("--_eb-cols-open")).toBe("92px");
+    // Priced renders are priced too, so the pair measures what the control does.
+    for (const donor of donorOf(cells(container)[0])) {
+      expect(donor.style.getPropertyValue("--_eb-cols-open")).toBe("92px");
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it("renders the measuring copy as geometry, not as a second control", () => {
     const onClick = vi.fn();
-    const { container } = render(
+    const { container } = stable(
       <ExpandableButton
-        reserved
         id="edit-agent"
         data-testid="edit"
+        title="Edit the agent"
         icon="Edit"
         label="Edit agent"
         onClick={onClick}
       />,
     );
+    const cell = cells(container)[0];
+    const [closed, open] = donorOf(cell);
 
-    expect(container.querySelectorAll("button")).toHaveLength(2);
-    // Pinned open by data-expanded — the one branch of the open selector list
-    // that is not gated on :disabled, so the donor is open in every state.
-    expect(donor(container)).toHaveAttribute("data-expanded", "true");
-    // No hover switches, so no hitbox and no chance of it racing the control.
-    expect(donor(container)).toHaveAttribute("data-expand-hover", "false");
-    expect(donor(container).querySelector(".eb-hitbox")).toBeNull();
-    // None of the consumer's DOM identity: no duplicate id, no stolen test id,
-    // no handler waiting to be pressed by a stray click.
-    expect(donor(container)).not.toHaveAttribute("id");
-    expect(donor(container)).not.toHaveAttribute("data-testid");
-    expect(donor(container)).not.toHaveAttribute("title");
-    fireEvent.click(donor(container));
+    expect(container.querySelectorAll("button")).toHaveLength(3);
+    expect(measure(cell)).toHaveAttribute("aria-hidden", "true");
+    expect(donorBoxes(cell)).toHaveLength(2);
+    // Pinned by `data-expanded` — the branch of the open selector list that
+    // `:disabled` does not gate — and by nothing the pointer or keyboard drives,
+    // which is what makes either box safe to measure at any moment.
+    expect(closed).toHaveAttribute("data-expanded", "false");
+    expect(open).toHaveAttribute("data-expanded", "true");
+    for (const donor of [closed, open]) {
+      expect(donor).toHaveAttribute("data-hovered", "false");
+      expect(donor.querySelector(".eb-hitbox")).toBeNull();
+      expect(donor).not.toHaveAttribute("aria-expanded");
+    }
+    // One name, one tab stop, one thing that answers to the cursor.
+    expect(controlOf(cell)).toHaveAttribute("id", "edit-agent");
+    for (const donor of [closed, open]) {
+      expect(donor).not.toHaveAttribute("id");
+      expect(donor).not.toHaveAttribute("data-testid");
+      expect(donor).not.toHaveAttribute("title");
+    }
+    fireEvent.click(closed);
+    fireEvent.click(open);
     expect(onClick).not.toHaveBeenCalled();
-    // It is invisible by stylesheet and aria-hidden by attribute, so the tree
-    // holds one button, named once.
-    expect(donorBox(container)).toHaveAttribute("aria-hidden", "true");
-    expect(screen.getAllByRole("button")).toHaveLength(1);
-    expect(screen.getByRole("button")).toHaveAccessibleName("Edit agent");
-    expect(screen.getByRole("button")).toHaveAttribute("id", "edit-agent");
+    fireEvent.click(controlOf(cell));
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it("aligns the cell to the side the label opens from", () => {
-    const { container } = render(<ExpandableButton reserved icon="Edit" label="Edit agent" />);
-    expect(cell(container)).toHaveAttribute("data-label-placement", "after");
+  it("does not price a control that cannot reveal on the pointer", () => {
+    // `always` is already open, so its resting width is its open width: there is
+    // no reveal to reserve room for, and no measuring copy to measure it with.
+    const { container } = stable(<ExpandableButton icon="Edit" label="Edit agent" expandOn="always" />);
 
-    const { container: flipped } = render(
-      <ExpandableButton reserved icon="Edit" label="Edit agent" labelPlacement="before" />,
-    );
-    expect(cell(flipped)).toHaveAttribute("data-label-placement", "before");
-    // The donor mirrors it, or the resting glyph would not land on the donor's glyph.
-    expect(donor(flipped)).toHaveAttribute("data-label-placement", "before");
+    expect(container.querySelector(".eb-measure")).toBeNull();
+    expect(container.querySelectorAll("button")).toHaveLength(1);
+    expect(pool(container)).toBe("0px");
   });
 
-  it("opens from the reserved lane and keeps the label while the cursor is inside it", () => {
+  it("hands the reveal over instead of running two labels side by side", () => {
     vi.useFakeTimers();
     try {
-      const change = vi.fn();
-      const { container } = render(
-        <ExpandableButton reserved icon="Edit" label="Edit agent" onExpandedChange={change} />,
-      );
+      const { container } = stable(<>
+        <ExpandableButton icon="Edit" label="Edit agent" />
+        <ExpandableButton icon="Copy" label="Duplicate agent" />
+      </>);
+      const [a, b] = cells(container).map(controlOf);
 
-      fireEvent.mouseEnter(cell(container));
-      expect(control(container)).toHaveAttribute("data-hovered", "true");
-      expect(change).toHaveBeenLastCalledWith(true);
+      fireEvent.mouseEnter(a);
+      expect(a).toHaveAttribute("data-hovered", "true");
+      expect(b).toHaveAttribute("data-hovered", "false");
 
-      // Walking from the glyph into the tail it opened is a move within the
-      // action. React dispatches the button's own leave without walking up to
-      // the common ancestor, so this is that move and not an exit: the cell's
-      // collapse stays armed only by a real departure. (The donor is
-      // `pointer-events: none`, so a pointer landing on the tail reports the
-      // cell, not the donor, as the next target.)
-      fireEvent.mouseLeave(control(container), {
-        relatedTarget: cell(container),
+      // The grace period protects a cursor still wandering over the action it just
+      // opened; it does not protect it from a sibling arriving, which is the whole
+      // reason the pool can be one label wide.
+      fireEvent.mouseEnter(b);
+      expect(b).toHaveAttribute("data-hovered", "true");
+      expect(a).toHaveAttribute("data-hovered", "false");
+
+      fireEvent.mouseLeave(b);
+      expect(b).toHaveAttribute("data-hovered", "true");
+      act(() => {
+        vi.advanceTimersByTime(600);
       });
-      act(() => vi.advanceTimersByTime(1000));
-      expect(control(container)).toHaveAttribute("data-hovered", "true");
-      expect(change).toHaveBeenLastCalledWith(true);
-
-      // Leaving the lane is the real exit, and it still rides collapseDelay.
-      fireEvent.mouseLeave(cell(container));
-      act(() => vi.advanceTimersByTime(499));
-      expect(control(container)).toHaveAttribute("data-hovered", "true");
-      act(() => vi.advanceTimersByTime(1));
-      expect(control(container)).toHaveAttribute("data-hovered", "false");
-      expect(change).toHaveBeenLastCalledWith(false);
+      expect(b).toHaveAttribute("data-hovered", "false");
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("leaves the caller's own pointer handlers on the control, not the lane", () => {
-    const onMouseEnter = vi.fn();
-    const { container } = render(
-      <ExpandableButton reserved icon="Edit" label="Edit agent" onMouseEnter={onMouseEnter} />,
-    );
+  it("reports the open state it actually shows through the hand-off", () => {
+    vi.useFakeTimers();
+    try {
+      const first = vi.fn();
+      const second = vi.fn();
+      const { container } = stable(<>
+        <ExpandableButton icon="Edit" label="Edit agent" onExpandedChange={first} />
+        <ExpandableButton icon="Copy" label="Duplicate agent" onExpandedChange={second} />
+      </>);
+      const [a, b] = cells(container).map(controlOf);
 
-    fireEvent.mouseEnter(cell(container));
-    expect(onMouseEnter).not.toHaveBeenCalled();
-    fireEvent.mouseEnter(control(container));
-    expect(onMouseEnter).toHaveBeenCalledTimes(1);
-  });
+      fireEvent.mouseEnter(a);
+      expect(first).toHaveBeenLastCalledWith(true);
+      fireEvent.mouseEnter(b);
+      expect(first).toHaveBeenLastCalledWith(false);
+      expect(second).toHaveBeenLastCalledWith(true);
+      expect(opened(container)).not.toBe("");
 
-  it("adds nothing to the triggers that own their open state", () => {
-    const { container } = render(
-      <ExpandableButton reserved icon="Edit" label="Edit agent" expandOn="click" />,
-    );
-
-    expect(cell(container)).not.toBeNull();
-    // No CSS hover, so the lane has no handlers to hang: a click-owned label is
-    // the caller's (or the pointer's on the glyph), never a stray hover.
-    fireEvent.mouseEnter(cell(container));
-    expect(control(container)).toHaveAttribute("data-hovered", "false");
-    fireEvent.click(control(container));
-    expect(control(container)).toHaveAttribute("data-expanded", "true");
-  });
-
-  it("keeps the tooltip on the control and the control in the cell", () => {
-    const { container } = render(
-      <ExpandableButton reserved icon="Edit" label="Edit agent" tooltip="Edit the agent" />,
-    );
-
-    // TooltipWrapper returns a fragment, so the button stays a direct grid child.
-    const wrapper = screen.getByTestId("tooltip-wrapper");
-    expect(wrapper.parentElement).toBe(cell(container));
-    expect(wrapper).toHaveAttribute("data-text", "Edit the agent");
-    // The donor never grows a tip of its own.
-    expect(donorBox(container).querySelector("[data-testid='tooltip-wrapper']")).toBeNull();
+      fireEvent.mouseLeave(b);
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(second).toHaveBeenLastCalledWith(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

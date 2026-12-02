@@ -1119,8 +1119,19 @@
   --_eb-open: 0;
   /* The track's column, switched with the rest. Declared on the button, not
      on the track: a local declaration on the track would beat the inherited
-     opened value and the label would never come out. */
-  --_eb-cols: 0fr;
+     opened value and the label would never come out.
+
+     Both ends of the trip are indirections so a stable actions row — which has
+     already priced this reveal in px — can replace them. Left to themselves
+     they are `0fr → 1fr`, which is the right answer for a control that moves on
+     its own account: `1fr` is exactly the label's natural width. But an `fr`
+     track cannot grow past that width while a length can overshoot whatever it
+     is easing towards, and the row's half of the cancellation is a length. On
+     the bouncy spring the two curves then disagreed by 5px at the overshoot —
+     a word climbing up into the title for a frame before falling back. Same
+     number, same property kind, same curve, and the row holds still to the
+     pixel throughout. */
+  --_eb-cols: var(--_eb-cols-closed, 0fr);
   --_eb-shadow-1: rgb(15 23 42 / 0.12);
   --_eb-shadow-2: rgb(15 23 42 / 0.07);
   position: relative;
@@ -1144,35 +1155,64 @@
   inset: 0;
   border-radius: 0;
 }
-/* `reserved`: the lane a control will occupy once its label is out, held open
-   permanently so the row never resizes under the pointer. Two children share
-   one cell — the donor (always expanded, `visibility: hidden`, so it lays out
-   without painting, being hit or being announced) and the real control, which
-   springs into room that was already its own. The donor decides the width; the
-   control is `justify-items`-aligned to it, which is why the glyph does not
-   move: it lands where the donor's glyph is. Both `start` and `end` are inline
-   axis, so `labelPlacement` and the writing mode between them need no physical
-   rule. `flex-shrink: 0` belongs here and not only on the actions row's
-   `[&>*]:shrink-0`: this cell is now that row's direct child, and a cell
-   squeezed below the donor is a control overflowing its own box. */
-.eb-reserved {
-  display: inline-grid;
-  align-items: center;
-  justify-items: start;
+/* `actionsWidth="stable"` on `ContentActions`: the actions row keeps one width
+   whatever the cursor is doing, so the title and description beside it stop
+   changing their line count when an action reveals. `--ca-pool` is the widest
+   single reveal in the row, measured by the actions themselves
+   (components/internal/ActionsReserve.tsx); `--ca-open` is the cost of the one
+   currently revealing, and the padding gives that much back as the label track
+   takes it — same duration, same easing, so the two cancel frame for frame and
+   the row's box never moves. It only cancels because one action reveals at a
+   time, which is what the coordinator's single slot enforces: the pool is spent,
+   not stacked. Logical property, so RTL needs no rule of its own. */
+[data-slot="content-actions-actions"][data-actions-width="stable"] {
+  padding-inline-end: calc(var(--ca-pool, 0px) - var(--ca-open, 0px));
+  transition: padding-inline-end var(--ca-dur, 0ms) var(--ca-ease, linear);
+}
+/* The button zeroes its own durations below; the row's curve is written inline
+   from the control that holds the slot, so it cannot inherit that zeroing and
+   needs its own. */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="content-actions-actions"][data-actions-width="stable"] {
+    transition-duration: 1ms;
+  }
+}
+
+/* The measuring pair a stable row asks for: the same control pinned closed and
+   pinned open, in a box that costs the row nothing. 0×0 and clipped is the shape
+   that makes that true in both directions — no width of its own, and no
+   contribution to the row's `overflow-x-auto` either, which matters most for
+   `labelPlacement="before"`, where the open state overflows the control's leading
+   edge. `visibility` rather than `display` is the whole point: the layout it
+   produces is what it is for. Siblings of the control rather than its children
+   because a button cannot contain a button; `.eb-action` is the containing block
+   those boxes need. */
+.eb-action {
+  position: relative;
+  display: inline-flex;
+  /* Belt and braces over the actions row's `[&>*]:shrink-0`: this wrapper is
+     that row's direct child now, and a cell squeezed below the control clips the
+     control. */
   flex-shrink: 0;
 }
-.eb-reserved[data-label-placement="before"] {
-  justify-items: end;
-}
-.eb-reserved > * {
-  grid-area: 1 / 1;
-}
-.eb-reserved-ghost {
-  /* Hidden by visibility, not by display: the layout it contributes is the
-     whole point. pointer-events stays off so a caller restoring visibility
-     cannot make the donor answer to the cursor. */
+.eb-measure {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
   visibility: hidden;
+  /* Off to the pointer as well, so a caller restoring visibility cannot make the
+     measuring render answer for the control beside it. */
   pointer-events: none;
+}
+.eb-measure-inner {
+  /* Stacked, not side by side: each box is measured on its own, and a row of two
+     `max-content` boxes would still be two `max-content` boxes — but stacked, the
+     pair cannot nudge each other's baseline either. */
+  display: block;
+  width: max-content;
 }
 :where(.dark) .eb-btn {
   --_eb-shadow-1: rgb(0 0 0 / 0.45);
@@ -1212,12 +1252,23 @@
 
 /* The grid trick. `0fr` really is zero — a clipped item's automatic minimum
    size is 0 — and `1fr` is the label's natural width, with everything between
-   them interpolated by the spring. */
+   them interpolated.
+
+   The easing is the row's, not the control's, and only here. A row that is
+   holding room for this reveal is cancelling the label's width against its own
+   `padding-inline-end`, and the two have to be one animation, on one curve, or
+   they part company at the top of the arc: an `fr` track stops dead at its
+   content's natural width while padding overshoots whatever it likes, and on the
+   bouncy curve the row opened up 11px wide of the label at the peak — a line of
+   the description, for a moment, which is the one thing this mode promises
+   never to do. `--ca-ease` is the overshoot-free curve the reservation moves on
+   (§ActionsReserve); outside a stable row there is no `--ca-ease` to inherit and
+   the label is back on the control's own spring. */
 .eb-label-track {
   display: grid;
   grid-template-columns: var(--_eb-cols);
   align-items: center;
-  transition: grid-template-columns var(--_eb-dur) var(--_eb-ease);
+  transition: grid-template-columns var(--_eb-dur) var(--ca-ease, var(--_eb-ease));
 }
 .eb-label {
   /* Which side the label lives on decides both the direction it runs up from
@@ -1274,7 +1325,7 @@
     [data-expand-focus="true"]:focus:not(:disabled)
   ) {
   --_eb-open: 1;
-  --_eb-cols: 1fr;
+  --_eb-cols: var(--_eb-cols-open, 1fr);
 }
 
 /* On a touchscreen there is no hover to earn: a tap focuses the control, so
@@ -1282,7 +1333,7 @@
 @media (hover: none) {
   .eb-btn[data-expand-hover="true"]:focus:not(:disabled) {
     --_eb-open: 1;
-    --_eb-cols: 1fr;
+    --_eb-cols: var(--_eb-cols-open, 1fr);
   }
 }
 

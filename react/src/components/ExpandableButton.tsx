@@ -11,6 +11,7 @@ import React, {
   forwardRef,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -28,6 +29,10 @@ import { iconAccentHover, iconAccentRing } from "../theme/ButtonTypes";
 import type { IconSize } from "../types/Icon";
 import TooltipWrapper from "./TooltipWrapper";
 import type { TooltipPosition } from "./Tooltip";
+import {
+  useActionsReserveApi,
+  useActionReserveMeasure,
+} from "./internal/ActionsReserve";
 import {
   getGlassChromeClasses,
   getGlassFillClass,
@@ -183,15 +188,6 @@ export interface ExpandableButtonProps
   squish?: boolean;
   /** Where the label sits relative to the glyph. Defaults to "after". */
   labelPlacement?: "after" | "before";
-  /**
-   * Hold the expanded width open permanently. The label still reveals on the
-   * pointer, but the control never changes size, so nothing beside it reflows
-   * — the row it lives in (a `ContentActions` header, a card toolbar) stops
-   * shifting under the cursor. Costs the full label width at rest: see the
-   * `.eb-reserved` block in styles.css for how the space is donated.
-   * Defaults to false, which renders exactly what it rendered before.
-   */
-  reserved?: boolean;
 }
 
 const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
@@ -231,7 +227,6 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
       iconMotion = "pop-tilt",
       squish = true,
       labelPlacement = "after",
-      reserved = false,
       className,
       disabled,
       tooltip,
@@ -325,6 +320,19 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
     const cssFocus =
       !ownsOpenState && (expandOn === "focus" || expandOn === "hover+focus");
 
+    // The row's side of `actionsWidth="stable"` (internal/ActionsReserve): a pool
+    // the row keeps and the slot that says which action may be revealing. Both are
+    // absent outside a stable row, where the control renders exactly what it
+    // rendered before this existed — no measuring render, no wrapper.
+    const reserve = useActionsReserveApi();
+    const laneId = useId();
+    // Only a control whose reveal hangs off the pointer or the keyboard has a
+    // reveal worth reserving room for: `always`, `click` and a caller-owned
+    // `expanded` are not the cursor's accident, and their width is already in the
+    // row's resting sum.
+    const contributes = !ownsOpenState && !disabled && !loading;
+    const measuring = contributes && reserve != null;
+
     // `report` exists so a caller can follow the state without the control
     // tracking individual events: hover and focus are tracked in refs, and the
     // callback fires only when the *composite* answer changes. (Reporting each
@@ -358,6 +366,19 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
         collapseTimer.current = null;
       }
     }, []);
+    // Closing without waiting for the grace: used when the slot moves to a
+    // sibling, which is the coordinated hand-off the stable row promises.
+    const closeNow = useCallback(() => {
+      cancelCollapse();
+      if (!hoveredRef.current && !focusedRef.current) return;
+      hoveredRef.current = false;
+      focusedRef.current = false;
+      setHoverOpen(false);
+      reportCompositeRef.current();
+    }, [cancelCollapse]);
+    const releaseSlotIfIdle = () => {
+      if (!hoveredRef.current && !focusedRef.current) reserve?.release(laneId);
+    };
     useEffect(() => {
       cancelCollapse();
       hoveredRef.current = false;
@@ -370,8 +391,21 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
       return cancelCollapse;
     }, [cancelCollapse, expandOn, isControlled, controlledOpen, clickMode, disabled, loading]);
 
+    // One reveal per row. Losing the slot closes this control on the spot rather
+    // than letting two labels stand side by side — and rather than letting the row
+    // grow past the room it is holding. Pre-empting the grace here is the point:
+    // the grace stays for what it was built for (wandering off a glyph into the
+    // label it just opened, and leaving the row), and a sibling arriving is not
+    // either of those.
+    useLayoutEffect(() => {
+      if (!measuring) return;
+      if (reserve?.holds(laneId)) return;
+      closeNow();
+    }, [measuring, reserve, laneId, closeNow]);
+
     const enterHover = () => {
       cancelCollapse();
+      reserve?.claim(laneId);
       hoveredRef.current = true;
       setHoverOpen(true);
       reportComposite();
@@ -383,6 +417,7 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
         hoveredRef.current = false;
         setHoverOpen(false);
         reportCompositeRef.current();
+        releaseSlotIfIdle();
       };
       if (collapseDelay <= 0) release();
       else collapseTimer.current = setTimeout(release, collapseDelay);
@@ -416,6 +451,45 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
       ...(labelGap ? { "--eb-label-gap": labelGap } : null),
       ...(labelSlide ? { "--eb-label-slide": labelSlide } : null),
     } as CSSProperties;
+
+    /* What the row is holding back for this control's reveal, written straight
+       back onto the control. The row subtracts this number from its own padding
+       while the label adds it to its track, and a cancellation between a length
+       and an `fr` is a cancellation between two different animations; the row
+       lends its number so that both sides move the same length on the same
+       curve. Null until the row has measured it — and outside a stable row there
+       is nothing to be priced against, so the track keeps `0fr → 1fr`.
+
+       Both renders of the pinned pair are priced as well, so what gets measured
+       is what the control will do. The measurement is rounded up, and the row
+       gives back that same rounded number, so the pair settles 0.16px wide of
+       the label's natural box rather than 0.16px short of it. */
+    const price = measuring ? reserve?.deltaOf(laneId) : null;
+    const priceVars =
+      price != null
+        ? ({
+            "--_eb-cols-closed": "0px",
+            "--_eb-cols-open": `${price}px`,
+          } as CSSProperties)
+        : null;
+
+    // The row measures what it can see: the two pinned renders beside the control,
+    // never the control's own box, which is what a reveal moves. `setControlRef`
+    // keeps the caller's ref alongside ours.
+    const closedRef = useRef<HTMLSpanElement | null>(null);
+    const openRef = useRef<HTMLSpanElement | null>(null);
+    const setControlRef = useCallback((node: HTMLButtonElement | null) => {
+      if (typeof ref === "function") ref(node);
+      else if (ref) (ref as React.MutableRefObject<HTMLButtonElement | null>).current = node;
+    }, [ref]);
+    useActionReserveMeasure({
+      api: reserve,
+      id: laneId,
+      closedRef,
+      openRef,
+      enabled: measuring,
+      duration: `${springDuration ?? springConfig.duration}ms`,
+    });
 
     // The icon paints with `currentColor`, so by default it inherits the
     // button's text colour and the glyph always matches. An `iconColor`
@@ -468,7 +542,7 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
       style: restStyle,
       ...restProps
     } = rest;
-    const style: CSSProperties = { ...springVars, ...restStyle };
+    const style: CSSProperties = { ...springVars, ...priceVars, ...restStyle };
     const fallbackName = typeof label === "string" ? label : undefined;
     const computedAriaLabel = ariaLabel ?? srLabel ?? fallbackName;
     const computedTitle = tooltip ? undefined : (title ?? computedAriaLabel);
@@ -492,25 +566,24 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
       onClick?.(event);
     };
 
-    // One render, two audiences. `ghost` is the width donor `reserved` puts
-    // beside the real control: the same locals, so the paddings, the glyph box,
-    // the font and the caller's own className cannot disagree with the control
-    // whose space it is holding — which is the entire reason the reservation is
-    // exact. It is pinned open (`data-expanded`, the first branch of the open
-    // selector list, which is the one not gated on `:disabled`), and it carries
-    // no handlers, no ref, no consumer `restProps` and no hover/focus switches:
-    // it is geometry, not a second control.
-    const renderControl = (ghost: boolean) => {
+    // One render, three audiences. `closed` and `open` are the measuring pair a
+    // stable row asks for: the same locals, so the paddings, the glyph box, the
+    // font, the label gap and the caller's own className and style cannot disagree
+    // with the control whose reveal cost they are reporting — which is the entire
+    // reason the number is read from renders rather than computed. They are pinned
+    // by `data-expanded`, the first branch of the open selector list and the only
+    // one not gated on `:disabled`, so neither can be caught mid-reveal; and they
+    // carry no handlers, no ref, no consumer `restProps` and no hover/focus
+    // switches: they are geometry, not second controls.
+    // `audience`, not `variant`: the prop of that name is the button's colour
+    // token, and this parameter decides which of the three renders this is.
+    const renderControl = (audience: "control" | "closed" | "open") => {
+      const ghost = audience !== "control";
       const hover = ghost ? false : cssHover;
       const focus = ghost ? false : cssFocus;
-      // `reserved` hands the pointer to the cell (see the wrapper below), so the
-      // button keeps only the consumer's handlers. Leaving the button while the
-      // pointer walks into its own reserved tail must not read as leaving the
-      // action — that would collapse the label under a cursor still on it.
-      const buttonOwnsHover = hover && !reserved;
       return (
         <button
-          ref={ghost ? undefined : ref}
+          ref={ghost ? undefined : setControlRef}
           // `type="button"` by default — see Button: the native default is
           // "submit", which made an unspec'd button submit its form.
           type={type}
@@ -520,7 +593,7 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
           data-color={color}
           data-size={size}
           data-glass={isGlass}
-          data-expanded={ghost ? true : openAttribute}
+          data-expanded={ghost ? audience === "open" : openAttribute}
           data-expand-hover={hover}
           data-hovered={hover && hoverOpen && !disabled && !loading}
           data-expand-focus={focus}
@@ -531,14 +604,14 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
           disabled={disabled || loading}
           aria-label={computedAriaLabel}
           aria-expanded={
-            ghost ? true : ownsOpenState ? openAttribute : undefined
+            ghost ? undefined : ownsOpenState ? openAttribute : undefined
           }
           title={ghost ? undefined : computedTitle}
           onClick={ghost ? undefined : handleClick}
           onMouseEnter={
             ghost
               ? undefined
-              : buttonOwnsHover
+              : hover
                 ? (event) => {
                     if (!disabled && !loading) enterHover();
                     onMouseEnter?.(event);
@@ -548,7 +621,7 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
           onMouseLeave={
             ghost
               ? undefined
-              : buttonOwnsHover
+              : hover
                 ? (event) => {
                     if (!disabled && !loading) leaveHover();
                     onMouseLeave?.(event);
@@ -563,6 +636,7 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
                     focusedRef.current = cssFocus ||
                       event.currentTarget.matches(":focus-visible") ||
                       window.matchMedia("(hover: none)").matches;
+                    if (focusedRef.current) reserve?.claim(laneId);
                     reportComposite();
                     onFocus?.(event);
                   }
@@ -575,6 +649,7 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
                 ? (event) => {
                     focusedRef.current = false;
                     reportComposite();
+                    releaseSlotIfIdle();
                     onBlur?.(event);
                   }
                 : onBlur
@@ -602,44 +677,33 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
 
     const control = tooltip ? (
       <TooltipWrapper text={tooltip} position={tooltipPosition}>
-        {renderControl(false)}
+        {renderControl("control")}
       </TooltipWrapper>
     ) : (
-      renderControl(false)
+      renderControl("control")
     );
 
-    if (!reserved) return control;
+    if (!measuring) return control;
 
-    // Two children in one grid cell (styles.css `.eb-reserved`): the donor is as
-    // wide as the open state, so the cell permanently is too, and the real
-    // control springs into space that was already its own. The donor's box is
-    // `visibility: hidden` — laid out, painted nothing, unhittable, unfocusable,
-    // out of the a11y tree — and `aria-hidden` says the same thing to anything
-    // reading the DOM rather than the stylesheet. `justify-items` follows
-    // `labelPlacement`, which is what keeps the glyph rooted: the resting circle
-    // lands exactly where the donor's glyph is, on the inline axis, so RTL needs
-    // no rule of its own.
+    // A stable row gets the measuring pair beside the control (styles.css
+    // `.eb-measure`): the same control pinned closed and pinned open inside a box
+    // that is 0×0 and clipped, so it contributes nothing to the row — not to its
+    // width, not to its scrollable overflow, not to the a11y tree — while still
+    // being laid out faithfully enough to be measured. Two pinned renders rather
+    // than one pinned box plus the live control, because the live control is the
+    // thing the reveal resizes: measured during its spring it reports a fraction
+    // of itself, and a pool built from fractions does not hold a row. They sit
+    // beside the control rather than inside it because a button cannot contain a
+    // button, and `.eb-action` is the containing block those boxes need.
     return (
-      <span
-        className="eb-reserved"
-        data-label-placement={labelPlacement}
-        onMouseEnter={
-          cssHover
-            ? () => {
-                if (!disabled && !loading) enterHover();
-              }
-            : undefined
-        }
-        onMouseLeave={
-          cssHover
-            ? () => {
-                if (!disabled && !loading) leaveHover();
-              }
-            : undefined
-        }
-      >
-        <span className="eb-reserved-ghost" aria-hidden="true">
-          {renderControl(true)}
+      <span className="eb-action">
+        <span className="eb-measure" aria-hidden="true">
+          <span className="eb-measure-inner" ref={closedRef}>
+            {renderControl("closed")}
+          </span>
+          <span className="eb-measure-inner" ref={openRef}>
+            {renderControl("open")}
+          </span>
         </span>
         {control}
       </span>

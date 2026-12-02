@@ -5,6 +5,10 @@ import {
   CONTENT_ACTIONS_GAPS,
   type ContentActionsLayoutProps,
 } from "../../../common/components/contentActions";
+import {
+  ActionsReserveProvider,
+  useActionsReserve,
+} from "./internal/ActionsReserve";
 
 export interface ContentActionsProps extends HTMLAttributes<HTMLDivElement>, ContentActionsLayoutProps {
   children?: ReactNode;
@@ -19,10 +23,15 @@ export function ContentActions({
   align = "start",
   contentClassName,
   actionsClassName,
+  actionsWidth = "auto",
   className,
   ...rest
 }: ContentActionsProps) {
   const hasActions = actions != null && typeof actions !== "boolean";
+  // `stable` keeps the row at the actions' resting width plus the room the widest
+  // single reveal costs, so the content beside it never rewraps under the cursor.
+  // The actions measure themselves; this only holds the pool and the slot.
+  const { api, style } = useActionsReserve(hasActions && actionsWidth === "stable");
   return (
     <div
       {...rest}
@@ -35,13 +44,15 @@ export function ContentActions({
       {hasActions && (
         <div
           data-slot="content-actions-actions"
+          data-actions-width={actionsWidth}
+          style={style}
           className={classNames(
             "flex min-w-0 flex-initial flex-nowrap items-center overflow-x-auto [&>*]:shrink-0",
             CONTENT_ACTIONS_GAPS[gap],
             actionsClassName,
           )}
         >
-          {actions}
+          <ActionsReserveProvider api={api}>{actions}</ActionsReserveProvider>
         </div>
       )}
     </div>
