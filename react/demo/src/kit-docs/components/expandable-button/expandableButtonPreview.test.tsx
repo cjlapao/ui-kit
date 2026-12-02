@@ -216,7 +216,7 @@ describe("Expandable Button preview — the control on the stage", () => {
     const view = open();
     expect(glyph(view).getAttribute("aria-hidden")).toBe("true");
     expect(labelTrack(view).getAttribute("aria-hidden")).toBe("true");
-    // The pointer modes hang a rectangular hit box off the button (:548).
+    // The pointer modes hang a rectangular hit box off the button (:584).
     expect(
       theButton(view).querySelector('.eb-hitbox[aria-hidden="true"]'),
     ).not.toBeNull();
@@ -297,7 +297,7 @@ describe("Expandable Button preview — how the label is revealed", () => {
     expect(attr(view, "data-expand-hover")).toBe("true");
     expect(attr(view, "data-expand-focus")).toBe("false");
     expect(attr(view, "data-expanded")).toBe("false");
-    // Not the component's state to announce, so no aria-expanded (:507).
+    // Not the component's state to announce, so no aria-expanded (:533).
     expect(theButton(view).hasAttribute("aria-expanded")).toBe(false);
   });
 
@@ -337,7 +337,7 @@ describe("Expandable Button preview — how the label is revealed", () => {
   it("answers plain focus in the focus mode, and only keyboard-looking focus in the pointer modes", () => {
     const view = open();
     // jsdom never reports :focus-visible and never matches (hover: none), so in
-    // the pointer modes a focus event is not a keyboard arrival (:529-531)…
+    // the pointer modes a focus event is not a keyboard arrival (:563-565)…
     fireEvent.focus(theButton(view));
     expect(readout(view, "expand")).not.toContain("true");
 
@@ -434,7 +434,7 @@ describe("Expandable Button preview — loading, disabled, and their look", () =
     // The status region sits inside the aria-hidden slot, so it is not announced.
     expect(glyph(view).getAttribute("aria-hidden")).toBe("true");
     expect(attr(view, "data-icon-motion")).toBe("none");
-    // …and keeps the dim that would otherwise say "unavailable" off the tag (:384).
+    // …and keeps the dim that would otherwise say "unavailable" off the tag (:394).
     expect(theButton(view).className).not.toContain("disabled:opacity-50");
   });
 
@@ -528,7 +528,7 @@ describe("Expandable Button preview — shape, tone and the label's physics", ()
 
     // The markup never reshuffles: one `<button>`, glyph then track, whatever the
     // side. `row-reverse` on the flex row is what puts the label first
-    // (styles.css:1209-1216), so the accessible order stays the visual one.
+    // (styles.css:1239-1246), so the accessible order stays the visual one.
     choose(view, SIDE, "before");
     expect(attr(view, "data-label-placement")).toBe("before");
     expect(order()).toBe(true);
@@ -703,7 +703,7 @@ describe("Expandable Button example — the naming fallback", () => {
     expect(claim("aria-label-wins").name).toBe("Ship it");
     expect(claim("markup-named").name).toBe("Compose a new message");
     // The one case with no name prop at all: no attribute on the button, and the
-    // kit's own English literal doing the naming from the sr-only span (:468).
+    // kit's own English literal doing the naming from the sr-only span (:478).
     expect(claim("markup-label").labelled).toBeNull();
     expect(claim("markup-label").name).toBe(FALLBACK_NAME);
     expect(

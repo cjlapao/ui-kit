@@ -14,7 +14,7 @@ import type { PlaygroundState } from "../../shared/playground/schema";
 export interface StageAction {
   /** The icon name the reader will see in the snippet. */
   icon: string;
-  /** The label, and with it the accessible name (:466 of ExpandableButton.tsx). */
+  /** The label, and with it the accessible name (:476 of ExpandableButton.tsx). */
   label: string;
   /** Only the destructive action is tinted, so the set still reads as a group. */
   color?: string;

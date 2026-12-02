@@ -161,6 +161,14 @@ export const expandableButtonConfig: PlaygroundConfig = {
       when: showsCollapseDelay,
     },
     {
+      kind: "toggle",
+      id: "reserved",
+      prop: "reserved",
+      label: "reserved — the open width stays held, so nothing beside it ever moves",
+      group: "reveal",
+      default: false,
+    },
+    {
       kind: "choice",
       id: "expanded",
       prop: "expanded",

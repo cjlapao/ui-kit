@@ -17,6 +17,8 @@ import { NoActions } from "./examples/NoActions";
 import noActionsCode from "./examples/NoActions.tsx?raw";
 import { ScrollingActions } from "./examples/ScrollingActions";
 import scrollingActionsCode from "./examples/ScrollingActions.tsx?raw";
+import ReservedActions from "./examples/ReservedActions";
+import reservedActionsCode from "./examples/ReservedActions.tsx?raw";
 
 export const ContentActionsPage: React.FC = () => (
   <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
@@ -36,6 +38,14 @@ export const ContentActionsPage: React.FC = () => (
         filename="AgentHeader.tsx"
       >
         <AgentHeader />
+      </ExampleCard>
+      <ExampleCard
+        title="Reserved actions"
+        description="The same header twice, so the only difference on screen is `reserved` on each `ExpandableButton`. Hover the top row and the title gives up the label's width, exactly as the component is documented to; hover the bottom row and nothing moves, because each action already carries the width of its own open state (ExpandableButton.tsx:496-601,:622-645, styles.css:1147-1176). That calm is paid for in space: the reserved title starts out narrower, and `labelGap`, `labelSlide` and the label's length all count towards the reservation. Hovering the empty lane reveals the label too — the lane belongs to that action."
+        code={reservedActionsCode}
+        filename="ReservedActions.tsx"
+      >
+        <ReservedActions />
       </ExampleCard>
       <ExampleCard
         title="Actions omitted"
@@ -71,7 +81,7 @@ export const ContentActionsPage: React.FC = () => (
         <p>
           So the names have to arrive with the actions. The playground&rsquo;s{" "}
           <C>ExpandableButton</C>s get theirs from the same fallback chain as everyone
-          else (<C>aria-label</C> → <C>srLabel</C> → the string label, ExpandableButton.tsx:466)
+          else (<C>aria-label</C> → <C>srLabel</C> → the string label, ExpandableButton.tsx:476)
           and an sr-only span keeps that name while the visible label is{" "}
           <C>aria-hidden</C> in its collapsed state (:437,:469); a plain{" "}
           <C>&lt;button&gt;Edit&lt;/button&gt;</C> is named by its text and works just as
@@ -361,7 +371,7 @@ const NAMING_CODE = `// The regions are unnamed divs. Name the things inside the
   actions={
     <>
       {/* ExpandableButton's visible label is aria-hidden while collapsed, so the
-          name comes from aria-label -> srLabel -> the label string (:466). */}
+          name comes from aria-label -> srLabel -> the label string (:476). */}
       <ExpandableButton icon="Trash" label="Delete agent" srLabel="Delete agent" />
       <button onClick={save}>Save</button>
     </>

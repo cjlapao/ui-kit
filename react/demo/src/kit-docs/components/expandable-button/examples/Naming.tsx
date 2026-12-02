@@ -31,7 +31,7 @@ const Swatch = ({
 
 /**
  * Where the accessible name comes from, in the order the component tries
- * (`ExpandableButton.tsx:462-463`): `aria-label`, then `srLabel`, then a label
+ * (`ExpandableButton.tsx:472-473`): `aria-label`, then `srLabel`, then a label
  * that happens to be a string — and if none of those exist, one English literal
  * the kit keeps for itself (:468). The visible label is in the running order only
  * as a fallback, because the track it sits in is `aria-hidden` while it is
