@@ -70,7 +70,6 @@ export default function SecretsAndMissing() {
       <VariablePicker
         groups={GROUPS}
         resolve={resolveVariable}
-        onSelect={() => {}}
       />
     </div>
   );

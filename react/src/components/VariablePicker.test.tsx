@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { VariablePicker } from "./VariablePicker";
+import Picker from "./Picker";
 import type { SmartVariableGroup } from "../types/Variables";
 
 const GROUPS: SmartVariableGroup[] = [
@@ -96,6 +97,31 @@ describe("VariablePicker (display states)", () => {
 });
 
 describe("VariablePicker (commits)", () => {
+  it("reports the selected token and its unwrapped value", () => {
+    const onChange = vi.fn();
+    const onPlainValueChange = vi.fn();
+    render(<VariablePicker groups={GROUPS} onChange={onChange} onPlainValueChange={onPlainValueChange} />);
+    fireEvent.click(browse());
+    fireEvent.click(screen.getByRole("option", { name: /region/i }));
+    expect(onChange).toHaveBeenCalledWith(REGION_TOKEN);
+    expect(onPlainValueChange).toHaveBeenCalledWith("var::app::REGION");
+  });
+
+  it("unwraps typed tokens, but leaves literal text intact", () => {
+    const onPlainValueChange = vi.fn();
+    render(<VariablePicker groups={GROUPS} onPlainValueChange={onPlainValueChange} />);
+    enterEdit();
+    fireEvent.change(combobox(), { target: { value: REGION_TOKEN } });
+    fireEvent.keyDown(combobox(), { key: "Tab" });
+    expect(onPlainValueChange).toHaveBeenLastCalledWith("var::app::REGION");
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(onPlainValueChange).toHaveBeenLastCalledWith("");
+    enterEdit();
+    fireEvent.change(combobox(), { target: { value: "prefix {{ not a token }}" } });
+    fireEvent.keyDown(combobox(), { key: "Tab" });
+    expect(onPlainValueChange).toHaveBeenLastCalledWith("prefix {{ not a token }}");
+  });
+
   it("typing is not a commit — Enter is", () => {
     const onChange = vi.fn();
     render(<VariablePicker groups={GROUPS} value="" onChange={onChange} />);
@@ -326,6 +352,20 @@ describe("VariablePicker (one value)", () => {
 });
 
 describe("VariablePicker (field family)", () => {
+  it("uses the same ghost surface as Picker and still opens its variables", () => {
+    const picker = render(<Picker items={[]} variant="ghost" tone="blue" />);
+    const pickerClasses = picker.getByRole("button").className;
+    picker.unmount();
+    render(<VariablePicker groups={GROUPS} variant="ghost" tone="blue" />);
+    const surface = browse().parentElement!;
+    for (const token of ["bg-blue-100", "dark:bg-blue-500/10", "hover:bg-blue-200"]) {
+      expect(pickerClasses).toContain(token);
+      expect(surface.className).toContain(token);
+    }
+    fireEvent.click(browse());
+    expect(screen.getByRole("option", { name: /region/i })).toBeInTheDocument();
+  });
+
   it("disables everything, caret included", () => {
     render(<VariablePicker groups={GROUPS} value="locked" disabled />);
     expect(browse().hasAttribute("disabled")).toBe(true);

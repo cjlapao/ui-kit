@@ -1,10 +1,7 @@
 import { useState } from "react";
 import {
-  Button,
   FormField,
-  Input,
   VariablePicker,
-  type SmartVariable,
   type SmartVariableGroup,
 } from "@cjlapao/ui-kit";
 
@@ -35,52 +32,22 @@ const GROUPS: SmartVariableGroup[] = [
   },
 ];
 
-/**
- * The flow the component is built for: a word is already being typed, so the card opens
- * with it in the box — `initialSearch` seeds the field on open and does not lock it, so
- * the reader keeps editing from there. The word is read once, when the card mounts, which
- * is why the card is mounted on the click instead of being kept open: editing the word
- * afterwards would not rewrite a box the reader is holding. `title` renames the header for
- * this one call site, and `onClose` is what makes the header button and `Escape` do
- * anything.
- */
+/** The field and its dropdown can have independent surfaces. */
 export default function Docked() {
-  const [greeting, setGreeting] = useState("Good morning, ");
-  const [word, setWord] = useState("region");
-  const [open, setOpen] = useState(false);
-
+  const [value, setValue] = useState("");
   return (
-    <div className="flex w-full max-w-md flex-col gap-3">
-      <FormField label="Greeting">
-        <Input value={greeting} readOnly />
-      </FormField>
-      <FormField label="Word to look for">
-        <Input value={word} onChange={(event) => setWord(event.target.value)} />
-      </FormField>
-      <div className="flex items-center gap-2">
-        <Button color="blue" onClick={() => setOpen(true)}>
-          Insert a variable
-        </Button>
-        {open && (
-          <span className="text-xs text-neutral-400">
-            Escape closes it — once the box is empty, at least.
-          </span>
-        )}
-      </div>
-      {open && (
-        <VariablePicker
-          groups={GROUPS}
-          title="Insert into the greeting"
-          initialSearch={word}
-          optionHoverTone="selected"
-          variant="outlined"
-          onClose={() => setOpen(false)}
-          onSelect={(variable: SmartVariable) => {
-            setGreeting((prev) => `${prev}${variable.fullToken}`);
-            setOpen(false);
-          }}
-        />
-      )}
-    </div>
+    <FormField label="Environment value">
+      <VariablePicker
+        groups={GROUPS}
+        value={value}
+        onChange={setValue}
+        title="Choose an environment variable"
+        variant="glass"
+        corner="rounded-xl"
+        panelVariant="outlined"
+        panelCorner="rounded-lg"
+        optionHoverTone="selected"
+      />
+    </FormField>
   );
 }

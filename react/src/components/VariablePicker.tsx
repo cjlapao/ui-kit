@@ -94,6 +94,8 @@ export interface VariablePickerProps {
    * exactly like `TagPicker`'s.
    */
   onChange?: (value: string) => void;
+  /** Called on a value change with a variable token's delimiters removed; literals pass through unchanged. */
+  onPlainValueChange?: (value: string) => void;
   /** Fires additionally whenever a commit's text parsed as a ref. */
   onSelectVariable?: (variable: SmartVariable) => void;
   /** The groups the menu offers, one tab each. */
@@ -193,6 +195,7 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
   dropdownWidth = "100%",
   value,
   onChange,
+  onPlainValueChange,
   onSelectVariable,
   groups,
   resolve,
@@ -325,6 +328,7 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
   const commitRef = (variable: SmartVariable) => {
     if (!controlled) setInternalValue(variable.fullToken);
     onChange?.(variable.fullToken);
+    onPlainValueChange?.(`${variable.type}::${variable.source}::${variable.name}`);
     onSelectVariable?.(variable);
     setOpen(false);
     setEditing(false);
@@ -337,6 +341,8 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
     if (trimmed !== committed) {
       if (!controlled) setInternalValue(trimmed);
       onChange?.(trimmed);
+      const parsed = parseSmartVariable(trimmed);
+      onPlainValueChange?.(parsed ? `${parsed.type}::${parsed.source}::${parsed.name}` : trimmed);
     }
     setOpen(false);
     setEditing(false);

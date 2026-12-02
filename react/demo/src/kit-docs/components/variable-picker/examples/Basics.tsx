@@ -1,10 +1,7 @@
 import { useState } from "react";
 import {
-  Button,
   FormField,
-  Input,
   VariablePicker,
-  type SmartVariable,
   type SmartVariableGroup,
 } from "@cjlapao/ui-kit";
 
@@ -43,32 +40,12 @@ const GROUPS: SmartVariableGroup[] = [
   },
 ];
 
-/**
- * The two props a page has to supply. `onSelect` reports the whole variable, token
- * included, so the caller decides where it goes — here, onto the end of the value the
- * field already holds. Nothing in the picker owns the field.
- */
+/** A field that accepts either a literal or a variable reference. */
 export default function Basics() {
-  const [open, setOpen] = useState(false);
-  const [url, setUrl] = useState("https://");
-
+  const [value, setValue] = useState("");
   return (
-    <div className="flex w-full max-w-md flex-col gap-3">
-      <FormField label="Webhook URL">
-        <Input value={url} onChange={(event) => setUrl(event.target.value)} />
-      </FormField>
-      <Button color="blue" onClick={() => setOpen((prev) => !prev)}>
-        {open ? "Done choosing" : "Insert a variable"}
-      </Button>
-      {open && (
-        <VariablePicker
-          groups={GROUPS}
-          onSelect={(variable: SmartVariable) => {
-            setUrl((prev) => `${prev}${variable.fullToken}`);
-            setOpen(false);
-          }}
-        />
-      )}
-    </div>
+    <FormField label="Region">
+      <VariablePicker groups={GROUPS} value={value} onChange={setValue} />
+    </FormField>
   );
 }
