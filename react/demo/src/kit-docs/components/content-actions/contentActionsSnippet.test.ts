@@ -147,6 +147,23 @@ describe("the actions region", () => {
     expect(code.indexOf("<ExpandableButton")).toBeLessThan(code.indexOf("<h3"));
   });
 
+  it("holds the lane when the actions reserve their width", () => {
+    // `reserved` belongs to the action (:194 of ExpandableButton.tsx), not to
+    // this component, so it is a stage lever: it prints inside `ACTIONS`, where
+    // the row is the preview, and never on the `ContentActions` tag.
+    const field = contentActionsConfig.fields.find((f) => f.id === "reserved");
+    expect(field?.prop, "a lever on the action, not a prop of this component").toBeNull();
+    expect(field?.default, "at rest the row is what it always was").toBe(false);
+
+    const reserved = /<ExpandableButton[^>]*\sreserved\b/;
+    expect(snippet().match(new RegExp(reserved.source, "g")) ?? []).toHaveLength(0);
+    const code = snippet({ reserved: true });
+    expect((code.match(new RegExp(reserved.source, "g")) ?? [])).toHaveLength(
+      ACTION_SETS.three.length,
+    );
+    expect(openingTag(code)).not.toMatch(/\breserved\b/);
+  });
+
   it("keeps the destructive action the only tinted one", () => {
     const code = snippet({ actions: "three" });
     expect((code.match(/color="rose"/g) ?? []).length).toBe(1);

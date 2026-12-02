@@ -93,6 +93,16 @@ export const ContentActionsPage: React.FC = () => (
           <em>visually</em> only: clipped actions remain in the accessibility tree and
           scroll into view when focused.
         </p>
+        <p>
+          A <C>reserved</C> action adds a second control to the DOM and not to the tree.
+          The donor of the width is a real <C>&lt;button&gt;</C> pinned open inside an{" "}
+          <C>aria-hidden</C> span whose <C>visibility</C> is <C>hidden</C> (
+          <C>ExpandableButton.tsx:641-643</C>, styles.css:1170-1176): laid out, painted
+          nothing, unhittable, unfocusable — so the actions still announce exactly one
+          button each, with one name each, and the kit&rsquo;s test pins it for the
+          reserved case too (<C>ContentActions.test.tsx</C>, &ldquo;leaves the regions
+          alone when an action reserves its expanded width&rdquo;).
+        </p>
         <A11yCode filename="NamingActions.tsx" code={NAMING_CODE} />
       </A11yTopic>
 
@@ -242,6 +252,10 @@ export const CONTENTACTIONS_PROPS: PropDoc[] = [
         <C>actions != null &amp;&amp; typeof actions !== &quot;boolean&quot;</C> (
         <C>:25</C>,<C>:35</C>) — <C>undefined</C>, <C>null</C> and <C>false</C> all
         remove the region entirely, and each action must bring its own accessible name.
+        An <C>ExpandableButton</C> in this row grows as its label slides out, and the
+        content region is the flexible one, so the title gives up exactly that much
+        width on hover; <C>reserved</C> on the action (ExpandableButton.tsx:194) holds
+        the lane open at rest instead, paid for whether anyone hovers or not.
       </>
     ),
   },

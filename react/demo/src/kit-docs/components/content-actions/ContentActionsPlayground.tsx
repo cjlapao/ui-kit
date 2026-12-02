@@ -12,6 +12,7 @@ import {
   contentSummary,
   contentTitle,
   defined,
+  keepsReservedWidth,
   stageWidth,
 } from "./contentActionsStage";
 import { contentActionsConfig } from "./contentActionsPlayground";
@@ -53,6 +54,7 @@ const Stage: React.FC<PlaygroundPreviewProps> = ({ state }) => {
                     icon={action.icon}
                     label={action.label}
                     variant="soft"
+                    reserved={keepsReservedWidth(state)}
                     color={action.color as ButtonColor | undefined}
                   />
                 ))}
@@ -79,6 +81,7 @@ export const contentActionsCode = ({
   const imports = ["ContentActions"];
   const decls: string[] = [];
   const actions = actionSet(state);
+  const reserved = keepsReservedWidth(state);
   if (actions) {
     imports.push("ExpandableButton");
     // Hoisted, because the row is the thing worth reading: same order, same
@@ -91,12 +94,16 @@ export const contentActionsCode = ({
               `  <ExpandableButton icon=${h.lit(action.icon)} label=${h.lit(
                 action.label,
               )} variant="soft"${
+                reserved ? " reserved" : ""
+              }${
                 action.color ? ` color=${h.lit(action.color)}` : ""
               } />`,
           )
           .join("\n")}\n</>)`,
         label: "One row of actions, in reading order",
-        note: "ContentActions.tsx:39 keeps them there — flex-nowrap, shrink-0, overflow-x-auto. Each action brings its own accessible name.",
+        note: reserved
+          ? "ContentActions.tsx:39 keeps them there — flex-nowrap, shrink-0, overflow-x-auto. Each action brings its own accessible name, and `reserved` makes each carry the width of its own open state, so the title stops giving up ground to a label that is not even showing."
+          : "ContentActions.tsx:39 keeps them there — flex-nowrap, shrink-0, overflow-x-auto. Each action brings its own accessible name.",
       }),
     );
   }
@@ -127,6 +134,7 @@ export const ContentActionsPlayground: React.FC = () => {
   const playground = usePlayground(contentActionsConfig);
   const { state } = playground;
   const choice = actionsChoice(state);
+  const reserved = keepsReservedWidth(state);
   const narrow = stageWidth(state) <= 240;
   return (
     <Playground
@@ -171,6 +179,25 @@ export const ContentActionsPlayground: React.FC = () => {
               truncating title still needs <code>truncate</code> and an{" "}
               <code>overflow-hidden</code> parent, which is what the two class hooks are
               for.
+            </>
+          )}
+          <br />
+          {reserved ? (
+            <>
+              <strong>The lane is already paid for.</strong> Each action carries the width
+              of its own open state at rest (<code>ExpandableButton.tsx:496-601</code>), so
+              hovering one reveals the label into room that was already its own and the
+              title never resizes — and the whole lane, the reserved tail included, is what
+              the cursor can catch. The price is that room whether or not anyone hovers:
+              drag the width down and a reserved action keeps its ground.
+            </>
+          ) : (
+            <>
+              <strong>Hover an action.</strong> The label springs out and the title gives up
+              precisely that much width — flex doing what it is documented to do, and the
+              one thing a hover affordance should not do to a heading.{" "}
+              <strong>Reserved width</strong> holds the lane open at rest instead; the title
+              starts out narrower and never moves again.
             </>
           )}
           <br />

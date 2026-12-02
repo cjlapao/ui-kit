@@ -60,6 +60,16 @@ export const hasActions = (state: PlaygroundState): boolean =>
 export const actionSet = (state: PlaygroundState): StageAction[] | null =>
   ACTION_SETS[actionsChoice(state) as ActionSetId] ?? null;
 
+/**
+ * Whether the actions hold the width of their own open state.
+ *
+ * A lever on the *action*, not on this component: `reserved` belongs to
+ * `ExpandableButton` (:194), so it never prints on the `ContentActions` tag —
+ * it prints inside `ACTIONS`, which is the row the preview renders.
+ */
+export const keepsReservedWidth = (state: PlaygroundState): boolean =>
+  state.reserved === true;
+
 export const DEFAULT_TITLE = "Brainstormer";
 export const DEFAULT_SUMMARY =
   "Turns an idea into a reviewable plan. This text yields width while the actions stay on one row.";

@@ -204,6 +204,18 @@ export const contentActionsConfig: PlaygroundConfig = {
         }),
     },
     {
+      id: "reserved",
+      label: "Reserved width",
+      group: "actions",
+      kind: "toggle",
+      // Not a prop of this component — `reserved` belongs to the action
+      // (:194 of ExpandableButton.tsx) — so it is a stage lever like the width
+      // slider and cannot reach the `ContentActions` tag. It does reach the
+      // snippet, through `ACTIONS`, because that row *is* the preview.
+      prop: null,
+      default: false,
+    },
+    {
       id: "actionsClassName",
       label: "Actions class",
       group: "actions",
