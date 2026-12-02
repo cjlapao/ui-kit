@@ -247,3 +247,28 @@ describe("field line height tokens", () => {
     expect(getFieldMinHeightClass("nonsense" as never, 2)).toBe("min-h-[54px]");
   });
 });
+
+describe("FieldRow — explicit tracks and actions", () => {
+  it("assigns tracks without wrapping FormField or stretching a centered action", () => {
+    render(<FieldRow columns="minmax(0, 1fr) 5rem auto" actionAlign="center" gap="sm">
+      <FormField label="Record type" width="full"><Select><option>Goal</option></Select></FormField>
+      <FormField label="At least" width="full"><Input type="number" /></FormField>
+      <Button aria-label="Delete record" size="sm">×</Button>
+    </FieldRow>);
+    const row = document.querySelector<HTMLElement>('[data-field-row]')!;
+    expect(row.style.gridTemplateColumns).toBe("minmax(0, 1fr) 5rem auto");
+    expect(row.children).toHaveLength(3);
+    expect(row.children[0]).toHaveClass("min-w-0", "w-full", "[grid-template-rows:subgrid]");
+    expect(row.children[1]).toHaveClass("min-w-0", "w-full", "[grid-template-rows:subgrid]");
+    expect(screen.getByRole("button", { name: "Delete record" }).parentElement).toHaveClass("items-center", "[grid-row:2]");
+    expect(screen.getByRole("spinbutton").parentElement).toHaveClass("h-full");
+    expect(screen.getByRole("combobox").parentElement).toHaveClass("h-full");
+  });
+  it("keeps automatic columns and stretching by default, and ignores empty children", () => {
+    const { container } = render(<FieldRow><FormField label="First"><Input /></FormField>{false}<Button>Go</Button></FieldRow>);
+    const row = container.querySelector<HTMLElement>('[data-field-row]')!;
+    expect(row.style.gridTemplateColumns).toBe("");
+    expect(row.children).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Go" }).parentElement).not.toHaveClass("items-center");
+  });
+});

@@ -592,3 +592,20 @@ describe("field-row stage", () => {
     });
   });
 });
+
+
+describe("FieldRow track controls", () => {
+  it("applies tracks and centers the action in the live preview and code", () => {
+    const view = open();
+    typeInto(view, "columns — CSS grid tracks", "minmax(0, 1fr) 5rem auto");
+    choose(view, "actionAlign — bare controls", "center");
+    expect(rowEl(view).style.gridTemplateColumns).toBe("minmax(0, 1fr) 5rem auto");
+    expect(actionEl(view)?.parentElement).toHaveClass("items-center");
+    expect(fieldEl(view).className).not.toContain("w-72");
+    expect(fieldEl(view, 1).className).not.toContain("w-40");
+    expect(report(view, FILL_REPORT)).toContain("centered");
+    const code = showCode(view);
+    expect(code).toContain('columns="minmax(0, 1fr) 5rem auto"');
+    expect(code).toContain('actionAlign="center"');
+  });
+});

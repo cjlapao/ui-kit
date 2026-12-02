@@ -331,3 +331,16 @@ describe("field-row snippet", () => {
     expect(code).not.toContain("min-h-");
   });
 });
+
+
+describe("explicit FieldRow columns", () => {
+  it("prints tracks and action alignment without fixed-width child classes", () => {
+    const code = snippet({ columns: "minmax(0, 1fr) 5rem auto", actionAlign: "center" });
+    expect(openingTag(code, "FieldRow")).toContain('columns="minmax(0, 1fr) 5rem auto"');
+    expect(openingTag(code, "FieldRow")).toContain('actionAlign="center"');
+    expect(documented().has("columns")).toBe(true);
+    expect(documented().has("actionAlign")).toBe(true);
+    expect(code).not.toContain("w-72");
+    expect(code).not.toContain("w-40");
+  });
+});

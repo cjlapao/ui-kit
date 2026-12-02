@@ -202,6 +202,10 @@ export const ES_KIT_CATALOG: MessageCatalog = {
       close: "Cerrar",
       loading: "Cargando grafo…",
     },
+    inspector: {
+      center: "Centrar selección",
+      close: "Cerrar",
+    },
     accordion: {
       loadingTitle: "Cargando",
       noItemsTitle: "Sin elementos",

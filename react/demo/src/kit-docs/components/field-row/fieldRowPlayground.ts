@@ -23,6 +23,7 @@ import {
   THIRD_LABEL,
   THIRD_WIDTH,
   WIDTH_OPTIONS,
+  columnsOf,
   fieldCountOf,
   hasButtonOf,
   helpTextOf,
@@ -103,6 +104,19 @@ export const fieldRowConfig: PlaygroundConfig = {
       alwaysEmit: true,
       emit: (value, _state, h) =>
         typeof value === "string" && value !== "" ? `className=${h.lit(value)}` : null,
+    },
+    {
+      id: "columns", label: "columns — CSS grid tracks", group: "row",
+      kind: "text", prop: "columns", set: "row", default: "",
+      placeholder: "minmax(0, 1fr) 5rem auto",
+      when: inRowOf,
+      emit: (value, _state, h) => String(value).trim() ? `columns=${h.lit(String(value).trim())}` : null,
+    },
+    {
+      id: "actionAlign", label: "actionAlign — bare controls", group: "row",
+      kind: "choice", prop: "actionAlign", set: "row", default: "stretch",
+      options: options([{ value: "stretch", label: "Stretch" }, { value: "center", label: "Center" }]),
+      when: inRowOf,
     },
     {
       id: "inRow",
@@ -274,7 +288,7 @@ const fieldCode = (
     if (width !== "auto") attrs.push(`width=${lit(width)}`);
     if (isRequiredOf(state)) attrs.push("required");
   }
-  attrs.push(`className=${lit(widthClass)}`);
+  if (widthClass) attrs.push(`className=${lit(widthClass)}`);
   const opening = `${pad}<FormField ${attrs.join(" ")}>`;
   return [opening, ...control.map((line) => `${pad}  ${line}`), `${pad}</FormField>`];
 };
@@ -283,6 +297,7 @@ export const fieldRowCode = ({ state, h }: PlaygroundCodeContext): string => {
   const second = secondKindOf(state);
   const button = hasButtonOf(state);
   const three = fieldCountOf(state) === 3;
+  const explicitColumns = inRowOf(state) && columnsOf(state) !== "";
 
   const values = new Set(["FieldRow", "FormField", "Picker"]);
   values.add(second === "input" ? "Input" : second === "select" ? "Select" : "Combobox");
@@ -301,7 +316,7 @@ export const fieldRowCode = ({ state, h }: PlaygroundCodeContext): string => {
       state,
       0,
       labelOneOf(state),
-      FIRST_WIDTH,
+      explicitColumns ? "" : FIRST_WIDTH,
       pickerCode(0),
       { description: descriptionOf(state), hint: hintOf(state) },
       true,
@@ -312,7 +327,7 @@ export const fieldRowCode = ({ state, h }: PlaygroundCodeContext): string => {
     state,
     0,
     labelTwoOf(state),
-    SECOND_WIDTH,
+    explicitColumns ? "" : SECOND_WIDTH,
     secondControlCode(state),
     {},
     false,
@@ -321,7 +336,7 @@ export const fieldRowCode = ({ state, h }: PlaygroundCodeContext): string => {
     wrapsFieldOf(state)
       ? [
           // Printed as the page wrote it, because that is what the row sees.
-          `<div className=${lit(SECOND_WIDTH)}>`,
+          explicitColumns ? "<div>" : `<div className=${lit(SECOND_WIDTH)}>`,
           ...secondBlock.map((line) => `  ${line}`),
           "</div>",
         ].join("\n")
@@ -334,7 +349,7 @@ export const fieldRowCode = ({ state, h }: PlaygroundCodeContext): string => {
         state,
         0,
         labelThreeOf(state),
-        THIRD_WIDTH,
+        explicitColumns ? "" : THIRD_WIDTH,
         ['<Input defaultValue="2" variant="ghost" tone="neutral" />'],
         { helpText: showsHelpOf(state) ? helpTextOf(state) : undefined },
         false,

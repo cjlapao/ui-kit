@@ -46,6 +46,11 @@ export const DOC_CATEGORIES: DocCategory[] = [
 
 export const DOC_COMPONENTS: DocComponent[] = [
   {
+    slug: "inspector", name: "Inspector", icon: "Details", category: "Layout",
+    description: "A host-triggered detail pane on the shared inspector dock — header, scroll body, pinned footer, gap and resize included.",
+    Page: lazy(() => import("./components/inspector/InspectorPage")),
+  },
+  {
     slug: "agent-map", name: "Agent Map", icon: "ViewGrid", category: "Data",
     description: "A project-centered map for monitoring agent activity.",
     Page: lazy(() => import("./components/agent-map/AgentMapPage")),

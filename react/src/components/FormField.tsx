@@ -150,10 +150,10 @@ const FormField: React.FC<FormFieldProps> = ({
   // which laid the label, the description and the action out as a *row* — so a
   // field with a description showed it beside the label instead of under it.
   const labelWrapperClasses =
-    layout === "inline" ? "sm:col-span-1 flex flex-col" : "flex flex-col";
+    layout === "inline" ? "sm:col-span-1 flex min-w-0 flex-col" : "flex min-w-0 flex-col";
 
   const controlWrapperClasses =
-    layout === "inline" ? "sm:col-span-2 mt-2 sm:mt-0" : "flex flex-col gap-2";
+    layout === "inline" ? "sm:col-span-2 mt-2 min-w-0 sm:mt-0" : "flex min-w-0 flex-col gap-2";
 
   // Stacked grows a spacer between the label block and the control. In a
   // multi-column FormLayout row every field stretches to the row's height, so
@@ -172,16 +172,16 @@ const FormField: React.FC<FormFieldProps> = ({
         : surface.muted;
 
   return (
-    <div className={classNames(layoutClasses, widthClasses, className)}>
+    <div className={classNames("min-w-0", layoutClasses, widthClasses, className)}>
       <div className={labelWrapperClasses}>
         {(label || optionalLabel || (labelAction && layout === "stacked")) && (
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               {label && (
                 <label
                   htmlFor={controlId}
                   className={classNames(
-                    "font-medium",
+                    "min-w-0 break-words font-medium",
                     surface.heading,
                     sizeToken.label,
                   )}
@@ -230,7 +230,7 @@ const FormField: React.FC<FormFieldProps> = ({
           controlWrapperClasses,
         )}
       >
-        <div className="flex h-full grow flex-col gap-2">{child}</div>
+        <div className="flex h-full min-w-0 grow flex-col gap-2">{child}</div>
       </div>
       {(helpText || error || hint) && (
         <div className="flex flex-col gap-1">

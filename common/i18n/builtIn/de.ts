@@ -202,6 +202,10 @@ export const DE_KIT_CATALOG: MessageCatalog = {
       close: "Schließen",
       loading: "Graph wird geladen…",
     },
+    inspector: {
+      center: "Auswahl zentrieren",
+      close: "Schließen",
+    },
     accordion: {
       loadingTitle: "Wird geladen",
       noItemsTitle: "Keine Einträge",

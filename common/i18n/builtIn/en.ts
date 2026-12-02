@@ -32,6 +32,7 @@
 //   table      Table.tsx (React only)   (emptyState "No data to display")
 //   toast      Toast/ToastMessageCard   (aria "Close notification")
 //   variablepicker VariablePicker.tsx   (placeholder, srLabel, empty text)
+//   inspector  Inspector.tsx             (center/close button labels)
 //
 // Icon names ("Close", "Search" used as icon="…") are NOT catalog entries.
 import type { MessageCatalog } from "../types";
@@ -235,6 +236,10 @@ export const EN_KIT_CATALOG: MessageCatalog = {
       centerOnNode: "Center on node",
       close: "Close",
       loading: "Loading graph…",
+    },
+    inspector: {
+      center: "Center selection",
+      close: "Close",
     },
     accordion: {
       loadingTitle: "Loading",

@@ -203,6 +203,10 @@ export const FR_KIT_CATALOG: MessageCatalog = {
       close: "Fermer",
       loading: "Chargement du graphe…",
     },
+    inspector: {
+      center: "Centrer la sélection",
+      close: "Fermer",
+    },
     accordion: {
       loadingTitle: "Chargement",
       noItemsTitle: "Aucun élément",

@@ -56,5 +56,8 @@ export { Rocket } from "./icons/components/Rocket";
 export { ViewGrid } from "./icons/components/ViewGrid";
 export { Globe } from "./icons/components/Globe";
 
+export { Inspector } from "./components/Inspector";
+export type { InspectorProps } from "./components/Inspector";
+
 export { NetworkGraph, findNetworkPath } from "./components/NetworkGraph";
 export type { NetworkGraphNode, NetworkGraphEdge, NetworkGraphCommunity, NetworkGraphViewport, NetworkGraphProps, NetworkGraphSelectionInfo, NetworkGraphInspectorHelpers } from "./components/NetworkGraph";

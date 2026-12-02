@@ -2,6 +2,8 @@ import type { PlaygroundState } from "../../shared/playground/schema";
 import {
   GAP_COLUMN,
   TWO_LINE_FLOOR,
+  actionAlignOf,
+  columnsOf,
   fieldCountOf,
   gapOf,
   hasButtonOf,
@@ -40,6 +42,9 @@ const cellClause = (state: PlaygroundState): string => {
       "div",
     )}, and the row only recognises a field it can see directly, so that whole field was placed in the control band alone — its label never reaches the label band`;
   }
+  if (hasButtonOf(state) && actionAlignOf(state) === "center") {
+    return `the label-less button is centered at its own height in the control band`;
+  }
   if (hasButtonOf(state)) {
     return `the label-less button is not a field, so the row gave it a cell of its own on the control band only, which is what keeps it at field height instead of reaching up beside the labels`;
   }
@@ -49,7 +54,9 @@ const cellClause = (state: PlaygroundState): string => {
 const fillClause = (state: PlaygroundState): string => {
   const neighbours = fieldCountOf(state) - 1 + (hasButtonOf(state) ? 1 : 0);
   if (inRowOf(state)) {
-    return `every control inside a field is told to fill the band, so the tallest trigger sets the height and the other ${neighbours} ride it`;
+    return actionAlignOf(state) === "center" && hasButtonOf(state)
+      ? `the fields fill the control band while the action keeps its own height and sits centered`
+      : `every control inside a field is told to fill the band, so the tallest trigger sets the height and the other ${neighbours} ride it`;
   }
   return richTriggerOf(state)
     ? `nothing fills the band — the picker floors itself at ${quoted(
@@ -72,6 +79,11 @@ const gapClause = (state: PlaygroundState): string => {
   )}, because a row is one line deep`;
 };
 
+const columnsClause = (state: PlaygroundState): string =>
+  inRowOf(state) && columnsOf(state)
+    ? `the explicit column tracks are ${quoted(columnsOf(state))}`
+    : "";
+
 const notesClause = (state: PlaygroundState): string => {
   const notes = notesCount(state);
   if (!inRowOf(state)) {
@@ -89,7 +101,7 @@ const notesClause = (state: PlaygroundState): string => {
 };
 
 export const fieldRowCaption = (state: PlaygroundState): string =>
-  [rowClause(state), cellClause(state), fillClause(state), gapClause(state), notesClause(state)]
+  [rowClause(state), columnsClause(state), cellClause(state), fillClause(state), gapClause(state), notesClause(state)]
     .map(sentence)
     .filter((line) => line !== "")
     .join(" ");

@@ -12,6 +12,8 @@ import {
 import { PageHeader } from "../../shared/PageHeader";
 import { ExampleCard } from "../../shared/ExampleCard";
 import { FieldRowPlayground } from "./FieldRowPlayground";
+import RecordFields from "./examples/RecordFields";
+import recordFieldsCode from "./examples/RecordFields.tsx?raw";
 import ExplorerRow from "./examples/ExplorerRow";
 import explorerRowCode from "./examples/ExplorerRow.tsx?raw";
 import Bands from "./examples/Bands";
@@ -35,10 +37,23 @@ export const FIELD_ROW_PROPS: PropDoc[] = [
       "The column gutter, on the shared control scale: xs gap-x-2, sm gap-x-3, md gap-x-4, lg gap-x-6, xl gap-x-8 (:8–14). The row gutter is gap-y-2 whatever the size — a FieldRow is one line deep, and the class list says so (:17). A size the map does not know falls back to md's classes (:61).",
   },
   {
+    name: "columns",
+    type: "string",
+    description:
+      'CSS grid tracks applied to the row (:74). For example, "minmax(0, 1fr) 5rem auto" gives a field the remaining width, a count a fixed track and an action its intrinsic width. Omit it for automatic tracks.',
+  },
+  {
+    name: "actionAlign",
+    type: '"stretch" | "center"',
+    default: '"stretch"',
+    description:
+      'Aligns bare controls vertically in the shared control band (:81). Center keeps a small icon button at its natural height; stretch retains the existing behavior.',
+  },
+  {
     name: "children",
     type: "ReactNode",
     description:
-      'A FormField is placed on the bands directly: it spans all three with subgrid (FormField.tsx:141). Every other child is put into a cell of its own — flex self-stretch at grid-row 2 (:20, :67–69) — which is what keeps a label-less Button at field height instead of reaching up beside the labels. The test is identity, not shape: child.type === FormField, or a component wearing displayName "FormField" (:22–25). A FormField behind a div fails that test, and the whole field lands in the control band with its label left out of the label band. Widths go on the FormField: className="w-80".',
+      'A FormField is placed on the bands directly: it spans all three with subgrid (FormField.tsx:141). Every other child is put into a cell of its own — flex self-stretch at grid-row 2 (:20, :67–69) — which is what keeps a label-less Button at field height instead of reaching up beside the labels. The test is identity, not shape: child.type === FormField, or a component wearing displayName "FormField" (:22–25). A FormField behind a div fails that test, and the whole field lands in the control band with its label left out of the label band. Use columns for explicit tracks, or size the FormField itself with className="w-80".',
   },
   {
     name: "className",
@@ -129,7 +144,7 @@ export const FIELD_COPY_PROPS: PropDoc[] = [
     name: "className",
     type: "string",
     description:
-      "On FormField (:175), and this is where a field's width belongs — the row has none. A field that must not be squeezed says w-72 max-w-full here.",
+      "On FormField (:175). Use a width class for an individual field or set columns on the row to distribute available width.",
   },
   {
     name: "defaultValue",
@@ -234,6 +249,14 @@ export const FieldRowPage: React.FC = () => (
       <h2 className="text-xs font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">
         Examples
       </h2>
+      <ExampleCard
+        title="Flexible field and compact action"
+        description="Let the record type fill the row while the count and delete action stay compact."
+        code={recordFieldsCode}
+        filename="RecordFields.tsx"
+      >
+        <RecordFields />
+      </ExampleCard>
       <ExampleCard
         title="The row that motivated it"
         description="The GraphExplorer toolbar from aeon, before and after. The picker renders title + subtitle, which makes its trigger two lines tall; plain flex leaves the combobox and button on the bottom edge at their own heights. The same children in a FieldRow share one control band — the button included."

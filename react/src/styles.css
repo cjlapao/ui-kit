@@ -16,6 +16,7 @@
 @import "./components/DiagramFlow/diagram-flow.css";
 @import "./components/internal/inspector-resize.css";
 @import "./components/internal/inspector-dock.css";
+@import "./components/Inspector/inspector.css";
 /* Component stylesheets must be imported BOTH here and by their .tsx. The
    public ./styles.css is generated solely from this entry (the Tailwind CLI
    step in tsup.config.ts overwrites the dist/index.css that tsup emits from

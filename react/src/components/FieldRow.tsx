@@ -25,6 +25,10 @@ const isFormField = (child: ReactNode): boolean =>
     (child.type as { displayName?: string })?.displayName === "FormField");
 
 export interface FieldRowProps {
+  /** CSS grid column tracks, e.g. "minmax(0, 1fr) 5rem auto". Omit for automatic tracks. */
+  columns?: string;
+  /** Vertical alignment for bare controls in the control band. @default "stretch" */
+  actionAlign?: "stretch" | "center";
   /** Column gap on the shared control scale. @default "md" */
   gap?: ControlSize;
   children: ReactNode;
@@ -46,25 +50,32 @@ export interface FieldRowProps {
  * what keeps a trailing action at field height instead of reaching up into
  * the label band.
  *
+ * `columns` accepts CSS grid tracks for fixed, intrinsic or flexible widths.
+ * `actionAlign="center"` keeps bare controls at their own height, centered
+ * within the control band; the default stretches them.
+ *
  * Single row: `FieldRow` is a toolbar/filter row, not a responsive grid.
  * If the kit later wants collapsing bands, `Toolbar`/`FormLayout` are the
  * places for it, not a wrap flag here.
  */
 const FieldRow: React.FC<FieldRowProps> = ({
   gap = "md",
+  columns,
+  actionAlign = "stretch",
   children,
   className,
 }) => (
   <FieldRowProvider value={{ inRow: true }}>
     <div
       data-field-row
+      style={columns ? { gridTemplateColumns: columns } : undefined}
       className={classNames(ROW_CLASSES, gapClasses[gap] ?? gapClasses.md, className)}
     >
       {Children.map(children, (child, index) =>
-        isFormField(child) ? (
+        child == null || typeof child === "boolean" ? null : isFormField(child) ? (
           child
         ) : (
-          <div key={index} className={CONTROL_CELL_CLASSES}>
+          <div key={index} className={classNames(CONTROL_CELL_CLASSES, "min-w-0", actionAlign === "center" && "items-center")}>
             {child}
           </div>
         ),

@@ -114,6 +114,11 @@ export const inRowOf = (state: PlaygroundState): boolean => flag(state, "inRow",
 export const gapOf = (state: PlaygroundState): ControlSize =>
   word(state, "gap", "md") as ControlSize;
 
+/** Explicit grid tracks; blank keeps FieldRow's automatic sizing. */
+export const columnsOf = (state: PlaygroundState): string => text(state, "columns").trim();
+export const actionAlignOf = (state: PlaygroundState): "stretch" | "center" =>
+  state.actionAlign === "center" ? "center" : "stretch";
+
 export const rowClassNameOf = (state: PlaygroundState): string => text(state, "className");
 
 export const fieldCountOf = (state: PlaygroundState): number =>
@@ -191,6 +196,9 @@ export const cellsReadout = (state: PlaygroundState): string => {
 export const fillReadout = (state: PlaygroundState): string => {
   const total = fieldCountOf(state) + (hasButtonOf(state) ? 1 : 0);
   if (inRowOf(state)) {
+    if (actionAlignOf(state) === "center" && hasButtonOf(state)) {
+      return "fields fill the band; the action keeps its height and sits centered";
+    }
     return `every control asks to fill the band, so all ${total} children ride one height`;
   }
   return richTriggerOf(state)
