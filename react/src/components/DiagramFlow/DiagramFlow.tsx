@@ -300,6 +300,10 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
   const resize = useRef<{ id: string; pointerId: number; startX: number; startY: number; width: number; height: number } | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [notice, setNotice] = useState('');
+  // A drag-created node lands wherever the pointer was released; the id in
+  // this ref marks the next reveal as a create that should center instead of
+  // edge-pan, when centering is actually needed.
+  const centerReveal = useRef<string | null>(null);
   const locked = !!surfaceProps.disabled || !!loading;
   const editDisabled = readOnly || locked;
   // Hover changes only decoration. Updating it directly avoids reconciling
@@ -475,7 +479,13 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
   const centeringCamera = follow !== 'off' || (!!inspector && selected !== null && autoRevealSelected && autoCenterSelected);
   const followInsetX = centeringCamera ? viewportSize.width / (2 * zoom) : 0;
   const followInsetY = centeringCamera ? viewportSize.height / (2 * zoom) : 0;
-  const offsetX = followInsetX + 60 - Math.min(0, ...nodes.map(n => n.position.x - 80));
+  // Editing reserves a node-sized runway left of the leftmost node. A
+  // drag-create aimed at empty canvas on the left must fit a whole node plus
+  // the 16px separation inside the canvas, which the slim 80px origin margin
+  // never allowed — every left drop either overlapped or missed. Read-only
+  // keeps the original margin since it never drags nodes into existence.
+  const originRoomX = editDisabled ? 80 : WIDTH + 60;
+  const offsetX = followInsetX + 60 - Math.min(0, ...nodes.map(n => n.position.x - originRoomX));
   const offsetY = followInsetY + 60 - Math.min(0, ...nodes.map(n => n.position.y - 80));
   const width = Math.max(900, ...nodes.map(n => n.position.x + offsetX + nodeSize(n).width + 140 + followInsetX));
   const canvasHeight = Math.max(500, ...nodes.map(n => n.position.y + offsetY + nodeSize(n).height + 140 + followInsetY));
@@ -555,15 +565,15 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     // An unanchored add lands in the middle of the area the user is looking
     // at instead of the graph's origin, so the toolbar never drags the
     // camera across the canvas to reveal the new node. The auto origin
-    // margin (offsetX/offsetY) grows when a node crosses 80px from the
-    // origin; clamping there keeps the committed node from sliding the
-    // whole diagram the moment it appears.
+    // margin (offsetX/offsetY) grows when a node crosses it; clamping there
+    // keeps the committed node from sliding the whole diagram the moment it
+    // appears — in edit mode that floor is the drag-create runway edge.
     const view = viewport.current;
     const centered = !source && !!view && view.clientWidth > 0 && view.clientHeight > 0;
     let x = source ? source.position.x + (child ? 40 : 260) : centered ? (view!.scrollLeft + view!.clientWidth / 2) / zoom - offsetX - WIDTH / 2 : 0;
     let y = source ? source.position.y + (child ? 140 : 120) : centered ? (view!.scrollTop + view!.clientHeight / 2) / zoom - offsetY - HEIGHT / 2 : 0;
     if (centered) {
-      x = Math.max(x, 80 + Math.min(0, ...graph.nodes.map(n => n.position.x - 80)));
+      x = Math.max(x, originRoomX + Math.min(0, ...graph.nodes.map(n => n.position.x - originRoomX)));
       y = Math.max(y, 80 + Math.min(0, ...graph.nodes.map(n => n.position.y - 80)));
     }
     while (graph.nodes.some(n => { const size = nodeSize(n); return x < n.position.x + size.width + 20 && x + WIDTH + 20 > n.position.x && y < n.position.y + size.height + 20 && y + HEIGHT + 20 > n.position.y; })) y += 120;
@@ -651,6 +661,42 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     const bounds = canvas.current?.getBoundingClientRect();
     return bounds ? { x: (clientX - bounds.left) / zoom, y: (clientY - bounds.top) / zoom } : null;
   };
+  // Drag autoscroll: holding the pointer inside a 48px band at the viewport
+  // edge pans the canvas under the pointer, so a connector drag can place a
+  // node far past what is currently visible. The pointer's client position is
+  // re-mapped into canvas space every frame because scrolling moves the
+  // canvas beneath a stationary pointer, keeping the candidate glued to it.
+  const EDGE_SCROLL_ZONE = 48;
+  const edgeScroll = useRef<{ raf: number; vx: number; vy: number; clientX: number; clientY: number } | null>(null);
+  const edgeStep = () => {
+    const state = edgeScroll.current;
+    const view = viewport.current;
+    if (!state || !view) return;
+    if (state.vx) view.scrollLeft += state.vx;
+    if (state.vy) view.scrollTop += state.vy;
+    const point = pointAt(state.clientX, state.clientY);
+    const drag = connectionDragRef.current;
+    if (point && drag) { const next = { ...drag, ...point }; connectionDragRef.current = next; setConnectionDrag(next); }
+    state.raf = requestAnimationFrame(edgeStep);
+  };
+  const stopEdgeScroll = () => { if (edgeScroll.current) { cancelAnimationFrame(edgeScroll.current.raf); edgeScroll.current = null; } };
+  const trackEdgeScroll = (clientX: number, clientY: number) => {
+    const view = viewport.current;
+    if (!view) return;
+    const rect = view.getBoundingClientRect();
+    const speed = (deficit: number) => Math.min(16, Math.max(2, Math.ceil(deficit / 3)));
+    const leftDepth = clientX - rect.left, rightDepth = rect.right - clientX, topDepth = clientY - rect.top, bottomDepth = rect.bottom - clientY;
+    const vx = leftDepth < EDGE_SCROLL_ZONE ? -speed(EDGE_SCROLL_ZONE - leftDepth) : rightDepth < EDGE_SCROLL_ZONE ? speed(EDGE_SCROLL_ZONE - rightDepth) : 0;
+    const vy = topDepth < EDGE_SCROLL_ZONE ? -speed(EDGE_SCROLL_ZONE - topDepth) : bottomDepth < EDGE_SCROLL_ZONE ? speed(EDGE_SCROLL_ZONE - bottomDepth) : 0;
+    if (!vx && !vy) { stopEdgeScroll(); return; }
+    pauseFollowing();
+    const running = edgeScroll.current;
+    if (running) { edgeScroll.current = { ...running, vx, vy, clientX, clientY }; return; }
+    const state = { raf: 0, vx, vy, clientX, clientY };
+    edgeScroll.current = state;
+    state.raf = requestAnimationFrame(edgeStep);
+  };
+  useEffect(() => () => stopEdgeScroll(), []);
   const dropAt = (point: { x: number; y: number }, gesture: ConnectionGesture) => {
     const edge = gesture.kind === 'reconnect' ? graph.connections.find(e => e.id === gesture.edgeId) : undefined;
     const fixed = gesture.kind === 'create' ? gesture.sourceId : gesture.endpoint === 'source' ? edge?.targetId : edge?.sourceId;
@@ -679,7 +725,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     const id = nextId('node');
     const node = { ...candidate.node, id };
     const connection: DiagramFlowConnection = { id: nextId('edge'), sourceId: candidate.source.id, targetId: id, outcome: gesture.outcome, ...(gesture.side ? { fromSide: gesture.side } : {}) };
-    if (commit({ type: 'create', node, connection })) { setSelected(id); setSelectedEdge(null); setSelectedGroupId(null); setNotice(''); }
+    if (commit({ type: 'create', node, connection })) { centerReveal.current = id; setSelected(id); setSelectedEdge(null); setSelectedGroupId(null); setNotice(''); }
     return true;
   };
   const handleGesture = (gesture: ConnectionGesture) => ({
@@ -697,8 +743,10 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
       if (!active || active.pointerId !== event.pointerId) return;
       const point = pointAt(event.clientX, event.clientY);
       if (point) { const next = { ...active, ...point }; connectionDragRef.current = next; setConnectionDrag(next); }
+      trackEdgeScroll(event.clientX, event.clientY);
     },
     onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => {
+      stopEdgeScroll();
       const active = connectionDragRef.current;
       if (!active || active.pointerId !== event.pointerId) return;
       connectionDragRef.current = null; setConnectionDrag(null);
@@ -711,8 +759,8 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
       if (target) finishConnection(active.gesture, target.node.id, target.port.side);
       else if (!point || !createAt(point, active.gesture)) setNotice(t('kit.diagramFlow.canceled'));
     },
-    onPointerCancel: () => { connectionDragRef.current = null; setConnectionDrag(null); },
-    onLostPointerCapture: () => { connectionDragRef.current = null; setConnectionDrag(null); },
+    onPointerCancel: () => { stopEdgeScroll(); connectionDragRef.current = null; setConnectionDrag(null); },
+    onLostPointerCapture: () => { stopEdgeScroll(); connectionDragRef.current = null; setConnectionDrag(null); },
     onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
       event.stopPropagation();
       if (suppressClick.current) { suppressClick.current = false; return; }
@@ -816,18 +864,34 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     const view = viewport.current;
     if (!view || !view.clientWidth || !view.clientHeight) return;
     const box = nodeBox(selectedNode);
-    if (autoCenterSelected) {
+    const margin = 16;
+    const left = box.x * zoom, right = (box.x + box.width) * zoom;
+    const top = box.y * zoom, bottom = (box.y + box.height) * zoom;
+    const outside = left < view.scrollLeft + margin || right > view.scrollLeft + view.clientWidth - margin || top < view.scrollTop + margin || bottom > view.scrollTop + view.clientHeight - margin;
+    const center = () => {
       view.scrollLeft = Math.max(0, (box.x + box.width / 2) * zoom - view.clientWidth / 2);
       view.scrollTop = Math.max(0, (box.y + box.height / 2) * zoom - view.clientHeight / 2);
-    } else {
-      const margin = 16;
-      const left = box.x * zoom, right = (box.x + box.width) * zoom;
-      const top = box.y * zoom, bottom = (box.y + box.height) * zoom;
-      if (left < view.scrollLeft + margin) view.scrollLeft = Math.max(0, left - margin);
-      else if (right > view.scrollLeft + view.clientWidth - margin) view.scrollLeft = Math.max(0, right - view.clientWidth + margin);
-      if (top < view.scrollTop + margin) view.scrollTop = Math.max(0, top - margin);
-      else if (bottom > view.scrollTop + view.clientHeight - margin) view.scrollTop = Math.max(0, bottom - view.clientHeight + margin);
+    };
+    if (autoCenterSelected) { center(); return; }
+    if (centerReveal.current === selectedNode.id) {
+      // The drop spot was chosen by hand, so a node that is fully visible
+      // with room to chain another node on its right stays exactly there.
+      // Otherwise center it — centering guarantees the room around it.
+      centerReveal.current = null;
+      if (outside || view.scrollLeft + view.clientWidth - right < (WIDTH + 48) * zoom) center();
+      return;
     }
+    if (!outside) return;
+    if (left < view.scrollLeft + margin) view.scrollLeft = Math.max(0, left - margin);
+    else if (right > view.scrollLeft + view.clientWidth - margin) {
+      // Reveal-on-selection usually fires when the inspector column opens and
+      // slides over the node. Do not stop at merely visible: keep panning
+      // until a whole node plus margin fits on its right, the same promise
+      // the drag-created centering makes.
+      view.scrollLeft = Math.max(0, right - view.clientWidth + margin + (WIDTH + 48) * zoom);
+    }
+    if (top < view.scrollTop + margin) view.scrollTop = Math.max(0, top - margin);
+    else if (bottom > view.scrollTop + view.clientHeight - margin) view.scrollTop = Math.max(0, bottom - view.clientHeight + margin);
   } : undefined;
   const inspectorOpen = !!showInspector && !!(loading || selectedNode || inspectorConnection || selectedGroup);
   const closeDiagramInspector = () => { setSelected(null); setSelectedEdge(null); setSelectedGroupId(null); };

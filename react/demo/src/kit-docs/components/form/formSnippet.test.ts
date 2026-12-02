@@ -261,6 +261,16 @@ describe("form snippet", () => {
     expect(snippet({ labelAction: false })).not.toContain("fieldAction");
   });
 
+  it("includes compact field help in the label action and generated imports", () => {
+    const code = snippet({ fieldHelp: true });
+    expect(code).toContain("HelpButton");
+    expect(code).toContain("<HelpButton compact");
+    expect(code).toContain("labelAction={fieldAction}");
+    const both = snippet({ fieldHelp: true, labelAction: true });
+    expect(both).toContain("<HelpButton compact");
+    expect(both).toContain('variant="ghost"');
+  });
+
   it("wraps the control in a div only when the page asked for one", () => {
     const bare = snippet({ child: "input" });
     expect(bare).toContain(`<Input placeholder=${JSON.stringify(FIRST_PLACEHOLDER)} />`);

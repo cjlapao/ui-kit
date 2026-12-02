@@ -77,7 +77,8 @@ describe('DiagramFlow', () => {
   });
   it('can fit on inspector opening and reveal a selection with minimal panning', () => {
     vi.useFakeTimers();
-    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    // 800px keeps node 'a' (leftmost, inside the edit-mode runway) fully visible so the stay-put path is exercised.
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
     const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
     try {
       const { container, rerender } = render(<DiagramFlow graph={graph} onChange={vi.fn()} inspector />);
@@ -92,7 +93,8 @@ describe('DiagramFlow', () => {
       const far = container.querySelector<HTMLElement>('[data-diagram-node="c"]')!;
       fireEvent.click(far);
       act(() => vi.advanceTimersByTime(300));
-      expect(view.scrollLeft).toBeCloseTo(parseFloat(far.style.left) + parseFloat(far.style.width) - 400 + 16);
+      // Revealed with room on its right, not just visible: 228 = WIDTH + 48.
+      expect(view.scrollLeft).toBeCloseTo(parseFloat(far.style.left) + parseFloat(far.style.width) - 800 + 16 + 228);
       expect(view.scrollLeft).toBeGreaterThan(0);
       fireEvent.click(screen.getByRole('button', { name: 'Close' }));
       rerender(<DiagramFlow graph={graph} onChange={vi.fn()} inspector autoFitOnInspector autoRevealSelected={false} />);
@@ -814,10 +816,12 @@ describe('DiagramFlow', () => {
       view.scrollLeft = 110; view.scrollTop = 28;
       fireEvent.click(screen.getByRole('button', { name: 'Add step' }));
       const added = (JSON.parse(screen.getByTestId('empty-graph').textContent!) as DiagramFlowGraph).nodes[0];
-      expect(added.position).toEqual({ x: 160, y: 80 });
+      // Edit mode reserves the drag-create runway on the left, so the centering
+      // clamp floors the new node at its edge: graph x 240 renders at canvas 300.
+      expect(added.position).toEqual({ x: 240, y: 80 });
       const node = container.querySelector<HTMLElement>(`[data-diagram-node="${added.id}"]`)!;
-      // Centered in the scrolled viewport, and the camera never moved.
-      expect(parseFloat(node.style.left) + parseFloat(node.style.width) / 2).toBeCloseTo(110 + 200);
+      // Clamped to the runway edge but inside the scrolled viewport, and the camera never moved.
+      expect(parseFloat(node.style.left) + parseFloat(node.style.width) / 2).toBeCloseTo(110 + 200 + 80);
       expect(parseFloat(node.style.top) + parseFloat(node.style.height) / 2).toBeCloseTo(28 + 150);
       expect(view.scrollLeft).toBe(110);
       expect(view.scrollTop).toBe(28);
@@ -1001,7 +1005,7 @@ describe('DiagramFlow connection interactions', () => {
     const port = screen.getByRole('button', { name: 'Connect from A, right' });
     port.setPointerCapture = vi.fn(); port.hasPointerCapture = vi.fn(() => true); port.releasePointerCapture = vi.fn();
     fireEvent.pointerDown(port, { button: 0, pointerId: 4, clientX: 320, clientY: 170 });
-    fireEvent.pointerUp(port, { pointerId: 4, clientX: 700, clientY: 170 });
+    fireEvent.pointerUp(port, { pointerId: 4, clientX: 950, clientY: 170 });
     expect(onConnect).toHaveBeenCalledOnce();
     expect(onConnect.mock.calls[0][0]).toMatchObject({ sourceId: 'a', targetId: 'c' });
     expect(onNodeCreate).not.toHaveBeenCalled();
@@ -1017,6 +1021,95 @@ describe('DiagramFlow connection interactions', () => {
     fireEvent.pointerCancel(port, { pointerId: 9 });
     fireEvent.pointerUp(port, { pointerId: 9, clientX: 300, clientY: 400 });
     expect(onChange).not.toHaveBeenCalled();
+  });
+  it('creates a node dropped left of the graph inside the edit-mode runway', () => {
+    const onChange = vi.fn();
+    const { container } = render(<DiagramFlow graph={graph} onChange={onChange} autoCreate />);
+    // The runway places the leftmost node 300px from the canvas edge, wide
+    // enough for a full node plus the 16px separation to its left.
+    expect(container.querySelector<HTMLElement>('[data-diagram-node="a"]')!.style.left).toBe('300px');
+    const port = screen.getByRole('button', { name: 'Connect from A, left' });
+    port.setPointerCapture = vi.fn(); port.hasPointerCapture = vi.fn(() => true); port.releasePointerCapture = vi.fn();
+    fireEvent.pointerDown(port, { button: 0, pointerId: 9, clientX: 296, clientY: 178 });
+    fireEvent.pointerMove(port, { pointerId: 9, clientX: 120, clientY: 178 });
+    expect(container.querySelector('[data-diagram-create-preview]')).toBeTruthy();
+    fireEvent.pointerUp(port, { pointerId: 9, clientX: 120, clientY: 178 });
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(onChange.mock.calls[0][0].nodes[3].position).toEqual({ x: -260, y: 0 });
+    expect(onChange.mock.calls[0][1]).toMatchObject({ type: 'create' });
+    expect(screen.getByRole('status').textContent).not.toContain('not enough space');
+  });
+  it('centers a drag-created node that lands without room on its right', () => {
+    vi.useFakeTimers();
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    try {
+      const single: DiagramFlowGraph = { nodes: [{ id: 'a', title: 'A', position: { x: 300, y: 0 } }], connections: [] };
+      function App() { const [value, setValue] = useState(single); return <><DiagramFlow graph={value} onChange={setValue} autoCreate inspector /><output data-testid="drag-graph">{JSON.stringify(value)}</output></>; }
+      const { container } = render(<App />);
+      const view = container.querySelector<HTMLDivElement>('[data-slot="scrollarea-viewport"]')!;
+      const port = screen.getByRole('button', { name: 'Connect from A, right' });
+      port.setPointerCapture = vi.fn(); port.hasPointerCapture = vi.fn(() => true); port.releasePointerCapture = vi.fn();
+      fireEvent.pointerDown(port, { button: 0, pointerId: 9, clientX: 545, clientY: 178 });
+      fireEvent.pointerMove(port, { pointerId: 9, clientX: 620, clientY: 420 });
+      expect(container.querySelector('[data-diagram-create-preview]')).toBeTruthy();
+      fireEvent.pointerUp(port, { pointerId: 9, clientX: 620, clientY: 420 });
+      const added = (JSON.parse(screen.getByTestId('drag-graph').textContent!) as DiagramFlowGraph).nodes[1];
+      expect(added.position).toEqual({ x: 480, y: 240 });
+      // The camera waits for the inspector animation, then centers the node.
+      expect(view.scrollLeft).toBe(0);
+      act(() => vi.advanceTimersByTime(300));
+      const node = container.querySelector<HTMLElement>(`[data-diagram-node="${added.id}"]`)!;
+      expect(view.scrollLeft).toBeCloseTo(parseFloat(node.style.left) + parseFloat(node.style.width) / 2 - 320);
+      expect(view.scrollTop).toBeCloseTo(parseFloat(node.style.top) + parseFloat(node.style.height) / 2 - 300);
+      expect(view.scrollLeft).toBeGreaterThan(0);
+    } finally { width.mockRestore(); height.mockRestore(); vi.useRealTimers(); }
+  });
+  it('leaves a drag-created node in place when the drop already has room on its right', () => {
+    vi.useFakeTimers();
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(760);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    try {
+      const single: DiagramFlowGraph = { nodes: [{ id: 'a', title: 'A', position: { x: 300, y: 0 } }], connections: [] };
+      function App() { const [value, setValue] = useState(single); return <><DiagramFlow graph={value} onChange={setValue} autoCreate inspector /><output data-testid="roomy-graph">{JSON.stringify(value)}</output></>; }
+      const { container } = render(<App />);
+      const view = container.querySelector<HTMLDivElement>('[data-slot="scrollarea-viewport"]')!;
+      const port = screen.getByRole('button', { name: 'Connect from A, right' });
+      port.setPointerCapture = vi.fn(); port.hasPointerCapture = vi.fn(() => true); port.releasePointerCapture = vi.fn();
+      fireEvent.pointerDown(port, { button: 0, pointerId: 9, clientX: 545, clientY: 178 });
+      fireEvent.pointerMove(port, { pointerId: 9, clientX: 250, clientY: 420 });
+      fireEvent.pointerUp(port, { pointerId: 9, clientX: 250, clientY: 420 });
+      const added = (JSON.parse(screen.getByTestId('roomy-graph').textContent!) as DiagramFlowGraph).nodes[1];
+      expect(added.position).toEqual({ x: 100, y: 240 });
+      act(() => vi.advanceTimersByTime(300));
+      // Fully visible with a node plus margin to spare on the right: no scroll.
+      expect(view.scrollLeft).toBe(0); expect(view.scrollTop).toBe(0);
+    } finally { width.mockRestore(); height.mockRestore(); vi.useRealTimers(); }
+  });
+  it('autoscrolls the canvas while a connector drag is held on a viewport edge', () => {
+    const onChange = vi.fn();
+    const { container } = render(<DiagramFlow graph={graph} onChange={onChange} autoCreate />);
+    const view = container.querySelector<HTMLDivElement>('[data-slot="scrollarea-viewport"]')!;
+    view.getBoundingClientRect = () => ({ left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300, x: 0, y: 0, toJSON: () => ({}) });
+    view.scrollLeft = 200;
+    let frames = 0;
+    const raf = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => { if (++frames <= 5) cb(0); return frames; });
+    const caf = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    try {
+      const port = screen.getByRole('button', { name: 'Connect from A, left' });
+      port.setPointerCapture = vi.fn(); port.hasPointerCapture = vi.fn(() => true); port.releasePointerCapture = vi.fn();
+      fireEvent.pointerDown(port, { button: 0, pointerId: 9, clientX: 296, clientY: 150 });
+      fireEvent.pointerMove(port, { pointerId: 9, clientX: 10, clientY: 150 });
+      // Parked 10px inside the 48px left band: five frames at 13px/frame.
+      expect(view.scrollLeft).toBe(200 - 5 * 13);
+      // The candidate stayed glued under the stationary pointer, deep in the runway.
+      expect(container.querySelector('[data-diagram-create-preview]')!.getAttribute('x')).toBe('-80');
+      // Returning to the middle of the view stops the pan.
+      fireEvent.pointerMove(port, { pointerId: 9, clientX: 250, clientY: 150 });
+      fireEvent.pointerMove(port, { pointerId: 9, clientX: 250, clientY: 150 });
+      expect(view.scrollLeft).toBe(135);
+      fireEvent.pointerUp(port, { pointerId: 9, clientX: 250, clientY: 150 });
+    } finally { raf.mockRestore(); caf.mockRestore(); }
   });
   it('switches hover handles immediately between nodes', () => {
     render(<DiagramFlow graph={graph} onChange={vi.fn()} />);
@@ -1089,11 +1182,11 @@ describe('DiagramFlow connection interactions', () => {
     const port = screen.getByRole('button', { name: 'Connect from A, right' });
     port.setPointerCapture = vi.fn(); port.hasPointerCapture = vi.fn(() => true); port.releasePointerCapture = vi.fn();
     fireEvent.pointerDown(port, { button: 0, pointerId: 4, clientX: 320, clientY: 170 });
-    fireEvent.pointerMove(port, { pointerId: 4, clientX: 700, clientY: 170 });
+    fireEvent.pointerMove(port, { pointerId: 4, clientX: 950, clientY: 170 });
     expect(document.querySelectorAll('[data-diagram-drop-side]')).toHaveLength(4);
     const preview = document.querySelector('[data-diagram-connection-preview]')!;
     expect(preview.getAttribute('d')).toContain('Q');
-    fireEvent.pointerUp(port, { pointerId: 4, clientX: 700, clientY: 170 });
+    fireEvent.pointerUp(port, { pointerId: 4, clientX: 950, clientY: 170 });
     expect(onConnect).toHaveBeenCalledOnce();
     expect(onConnect.mock.calls[0][0]).toMatchObject({ sourceId: 'a', targetId: 'c', outcome: 'unknown' });
   });
@@ -1115,8 +1208,8 @@ describe('DiagramFlow connection interactions', () => {
     const handle = screen.getByRole('button', { name: 'Change source of success connection from A to B' });
     handle.setPointerCapture = vi.fn(); handle.hasPointerCapture = vi.fn(() => true); handle.releasePointerCapture = vi.fn();
     fireEvent.pointerDown(handle, { button: 0, pointerId: 4, clientX: 320, clientY: 178 });
-    fireEvent.pointerMove(handle, { pointerId: 4, clientX: 700, clientY: 170 });
-    fireEvent.pointerUp(handle, { pointerId: 4, clientX: 700, clientY: 170 });
+    fireEvent.pointerMove(handle, { pointerId: 4, clientX: 950, clientY: 170 });
+    fireEvent.pointerUp(handle, { pointerId: 4, clientX: 950, clientY: 170 });
     expect(onReconnect).toHaveBeenCalledOnce();
     expect(onReconnect.mock.calls[0][1]).toMatchObject({ id: 'ab', sourceId: 'c', targetId: 'b' });
     const edge = screen.getByRole('button', { name: 'success connection from C to B' });

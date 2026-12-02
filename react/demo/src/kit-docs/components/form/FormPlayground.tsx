@@ -1,4 +1,4 @@
-import { FormField, FormLayout, FormSection, Input, Button } from "@cjlapao/ui-kit";
+import { FormField, FormLayout, FormSection, Input, Button, HelpButton } from "@cjlapao/ui-kit";
 import type {
   ControlSize,
   FormFieldLayout,
@@ -24,6 +24,7 @@ import {
   columnsOf,
   cornerOf,
   FIRST_PLACEHOLDER,
+  FIELD_HELP,
   FOOTER_CANCEL,
   LABEL_ACTION,
   FOOTER_SAVE,
@@ -61,6 +62,7 @@ import {
   showError,
   showsFooter,
   showsLabelAction,
+  showsFieldHelp,
   specularOf,
   statusChoiceOf,
   titleOf,
@@ -116,10 +118,15 @@ const Specimen = ({ state }: { state: PlaygroundState }) => {
       required={isRequired(state)}
       optionalLabel={optionalLabelOf(state) || undefined}
       labelAction={
-        showsLabelAction(state) ? (
-          <Button variant="ghost" color="neutral" size="xs">
-            {LABEL_ACTION}
-          </Button>
+        showsLabelAction(state) || showsFieldHelp(state) ? (
+          <div className="flex items-center gap-1">
+            {showsFieldHelp(state) && <HelpButton compact title="Field help" content={FIELD_HELP} />}
+            {showsLabelAction(state) && (
+              <Button variant="ghost" color="neutral" size="xs">
+                {LABEL_ACTION}
+              </Button>
+            )}
+          </div>
         ) : undefined
       }
       layout={asFieldLayout(fieldLayoutOf(state))}

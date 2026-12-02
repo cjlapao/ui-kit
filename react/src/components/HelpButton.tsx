@@ -57,6 +57,8 @@ export interface HelpButtonProps {
   raisedSurface?: boolean;
   /** Size of the trigger icon button, on the shared control scale. @default "xs" */
   size?: ControlSize;
+  /** Compact 24px trigger for field labels. Overrides the trigger size. @default false */
+  compact?: boolean;
   /** Icon for the trigger button. Defaults to "Help". */
   icon?: IconName;
   /** Maximum width of the floating panel in px. Defaults to 360. */
@@ -297,6 +299,7 @@ const HelpButton: React.FC<HelpButtonProps> = ({
   corner = DEFAULT_SURFACE_CORNER,
   raisedSurface = false,
   size = "xs",
+  compact = false,
   icon = "Help",
   maxWidth = 360,
   loading = false,
@@ -384,6 +387,8 @@ const HelpButton: React.FC<HelpButtonProps> = ({
         ref={buttonRef}
         icon={icon}
         size={size}
+        customSizeClass={compact ? "h-6 w-6 leading-none" : undefined}
+        iconClassName={compact ? "!h-3.5 !w-3.5" : undefined}
         variant="ghost"
         color={color}
         onClick={toggle}

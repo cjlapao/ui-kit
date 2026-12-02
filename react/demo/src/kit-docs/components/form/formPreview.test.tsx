@@ -5,6 +5,7 @@ import { FormPlayground } from "./FormPlayground";
 import FormPage from "./FormPage";
 import {
   FIELD_DESCRIPTION,
+  FIELD_HELP,
   GRID_REPORT,
   HINT,
   LABEL_ACTION,
@@ -483,6 +484,18 @@ describe("form stage", () => {
       const all = Array.from(stage(view).querySelectorAll("*"));
       expect(all.indexOf(action)).toBeLessThan(all.indexOf(input(view)));
       expect(report(view, WIRING_REPORT)).toContain("the label points at");
+    });
+
+    it("shows compact field help alongside the label action", () => {
+      const view = open();
+      flip(view, "Compact help button");
+      flip(view, LABEL_ACTION_CONTROL);
+      const trigger = within(stage(view)).getByRole("button", { name: /show help/i });
+      expect(trigger.className).toContain("h-6 w-6");
+      expect(within(stage(view)).getByRole("button", { name: LABEL_ACTION })).toBeTruthy();
+      fireEvent.click(trigger);
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      expect(document.body.textContent).toContain(FIELD_HELP);
     });
 
     it("rewords the optional mark without touching the control", () => {

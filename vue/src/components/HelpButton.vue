@@ -39,6 +39,8 @@ export interface HelpButtonProps {
   corner?: SurfaceCorner;
   /** Size of the trigger icon button, on the shared control scale. @default "xs" */
   size?: ControlSize;
+  /** Compact 24px trigger for field labels. Overrides the trigger size. @default false */
+  compact?: boolean;
   /** Icon for the trigger button. Defaults to "Help". */
   icon?: IconName;
   /** Maximum width of the floating panel in px. Defaults to 360. */
@@ -585,6 +587,8 @@ const panelClass = computed(() =>
       ref="buttonRef"
       :icon="icon"
       :size="size"
+      :custom-size-class="compact ? 'h-6 w-6 leading-none' : undefined"
+      :icon-class-name="compact ? '!h-3.5 !w-3.5' : undefined"
       variant="ghost"
       :color="color"
       :aria-label="t('kit.help.show')"

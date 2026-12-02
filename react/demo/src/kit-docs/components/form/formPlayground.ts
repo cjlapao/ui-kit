@@ -5,6 +5,7 @@ import type {
   PlaygroundConfig,
   PlaygroundControlContext,
   PlaygroundField,
+  PlaygroundState,
 } from "../../shared/playground/schema";
 import {
   controlSizeOptions,
@@ -22,6 +23,7 @@ import {
   COUNT_OPTIONS,
   ERROR_OPTIONS,
   FIELD_DESCRIPTION,
+  FIELD_HELP,
   FIELD_LAYOUT_OPTIONS,
   FIELD_LABEL,
   FIRST_PLACEHOLDER,
@@ -43,6 +45,7 @@ import {
   onGlassSection,
   showsFooter,
   showsLabelAction,
+  showsFieldHelp,
 } from "./formFixture";
 
 /* -------------------------------------------------------------------------- *
@@ -327,7 +330,17 @@ export const formConfig: PlaygroundConfig = {
       prop: "labelAction",
       set: "field",
       default: false,
-      emit: (value) => (value === true ? "labelAction={fieldAction}" : null),
+      alwaysEmit: true,
+      emit: (_value, state) =>
+        showsLabelAction(state) || showsFieldHelp(state) ? "labelAction={fieldAction}" : null,
+    },
+    {
+      id: "fieldHelp",
+      label: "Compact help button",
+      group: "words",
+      kind: "toggle",
+      default: false,
+      emit: () => null,
     },
 
     /* ---- the state, which is the only thing a screen reader can hear ---- */
@@ -428,13 +441,18 @@ const footerDecl = (): string =>
     ");",
   ].join("\n");
 
-const labelActionDecl = (): string =>
+const labelActionDecl = (state: PlaygroundState): string =>
   [
     "// A button in the label row: in DOM order it comes before the field it acts on.",
     "const fieldAction = (",
-    '  <Button variant="ghost" color="neutral" size="xs">',
-    `    ${LABEL_ACTION}`,
-    "  </Button>",
+    ...(showsFieldHelp(state) && showsLabelAction(state) ? ['  <div className="flex items-center gap-1">'] : []),
+    ...(showsFieldHelp(state) ? [`  ${showsLabelAction(state) ? "  " : ""}<HelpButton compact title="Field help" content=${JSON.stringify(FIELD_HELP)} />`] : []),
+    ...(showsLabelAction(state) ? [
+    `  ${showsFieldHelp(state) ? "  " : ""}<Button variant="ghost" color="neutral" size="xs">`,
+    `    ${showsFieldHelp(state) ? "  " : ""}${LABEL_ACTION}`,
+    `  ${showsFieldHelp(state) ? "  " : ""}</Button>`,
+    ] : []),
+    ...(showsFieldHelp(state) && showsLabelAction(state) ? ["  </div>"] : []),
     ");",
   ].join("\n");
 
@@ -451,11 +469,12 @@ const secondField = (): string =>
 export const formCode = ({ state, h }: PlaygroundCodeContext): string => {
   const imports = ["FormLayout", "FormField", "FormSection", "Input"];
   if (showsFooter(state) || showsLabelAction(state)) imports.push("Button");
+  if (showsFieldHelp(state)) imports.push("HelpButton");
   imports.sort((a, b) => a.localeCompare(b));
 
   const decls: string[] = [];
   if (showsFooter(state)) decls.push(footerDecl());
-  if (showsLabelAction(state)) decls.push(labelActionDecl());
+  if (showsLabelAction(state) || showsFieldHelp(state)) decls.push(labelActionDecl(state));
 
   const fields = [
     h.element(

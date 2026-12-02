@@ -23,6 +23,7 @@ export const SECOND_PLACEHOLDER = "Designer";
 export const FOOTER_CANCEL = "Cancel";
 export const FOOTER_SAVE = "Save changes";
 export const LABEL_ACTION = "Undo";
+export const FIELD_HELP = "Enter the name that should appear on your badge.";
 
 /** What `error` can be set to. `"none"` is the sentinel for "no error". */
 export const ERROR_OPTIONS = [
@@ -169,6 +170,8 @@ export const showsOptionalMark = (state: PlaygroundState): boolean =>
   !isRequired(state) && optionalLabelOf(state) !== "";
 export const showsLabelAction = (state: PlaygroundState): boolean =>
   flagOf(state, "labelAction", false);
+export const showsFieldHelp = (state: PlaygroundState): boolean =>
+  flagOf(state, "fieldHelp", false);
 export const fieldLayoutOf = (state: PlaygroundState): string =>
   choiceOf(state, "layout", "stacked");
 export const isInline = (state: PlaygroundState): boolean =>

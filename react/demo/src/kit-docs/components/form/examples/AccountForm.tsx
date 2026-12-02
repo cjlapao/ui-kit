@@ -3,6 +3,7 @@ import {
   FormField,
   FormLayout,
   FormSection,
+  HelpButton,
   Input,
   Select,
   Textarea,
@@ -34,6 +35,13 @@ export default function AccountForm() {
         <FormField
           label="Email"
           description="We only use this for account notices."
+          labelAction={
+            <HelpButton
+              compact
+              title="Email address"
+              content="Use an address you can access. We send account notices here."
+            />
+          }
           required
         >
           <Input type="email" placeholder="ada@example.com" />

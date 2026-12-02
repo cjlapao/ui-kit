@@ -78,6 +78,7 @@ export const HelpButtonPlayground: React.FC = () => {
   const [contentType, setContentType] = useState("markdown");
   const [maxWidth, setMaxWidth] = useState("360");
   const [loading, setLoading] = useState(false);
+  const [compact, setCompact] = useState(false);
 
   return (
     <PlaygroundPanel
@@ -104,6 +105,11 @@ export const HelpButtonPlayground: React.FC = () => {
                       options={controlSizeOptions}
                       value={size}
                       onChange={(v) => setSize(v as ControlSize)}
+                    />
+                    <ToggleRow
+                      label="Compact trigger (overrides size)"
+                      checked={compact}
+                      onChange={setCompact}
                     />
                     <SelectControl
                       label="Corner"
@@ -188,6 +194,7 @@ export const HelpButtonPlayground: React.FC = () => {
               variant={variant}
               color={tone}
               size={size}
+              compact={compact}
               corner={corner}
               raisedSurface={raisedSurface}
               placement={placement}
@@ -196,7 +203,7 @@ export const HelpButtonPlayground: React.FC = () => {
             />
           </div>
           <span className="text-xs opacity-70">
-            {variant} · {tone} · {size} · {corner} · {placement}
+            {variant} · {tone} · {compact ? "compact" : size} · {corner} · {placement}
             {loading ? " · loading" : ""}
           </span>
         </div>
