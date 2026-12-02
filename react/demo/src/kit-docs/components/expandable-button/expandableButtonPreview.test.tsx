@@ -528,7 +528,7 @@ describe("Expandable Button preview — shape, tone and the label's physics", ()
 
     // The markup never reshuffles: one `<button>`, glyph then track, whatever the
     // side. `row-reverse` on the flex row is what puts the label first
-    // (styles.css:1239-1246), so the accessible order stays the visual one.
+    // (styles.css:1252-1259), so the accessible order stays the visual one.
     choose(view, SIDE, "before");
     expect(attr(view, "data-label-placement")).toBe("before");
     expect(order()).toBe(true);

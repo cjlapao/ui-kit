@@ -1,10 +1,31 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import ContentActions from "./ContentActions";
 import ExpandableButton from "./ExpandableButton";
 import { ContentActions as PublicContentActions } from "../index";
 
 const actions = '[data-slot="content-actions-actions"]';
+
+/**
+ * The row's half of the mechanism is three declarations in the stylesheet, so no
+ * render in this file can see it — and they are exactly the things a well-meaning
+ * change moves back, quietly: drop the pin and the row is content-sized again,
+ * drop the packing and the icons sit a label in from the edge, and either way the
+ * custom properties above still read correctly. Pinned here, beside them.
+ */
+const stableRuleBody = () => {
+  const css = readFileSync(
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "styles.css"),
+    "utf8",
+  );
+  return css.match(
+    /\[data-slot="content-actions-actions"\]\[data-actions-width="stable"\]\s*\{([^}]*)\}/,
+  )?.[1] ?? "";
+};
+
 describe("ContentActions", () => {
   it("exports the component from the public package entry", () => {
     expect(PublicContentActions).toBe(ContentActions);
@@ -76,13 +97,27 @@ describe("ContentActions", () => {
     // The coordinator writes the numbers the stylesheet spends; unmeasured, they
     // are 0 rather than a guess the content would reflow around.
     expect(row.style.getPropertyValue("--ca-pool")).toBe("0px");
-    expect(row.style.getPropertyValue("--ca-open")).toBe("0px");
+    expect(row.style.getPropertyValue("--ca-base")).toBe("0px");
     // The context adds no element, so the action is still the row's own child —
     // which is what the row's `[&>*]:shrink-0` was written for.
     expect(row.firstElementChild).toHaveClass("eb-action");
     const real = Array.from(container.querySelectorAll("button"))
       .filter((node) => !node.closest(".eb-measure"));
     expect(real).toHaveLength(1);
+  });
+  it("pins the row and packs the cluster against the trailing edge", () => {
+    const rule = stableRuleBody();
+    expect(rule).toContain("flex-basis: calc(var(--ca-base, 0px) + var(--ca-pool, 0px))");
+    expect(rule).toContain("justify-content: flex-end;");
+    // The pair, not just the second: a browser that cannot parse `safe` keeps the
+    // packing it understands, and one that can falls back to the leading edge
+    // rather than pushing overflow past it, out of reach of `overflow-x-auto`.
+    expect(rule).toContain("justify-content: safe flex-end;");
+    // Nothing about the box may depend on what the labels are doing any more —
+    // no padding that gives width back, no transition that has to agree with the
+    // label's. Both were the mechanism before, and both were a second clock.
+    expect(rule).not.toContain("padding");
+    expect(rule).not.toContain("transition");
   });
   it("renders a plain action untouched in a stable row", () => {
     const onClick = vi.fn();
@@ -96,5 +131,24 @@ describe("ContentActions", () => {
     expect(container.querySelector(".eb-action")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+  it("keeps the headroom in the arithmetic, where it belongs", () => {
+    const { container } = render(
+      <ContentActions
+        actionsWidth="auto"
+        reserveMargin={40}
+        actions={<ExpandableButton icon="Edit" label="Edit agent" />}
+      >
+        <h3>Brainstormer</h3>
+      </ContentActions>,
+    );
+    const row = container.querySelector<HTMLElement>(actions)!;
+    // A percentage of arithmetic, so it is neither an attribute on the DOM nor a
+    // class, and with `auto` there is no room to put it in: the row stays exactly
+    // as unstyled as it was without the prop.
+    expect(row.getAttribute("style")).toBeNull();
+    expect(row).not.toHaveAttribute("reserveMargin");
+    expect(row).not.toHaveAttribute("reserve-margin");
+    expect(container.querySelector(".eb-measure")).toBeNull();
   });
 });

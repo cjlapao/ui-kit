@@ -628,8 +628,8 @@ describe("ExpandableButton — in a stable actions row", () => {
     container.querySelector('[data-slot="content-actions-actions"]') as HTMLElement;
   const pool = (container: HTMLElement) =>
     row(container).style.getPropertyValue("--ca-pool");
-  const opened = (container: HTMLElement) =>
-    row(container).style.getPropertyValue("--ca-open");
+  const base = (container: HTMLElement) =>
+    row(container).style.getPropertyValue("--ca-base");
   const measure = (cell: Element) =>
     (cell.querySelector(".eb-action") ?? cell).querySelector(".eb-measure") as HTMLElement;
   // The two pinned boxes, in the order the component writes them: closed, then
@@ -706,19 +706,44 @@ describe("ExpandableButton — in a stable actions row", () => {
       <ExpandableButton icon="Trash" label="Delete" />
     </>);
 
-    // Nothing measured yet: the pool is 0 rather than a guess.
+    // Nothing measured yet: a margin on nothing is still nothing, and the pool is
+    // 0 rather than a guess.
     expect(pool(container)).toBe("0px");
 
     // Pinned closed at 36 and open at 128 is a 92px reveal, and 36 → 74 a 38px
-    // one; the row holds 92, which is one label's room — not the two of them, and
-    // not what the icons cost.
+    // one. The row holds one label's room — not the two of them, and not what the
+    // icons cost — plus the default 10% headroom on it: ceil(92 × 1.1) is 102.
     reportWidths(container, [[36, 128], [36, 74]]);
-    expect(pool(container)).toBe("92px");
+    expect(pool(container)).toBe("102px");
 
     // A longer label arrives (a different locale, a renamed action): the row
     // re-prices itself rather than clipping the reveal.
     reportWidths(container, [[36, 200], [36, 74]]);
-    expect(pool(container)).toBe("164px");
+    expect(pool(container)).toBe("181px");
+    vi.unstubAllGlobals();
+  });
+
+  it("takes the caller's headroom on the room and not out of the label", () => {
+    // The room is a measurement the row has to trust for the rest of its life, so
+    // the caller is allowed to ask for more of it. What the money must never buy
+    // is a wider reveal: the control prices its own track off `deltaOf`, and a
+    // label that grew with the margin would be a label nobody measured.
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    const { container } = render(
+      <ContentActions
+        actionsWidth="stable"
+        reserveMargin={50}
+        actions={<ExpandableButton icon="Edit" label="Edit agent" />}
+      >
+        <h3>Brainstormer</h3>
+      </ContentActions>,
+    );
+    reportWidths(container, [[36, 128]]);
+
+    expect(base(container)).toBe("36px");          // measured, so untouchable
+    expect(pool(container)).toBe("138px");          // 92, half again
+    const control = controlOf(cells(container)[0]);
+    expect(control.style.getPropertyValue("--_eb-cols-open")).toBe("92px");
     vi.unstubAllGlobals();
   });
 
@@ -726,25 +751,29 @@ describe("ExpandableButton — in a stable actions row", () => {
     vi.stubGlobal("ResizeObserver", FakeResizeObserver);
     const { container } = stable(<ExpandableButton icon="Edit" label="Edit agent" />);
     reportWidths(container, [[36, 128]]);
-    expect(pool(container)).toBe("92px");
+    expect(pool(container)).toBe("102px");
 
     // The control's own box is the thing a reveal moves, so it is not in the
     // arithmetic. Read mid-spring it reports a fraction of the reveal: that is the
     // bug the browser run caught — a 92px reveal priced itself at 11px halfway
-    // through and 0 once the label was fully out, the pool dropped to the next
-    // action's price, and the row grew by a whole label while its padding gave
-    // back nothing. Whatever the control is doing, the pool holds.
+    // through and 0 once the label was fully out: the pool dropped to the next
+    // action's price and the row grew by a whole label. The same reading taken off
+    // the live boxes would pin the row at 128 — a box sized for a reveal that has
+    // already finished, with no room left for the next one. Whatever the control
+    // is doing, both numbers hold.
     stubWidth(controlOf(cells(container)[0]), 128);
     act(() => observers.forEach((observer) => observer.fire()));
-    expect(pool(container)).toBe("92px");
-    expect(opened(container)).toBe("0px");
+    expect(pool(container)).toBe("102px");
+    expect(base(container)).toBe("36px");
 
-    // The control is priced with the number the row gives back, both ends of the
-    // trip. `1fr` is the label's own width, which the row has never seen, and a
-    // width the row has not seen is a width it cannot give back: the browser
-    // caught the padding and the track 11px apart at the top of the arc, because
-    // the padding overshot and the track — stopped dead by its content's natural
-    // width — could not. One number on both sides, and the row holds still.
+    // The control is priced with the number the row parked the room at, both ends
+    // of the trip. `1fr` is the label's own natural width, which is nearly the
+    // same number and only nearly: the room is the donor pair's difference with
+    // the caller's headroom on it, and the track is that difference alone — the
+    // margin widens the room, never the reveal, because a label stretched past
+    // what it measured is a reveal that has left the truth behind. What must never
+    // happen is the track running past the room: a reveal that has left it makes
+    // the row, packed `safe flex-end`, move the whole cluster to the other edge.
     const control = controlOf(cells(container)[0]);
     expect(control.style.getPropertyValue("--_eb-cols-closed")).toBe("0px");
     expect(control.style.getPropertyValue("--_eb-cols-open")).toBe("92px");
@@ -848,19 +877,24 @@ describe("ExpandableButton — in a stable actions row", () => {
         <ExpandableButton icon="Copy" label="Duplicate agent" onExpandedChange={second} />
       </>);
       const [a, b] = cells(container).map(controlOf);
+      const published = row(container).getAttribute("style");
 
       fireEvent.mouseEnter(a);
       expect(first).toHaveBeenLastCalledWith(true);
       fireEvent.mouseEnter(b);
       expect(first).toHaveBeenLastCalledWith(false);
       expect(second).toHaveBeenLastCalledWith(true);
-      expect(opened(container)).not.toBe("");
 
       fireEvent.mouseLeave(b);
       act(() => {
         vi.advanceTimersByTime(600);
       });
       expect(second).toHaveBeenLastCalledWith(false);
+      // A whole hover cycle, and the row never had anything to say about it. The
+      // box is pinned, so the hand-off moves the cluster *inside* it: nothing
+      // follows the holder any more, which is the difference between this and the
+      // padding that used to give the width back as the label took it.
+      expect(row(container).getAttribute("style")).toBe(published);
     } finally {
       vi.useRealTimers();
     }

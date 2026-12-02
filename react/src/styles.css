@@ -1124,13 +1124,13 @@
      Both ends of the trip are indirections so a stable actions row — which has
      already priced this reveal in px — can replace them. Left to themselves
      they are `0fr → 1fr`, which is the right answer for a control that moves on
-     its own account: `1fr` is exactly the label's natural width. But an `fr`
-     track cannot grow past that width while a length can overshoot whatever it
-     is easing towards, and the row's half of the cancellation is a length. On
-     the bouncy spring the two curves then disagreed by 5px at the overshoot —
-     a word climbing up into the title for a frame before falling back. Same
-     number, same property kind, same curve, and the row holds still to the
-     pixel throughout. */
+     its own account: `1fr` is exactly the label's natural width. Inside a stable
+     row that is only *nearly* the room the row parked — the room is the pinned
+     open box minus the pinned closed box, rounded up — and a track that runs past
+     the room is a reveal that has left it: the row packs to the trailing edge
+     with `safe`, so overflowing does not clip quietly, it gives up and moves the
+     whole cluster to the other edge for a frame. Pricing both from the one
+     measured number is what keeps the label inside the room it was given. */
   --_eb-cols: var(--_eb-cols-closed, 0fr);
   --_eb-shadow-1: rgb(15 23 42 / 0.12);
   --_eb-shadow-2: rgb(15 23 42 / 0.07);
@@ -1157,25 +1157,31 @@
 }
 /* `actionsWidth="stable"` on `ContentActions`: the actions row keeps one width
    whatever the cursor is doing, so the title and description beside it stop
-   changing their line count when an action reveals. `--ca-pool` is the widest
-   single reveal in the row, measured by the actions themselves
-   (components/internal/ActionsReserve.tsx); `--ca-open` is the cost of the one
-   currently revealing, and the padding gives that much back as the label track
-   takes it — same duration, same easing, so the two cancel frame for frame and
-   the row's box never moves. It only cancels because one action reveals at a
-   time, which is what the coordinator's single slot enforces: the pool is spent,
-   not stacked. Logical property, so RTL needs no rule of its own. */
+   changing their line count when an action reveals. `--ca-base` is what the row
+   costs with nothing revealed — its children side by side, gaps and the row's own
+   padding included — and `--ca-pool` is the widest single reveal in the row
+   (components/internal/ActionsReserve.tsx). The row is pinned at the sum, and a
+   reveal spends the room that sum parked instead of buying more, so nothing the
+   labels do can move the row's box: that is the whole mechanism, and the reason
+   it replaced a `padding-inline-start` that gave the width back as the label track
+   took it. Cancelling two transitions held only while both clocks agreed, and
+   starting a second reveal while the first label is still closing restarts one
+   and not the other — measured in a browser, up to 4px of the description, on the
+   hover a reader actually performs. A pinned box cannot fall out of step.
+
+   Pinning the box leaves the room unplaced, and where it lands is the whole
+   visible difference: `flex-end` packs the children against the trailing edge and
+   leaves the room ahead of them, so the icons sit exactly where an
+   `actionsWidth="auto"` row puts them and the reveal grows back toward the edge
+   into space that is already there. `safe` is what makes the pin honest — content
+   that does overflow a `flex-end` row is otherwise pushed past its leading edge,
+   where the row's own `overflow-x-auto` cannot reach it; on overflow the packing
+   falls back to the start instead. Logical properties, so RTL needs no rule of
+   its own. */
 [data-slot="content-actions-actions"][data-actions-width="stable"] {
-  padding-inline-end: calc(var(--ca-pool, 0px) - var(--ca-open, 0px));
-  transition: padding-inline-end var(--ca-dur, 0ms) var(--ca-ease, linear);
-}
-/* The button zeroes its own durations below; the row's curve is written inline
-   from the control that holds the slot, so it cannot inherit that zeroing and
-   needs its own. */
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="content-actions-actions"][data-actions-width="stable"] {
-    transition-duration: 1ms;
-  }
+  flex-basis: calc(var(--ca-base, 0px) + var(--ca-pool, 0px));
+  justify-content: flex-end;
+  justify-content: safe flex-end;
 }
 
 /* The measuring pair a stable row asks for: the same control pinned closed and
@@ -1254,16 +1260,15 @@
    size is 0 — and `1fr` is the label's natural width, with everything between
    them interpolated.
 
-   The easing is the row's, not the control's, and only here. A row that is
-   holding room for this reveal is cancelling the label's width against its own
-   `padding-inline-end`, and the two have to be one animation, on one curve, or
-   they part company at the top of the arc: an `fr` track stops dead at its
-   content's natural width while padding overshoots whatever it likes, and on the
-   bouncy curve the row opened up 11px wide of the label at the peak — a line of
-   the description, for a moment, which is the one thing this mode promises
-   never to do. `--ca-ease` is the overshoot-free curve the reservation moves on
+   The easing is the row's, not the control's, and only for the parts that change
+   width. A stable row has exactly one label of room, so anything that arrives
+   past its mark has left the room, and leaving it is not a quiet failure: the row
+   packs `safe flex-end`, and content that overflows falls back to the leading
+   edge — the cluster jumping across the card for a frame is what an overshoot
+   costs here. `--ca-ease` is the overshoot-free curve the reservation is held on
    (§ActionsReserve); outside a stable row there is no `--ca-ease` to inherit and
-   the label is back on the control's own spring. */
+   the label is back on the control's own spring. The transform below keeps the
+   bouncy curve: a translate belongs to its own element and reflows nothing. */
 .eb-label-track {
   display: grid;
   grid-template-columns: var(--_eb-cols);
@@ -1288,8 +1293,8 @@
   transition:
     opacity var(--_eb-fade) ease,
     transform var(--_eb-dur) var(--_eb-ease),
-    padding-inline-start var(--_eb-dur) var(--_eb-ease),
-    padding-inline-end var(--_eb-dur) var(--_eb-ease);
+    padding-inline-start var(--_eb-dur) var(--ca-ease, var(--_eb-ease)),
+    padding-inline-end var(--_eb-dur) var(--ca-ease, var(--_eb-ease));
 }
 .eb-btn[data-label-placement="before"] {
   flex-direction: row-reverse;

@@ -24,14 +24,19 @@ export function ContentActions({
   contentClassName,
   actionsClassName,
   actionsWidth = "auto",
+  reserveMargin,
   className,
   ...rest
 }: ContentActionsProps) {
   const hasActions = actions != null && typeof actions !== "boolean";
   // `stable` keeps the row at the actions' resting width plus the room the widest
   // single reveal costs, so the content beside it never rewraps under the cursor.
-  // The actions measure themselves; this only holds the pool and the slot.
-  const { api, style } = useActionsReserve(hasActions && actionsWidth === "stable");
+  // The actions measure themselves and the row measures its own resting width,
+  // which is why the row's element has to be reachable from the hook.
+  const { api, style, rowRef } = useActionsReserve(
+    hasActions && actionsWidth === "stable",
+    reserveMargin,
+  );
   return (
     <div
       {...rest}
@@ -43,6 +48,7 @@ export function ContentActions({
       </div>
       {hasActions && (
         <div
+          ref={(node) => { rowRef.current = node; }}
           data-slot="content-actions-actions"
           data-actions-width={actionsWidth}
           style={style}

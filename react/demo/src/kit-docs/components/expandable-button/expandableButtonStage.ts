@@ -246,7 +246,7 @@ export const stageCaption = (state: PlaygroundState): string => {
     return "Loading swaps the glyph for a spinner, forces the glyph motion to none, and sets the real disabled attribute — so the pointer and the keyboard cannot open it. The spinner rides inside an aria-hidden slot, so the name a screen reader announces never moves.";
   }
   // disabled: the attribute (:604), handlers bail (:614,:624), every open selector
-  // says :not(:disabled) (styles.css:1317-1325).
+  // says :not(:disabled) (styles.css:1330-1338).
   if (isDisabled(state)) {
     return "Disabled is the real attribute, not a look. The hover and focus handlers bail out before they touch the open state, and every open rule in the stylesheet excludes a disabled button — so there is no pointer trick that opens this label.";
   }
@@ -263,7 +263,7 @@ export const stageCaption = (state: PlaygroundState): string => {
   if (isClickMode(state)) {
     return "Click owns the open state, so this is the trigger that puts aria-expanded on the button. Enter and Space arrive as clicks on the native <button>, and the pointer is switched off entirely — a mouse hover cannot open what a click owns.";
   }
-  // focus-only: CSS :focus (:1240) gated by data-expand-focus (:599), the focus bookkeeping at :631-644.
+  // focus-only: CSS :focus (:1253) gated by data-expand-focus (:599), the focus bookkeeping at :631-644.
   if (isFocusDriven(state) && !isHoverDriven(state)) {
     return "Focus alone reveals the label, and any focus counts — pointer or keyboard. The stylesheet does the opening; the component only keeps the state in step so onExpandedChange can report it.";
   }
@@ -275,9 +275,9 @@ export const stageCaption = (state: PlaygroundState): string => {
   if (usesElementIcon(state)) {
     return "The glyph is an element, not a registry name: the kit clones it and merges its own size classes into its className, so the control still decides how big the glyph is.";
   }
-  // Track: .eb-label-track 0fr→1fr (styles.css:1252-1268). Name: :462-463, :562.
-  // Hover grace: :369-379; hit box: styles.css:1149-1153. Placement: :1290-1297.
-  // Elevate: :1301-1307. Squish: :1310-1312.
+  // Track: .eb-label-track 0fr→1fr (styles.css:1265-1281). Name: :462-463, :562.
+  // Hover grace: :369-379; hit box: styles.css:1149-1153. Placement: :1303-1310.
+  // Elevate: :1314-1320. Squish: :1323-1325.
   const pieces = [
     "One circle at rest, one label waiting behind it on a grid column that starts at zero width.",
     usesElementIcon(state)

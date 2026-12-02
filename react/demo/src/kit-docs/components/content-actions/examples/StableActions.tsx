@@ -11,15 +11,26 @@ import { ContentActions, ExpandableButton, type ExpandableButtonProps } from "@c
  * above three lines becomes four.
  *
  * The bottom row puts the switch on the row instead of on the actions:
- * `actionsWidth="stable"` keeps the row at the actions' resting widths plus the
+ * `actionsWidth="stable"` pins the row at the actions' resting widths plus the
  * room the *widest single* reveal needs, which the actions measure themselves.
  * Hovering one spends that room instead of buying more, so the title keeps its
  * line count and the reveal still happens where the cursor is.
  *
  * Held once for the row and not once per action is what makes it affordable: a
  * row that held every label's width at rest would simply be the expanded row,
- * permanently. What it costs is one label's worth of trailing space, and one
- * label out at a time — the second action's arrival closes the first.
+ * permanently. The cluster is packed to the trailing edge of the pin, so both
+ * rows read the same at rest — the icons hug the card's edge either way — and a
+ * reveal grows back toward that edge into room that already exists instead of
+ * pushing the cluster away from it. What it costs is one label's worth of empty
+ * row at rest, one label out at a time (the second action's arrival closes the
+ * first), and the actions ahead of a reveal sliding along with it.
+ *
+ * That room is the widest reveal plus ten percent of headroom on it, and
+ * `reserveMargin` is the number you raise when you would rather the row be a
+ * little generous than discover the measurement was a hair short, since the room
+ * is measured once and then trusted. It widens the empty space and nothing else:
+ * the label opens to the width it measured, so this example hovers identically at
+ * 0, 10 or 100.
  */
 const ACTIONS: {
   icon: string;

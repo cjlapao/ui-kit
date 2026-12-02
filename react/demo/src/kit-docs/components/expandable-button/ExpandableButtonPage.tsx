@@ -32,7 +32,7 @@ import glassCode from "./examples/Glass.tsx?raw";
 /**
  * Every claim below is a claim about `react/src/components/ExpandableButton.tsx`
  * (580 lines, cited as `:NNN`) or about `react/src/styles.css`, which owns the
- * reveal itself (`.eb-*`, :1107-1347, cited as `styles.css:NNN`). Nothing here
+ * reveal itself (`.eb-*`, :1107-1360, cited as `styles.css:NNN`). Nothing here
  * describes a binding or an attribute that the two files do not contain.
  */
 
@@ -47,7 +47,7 @@ export const EXPANDABLE_BUTTON_PROPS: PropDoc[] = [
     name: "label",
     type: "ReactNode",
     description:
-      "The text that slides out. Real text — and `aria-hidden` all the time, because it lives in a grid column that is collapsed to zero width while shut and a zero-width `overflow: hidden` box is unreliable across screen readers (:520-526, styles.css:1252-1276). `srLabel`, or a label that happens to be a string, is what gets announced (:546-547).",
+      "The text that slides out. Real text — and `aria-hidden` all the time, because it lives in a grid column that is collapsed to zero width while shut and a zero-width `overflow: hidden` box is unreliable across screen readers (:520-526, styles.css:1265-1289). `srLabel`, or a label that happens to be a string, is what gets announced (:546-547).",
   },
   {
     name: "variant",
@@ -185,7 +185,7 @@ export const EXPANDABLE_BUTTON_PROPS: PropDoc[] = [
     type: "ExpandTrigger",
     default: '"hover"',
     description:
-      "What reveals the label: `hover`, `hover+focus`, `focus`, `click`, `always` (:65,:216). The pointer modes keep the open state in React with a delayed collapse and a rectangular hit box (:318-319,:406-424) and also open on `:focus-visible` (styles.css:1320); `focus` is a CSS `:focus` rule gated by `data-expand-focus`, with the component keeping its own idea of focus in step (:320-321,:599,:631-644, styles.css:1321); `click` toggles state in the component (:476-483); `always` holds it open from the first paint (:305-317). All four routes into one selector list (styles.css:1317-1325), and on a touchscreen — where there is no hover to earn — a tap’s focus opens the pointer modes too (styles.css:1328-1334).",
+      "What reveals the label: `hover`, `hover+focus`, `focus`, `click`, `always` (:65,:216). The pointer modes keep the open state in React with a delayed collapse and a rectangular hit box (:318-319,:406-424) and also open on `:focus-visible` (styles.css:1333); `focus` is a CSS `:focus` rule gated by `data-expand-focus`, with the component keeping its own idea of focus in step (:320-321,:599,:631-644, styles.css:1334); `click` toggles state in the component (:476-483); `always` holds it open from the first paint (:305-317). All four routes into one selector list (styles.css:1330-1338), and on a touchscreen — where there is no hover to earn — a tap’s focus opens the pointer modes too (styles.css:1341-1347).",
   },
   {
     name: "collapseDelay",
@@ -232,49 +232,49 @@ export const EXPANDABLE_BUTTON_PROPS: PropDoc[] = [
     type: "number",
     default: "300",
     description:
-      "Milliseconds for the label’s opacity ramp, which rides a plain `ease` instead of the spring — an opacity that overshoots 1 only clips, which is the whole reason it is settable separately (:448-450, styles.css:1110,:1287). The 300 is the stylesheet’s default, not a literal in the component.",
+      "Milliseconds for the label’s opacity ramp, which rides a plain `ease` instead of the spring — an opacity that overshoots 1 only clips, which is the whole reason it is settable separately (:448-450, styles.css:1110,:1300). The 300 is the stylesheet’s default, not a literal in the component.",
   },
   {
     name: "labelGap",
     type: "string",
     default: '"0.6em"',
     description:
-      "The gap the label opens into, as a CSS length (:451, styles.css:1113). Relative units are the point: the gap stays in proportion across the size scale. It is padding *inside* the clipped label, which is why the closed control stays a circle (styles.css:1279-1280).",
+      "The gap the label opens into, as a CSS length (:451, styles.css:1113). Relative units are the point: the gap stays in proportion across the size scale. It is padding *inside* the clipped label, which is why the closed control stays a circle (styles.css:1292-1293).",
   },
   {
     name: "labelSlide",
     type: "string",
     default: '"0.8em"',
     description:
-      "How far back the label starts, so it runs out from behind the glyph instead of fading in on the spot (styles.css:1114,:1272,:1282). `0` is a label that simply arrives.",
+      "How far back the label starts, so it runs out from behind the glyph instead of fading in on the spot (styles.css:1114,:1285,:1295). `0` is a label that simply arrives.",
   },
   {
     name: "elevate",
     type: "boolean",
     default: "false",
     description:
-      "Opt-in resting shadow that deepens as the label springs out — both come off the same `--_eb-open` switch, so the raise rides the spring (styles.css:1301-1307, gated by `data-elevate` :501). Off by default, since a shadow a scrolling container can clip is a worse default than no shadow.",
+      "Opt-in resting shadow that deepens as the label springs out — both come off the same `--_eb-open` switch, so the raise rides the spring (styles.css:1314-1320, gated by `data-elevate` :501). Off by default, since a shadow a scrolling container can clip is a worse default than no shadow.",
   },
   {
     name: "iconMotion",
     type: "ExpandableButtonIconMotion",
     default: '"pop-tilt"',
     description:
-      "What the glyph does while the label slides out, as three composable flags: `pop` +15% scale, `tilt` an 8° lean, `lift` a 2px rise, `pop-tilt` the first two together, `none` nothing (styles.css:1229-1247, set at :502). `loading` forces `none` (:502).",
+      "What the glyph does while the label slides out, as three composable flags: `pop` +15% scale, `tilt` an 8° lean, `lift` a 2px rise, `pop-tilt` the first two together, `none` nothing (styles.css:1242-1260, set at :502). `loading` forces `none` (:502).",
   },
   {
     name: "squish",
     type: "boolean",
     default: "true",
     description:
-      "Press feedback: `:active` scales the whole control to 94% (styles.css:1310-1312, gated by `data-squish` :503). Dropped under `prefers-reduced-motion`, which also flattens every duration to 1ms (styles.css:1338-1345).",
+      "Press feedback: `:active` scales the whole control to 94% (styles.css:1323-1325, gated by `data-squish` :503). Dropped under `prefers-reduced-motion`, which also flattens every duration to 1ms (styles.css:1351-1358).",
   },
   {
     name: "labelPlacement",
     type: '"after" | "before"',
     default: '"after"',
     description:
-      "Label to the right of the glyph, or to its left. `before` reverses the row and moves both the gap and the run-up to the other side — the gap is logical, the run-up is a physical `translateX` whose sign is switched (:229,:603, styles.css:1290-1297).",
+      "Label to the right of the glyph, or to its left. `before` reverses the row and moves both the gap and the run-up to the other side — the gap is logical, the run-up is a physical `translateX` whose sign is switched (:229,:603, styles.css:1303-1310).",
   },
   // The inherited attributes this component touches: all four arrive through
   // `...rest` (:195-240) and all four have a default or a rule of their own.
@@ -283,7 +283,7 @@ export const EXPANDABLE_BUTTON_PROPS: PropDoc[] = [
     type: "boolean",
     default: "false",
     description:
-      "The real attribute, not a look (:231,:239,:604). It takes the control out of the tab order and every open rule in the stylesheet excludes it (styles.css:1317-1325), so no hover can reveal the label behind a disabled button (:611-656).",
+      "The real attribute, not a look (:231,:239,:604). It takes the control out of the tab order and every open rule in the stylesheet excludes it (styles.css:1330-1338), so no hover can reveal the label behind a disabled button (:611-656).",
   },
   {
     name: "type",
@@ -308,7 +308,7 @@ export const EXPANDABLE_BUTTON_PROPS: PropDoc[] = [
 
 /**
  * Two things own the keyboard here: the `<button>` element itself (:585-674) and
- * the CSS open-state list (styles.css:1317-1325). There is no `onKeyDown` in this
+ * the CSS open-state list (styles.css:1330-1338). There is no `onKeyDown` in this
  * component, no arrow key, no Escape and no type-ahead — which is honest, because
  * there is no popup to navigate. `aria-expanded` is only printed where a state
  * exists to expose (:606).
@@ -317,7 +317,7 @@ export const KEYBOARD: KeyboardBinding[] = [
   {
     keys: ["Tab"],
     action:
-      "Reaches the control and paints the tone-coloured ring. It is one <button> (:585-674), so it is one stop: the hit box, the glyph slot, the label track and the spinner are all aria-hidden spans and none of them takes focus (:659-672, styles.css:1149-1153). Focus alone reveals the label — :focus-visible in the pointer modes (styles.css:1320) and plain :focus in the focus modes (:1321) — so a keyboard user is never handed a circle they cannot read. loading and disabled both set the real attribute (:604), so the control leaves the tab order instead of pretending to be reachable, and every open rule in the stylesheet says :not(:disabled) (:1236-1244), so nothing opens behind it.",
+      "Reaches the control and paints the tone-coloured ring. It is one <button> (:585-674), so it is one stop: the hit box, the glyph slot, the label track and the spinner are all aria-hidden spans and none of them takes focus (:659-672, styles.css:1149-1153). Focus alone reveals the label — :focus-visible in the pointer modes (styles.css:1333) and plain :focus in the focus modes (:1334) — so a keyboard user is never handed a circle they cannot read. loading and disabled both set the real attribute (:604), so the control leaves the tab order instead of pretending to be reachable, and every open rule in the stylesheet says :not(:disabled) (:1249-1257), so nothing opens behind it.",
   },
   {
     keys: ["Enter"],
@@ -461,7 +461,7 @@ export const ExpandableButtonPage: React.FC = () => (
         <p>
           The label you see is not the label that is announced. It sits in a{" "}
           <C>0fr</C> grid column that collapses to nothing while closed
-          (styles.css:1252-1268), and a zero-width <C>overflow: hidden</C> box
+          (styles.css:1265-1281), and a zero-width <C>overflow: hidden</C> box
           is unreliable across screen readers — so the whole track is{" "}
           <C>aria-hidden</C> (:520-526) and the name comes from elsewhere, in
           this order: <C>aria-label</C>, then <C>srLabel</C>, then a label that
@@ -473,7 +473,7 @@ export const ExpandableButtonPage: React.FC = () => (
           the control renders two further copies of itself: the same button pinned closed and
           the same button pinned open, stacked inside a <C>0×0</C>, clipped,{" "}
           <C>visibility: hidden</C> span that is <C>aria-hidden</C> (<C>:699-709</C>,
-          styles.css:1190-1216). The pair exists to be measured, and the difference between
+          styles.css:1203-1229). The pair exists to be measured, and the difference between
           them is what one reveal costs. The control&rsquo;s own box could not be asked: it is
           the thing a reveal moves, so read mid-spring it reported 11px of a 71px reveal and
           0 once the label was out — a row holding almost nothing while a whole label grew.
@@ -534,16 +534,16 @@ export const ExpandableButtonPage: React.FC = () => (
           <C>kit.spinner.loading</C>, shipped in en/de/es/fr/pt — lives inside
           the <C>aria-hidden</C> glyph slot (:661-668), so it never
           announces either. The reveal is{" "}
-          <C>grid-template-columns: 0fr → 1fr</C> (styles.css:1252-1268,:1324),
+          <C>grid-template-columns: 0fr → 1fr</C> (styles.css:1265-1281,:1337),
           so a longer translation runs out to its natural width instead of being
           cut off by a guessed <C>max-width</C> — but the label is{" "}
-          <C>white-space: nowrap</C> (styles.css:1277), so keep translations
+          <C>white-space: nowrap</C> (styles.css:1290), so keep translations
           short. In a <C>stable</C> row that same freedom is what makes the row honest:
           a longer translation re-measures to a wider reveal and the row holds more room
           at rest, which is precisely what keeps the content from reflowing in that
           language. For RTL the gap is logical,{" "}
           <C>padding-inline-start/end</C>, and <C>before</C> reverses the row
-          with <C>flex-direction: row-reverse</C> (styles.css:1290-1297), so the
+          with <C>flex-direction: row-reverse</C> (styles.css:1303-1310), so the
           layout follows the writing direction; the run-up is a physical{" "}
           <C>translateX</C> whose sign is switched with the placement, which is
           the one measurement that does not follow <C>dir</C>.

@@ -43,6 +43,10 @@ const Stage: React.FC<PlaygroundPreviewProps> = ({ state }) => {
           gap={String(state.gap ?? "md") as "xs" | "sm" | "md" | "lg" | "xl"}
           align={String(state.align ?? "start") as "start" | "center" | "end"}
           actionsWidth={holdsRevealRoom(state) ? "stable" : "auto"}
+          // Handed over whatever the mode is: only a pinned row has a room to be
+          // generous about, and beside `auto` the number changes nothing — which is
+          // the same claim the props table makes and the component test pins.
+          reserveMargin={Number(state.reserveMargin ?? 10)}
           contentClassName={defined(state.contentClassName)}
           actionsClassName={defined(state.actionsClassName)}
           aria-label={defined(state.ariaLabel)}
@@ -100,8 +104,8 @@ export const contentActionsCode = ({
           .join("\n")}\n</>)`,
         label: "One row of actions, in reading order",
         note: holding
-          ? "ContentActions.tsx:50 keeps them there — flex-nowrap, shrink-0, overflow-x-auto. Each action brings its own accessible name; the row, not the action, is what holds the room the widest label needs."
-          : "ContentActions.tsx:50 keeps them there — flex-nowrap, shrink-0, overflow-x-auto. Each action brings its own accessible name.",
+          ? "ContentActions.tsx:56 keeps them there — flex-nowrap, shrink-0, overflow-x-auto. Each action brings its own accessible name; the row, not the action, is what holds the room the widest label needs."
+          : "ContentActions.tsx:56 keeps them there — flex-nowrap, shrink-0, overflow-x-auto. Each action brings its own accessible name.",
       }),
     );
   }
@@ -144,10 +148,10 @@ export const ContentActionsPlayground: React.FC = () => {
         <>
           Two regions and nothing else: the root is a <code>div</code> with{" "}
           <code>flex min-w-0 flex-nowrap</code> plus the align and gap maps (
-          <code>:39</code>), the content gets <code>min-w-0 flex-1</code> (
-          <code>:41</code>) and the actions get <code>flex-initial</code>,{" "}
+          <code>:44</code>), the content gets <code>min-w-0 flex-1</code> (
+          <code>:46</code>) and the actions get <code>flex-initial</code>,{" "}
           <code>flex-nowrap</code>, <code>overflow-x-auto</code> and{" "}
-          <code>[&amp;&gt;*]:shrink-0</code> (<code>:50</code>). No padding, no border,
+          <code>[&amp;&gt;*]:shrink-0</code> (<code>:56</code>). No padding, no border,
           no background — the box around this preview is the playground&rsquo;s, which is
           what lets the component sit inside any surface.
           <br />
@@ -155,24 +159,24 @@ export const ContentActionsPlayground: React.FC = () => {
             <>
               <strong>No actions, no second region.</strong> The presence test is{" "}
               <code>actions != null &amp;&amp; typeof actions !== &quot;boolean&quot;</code>{" "}
-              (<code>:30</code>), so <code>undefined</code>, <code>null</code> and{" "}
-              <code>false</code> all mean the row is never rendered (<code>:44</code>) —
+              (<code>:31</code>), so <code>undefined</code>, <code>null</code> and{" "}
+              <code>false</code> all mean the row is never rendered (<code>:49</code>) —
               not rendered empty, and no gap left behind where it used to be. The
-              kit&rsquo;s own test pins all three (<code>ContentActions.test.tsx:21-23</code>).
+              kit&rsquo;s own test pins all three (<code>ContentActions.test.tsx:42-44</code>).
             </>
           ) : choice === "six" ? (
             <>
               <strong>Past the edge.</strong> The row cannot wrap (<code>flex-nowrap</code>)
               and no action may shrink (<code>[&amp;&gt;*]:shrink-0</code>, both at{" "}
-              <code>:50</code>), so it scrolls instead of squashing the icons — and since
+              <code>:56</code>), so it scrolls instead of squashing the icons — and since
               it is a scroll container rather than a clipped one, tabbing to a button that
               is off-screen brings it into view.
             </>
           ) : (
             <>
               <strong>Who yields.</strong> <code>gap</code> is applied twice — the space
-              between the two regions (<code>:39</code>) and between the actions themselves
-              (<code>:51</code>), the same map both times. The content row is the flexible
+              between the two regions (<code>:44</code>) and between the actions themselves
+              (<code>:57</code>), the same map both times. The content row is the flexible
               one, so growth belongs to the actions and shrinking to the content; a
               truncating title still needs <code>truncate</code> and an{" "}
               <code>overflow-hidden</code> parent, which is what the two class hooks are
@@ -183,12 +187,19 @@ export const ContentActionsPlayground: React.FC = () => {
           {holding ? (
             <>
               <strong>The room is already paid for — once.</strong> The row measures the
-              actions in it and keeps their resting widths plus the widest single reveal
-              (<code>:45-56</code>, <code>styles.css:1168-1170</code>), so hovering one
-              spends space that was already reserved instead of buying it from the title,
-              and the description keeps its line count. One label at a time is what makes
-              that one label wide: with two able to be out at once the row would need the
-              sum of them. Drag the width down and the row keeps its ground either way.
+              actions in it and pins its own box at those resting widths plus the widest
+              single reveal, with {String(state.reserveMargin ?? 10)}% of headroom on it (
+              <code>:49-62</code>, <code>styles.css:1181-1185</code>), then packs the
+              cluster against the trailing edge of the pin — so the icons still sit against
+              the edge of this card, and hovering one spends space that was already reserved
+              instead of buying it from the title, and the description keeps its line count.
+              That headroom is on the room and not on the label: the reveal is priced from
+              what the action measured, so <strong>Headroom on the room</strong> at 0 leaves
+              exactly one label of empty row and 100 leaves twice that, and the hover looks
+              identical either way. The actions ahead of a reveal slide along with it. One
+              label at a time is what makes that one label wide: with two able to be out at
+              once the row would need the sum of them. Drag the width down and the row keeps
+              its ground either way.
             </>
           ) : (
             <>
@@ -204,7 +215,7 @@ export const ContentActionsPlayground: React.FC = () => {
             <>
               <strong>At {stageWidth(state)}px.</strong> The content is a sliver and the
               actions keep their full widths — that is the trade this component makes on
-              purpose (<code>:41</code>,<code>:50</code>). If the actions matter more than
+              purpose (<code>:46</code>,<code>:56</code>). If the actions matter more than
               the title at that width, they are in the wrong component: this one will
               never move them to a second row.
             </>

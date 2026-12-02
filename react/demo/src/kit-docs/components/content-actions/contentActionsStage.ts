@@ -3,12 +3,12 @@ import type { PlaygroundState } from "../../shared/playground/schema";
 /**
  * Fixtures and predicates for the Content Actions playground.
  *
- * The component owns no text of its own (:9-12) — it is two regions and a
+ * The component owns no text of its own (:14-16) — it is two regions and a
  * stylesheet — so everything visible here comes from this file, and the preview
  * and the Code view read the same values. `ACTION_SETS` is the single source for
  * the action row: the stage renders those buttons and the snippet prints the
  * same ones, which is the only way the copied example can behave like the
- * preview (`ContentActions.tsx:55` renders `actions` untouched).
+ * preview (`ContentActions.tsx:61` renders `actions` untouched).
  */
 
 export interface StageAction {

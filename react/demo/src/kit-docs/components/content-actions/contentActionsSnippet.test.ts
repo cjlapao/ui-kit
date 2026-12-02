@@ -9,9 +9,9 @@ import type { PlaygroundState, PlaygroundValue } from "../../shared/playground/s
 /**
  * Content Actions' snippet.
  *
- * The component has four props and one behavioural quirk worth defending in a
+ * The component's props are few and one behavioural quirk is worth defending in a
  * test: the actions region either exists or does not (`actions != null &&
- * typeof actions !== "boolean"`, ContentActions.tsx:30), and the Code view must
+ * typeof actions !== "boolean"`, ContentActions.tsx:31), and the Code view must
  * fall silent when it does not — printing `actions={null}` would describe a
  * region the preview is not showing. The other assertions hold the snippet to
  * the preview: same actions, same order, same classes on the children.
@@ -165,6 +165,29 @@ describe("the actions region", () => {
     expect((code.match(/<ExpandableButton/g) ?? [])).toHaveLength(
       ACTION_SETS.three.length,
     );
+  });
+
+  it("prints the room's headroom only where there is a room to have one", () => {
+    // Same owner as the room itself: the row measured it, so the row is what the
+    // reader edits, and an action never inherits the number.
+    const field = contentActionsConfig.fields.find((f) => f.id === "reserveMargin");
+    expect(field?.prop, "a prop of this component").toBe("reserveMargin");
+    expect(field?.default, "the component's own ten").toBe(10);
+
+    // Nothing to be generous about beside `auto`: hidden controls take their line
+    // of code with them, so the printed tag is the one `auto` always had.
+    expect(openingTag(snippet({ reserveMargin: 40 }))).not.toMatch(/\breserveMargin=/);
+    // On a pinned row the default is the component's own number, so it stays
+    // unprinted; asking for more prints a bare numeric literal.
+    expect(openingTag(snippet({ actionsWidth: "stable" }))).not.toMatch(/\breserveMargin=/);
+    expect(snippet({ actionsWidth: "stable", reserveMargin: 40 })).toContain(
+      "reserveMargin={40}",
+    );
+    expect(
+      snippet({ actionsWidth: "stable", reserveMargin: 40 }).match(
+        /<ExpandableButton[^>]*\sreserveMargin/g,
+      ) ?? [],
+    ).toHaveLength(0);
   });
 
   it("keeps the destructive action the only tinted one", () => {

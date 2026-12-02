@@ -488,7 +488,6 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
       closedRef,
       openRef,
       enabled: measuring,
-      duration: `${springDuration ?? springConfig.duration}ms`,
     });
 
     // The icon paints with `currentColor`, so by default it inherits the

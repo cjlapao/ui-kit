@@ -69,7 +69,7 @@ const Triggers = () => (
     </div>
     <p className="text-center text-[11px] opacity-60">
         <code>hover</code> opens on <code>:focus-visible</code> too
-        (styles.css:1239), so a keyboard user is never handed a label they
+        (styles.css:1252), so a keyboard user is never handed a label they
         cannot see. <code>always</code> holds the open state itself —{" "}
         <code>data-expanded</code> is written by the three modes that own it,
         while the pointer feeds <code>data-hovered</code> (:497-500) — and
