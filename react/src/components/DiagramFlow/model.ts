@@ -20,6 +20,12 @@ export interface DiagramFlowNode {
   /** Optional custom content below the standard node content. Set height to reserve space. */
   body?: ReactNode;
   icon?: string;
+  /** Base64 image reference (data URI) drawn in the node's glyph slot. It wins
+   * over emoji and icon — all three share the one slot, sized to the metrics. */
+  imgIcon?: string;
+  /** Emoji drawn in the node's glyph slot when imgIcon is unset. It wins over
+   * icon — all three share the one slot, sized to the metrics. */
+  emoji?: string;
   tone?: TrueColor;
   /** Mark work in progress independently from the selected node. */
   active?: boolean;

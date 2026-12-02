@@ -15,8 +15,8 @@ import customBodyCode from './examples/CustomBody.tsx?raw';
 
 const initial: DiagramFlowGraph = {
   nodes: [
-    { id: 'a', title: 'A · Start', subtitle: 'Ready to build', position: { x: 0, y: 0 }, status: 'succeeded', tone: 'emerald', progress: 1 },
-    { id: 'b', title: 'B · Route', position: { x: 260, y: 0 }, status: 'running', dotStepper: { currentIndex: 2, tone: 'blue', steps: [
+    { id: 'a', title: 'A · Start', subtitle: 'Ready to build', position: { x: 0, y: 0 }, status: 'succeeded', tone: 'emerald', progress: 1, imgIcon: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMxMGI5ODEiLz48cGF0aCBkPSJNNyAxMi41bDMuMiAzLjJMMTcgOSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjQiIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg==' },
+    { id: 'b', title: 'B · Route', emoji: '🧭', position: { x: 260, y: 0 }, status: 'running', dotStepper: { currentIndex: 2, tone: 'blue', steps: [
       { id: 'prepare', title: 'Prepare' }, { id: 'build', title: 'Build' }, { id: 'verify', title: 'Verify' }, { id: 'publish', title: 'Publish' },
     ] } },
     { id: 'e', title: 'E · Optional', subtitle: 'Parallel checks', position: { x: 520, y: 160 }, status: 'running', tone: 'amber', itemProgress: 'bar', maxItems: 2, items: [
@@ -193,6 +193,7 @@ export default function DiagramFlowPage() {
       { name: 'id / title', type: 'string', description: 'Stable unique node ID and visible title. Titles also label the node for assistive technology.' },
       { name: 'position / width / height', type: '{ x: number; y: number } / number / number', description: 'Canvas coordinates and dimensions. Position is required; width defaults to 180 and height is estimated from built-in content. Set height for custom content.' },
       { name: 'subtitle / description / icon', type: 'string', description: 'Optional text and icon rendered with the standard node content.' },
+      { name: 'imgIcon / emoji', type: 'string', description: 'Base64 image reference (data URI) or emoji drawn in the node glyph slot. One glyph always wins: imgIcon first, then emoji, then icon; each is constrained to the same glyph-sized box.' },
       { name: 'body', type: 'ReactNode', description: 'Optional application content appended below standard content. It can contain interactive controls. JSX is not JSON-serializable; use renderNodeBody with node.data for persisted graphs.' },
       { name: 'tone / panelProps / active', type: 'TrueColor / DiagramFlowPanelProps / boolean', description: 'Individual node tone and Panel options override shared nodePanelProps. active describes application state.' },
       { name: 'status / progress / progressType', type: 'DiagramFlowStatus / number / ConnectionFlowProgressType', description: 'Application-provided state and progress from 0 to 1, displayed as a bar or spinner.' },

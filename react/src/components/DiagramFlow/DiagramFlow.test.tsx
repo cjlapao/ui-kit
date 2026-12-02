@@ -865,6 +865,32 @@ describe('DiagramFlow', () => {
     expect(screen.getByRole('button', { name: 'B pending' })).toHaveAttribute('data-variant', 'glass');
     expect(screen.getByRole('button', { name: 'B pending' })).toHaveAttribute('data-tone', 'rose');
   });
+  it('shows imgIcon, then emoji, then icon in the one size-constrained glyph slot', () => {
+    const iconGraph: DiagramFlowGraph = {
+      nodes: [
+        { id: 'all', title: 'All', position: { x: 0, y: 0 }, imgIcon: 'data:image/svg+xml;base64,AAAA', emoji: '🚀', icon: 'CheckCircle' },
+        { id: 'emoji', title: 'Emoji', position: { x: 300, y: 0 }, emoji: '🧠', icon: 'CheckCircle' },
+        { id: 'icon', title: 'Icon', position: { x: 600, y: 0 }, icon: 'CheckCircle' },
+      ],
+      connections: [],
+    };
+    const { container } = render(<DiagramFlow graph={iconGraph} onChange={vi.fn()} />);
+    const all = container.querySelector<HTMLElement>('[data-diagram-node="all"]')!;
+    const img = all.querySelector('img');
+    expect(img?.getAttribute('src')).toBe('data:image/svg+xml;base64,AAAA');
+    expect(img?.style.width).toBe('20px'); expect(img?.style.height).toBe('20px');
+    expect(all.querySelectorAll('[data-diagram-node-icon]').length).toBe(1);
+    expect(all.querySelector('svg')).toBeNull();
+    const emoji = container.querySelector<HTMLElement>('[data-diagram-node="emoji"]')!;
+    const glyph = emoji.querySelector<HTMLElement>('[data-diagram-node-icon]');
+    expect(glyph?.textContent).toBe('🧠');
+    expect(glyph?.style.width).toBe('20px'); expect(glyph?.style.height).toBe('20px'); expect(glyph?.style.fontSize).toBe('20px');
+    expect(emoji.querySelector('img')).toBeNull(); expect(emoji.querySelector('svg')).toBeNull();
+    const icon = container.querySelector<HTMLElement>('[data-diagram-node="icon"]')!;
+    expect(icon.querySelector('[data-diagram-node-icon]')).toBeNull();
+    expect(icon.querySelector('img')).toBeNull();
+    expect(icon.querySelector('svg')).toBeTruthy();
+  });
   it('resizes a node with the pointer and restores its dimensions on undo', () => {
     render(<Editor />);
     const before = screen.getByRole('button', { name: 'success connection from A to B' }).getAttribute('d');

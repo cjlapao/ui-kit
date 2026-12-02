@@ -32,6 +32,13 @@ export interface ConnectionFlowNodeBodyProps {
   /** Nodes whose item list is expanded. */
   expanded: ReadonlySet<string>;
   onToggleExpanded: (id: string) => void;
+  /**
+   * Replaces the header glyph (the node icon or its status fallback) with
+   * host-rendered content in the same metrics.glyph-sized slot — DiagramFlow's
+   * base64 `imgIcon` and `emoji`, which sit in the icon's place and take
+   * precedence over it. Rendered only beside a title or subtitle, as the icon is.
+   */
+  headerGlyph?: React.ReactNode;
   /** Optional labels for embedding the body in a localized host. */
   moreLabel?: (count: number) => string;
   lessLabel?: string;
@@ -132,6 +139,7 @@ const ConnectionFlowNodeBody: React.FC<ConnectionFlowNodeBodyProps> = ({
   scrollable = false,
   expanded,
   onToggleExpanded,
+  headerGlyph,
   moreLabel,
   lessLabel,
 }) => {
@@ -159,13 +167,13 @@ const ConnectionFlowNodeBody: React.FC<ConnectionFlowNodeBodyProps> = ({
           className="flex min-w-0 items-center"
           style={{ gap: metrics.gap }}
         >
-          {glyph && (
+          {headerGlyph ?? (glyph && (
             <CustomIcon
               icon={glyph as IconName}
               customSize={metrics.glyph}
               className={classNames("shrink-0", tone.body)}
             />
-          )}
+          ))}
           <div className="min-w-0 flex-1">
             {node.node.title && (
               <div
