@@ -611,3 +611,155 @@ describe("ExpandableButton — hover stability", () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+/**
+ * `reserved` holds the expanded width by laying an invisible, always-open copy
+ * of the control in the same grid cell as the real one. Everything below is a
+ * claim about that pair: the donor exists and contributes geometry only, the
+ * real control is the single thing the a11y tree and the pointer see, and the
+ * lane is now the hover target — because a label that collapses while the
+ * cursor is still standing in the space it opened into is a bug, not a feature.
+ */
+describe("ExpandableButton — reserved width", () => {
+  const cell = (container: HTMLElement) =>
+    container.querySelector(".eb-reserved") as HTMLElement;
+  const donorBox = (container: HTMLElement) =>
+    container.querySelector(".eb-reserved-ghost") as HTMLElement;
+  const donor = (container: HTMLElement) =>
+    donorBox(container).querySelector("button") as HTMLButtonElement;
+  const control = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll("button")).find(
+      (node) => !node.closest(".eb-reserved-ghost"),
+    ) as HTMLButtonElement;
+
+  it("renders exactly what it rendered before when reserved is off", () => {
+    const { container } = render(<ExpandableButton icon="Edit" label="Edit agent" />);
+
+    expect(container.querySelector(".eb-reserved")).toBeNull();
+    expect(container.querySelector(".eb-reserved-ghost")).toBeNull();
+    expect(container.querySelectorAll("button")).toHaveLength(1);
+  });
+
+  it("donates the width with a copy that is geometry, not a second control", () => {
+    const onClick = vi.fn();
+    const { container } = render(
+      <ExpandableButton
+        reserved
+        id="edit-agent"
+        data-testid="edit"
+        icon="Edit"
+        label="Edit agent"
+        onClick={onClick}
+      />,
+    );
+
+    expect(container.querySelectorAll("button")).toHaveLength(2);
+    // Pinned open by data-expanded — the one branch of the open selector list
+    // that is not gated on :disabled, so the donor is open in every state.
+    expect(donor(container)).toHaveAttribute("data-expanded", "true");
+    // No hover switches, so no hitbox and no chance of it racing the control.
+    expect(donor(container)).toHaveAttribute("data-expand-hover", "false");
+    expect(donor(container).querySelector(".eb-hitbox")).toBeNull();
+    // None of the consumer's DOM identity: no duplicate id, no stolen test id,
+    // no handler waiting to be pressed by a stray click.
+    expect(donor(container)).not.toHaveAttribute("id");
+    expect(donor(container)).not.toHaveAttribute("data-testid");
+    expect(donor(container)).not.toHaveAttribute("title");
+    fireEvent.click(donor(container));
+    expect(onClick).not.toHaveBeenCalled();
+    // It is invisible by stylesheet and aria-hidden by attribute, so the tree
+    // holds one button, named once.
+    expect(donorBox(container)).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByRole("button")).toHaveAccessibleName("Edit agent");
+    expect(screen.getByRole("button")).toHaveAttribute("id", "edit-agent");
+  });
+
+  it("aligns the cell to the side the label opens from", () => {
+    const { container } = render(<ExpandableButton reserved icon="Edit" label="Edit agent" />);
+    expect(cell(container)).toHaveAttribute("data-label-placement", "after");
+
+    const { container: flipped } = render(
+      <ExpandableButton reserved icon="Edit" label="Edit agent" labelPlacement="before" />,
+    );
+    expect(cell(flipped)).toHaveAttribute("data-label-placement", "before");
+    // The donor mirrors it, or the resting glyph would not land on the donor's glyph.
+    expect(donor(flipped)).toHaveAttribute("data-label-placement", "before");
+  });
+
+  it("opens from the reserved lane and keeps the label while the cursor is inside it", () => {
+    vi.useFakeTimers();
+    try {
+      const change = vi.fn();
+      const { container } = render(
+        <ExpandableButton reserved icon="Edit" label="Edit agent" onExpandedChange={change} />,
+      );
+
+      fireEvent.mouseEnter(cell(container));
+      expect(control(container)).toHaveAttribute("data-hovered", "true");
+      expect(change).toHaveBeenLastCalledWith(true);
+
+      // Walking from the glyph into the tail it opened is a move within the
+      // action. React dispatches the button's own leave without walking up to
+      // the common ancestor, so this is that move and not an exit: the cell's
+      // collapse stays armed only by a real departure. (The donor is
+      // `pointer-events: none`, so a pointer landing on the tail reports the
+      // cell, not the donor, as the next target.)
+      fireEvent.mouseLeave(control(container), {
+        relatedTarget: cell(container),
+      });
+      act(() => vi.advanceTimersByTime(1000));
+      expect(control(container)).toHaveAttribute("data-hovered", "true");
+      expect(change).toHaveBeenLastCalledWith(true);
+
+      // Leaving the lane is the real exit, and it still rides collapseDelay.
+      fireEvent.mouseLeave(cell(container));
+      act(() => vi.advanceTimersByTime(499));
+      expect(control(container)).toHaveAttribute("data-hovered", "true");
+      act(() => vi.advanceTimersByTime(1));
+      expect(control(container)).toHaveAttribute("data-hovered", "false");
+      expect(change).toHaveBeenLastCalledWith(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves the caller's own pointer handlers on the control, not the lane", () => {
+    const onMouseEnter = vi.fn();
+    const { container } = render(
+      <ExpandableButton reserved icon="Edit" label="Edit agent" onMouseEnter={onMouseEnter} />,
+    );
+
+    fireEvent.mouseEnter(cell(container));
+    expect(onMouseEnter).not.toHaveBeenCalled();
+    fireEvent.mouseEnter(control(container));
+    expect(onMouseEnter).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds nothing to the triggers that own their open state", () => {
+    const { container } = render(
+      <ExpandableButton reserved icon="Edit" label="Edit agent" expandOn="click" />,
+    );
+
+    expect(cell(container)).not.toBeNull();
+    // No CSS hover, so the lane has no handlers to hang: a click-owned label is
+    // the caller's (or the pointer's on the glyph), never a stray hover.
+    fireEvent.mouseEnter(cell(container));
+    expect(control(container)).toHaveAttribute("data-hovered", "false");
+    fireEvent.click(control(container));
+    expect(control(container)).toHaveAttribute("data-expanded", "true");
+  });
+
+  it("keeps the tooltip on the control and the control in the cell", () => {
+    const { container } = render(
+      <ExpandableButton reserved icon="Edit" label="Edit agent" tooltip="Edit the agent" />,
+    );
+
+    // TooltipWrapper returns a fragment, so the button stays a direct grid child.
+    const wrapper = screen.getByTestId("tooltip-wrapper");
+    expect(wrapper.parentElement).toBe(cell(container));
+    expect(wrapper).toHaveAttribute("data-text", "Edit the agent");
+    // The donor never grows a tip of its own.
+    expect(donorBox(container).querySelector("[data-testid='tooltip-wrapper']")).toBeNull();
+  });
+});

@@ -1144,6 +1144,36 @@
   inset: 0;
   border-radius: 0;
 }
+/* `reserved`: the lane a control will occupy once its label is out, held open
+   permanently so the row never resizes under the pointer. Two children share
+   one cell — the donor (always expanded, `visibility: hidden`, so it lays out
+   without painting, being hit or being announced) and the real control, which
+   springs into room that was already its own. The donor decides the width; the
+   control is `justify-items`-aligned to it, which is why the glyph does not
+   move: it lands where the donor's glyph is. Both `start` and `end` are inline
+   axis, so `labelPlacement` and the writing mode between them need no physical
+   rule. `flex-shrink: 0` belongs here and not only on the actions row's
+   `[&>*]:shrink-0`: this cell is now that row's direct child, and a cell
+   squeezed below the donor is a control overflowing its own box. */
+.eb-reserved {
+  display: inline-grid;
+  align-items: center;
+  justify-items: start;
+  flex-shrink: 0;
+}
+.eb-reserved[data-label-placement="before"] {
+  justify-items: end;
+}
+.eb-reserved > * {
+  grid-area: 1 / 1;
+}
+.eb-reserved-ghost {
+  /* Hidden by visibility, not by display: the layout it contributes is the
+     whole point. pointer-events stays off so a caller restoring visibility
+     cannot make the donor answer to the cursor. */
+  visibility: hidden;
+  pointer-events: none;
+}
 :where(.dark) .eb-btn {
   --_eb-shadow-1: rgb(0 0 0 / 0.45);
   --_eb-shadow-2: rgb(0 0 0 / 0.6);

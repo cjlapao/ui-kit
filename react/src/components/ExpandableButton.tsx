@@ -183,6 +183,15 @@ export interface ExpandableButtonProps
   squish?: boolean;
   /** Where the label sits relative to the glyph. Defaults to "after". */
   labelPlacement?: "after" | "before";
+  /**
+   * Hold the expanded width open permanently. The label still reveals on the
+   * pointer, but the control never changes size, so nothing beside it reflows
+   * — the row it lives in (a `ContentActions` header, a card toolbar) stops
+   * shifting under the cursor. Costs the full label width at rest: see the
+   * `.eb-reserved` block in styles.css for how the space is donated.
+   * Defaults to false, which renders exactly what it rendered before.
+   */
+  reserved?: boolean;
 }
 
 const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
@@ -222,6 +231,7 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
       iconMotion = "pop-tilt",
       squish = true,
       labelPlacement = "after",
+      reserved = false,
       className,
       disabled,
       tooltip,
@@ -482,96 +492,158 @@ const ExpandableButton = forwardRef<HTMLButtonElement, ExpandableButtonProps>(
       onClick?.(event);
     };
 
-    const button = (
-      <button
-        ref={ref}
-        // `type="button"` by default — see Button: the native default is
-        // "submit", which made an unspec'd button submit its form.
-        type={type}
-        className={computedClassName}
-        style={style}
-        data-variant={variant}
-        data-color={color}
-        data-size={size}
-        data-glass={isGlass}
-        data-expanded={openAttribute}
-        data-expand-hover={cssHover}
-        data-hovered={cssHover && hoverOpen && !disabled && !loading}
-        data-expand-focus={cssFocus}
-        data-elevate={elevate}
-        data-icon-motion={loading ? "none" : iconMotion}
-        data-squish={squish}
+    // One render, two audiences. `ghost` is the width donor `reserved` puts
+    // beside the real control: the same locals, so the paddings, the glyph box,
+    // the font and the caller's own className cannot disagree with the control
+    // whose space it is holding — which is the entire reason the reservation is
+    // exact. It is pinned open (`data-expanded`, the first branch of the open
+    // selector list, which is the one not gated on `:disabled`), and it carries
+    // no handlers, no ref, no consumer `restProps` and no hover/focus switches:
+    // it is geometry, not a second control.
+    const renderControl = (ghost: boolean) => {
+      const hover = ghost ? false : cssHover;
+      const focus = ghost ? false : cssFocus;
+      // `reserved` hands the pointer to the cell (see the wrapper below), so the
+      // button keeps only the consumer's handlers. Leaving the button while the
+      // pointer walks into its own reserved tail must not read as leaving the
+      // action — that would collapse the label under a cursor still on it.
+      const buttonOwnsHover = hover && !reserved;
+      return (
+        <button
+          ref={ghost ? undefined : ref}
+          // `type="button"` by default — see Button: the native default is
+          // "submit", which made an unspec'd button submit its form.
+          type={type}
+          className={computedClassName}
+          style={style}
+          data-variant={variant}
+          data-color={color}
+          data-size={size}
+          data-glass={isGlass}
+          data-expanded={ghost ? true : openAttribute}
+          data-expand-hover={hover}
+          data-hovered={hover && hoverOpen && !disabled && !loading}
+          data-expand-focus={focus}
+          data-elevate={elevate}
+          data-icon-motion={loading ? "none" : iconMotion}
+          data-squish={squish}
+          data-label-placement={labelPlacement}
+          disabled={disabled || loading}
+          aria-label={computedAriaLabel}
+          aria-expanded={
+            ghost ? true : ownsOpenState ? openAttribute : undefined
+          }
+          title={ghost ? undefined : computedTitle}
+          onClick={ghost ? undefined : handleClick}
+          onMouseEnter={
+            ghost
+              ? undefined
+              : buttonOwnsHover
+                ? (event) => {
+                    if (!disabled && !loading) enterHover();
+                    onMouseEnter?.(event);
+                  }
+                : onMouseEnter
+          }
+          onMouseLeave={
+            ghost
+              ? undefined
+              : buttonOwnsHover
+                ? (event) => {
+                    if (!disabled && !loading) leaveHover();
+                    onMouseLeave?.(event);
+                  }
+                : onMouseLeave
+          }
+          onFocus={
+            ghost
+              ? undefined
+              : focus || hover
+                ? (event) => {
+                    focusedRef.current = cssFocus ||
+                      event.currentTarget.matches(":focus-visible") ||
+                      window.matchMedia("(hover: none)").matches;
+                    reportComposite();
+                    onFocus?.(event);
+                  }
+                : onFocus
+          }
+          onBlur={
+            ghost
+              ? undefined
+              : focus || hover
+                ? (event) => {
+                    focusedRef.current = false;
+                    reportComposite();
+                    onBlur?.(event);
+                  }
+                : onBlur
+          }
+          {...(ghost ? null : restProps)}
+        >
+          {hover && <span className="eb-hitbox" aria-hidden="true" />}
+          {specularOverlay}
+          {loading ? (
+            <span className="eb-icon" aria-hidden="true">
+              <Spinner
+                size={sizeConfig.spinnerSize}
+                color={spinnerColorToken}
+                variant={spinnerVariant}
+              />
+            </span>
+          ) : (
+            glyph
+          )}
+          {labelTrack}
+          <span className="sr-only">{srText}</span>
+        </button>
+      );
+    };
+
+    const control = tooltip ? (
+      <TooltipWrapper text={tooltip} position={tooltipPosition}>
+        {renderControl(false)}
+      </TooltipWrapper>
+    ) : (
+      renderControl(false)
+    );
+
+    if (!reserved) return control;
+
+    // Two children in one grid cell (styles.css `.eb-reserved`): the donor is as
+    // wide as the open state, so the cell permanently is too, and the real
+    // control springs into space that was already its own. The donor's box is
+    // `visibility: hidden` — laid out, painted nothing, unhittable, unfocusable,
+    // out of the a11y tree — and `aria-hidden` says the same thing to anything
+    // reading the DOM rather than the stylesheet. `justify-items` follows
+    // `labelPlacement`, which is what keeps the glyph rooted: the resting circle
+    // lands exactly where the donor's glyph is, on the inline axis, so RTL needs
+    // no rule of its own.
+    return (
+      <span
+        className="eb-reserved"
         data-label-placement={labelPlacement}
-        disabled={disabled || loading}
-        aria-label={computedAriaLabel}
-        aria-expanded={ownsOpenState ? openAttribute : undefined}
-        title={computedTitle}
-        onClick={handleClick}
         onMouseEnter={
           cssHover
-            ? (event) => {
+            ? () => {
                 if (!disabled && !loading) enterHover();
-                onMouseEnter?.(event);
               }
-            : onMouseEnter
+            : undefined
         }
         onMouseLeave={
           cssHover
-            ? (event) => {
+            ? () => {
                 if (!disabled && !loading) leaveHover();
-                onMouseLeave?.(event);
               }
-            : onMouseLeave
+            : undefined
         }
-        onFocus={
-          cssFocus || cssHover
-            ? (event) => {
-                focusedRef.current = cssFocus ||
-                  event.currentTarget.matches(":focus-visible") ||
-                  window.matchMedia("(hover: none)").matches;
-                reportComposite();
-                onFocus?.(event);
-              }
-            : onFocus
-        }
-        onBlur={
-          cssFocus || cssHover
-            ? (event) => {
-                focusedRef.current = false;
-                reportComposite();
-                onBlur?.(event);
-              }
-            : onBlur
-        }
-        {...restProps}
       >
-        {cssHover && <span className="eb-hitbox" aria-hidden="true" />}
-        {specularOverlay}
-        {loading ? (
-          <span className="eb-icon" aria-hidden="true">
-            <Spinner
-              size={sizeConfig.spinnerSize}
-              color={spinnerColorToken}
-              variant={spinnerVariant}
-            />
-          </span>
-        ) : (
-          glyph
-        )}
-        {labelTrack}
-        <span className="sr-only">{srText}</span>
-      </button>
+        <span className="eb-reserved-ghost" aria-hidden="true">
+          {renderControl(true)}
+        </span>
+        {control}
+      </span>
     );
-
-    if (tooltip) {
-      return (
-        <TooltipWrapper text={tooltip} position={tooltipPosition}>
-          {button}
-        </TooltipWrapper>
-      );
-    }
-
-    return button;
   },
 );
 

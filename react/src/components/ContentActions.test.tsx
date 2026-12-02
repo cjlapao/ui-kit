@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ContentActions from "./ContentActions";
+import ExpandableButton from "./ExpandableButton";
 import { ContentActions as PublicContentActions } from "../index";
 
 const actions = '[data-slot="content-actions-actions"]';
@@ -42,5 +43,27 @@ describe("ContentActions", () => {
     render(<ContentActions align={align} actions={<button>Edit</button>}>Content</ContentActions>);
     expect(screen.getByRole("button")).toHaveAccessibleName("Edit");
     expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+  it("leaves the regions alone when an action reserves its expanded width", () => {
+    // The reservation is the action's business: ContentActions still renders
+    // `actions` untouched (:44) into the same row, so the only difference in
+    // the tree is the one the control brings with it.
+    const { container } = render(
+      <ContentActions
+        contentClassName="overflow-hidden"
+        actions={<ExpandableButton reserved icon="Edit" label="Edit agent" />}
+      >
+        <h3 className="truncate">Brainstormer</h3>
+      </ContentActions>,
+    );
+    const root = container.querySelector('[data-slot="content-actions"]')!;
+    expect(root.firstElementChild).toHaveClass("min-w-0", "flex-1", "overflow-hidden");
+    expect(root.firstElementChild?.textContent).toBe("Brainstormer");
+    const row = container.querySelector(actions)!;
+    expect(row).toHaveClass("flex-nowrap", "overflow-x-auto");
+    // The cell, not the button, is the row's direct child — which is why the
+    // row's `[&>*]:shrink-0` and the cell's own flex-shrink both have to hold.
+    expect(row.firstElementChild).toHaveClass("eb-reserved");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 });
