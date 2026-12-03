@@ -95,14 +95,20 @@ export interface TableColumn<T> {
    */
   groupValue?: (row: T) => string;
   /**
-   * Background Tailwind class(es) applied to sticky cells so they remain opaque over scrolled
-   * content. Defaults to `'bg-white dark:bg-neutral-900'`. Pass `'bg-transparent'` to let the
-   * row/table background show through instead.
+   * Background Tailwind class(es) put on sticky cells, painted over the opaque backing the
+   * stylesheet gives them: `.ui-table-sticky-cell::before` fills the cell with
+   * `--ui-table-sticky-base`, the surface the table is sitting on composited to full alpha, so
+   * scrolled content stays behind it whatever this is.
+   *
+   * Defaults to `'bg-transparent'` — the pinned column adds no colour of its own and wears the
+   * card. Pass a `bg-…` class to give it one; the cell's own background reaches the front
+   * because `::after` inherits it.
    */
   stickyBackground?: string;
   /**
    * Per-row variant of `stickyBackground`. When provided, takes precedence over `stickyBackground`
-   * for the matching row. Return `undefined` to fall back to the static `stickyBackground`.
+   * for the matching row. Return `undefined` to fall back to the static `stickyBackground`, and
+   * ultimately to the card's own surface.
    */
   stickyBackgroundFn?: (row: T, index: number) => string | undefined;
 }
@@ -601,6 +607,34 @@ export const getGroupHeaderClass = (tone: TrueColor): string =>
 
 export const getGroupHeaderBorderClass = (tone: TrueColor): string =>
   groupHeaderBorderClasses[tone] ?? GROUP_HEADER_BORDER_NEUTRAL;
+
+// The group row's bottom rule lives on the `tr`, painted at the row's layer.
+// A pinned cell of that row — positioned, with an opaque `::before` base —
+// paints above that layer, so the rule dies exactly where the cell covers it
+// and the row visibly tears at the pinned column's edge. The pinned cell's
+// `::before` can wear the rule itself (a pseudo-element border does not
+// collapse, and paints above the base), but it cannot select its own shades:
+// a `dark:` variant after a pseudo-element subject never matches. So the
+// caller sets the shades as custom properties on the CELL — where the dark
+// variant does match, exactly like the tr rules beside it — and the pseudo
+// element paints `1px solid var(--ui-table-sticky-rule)` with them.
+const GROUP_STICKY_RULE_NEUTRAL =
+  "[--ui-table-sticky-rule:var(--color-neutral-100)] dark:[--ui-table-sticky-rule:var(--color-neutral-800)]";
+
+const groupStickyRuleClasses: Record<TrueColor, string> = {
+  ...Object.fromEntries(
+    TRUE_COLORS.filter((tone) => !NEUTRAL_TONES.includes(tone)).map((tone) => [
+      tone,
+      `[--ui-table-sticky-rule:var(--color-${tone}-100)] dark:[--ui-table-sticky-rule:color-mix(in_srgb,var(--color-${tone}-500)_20%,transparent)]`,
+    ]),
+  ),
+  ...Object.fromEntries(
+    NEUTRAL_TONES.map((tone) => [tone, GROUP_STICKY_RULE_NEUTRAL]),
+  ),
+} as Record<TrueColor, string>;
+
+export const getGroupHeaderStickyRuleClass = (tone: TrueColor): string =>
+  groupStickyRuleClasses[tone] ?? GROUP_STICKY_RULE_NEUTRAL;
 
 export const getGroupHeaderBaseBg = (tone: TrueColor): string =>
   groupHeaderBaseBgClasses[tone] ?? GROUP_HEADER_BASE_NEUTRAL;
@@ -1677,8 +1711,12 @@ function TableComponent<T>({
       ? "bg-white/20 text-neutral-700 border-neutral-200/60 dark:bg-white/5 dark:text-neutral-100 dark:border-white/10"
       : `bg-${tone}-50/50 text-${tone}-700 border-${tone}-200/60 dark:bg-${tone}-500/15 dark:text-${tone}-100 dark:border-${tone}-500/30`
     : getToneHeaderClasses(tone);
-  const headerBaseClasses =
-    "text-xs font-semibold uppercase tracking-wide text-left";
+  // No `text-left` here: the column's own `getCellAlignment` is the single
+  // source of the horizontal alignment class (it returns `text-left` when a
+  // column sets no `align`). Two `text-*` utilities on one `th` would leave
+  // the winner to Tailwind's emission order, which silently left-aligned
+  // centered columns' header labels while their marks stayed centered.
+  const headerBaseClasses = "text-xs font-semibold uppercase tracking-wide";
 
   const tbodyClasses = classNames(
     "divide-y",
@@ -1741,9 +1779,6 @@ function TableComponent<T>({
       ? getHighlightRowClass(controlColor)
       : "";
     const isStripedRow = striped && originalIndex % 2 === 1;
-    const baseRowBgClass = isStripedRow
-      ? getStripedRowClass(tone)
-      : "bg-white dark:bg-neutral-900";
     // The `group-hover:` variant out-specifies the base `bg-*` utility in the
     // cascade, so the whole row shifts uniformly on hover — sticky cells
     // included — without needing `!important`. Striped rows get the deeper
@@ -1756,6 +1791,23 @@ function TableComponent<T>({
             : getLightRowHoverClass(tone)))
         : undefined
     )?.replace(/group-hover:/g, "group-hover/table-row:");
+    // What the caller adds to the row itself. A `bg-*` class here out-cascades the
+    // zebra class on the same `tr` (last utility in the stylesheet wins), so on
+    // such a row the band is already hidden on the reader's side — the pinned
+    // cell must not paint it under the caller's paint, or the two layers stack
+    // where the row shows one and the row tears at the sticky edge. That is the
+    // group row as AccessMatrix paints it: its tone wash covers the band.
+    const callerRowClasses = rowClassName
+      ? rowClassName(row, originalIndex)
+      : undefined;
+    const rowPaintsOwnBackground = /\bbg-/.test(callerRowClasses ?? "");
+    // The hue the zebra band paints with. The class maps below fall back to
+    // neutral for any tone they do not know; the stripe variables must follow
+    // that same rule, because they interpolate the name into `var(--color-X-50)`
+    // — an unknown tone would silently resolve to nothing and the pinned cell
+    // would lose its half of the band while the row kept painting it.
+    const rowStripeColor =
+      TRUE_COLORS.includes(tone) && !NEUTRAL_TONES.includes(tone) ? tone : "neutral";
     const rowClasses = classNames(
       cellPadding,
       "group group/table-row",
@@ -1767,7 +1819,7 @@ function TableComponent<T>({
       isHighlighted && hoverable && "hover:brightness-95",
       "transition-colors duration-150 ease-out",
       onRowClick ? "cursor-pointer" : "cursor-default",
-      rowClassName ? rowClassName(row, originalIndex) : undefined,
+      callerRowClasses,
     );
 
     return (
@@ -1776,13 +1828,13 @@ function TableComponent<T>({
         className={rowClasses}
         style={{
           // Sticky cells must blend hover over the same stripe as normal cells.
-          "--ui-table-row-stripe-light": isStripedRow && !isSelected && !isHighlighted
-            ? `color-mix(in oklab, var(--color-${NEUTRAL_TONES.includes(tone) ? "neutral" : tone}-50) 55%, transparent)`
+          "--ui-table-row-stripe-light": isStripedRow && !isSelected && !isHighlighted && !rowPaintsOwnBackground
+            ? `color-mix(in oklab, var(--color-${rowStripeColor}-50) 55%, transparent)`
             : "transparent",
-          "--ui-table-row-stripe-dark": isStripedRow && !isSelected && !isHighlighted
-            ? NEUTRAL_TONES.includes(tone)
+          "--ui-table-row-stripe-dark": isStripedRow && !isSelected && !isHighlighted && !rowPaintsOwnBackground
+            ? rowStripeColor === "neutral"
               ? "color-mix(in oklab, var(--color-neutral-800) 15%, transparent)"
-              : `color-mix(in oklab, var(--color-${tone}-500) 8%, transparent)`
+              : `color-mix(in oklab, var(--color-${rowStripeColor}-500) 8%, transparent)`
             : "transparent",
         } as React.CSSProperties}
         onClick={onRowClick ? () => onRowClick(row, originalIndex) : undefined}
@@ -1803,7 +1855,13 @@ function TableComponent<T>({
                   ? getSelectedRowClass(controlColor)
                   : isHighlighted
                     ? getHighlightRowClass(controlColor)
-                    : isStripedRow ? "bg-transparent" : baseRowBgClass),
+                    : // Not a colour: `.ui-table-sticky-cell::before` in styles.css is what
+                      // makes a pinned cell opaque, from `--ui-table-sticky-base` — the card's
+                      // own fill composited to full alpha. Whatever is written here lands on
+                      // the cell, and `::after` (`background-color: inherit`) paints it one
+                      // layer above that base, so a colour here overwrites the surface the
+                      // table is sitting on with a guess about it.
+                      "bg-transparent"),
               rowHoverClass,
             )}
             aria-hidden="true"
@@ -1855,11 +1913,21 @@ function TableComponent<T>({
                     ? getSelectedRowClass(controlColor)
                     : isHighlighted
                       ? getHighlightRowClass(controlColor)
-                      : isStripedRow
-                        ? "bg-transparent"
-                        : (column.stickyBackgroundFn?.(row, originalIndex) ??
+                      : // The caller's paint is asked for before the zebra escape, not
+                        // after it. A striped row's band reaches a pinned cell through
+                        // `::before`'s stripe gradient on its own, so answering
+                        // "transparent" here for striped rows only silences callers who
+                        // never asked to be silenced: a group row as AccessMatrix paints
+                        // one lost its tone wash inside the pin while the `tr` went on
+                        // painting it, and the row tore at the sticky edge.
+                        (column.stickyBackgroundFn?.(row, originalIndex) ??
                           column.stickyBackground ??
-                          "bg-white dark:bg-neutral-900")),
+                          // Same rule as the spacer above: the cell paints nothing unless a
+                          // caller asks it to, and the stylesheet composites the card's fill
+                          // behind it. `stickyBackground` remains the documented override —
+                          // `::after` inherits this cell's background, which is exactly how a
+                          // caller's class reaches the front.
+                          "bg-transparent")),
                 // Same hover fill for every cell (sticky included) — the
                 // `group-hover:` variant beats the cell's base background, so
                 // the whole row shifts uniformly without scrolled content
@@ -2639,6 +2707,18 @@ function TableComponent<T>({
                                         : "",
                                   getCellAlignment(column.align),
                                   "overflow-hidden",
+                                  // Each header cell owns its own stacking context.
+                                  // The resize handle below is absolutely positioned
+                                  // with `z-10`, and a `relative` cell whose z-index is
+                                  // `auto` gives it no context of its own — it would
+                                  // then land in the context around the table and tie
+                                  // with a pinned header cell's `z-10`, where tree
+                                  // order hands the win to whichever column comes
+                                  // later. So a column scrolled beneath the pin drew
+                                  // its grip and its 1px line across the pinned cell's
+                                  // own tone. Confining the handle to its cell costs
+                                  // nothing: `overflow-hidden` already clipped it.
+                                  "isolate",
                                   isResizable && "relative",
                                   isStickyRight &&
                                     thEffectiveSticky === "right" &&
@@ -2799,7 +2879,7 @@ function TableComponent<T>({
                                         >
                                           <div
                                             className={classNames(
-                                              "sticky left-0 flex w-fit items-center gap-2 bg-inherit rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-offset-1",
+                                              "sticky left-0 flex w-fit items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-offset-1",
                                               focusRingClass,
                                               sidePaddingTokens.sideLeft,
                                             )}

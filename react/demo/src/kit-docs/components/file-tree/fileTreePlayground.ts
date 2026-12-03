@@ -1,0 +1,298 @@
+import type {
+  PlaygroundCodeContext,
+  PlaygroundConfig,
+  PlaygroundField,
+  PlaygroundGroup,
+  PlaygroundState,
+} from "../../shared/playground/schema";
+import {
+  datasetNameOf,
+  drawsNothing,
+  itemsLiteral,
+  itemsNote,
+  itemsOf,
+  QUICK_LINKS,
+} from "./fileTreeFixture";
+
+/* ──────────────────────────────────────────────────────────────────────────────────
+ * One config for the whole FileTree page. The controls, the preview and the Code view
+ * all read these fields, so a control cannot exist that the snippet does not know
+ * about, and the printed snippet cannot claim a prop the preview never received.
+ *
+ * Every `default` is the value `FileTree` itself ships with, read from the
+ * destructuring at the top of react/src/components/FileTree.tsx: `headerAriaLabel`
+ * "File navigation", `upLabel` "Go up one level", `selectionMode` "none", `tone`
+ * "blue", `size` "md"; the boundary, the chips, the filter and the empty line all
+ * open at the value that means "not passed", so an untouched control prints no
+ * attribute at all. Two controls open above their documented default on purpose —
+ * `rootLabel` and `ariaLabel` carry words because a browser whose header is blank
+ * and whose tree cannot be named is a bug the page must not open wearing; their
+ * `docDefault` is the empty string, so clearing either box prints nothing and the
+ * reader sees the unset path.
+ * ────────────────────────────────────────────────────────────────────────────── */
+
+const option = (value: string, label?: string) => ({ value, label: label ?? value });
+
+const HUES = ["blue", "emerald", "amber", "rose", "violet", "teal", "slate", "cyan"];
+
+export const FILE_TREE_GROUPS: PlaygroundGroup[] = [
+  { id: "data", title: "The file system", defaultOpen: true },
+  { id: "header", title: "The header", defaultOpen: true },
+  { id: "rows", title: "The rows", defaultOpen: true },
+  { id: "words", title: "Names and empty folders", defaultOpen: true },
+];
+
+export const FILE_TREE_FIELDS: PlaygroundField[] = [
+  /* --- what the page hands over --------------------------------------------- */
+  {
+    kind: "choice",
+    id: "dataset",
+    label: "The file system the page hands over",
+    group: "data",
+    prop: null,
+    default: "full",
+    options: [
+      option("full", "The whole tree — / down to logo.png"),
+      option("loose", "A lone file, nothing to enter"),
+      option("none", "Nothing at all"),
+    ],
+  },
+
+  /* --- the ceiling and the jumps -------------------------------------------- */
+  {
+    kind: "choice",
+    id: "boundary",
+    label: "The ceiling it can never climb past",
+    group: "header",
+    prop: "topId",
+    default: "none",
+    options: [
+      option("none", "Unset — the top of the data"),
+      option("home", "home"),
+      option("user", "user"),
+    ],
+    emit: (value) => (value === "none" ? null : `topId=${JSON.stringify(String(value))}`),
+  },
+  {
+    kind: "toggle",
+    id: "quickLinks",
+    label: "Quick-link chips in the header",
+    group: "header",
+    prop: null,
+    default: false,
+  },
+  {
+    kind: "text",
+    id: "rootLabel",
+    label: "Bold header name at the top",
+    group: "header",
+    prop: "rootLabel",
+    docDefault: "",
+    default: "My Files",
+    placeholder: "My Files",
+  },
+  {
+    kind: "text",
+    id: "headerAriaLabel",
+    label: "Name for the header toolbar",
+    group: "header",
+    prop: "headerAriaLabel",
+    default: "File navigation",
+    placeholder: "File navigation",
+  },
+  {
+    kind: "text",
+    id: "upLabel",
+    label: "Name for the up button",
+    group: "header",
+    prop: "upLabel",
+    default: "Go up one level",
+    placeholder: "Go up one level",
+  },
+
+  /* --- the rows --------------------------------------------------------------- */
+  {
+    kind: "choice",
+    id: "selectionMode",
+    label: "Choosing rows",
+    group: "rows",
+    prop: "selectionMode",
+    default: "none",
+    options: [
+      option("none", "Nothing is selectable"),
+      option("single", "One at a time"),
+      option("multiple", "Any number"),
+      option("checkbox", "Checkboxes"),
+    ],
+  },
+  {
+    kind: "choice",
+    id: "size",
+    label: "Row and header pitch",
+    group: "rows",
+    prop: "size",
+    default: "md",
+    options: [option("md", "Comfortable"), option("sm", "Tight")],
+  },
+  {
+    kind: "choice",
+    id: "tone",
+    label: "Tint of a chosen row",
+    group: "rows",
+    prop: "tone",
+    default: "blue",
+    options: HUES.map((value) => option(value)),
+  },
+
+  /* --- finding a row, and what the empty says -------------------------------- */
+  {
+    kind: "text",
+    id: "filter",
+    label: "Filter inside the current folder",
+    group: "words",
+    prop: "filter",
+    default: "",
+    placeholder: "logo",
+  },
+  {
+    kind: "text",
+    id: "ariaLabel",
+    label: "Name for the tree region",
+    group: "words",
+    prop: "ariaLabel",
+    docDefault: "",
+    default: "Workspace files",
+    placeholder: "Workspace files",
+  },
+  {
+    kind: "text",
+    id: "emptyMessage",
+    label: "Words for an empty folder",
+    group: "words",
+    prop: "emptyMessage",
+    default: "",
+    when: drawsNothing,
+    placeholder: "This folder is empty",
+  },
+];
+
+export const fileTreeConfig: PlaygroundConfig = {
+  groups: FILE_TREE_GROUPS,
+  fields: FILE_TREE_FIELDS,
+  data: [
+    {
+      id: "items",
+      constName: "ITEMS",
+      prop: "items",
+      label: "The file system",
+      emit: "source",
+      value: (state) => itemsOf(datasetNameOf(state)),
+      source: (state) => itemsLiteral(datasetNameOf(state)),
+    },
+    {
+      id: "quickLinks",
+      constName: "QUICK_LINKS",
+      prop: "quickLinks",
+      label: "The quick links",
+      note: "two chips name real folders; Downloads names an id the data does not have, so it renders disabled",
+      emit: "literal",
+      value: () => QUICK_LINKS,
+      when: (state) => state.quickLinks === true,
+    },
+  ],
+};
+
+const byId = (id: string): PlaygroundField => {
+  const field = FILE_TREE_FIELDS.find((each) => each.id === id);
+  if (!field) throw new Error(`file-tree playground: no field "${id}"`);
+  return field;
+};
+
+/** Is this field's control on screen for this state? */
+export const shown = (id: string, state: PlaygroundState): boolean => {
+  const field = byId(id);
+  return field.when ? field.when(state) : true;
+};
+
+/** The fields the engine prints verbatim; the boundary and the chips print themselves. */
+const PLAIN = [
+  byId("rootLabel"),
+  byId("headerAriaLabel"),
+  byId("upLabel"),
+  byId("selectionMode"),
+  byId("size"),
+  byId("tone"),
+  byId("filter"),
+  byId("ariaLabel"),
+  byId("emptyMessage"),
+];
+
+export const plainFieldIds = (): string[] => PLAIN.map((field) => field.id);
+
+/**
+ * The props the preview is handed for the plain controls: the same fields, the same
+ * `when` gates and the same doc-default suppression the Code view applies, so the
+ * rendered browser and the printed snippet cannot disagree about what is set.
+ */
+export const plainProps = (state: PlaygroundState): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  for (const field of PLAIN) {
+    if (field.when && !field.when(state)) continue;
+    const value = state[field.id];
+    if (value === undefined) continue;
+    if (!field.alwaysEmit && value === (field.docDefault ?? field.default)) continue;
+    out[typeof field.prop === "string" ? field.prop : field.id] = value;
+  }
+  return out;
+};
+
+/** Every attribute name the Code view may print. Each is a row of the API table. */
+export const printedAttributes = (): string[] =>
+  [
+    "items",
+    "quickLinks",
+    "topId",
+    "rootLabel",
+    "headerAriaLabel",
+    "upLabel",
+    "selectionMode",
+    "size",
+    "tone",
+    "filter",
+    "ariaLabel",
+    "emptyMessage",
+  ].sort();
+
+/* ──────────────────────────────────────────────────────────────────────────────────
+ * The snippet. One `<FileTree>`, the file system it was handed, the chips it wears
+ * when the reader turned them on, and only what the reader actually changed.
+ * ────────────────────────────────────────────────────────────────────────────── */
+
+export const fileTreeCode = ({ state, h }: PlaygroundCodeContext): string => {
+  // ITEMS is declared by hand rather than through `defaultDeclarations` only so its
+  // comment can count the rows the reader is actually handed — "one filesystem, /
+  // down to logo.png" would be a lie over an emptied dataset.
+  const decls: string[] = [
+    h.const("ITEMS", {
+      source: h.source("items"),
+      label: "The file system",
+      note: itemsNote(datasetNameOf(state)),
+    }),
+  ];
+  for (const source of fileTreeConfig.data ?? []) {
+    if (source.id === "items") continue;
+    if (source.when && !source.when(state)) continue;
+    decls.push(
+      h.const(source.constName ?? source.id, {
+        value: source.value(state),
+        label: source.label,
+        note: source.note,
+      }),
+    );
+  }
+  return h.snippet({
+    imports: ["FileTree"],
+    decls,
+    body: h.demo(h.indent(h.element("FileTree", h.props(), 2), 2)),
+  });
+};

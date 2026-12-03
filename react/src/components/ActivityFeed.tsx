@@ -619,11 +619,18 @@ const FeedRow = ({
     // than copied row classes — the toggle, like an `onClick`, is the
     // Panel's guarded card action, and a click that belongs to a nested
     // control — the link, a custom body's buttons — stays that control's.
+    // `scrollable={false}`: a row's body is never a viewport — it carries
+    // no height cap and can only ever grow — and Panel's default body
+    // scroller would clip the actions zone's documented 4px button spill at
+    // the content box, cutting the trigger's top (wash included). Off, the
+    // spill rides the row's own `xs` padding, which is 8px (12px at `sm:`)
+    // — room to spare.
     <Panel
       variant={rowVariant}
       tone={rowTone ?? cardSurfaceTone}
       corner={rowCorner}
       padding="xs"
+      scrollable={false}
       onClick={item.onClick ?? (hasSubs ? onToggle : undefined)}
       active={item.active}
       // The hue belongs to the row that holds the state, so it is handed over

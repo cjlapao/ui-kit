@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { TRUE_COLORS } from "@cjlapao/ui-kit";
 import { AccessMatrixPlayground } from "./AccessMatrixPlayground";
 import type { PlaygroundField } from "../../shared/playground";
 import { hasCitation } from "../../../../scripts/label-citations.mjs";
@@ -210,6 +211,24 @@ describe("the grid the reader is handed", () => {
     expect(granted + refused).toBe(bodies(view).length * ACTION_LABELS.length);
     expect(granted).toBe(grantedAboveTheLimit(5));
     expect(cells(view)).toContain(`${granted} of the ${granted + refused} drawn cells`);
+  });
+
+  it("lets three cells say it in words and still counts every one", async () => {
+    const view = open();
+    flip(view, "cellTexts");
+    await settle();
+    const granted = root(view).querySelectorAll(SELECTORS.enabled).length;
+    const refused = root(view).querySelectorAll(SELECTORS.disabled).length;
+    const texted = root(view).querySelectorAll(SELECTORS.texted).length;
+    // the words stand where three ticks were, so nothing else moves
+    expect(texted).toBe(countsOf("all").texted);
+    expect(granted + refused + texted).toBe(bodies(view).length * ACTION_LABELS.length);
+    expect(granted).toBe(grantedAboveTheLimit(5) - texted);
+    const said = Array.from(root(view).querySelectorAll(SELECTORS.texted)).map(
+      (node) => node.textContent,
+    );
+    expect(said).toEqual(["Full control", "Team only", "Read only"]);
+    expect(cells(view)).toContain(`${texted} say it in words`);
   });
 
   it("says above the card what the card is holding", () => {
@@ -603,5 +622,137 @@ describe("the controls", () => {
     expect(labels).toContain("An empty list");
     expect(holder(view, "dataset").textContent).toContain(picked.label);
     expect(datasetOf({})).toBe("all");
+  });
+});
+
+/* ---------------------------------------------------- the swatch tone pickers */
+
+describe("the tone knobs are swatch pickers", () => {
+  const dotsUnder = (view: ReturnType<typeof render>, id: string): HTMLElement[] => {
+    const group = holder(view, id).querySelector('[role="group"][aria-label="Colour swatches"]');
+    if (!group) throw new Error(`no swatch strip under ${id}`);
+    // The strip also holds its own overflow chip; the hue dots are the buttons
+    // whose accessible name is one of the twenty-one palette names.
+    return Array.from(group.querySelectorAll<HTMLElement>("button[aria-label]")).filter((dot) =>
+      (TRUE_COLORS as readonly string[]).includes(dot.getAttribute("aria-label") ?? ""),
+    );
+  };
+
+  it("spreads all twenty-one hues under each tone label", () => {
+    const view = open();
+    for (const id of ["tone", "checkTone", "dashTone"]) {
+      expect(dotsUnder(view, id).map((dot) => dot.getAttribute("aria-label")), id).toEqual([
+        ...TRUE_COLORS,
+      ]);
+    }
+  });
+
+  it("drives the card from a dot and back from the sentinel", async () => {
+    const view = open();
+    await settle();
+    const control = holder(view, "tone");
+    const rose = control.querySelector('button[aria-label="rose"]')!;
+    fireEvent.click(rose);
+    await settle();
+    expect(rose.getAttribute("aria-pressed")).toBe("true");
+    expect(stage(view).outerHTML).toMatch(/bg-rose-50\b/);
+    const none = Array.from(control.querySelectorAll("button")).find(
+      (node) => (node.textContent ?? "").trim() === "none",
+    )!;
+    fireEvent.click(none);
+    await settle();
+    expect(rose.getAttribute("aria-pressed")).toBe("false");
+    expect(none.getAttribute("aria-pressed")).toBe("true");
+    expect(stage(view).outerHTML).not.toMatch(/bg-rose-50\b/);
+  });
+
+  it("tints the tick and the dash independently of the card", async () => {
+    const view = open();
+    await settle();
+    const tick = holder(view, "checkTone").querySelector('button[aria-label="fuchsia"]')!;
+    fireEvent.click(tick);
+    await settle();
+    expect(tick.getAttribute("aria-pressed")).toBe("true");
+    let html = stage(view).outerHTML;
+    expect(html).toMatch(/text-fuchsia-500\b/);
+    expect(html).not.toMatch(/bg-fuchsia-50\b/); // the card itself stayed uncoloured
+    const dash = holder(view, "dashTone").querySelector('button[aria-label="amber"]')!;
+    fireEvent.click(dash);
+    await settle();
+    html = stage(view).outerHTML;
+    // The dash deliberately wears the faint 300 step, not the tick's 500.
+    expect(html).toMatch(/text-amber-300\b/);
+    expect(html).toMatch(/text-fuchsia-500\b/); // the tick kept its own hue
+  });
+});
+
+/* ---------------------------------------------------------------------------
+ * The comparison. The same stage, one different list: plans across the top,
+ * tilde and dot saying what a tick alone cannot — and the reader's own words
+ * over the marks when they ask for them.
+ * --------------------------------------------------------------------------- */
+
+describe("the products list on the stage", () => {
+  const plans = async (view: ReturnType<typeof render>): Promise<void> => {
+    choose(view, "dataset", "products");
+    await settle();
+  };
+
+  it("draws four mark families over plan columns", async () => {
+    const view = open();
+    await plans(view);
+    const stage = root(view);
+    expect(headerLabelsOf(stage).filter((l) => l !== COPY.resourceColumn)).toEqual([
+      "Pro",
+      "Team",
+      "Free",
+    ]);
+    expect(stage.querySelectorAll('path[d^="M6.2 10.5q"]').length).toBe(4); // tilde
+    expect(stage.querySelectorAll('[aria-label="Not applicable"] circle[r="1.75"]').length).toBe(4);
+    expect(stage.querySelectorAll('[aria-label="Not applicable"] circle[r="9"]').length).toBe(0);
+    // the report speaks the plan's language, and counts every family
+    expect(grid(view)).toContain("3 plan columns");
+    expect(grid(view)).toContain("2 categories on the list");
+    expect(grid(view)).toContain("5 feature rows");
+    expect(cells(view)).toContain('carry “Partial”');
+    expect(cells(view)).toContain('carry “Not applicable”');
+  });
+
+  it("lets two cells carry a hue of their own", async () => {
+    const view = open();
+    await plans(view);
+    const row = Array.from(root(view).querySelectorAll("tbody tr")).find((tr) =>
+      tr.textContent?.includes("Realtime cursors"),
+    )!;
+    const cellsIn = Array.from(row.querySelectorAll("td"));
+    // sticky resource cell first, then Pro, Team, Free
+    expect(cellsIn[2].innerHTML).toMatch(/text-amber-500\b/u); // the partial's own hue
+    expect(cellsIn[3].innerHTML).toMatch(/text-rose-300\b/u); // the refused cell's own hue
+    expect(cellsIn[1].innerHTML).toMatch(/text-neutral-500\b/u); // its sibling keeps the card's
+  });
+
+  it("answers in product words when the reader asks", async () => {
+    const view = open();
+    await plans(view);
+    flip(view, "comparisonLabels");
+    await settle();
+    expect(root(view).querySelectorAll('[aria-label="Partial"]').length).toBe(0);
+    expect(root(view).querySelectorAll('[aria-label="Limited"]').length).toBe(4);
+    expect(root(view).querySelectorAll('[aria-label="Yes"]').length).toBe(5);
+    expect(root(view).querySelectorAll('[aria-label="—"]').length).toBe(4);
+    expect(cells(view)).toContain('carry “Limited”');
+  });
+
+  it("stands a registry glyph where the tick was, label and all", async () => {
+    const view = open();
+    await plans(view);
+    choose(view, "checkIcon", "Star");
+    await settle();
+    const ticks = Array.from(root(view).querySelectorAll('[aria-label="Enabled"]'));
+    expect(ticks.length).toBe(5);
+    for (const cell of ticks) {
+      expect(cell.querySelector('path[d^="M6.5"]')).toBeNull(); // the shipped tick stepped aside
+      expect(cell.querySelector("svg")).not.toBeNull(); // and something stands there
+    }
   });
 });

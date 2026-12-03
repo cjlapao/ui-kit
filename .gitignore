@@ -84,3 +84,4 @@ tools/i18n-cli/dist
 .tmp/
 # GitHub Pages artifact (scripts/assemble-pages-site.mjs output)
 site/
+react/demo/probe/

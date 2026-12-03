@@ -528,6 +528,15 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/tree/TreePage")),
   },
   {
+    slug: "file-tree",
+    name: "File Tree",
+    description:
+      "A file browser over Tree: a header with an up button, the browsed folder's name and quick-link chips, where entering re-roots and topId is the ceiling.",
+    icon: "Folder",
+    category: "Data",
+    Page: lazy(() => import("./components/file-tree/FileTreePage")),
+  },
+  {
     slug: "organization-chart",
     name: "Organization Chart",
     description:

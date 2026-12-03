@@ -4,8 +4,11 @@ import type {
   PlaygroundState,
 } from "../../shared/playground/schema";
 import type { PlaygroundCodeContext } from "../../shared/playground/schema";
+import { TRUE_COLORS } from "@cjlapao/ui-kit";
 import {
-  ACTION_LABELS,
+  COMPARISON_LABELS,
+  actionsOf,
+  cellTextsOf,
   datasetOf,
   permissionsLiteral,
   permissionsNote,
@@ -19,9 +22,12 @@ import {
  * Every `default` is the value `AccessMatrix` itself ships with, read from the
  * destructuring near the top of react/src/components/AccessMatrix.tsx: `limit` 5,
  * `variant` "outlined", `tone` "none", `bordered` false, `striped` false, `noBorders`
- * false, `fullHeight` false, `hoverable` false, `loading` false. The three it leaves
- * genuinely unset — `density`, `corner`, `loaderType` — open at the value the table
- * underneath resolves them to, so an untouched control prints no attribute at all.
+ * false, `fullHeight` false, `hoverable` false, `loading` false. The five it leaves
+ * genuinely unset — `density`, `corner`, `loaderType`, `checkTone`, `dashTone` — open at a
+ * sentinel the engine prints nothing for: the table resolves the first three, and the two
+ * marks simply follow the card, so an untouched control prints no attribute at all.
+ * `dataset` and `cellTexts` are not props either — they are the list handed over in a
+ * different shape, so they never reach the snippet as attributes, only as `PERMISSIONS`.
  * ────────────────────────────────────────────────────────────────────────────── */
 
 const option = (value: string, label?: string) => ({ value, label: label ?? value });
@@ -38,7 +44,11 @@ const SURFACES = [
   "none",
 ];
 
-const HUES = ["none", "blue", "emerald", "amber", "rose", "violet", "teal", "slate"];
+// The whole palette, not a hand-picked eight. The kit's `ColorSwatches` picker
+// below renders exactly these hues, and `generate-safelist.mjs` already emits
+// every tone shape for all 21 with a drift guard against `TRUE_COLORS` — so a
+// reader can drive the card any TrueColor the component itself accepts.
+const HUES = ["none", ...TRUE_COLORS];
 
 const CORNERS = ["auto", "none", "rounded", "rounded-sm", "rounded-md", "rounded-lg", "rounded-xl"];
 
@@ -63,6 +73,7 @@ export const ACCESS_MATRIX_FIELDS: PlaygroundField[] = [
       option("authored", "Four roles — no button"),
       option("single", "One role"),
       option("none", "An empty list"),
+      option("products", "Three plans, one feature list"),
     ],
     emit: () => null,
   },
@@ -75,6 +86,14 @@ export const ACCESS_MATRIX_FIELDS: PlaygroundField[] = [
     default: 5,
     docDefault: 5,
     when: (state) => !isEmpty(state),
+  },
+  {
+    kind: "toggle",
+    id: "cellTexts",
+    label: "Say three cells in words",
+    group: "grid",
+    prop: null,
+    default: false,
   },
 
   /* --- the card it sits on -------------------------------------------------- */
@@ -95,6 +114,7 @@ export const ACCESS_MATRIX_FIELDS: PlaygroundField[] = [
     prop: "tone",
     default: "none",
     options: HUES.map((value) => option(value)),
+    control: "swatches",
   },
   {
     kind: "choice",
@@ -169,6 +189,112 @@ export const ACCESS_MATRIX_FIELDS: PlaygroundField[] = [
     default: false,
   },
 
+  /* --- the marks in the cells ------------------------------------------------- */
+  {
+    kind: "choice",
+    id: "checkTone",
+    label: "The tick's own hue",
+    group: "marks",
+    prop: "checkTone",
+    default: "inherit",
+    options: [
+      option("inherit", "Follow the card — as shipped"),
+      ...HUES.map((value) => option(value)),
+    ],
+    control: "swatches",
+  },
+  {
+    kind: "choice",
+    id: "dashTone",
+    label: "The dash's own hue",
+    group: "marks",
+    prop: "dashTone",
+    default: "inherit",
+    options: [
+      option("inherit", "Slate — as shipped"),
+      ...HUES.map((value) => option(value)),
+    ],
+    control: "swatches",
+  },
+  {
+    kind: "choice",
+    id: "partialTone",
+    label: "The partial mark's own hue",
+    group: "marks",
+    prop: "partialTone",
+    default: "inherit",
+    options: [
+      option("inherit", "Follow the tick — as shipped"),
+      ...HUES.map((value) => option(value)),
+    ],
+    control: "swatches",
+  },
+  {
+    kind: "choice",
+    id: "naTone",
+    label: "The N/A dot's own hue",
+    group: "marks",
+    prop: "naTone",
+    default: "inherit",
+    options: [
+      option("inherit", "Follow the dash — as shipped"),
+      ...HUES.map((value) => option(value)),
+    ],
+    control: "swatches",
+  },
+  /* Glyph swaps by registry name only — the shipped mark prints nothing, and an
+   * unresolvable name would not blank the cell anyway; the component keeps the
+   * shipped glyph. Every option here is a real member of the `IconName` union,
+   * pinned by the snippet test against the kit's own registry. */
+  {
+    kind: "choice",
+    id: "checkIcon",
+    label: "The tick's glyph",
+    group: "marks",
+    prop: "checkIcon",
+    default: "shipped",
+    options: [option("shipped", "The shipped ringed tick"), option("Check"), option("CheckCircle"), option("CheckmarkSeal"), option("Star")],
+  },
+  {
+    kind: "choice",
+    id: "dashIcon",
+    label: "The dash's glyph",
+    group: "marks",
+    prop: "dashIcon",
+    default: "shipped",
+    options: [option("shipped", "The shipped dash"), option("Close"), option("Blocked"), option("BlockerCircular"), option("Disable")],
+  },
+  {
+    kind: "choice",
+    id: "partialIcon",
+    label: "The partial mark's glyph",
+    group: "marks",
+    prop: "partialIcon",
+    default: "shipped",
+    options: [option("shipped", "The shipped tilde"), option("Equal"), option("Dots"), option("DotsVertical"), option("EyeOpen")],
+  },
+  {
+    kind: "choice",
+    id: "naIcon",
+    label: "The N/A dot's glyph",
+    group: "marks",
+    prop: "naIcon",
+    default: "shipped",
+    options: [option("shipped", "The shipped dot"), option("Info"), option("EyeClosed"), option("SwitchOff"), option("Help")],
+  },
+  {
+    kind: "toggle",
+    id: "comparisonLabels",
+    label: "Say it in product words",
+    group: "marks",
+    prop: null,
+    default: false,
+    emit: (value) =>
+      value === true
+        ? `stateLabels={{ yes: ${JSON.stringify(COMPARISON_LABELS.yes)}, partial: ${JSON.stringify(COMPARISON_LABELS.partial)}, no: ${JSON.stringify(COMPARISON_LABELS.no)}, na: ${JSON.stringify(COMPARISON_LABELS.na)} }}`
+        : null,
+  },
+
   /* --- waiting -------------------------------------------------------------- */
   {
     kind: "toggle",
@@ -233,6 +359,7 @@ export const accessMatrixConfig: PlaygroundConfig = {
   groups: [
     { id: "grid", title: "What the grid holds", defaultOpen: true },
     { id: "surface", title: "The card it sits on", defaultOpen: false },
+    { id: "marks", title: "The marks in the cells", defaultOpen: false },
     { id: "load", title: "Waiting", defaultOpen: false },
     { id: "empty", title: "Nothing to grant", defaultOpen: false },
   ],
@@ -279,8 +406,19 @@ const SURFACE = named([
 
 const WAITING = named(["loading", "loaderType", "loadingMessage"]);
 
+const MARKS = named([
+  "checkTone",
+  "dashTone",
+  "partialTone",
+  "naTone",
+  "checkIcon",
+  "dashIcon",
+  "partialIcon",
+  "naIcon",
+]);
+
 /** The fields the engine prints verbatim — the rest is written by hand below. */
-const PLAIN = [byId("limit"), ...SURFACE, ...WAITING];
+const PLAIN = [byId("limit"), ...SURFACE, ...MARKS, ...WAITING];
 
 export const plainFieldIds = (): string[] => PLAIN.map((field) => field.id);
 
@@ -308,6 +446,15 @@ export const printedAttributes = (): string[] =>
     "limit",
     "variant",
     "tone",
+    "checkTone",
+    "dashTone",
+    "partialTone",
+    "naTone",
+    "checkIcon",
+    "dashIcon",
+    "partialIcon",
+    "naIcon",
+    "stateLabels",
     "density",
     "corner",
     "stickyBackground",
@@ -334,13 +481,14 @@ export const accessMatrixCode = ({ state, h }: PlaygroundCodeContext): string =>
     "permissions={PERMISSIONS}",
     ...h.props({ fields: PLAIN }),
     ...h.props({ fields: [byId("stickyBackground")] }),
+    ...h.props({ fields: [byId("comparisonLabels")] }),
     ...h.props({ fields: [byId("loaderProgress")] }),
     ...h.props({ fields: [byId("emptyCopy")] }),
   ];
 
   const dataDecls: string[] = [
     `// ${permissionsNote(dataset)}`,
-    `const PERMISSIONS: AccessMatrixPermission[] = ${permissionsLiteral(dataset)};`,
+    `const PERMISSIONS: AccessMatrixPermission[] = ${permissionsLiteral(dataset, cellTextsOf(state))};`,
   ];
 
   const body: string[] = ["return (", h.indent(h.element("AccessMatrix", attributes, 0), 2), ");"];
@@ -349,10 +497,10 @@ export const accessMatrixCode = ({ state, h }: PlaygroundCodeContext): string =>
     'import { AccessMatrix } from "@cjlapao/ui-kit";',
     'import type { AccessMatrixPermission } from "@cjlapao/ui-kit";',
     "",
-    `// The action columns are the unique actions, in this order: ${ACTION_LABELS.join(", ")}.`,
+    `// The action columns are the unique actions, in this order: ${actionsOf(dataset).join(", ")}.`,
     ...dataDecls,
     "",
-    "export default function RolesDemo() {",
+    `export default function ${dataset === "products" ? "PlansDemo" : "RolesDemo"}() {`,
     h.indent(body.join("\n"), 2),
     "}",
     "",

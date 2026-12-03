@@ -41,6 +41,24 @@ const snippet = (changes: Partial<PlaygroundState> = {}): string => {
   return tableCode({ state, data: {}, h: createEmitter(tableConfig, state) });
 };
 
+/* The page opens with a command bar over a twelve-column ledger — that is a decision
+ * about the docs page, not about `Table`, and most of what follows is about the
+ * emitter. `bare` is the same state with the page's own additions switched back off,
+ * so a test about the append contract sees the append contract. `snippet` on its own is
+ * the shipped default, which "what the page opens with" reads directly. */
+const PAGE_OWN_DEFAULTS: Partial<PlaygroundState> = {
+  wideTable: false,
+  headerTitle: "",
+  headerActions: false,
+  showColumnSelector: false,
+  groupable: false,
+  userStickyColumns: false,
+  resizableColumns: false,
+};
+
+const bare = (changes: Partial<PlaygroundState> = {}): string =>
+  snippet({ ...PAGE_OWN_DEFAULTS, ...changes });
+
 /** The element itself, from `<Table` to its `/>`. */
 const tagOf = (code: string): string => {
   const match = /<Table[\s/>]/.exec(code);
@@ -108,8 +126,8 @@ describe("the element the Code view prints", () => {
     expect((code.match(/<Table[\s/>]/g) ?? []).length).toBe(1);
   });
 
-  it("hands over the two arrays and the key, and nothing else, at the defaults", () => {
-    expect(tagOf(snippet())).toBe("<Table columns={COLUMNS} data={ROWS} rowKey={(row) => row.id} />");
+  it("hands over the two arrays and the key, and nothing else, on a plain table", () => {
+    expect(tagOf(bare())).toBe("<Table columns={COLUMNS} data={ROWS} rowKey={(row) => row.id} />");
   });
 
   it("keeps rowKey beside data whatever else the reader turns on", () => {
@@ -193,9 +211,9 @@ describe("the element the Code view prints", () => {
 
 /* ------------------------------------------------- what stays out of the tag */
 
-describe("the silence at the shipped defaults", () => {
+describe("the silence on a plain table", () => {
   it("prints nothing for a control the reader never moved", () => {
-    const tag = tagOf(snippet());
+    const tag = tagOf(bare());
     const always = new Set(["columns", "data", "rowKey"]);
     for (const name of printedAttributes()) {
       if (always.has(name)) continue;
@@ -205,28 +223,28 @@ describe("the silence at the shipped defaults", () => {
   });
 
   it("leaves the surface, tone and accent out until they leave the component's own values", () => {
-    expect(tagOf(snippet())).not.toContain("variant=");
-    expect(tagOf(snippet({ variant: "glass" }))).toContain('variant="glass"');
-    expect(tagOf(snippet({ tone: "emerald" }))).toContain('tone="emerald"');
-    expect(tagOf(snippet())).not.toContain("tone=");
-    expect(tagOf(snippet())).not.toContain("color=");
-    expect(tagOf(snippet({ color: "amber" }))).toContain('color="amber"');
+    expect(tagOf(bare())).not.toContain("variant=");
+    expect(tagOf(bare({ variant: "glass" }))).toContain('variant="glass"');
+    expect(tagOf(bare({ tone: "emerald" }))).toContain('tone="emerald"');
+    expect(tagOf(bare())).not.toContain("tone=");
+    expect(tagOf(bare())).not.toContain("color=");
+    expect(tagOf(bare({ color: "amber" }))).toContain('color="amber"');
   });
 
   it("prints a boolean as the bare name, and as ={false} when it is switched off", () => {
-    expect(tagOf(snippet({ striped: true }))).toContain(" striped");
-    expect(tagOf(snippet())).not.toContain("striped");
-    expect(tagOf(snippet({ bordered: true, hoverable: false }))).toContain(" hoverable={false}");
-    expect(tagOf(snippet({ noBorders: true }))).toContain(" noBorders");
+    expect(tagOf(bare({ striped: true }))).toContain(" striped");
+    expect(tagOf(bare())).not.toContain("striped");
+    expect(tagOf(bare({ bordered: true, hoverable: false }))).toContain(" hoverable={false}");
+    expect(tagOf(bare({ noBorders: true }))).toContain(" noBorders");
   });
 
   it("prints a number as an expression, not a quoted word", () => {
-    expect(tagOf(snippet({ maxHeight: 320 }))).toContain("maxHeight={320}");
-    expect(tagOf(snippet({ maxHeight: 320 }))).not.toContain('maxHeight="320"');
-    expect(tagOf(snippet({ loading: true, loaderType: "skeleton", skeletonRows: 3 }))).toContain(
+    expect(tagOf(bare({ maxHeight: 320 }))).toContain("maxHeight={320}");
+    expect(tagOf(bare({ maxHeight: 320 }))).not.toContain('maxHeight="320"');
+    expect(tagOf(bare({ loading: true, loaderType: "skeleton", skeletonRows: 3 }))).toContain(
       "skeletonRows={3}",
     );
-    expect(tagOf(snippet({ panelItem: true, panelMinItemWidth: 240, panelGap: 12 }))).toContain(
+    expect(tagOf(bare({ panelItem: true, panelMinItemWidth: 240, panelGap: 12 }))).toContain(
       "panelGap={12}",
     );
   });
@@ -235,20 +253,20 @@ describe("the silence at the shipped defaults", () => {
     // skeletonRows belongs to the skeleton treatment, loaderProgress to the bar,
     // panelGap to the card view's auto-fill track (only read beside a minimum
     // width), and the group toggles to a grouping.
-    expect(tagOf(snippet({ skeletonRows: 3 }))).not.toContain("skeletonRows");
-    expect(tagOf(snippet({ loading: true, loaderType: "spinner", loaderProgress: 45 }))).not.toContain(
+    expect(tagOf(bare({ skeletonRows: 3 }))).not.toContain("skeletonRows");
+    expect(tagOf(bare({ loading: true, loaderType: "spinner", loaderProgress: 45 }))).not.toContain(
       "loaderProgress",
     );
-    expect(tagOf(snippet({ panelGap: 12 }))).not.toContain("panelGap");
-    expect(tagOf(snippet({ panelItem: true, panelGap: 12 }))).not.toContain("panelGap");
-    expect(tagOf(snippet({ showGroupHeader: false }))).not.toContain("showGroupHeader");
+    expect(tagOf(bare({ panelGap: 12 }))).not.toContain("panelGap");
+    expect(tagOf(bare({ panelItem: true, panelGap: 12 }))).not.toContain("panelGap");
+    expect(tagOf(bare({ showGroupHeader: false }))).not.toContain("showGroupHeader");
   });
 
   it("hides the reader's group picker the moment the page fixes the column", () => {
-    const both = tagOf(snippet({ groupBy: "region", defaultGroupBy: "owner" }));
+    const both = tagOf(bare({ groupBy: "region", defaultGroupBy: "owner" }));
     expect(both).toContain('groupBy="region"');
     expect(both).not.toContain("defaultGroupBy");
-    expect(tagOf(snippet({ groupable: true, defaultGroupBy: "owner" }))).toContain(
+    expect(tagOf(bare({ groupable: true, defaultGroupBy: "owner" }))).toContain(
       'defaultGroupBy="owner"',
     );
   });
@@ -297,7 +315,7 @@ describe("too many rows", () => {
   });
 
   it("prints the append contract, the second page and the growing data", () => {
-    const code = snippet({ infiniteScroll: true });
+    const code = bare({ infiniteScroll: true });
     expect(code).toContain("const [appended, setAppended] = useState<ServiceRow[]>([]);");
     expect(code).toContain("const LATER: ServiceRow[] = [");
     expect(code).toContain("hasMore: appended.length < LATER.length,");
@@ -327,7 +345,7 @@ describe("too many rows", () => {
 
 describe("the card view", () => {
   it("brings the renderer, the Panel import and the grid numbers", () => {
-    const code = snippet({ panelItem: true, panelMinItemWidth: 240, panelGap: 12 });
+    const code = bare({ panelItem: true, panelMinItemWidth: 240, panelGap: 12 });
     expect(code).toContain("const renderCard = (row: ServiceRow) => (");
     expect(code).toContain("<Panel variant=\"outlined\" padding=\"sm\">");
     expect(code).toMatch(/import \{ Table, Panel \} from "@cjlapao\/ui-kit";/);
@@ -381,7 +399,7 @@ describe("rows, picks and the caller's own hands", () => {
   });
 
   it("prints the picked rows, the key that identifies them and the state behind them", () => {
-    const code = snippet({ selection: true });
+    const code = bare({ selection: true });
     expect(tagOf(code)).toContain("selectedItems={selected}");
     expect(code).toContain("const [selected, setSelected] = useState<ServiceRow[]>([ROWS[0]]);");
   });
@@ -411,16 +429,104 @@ describe("rows, picks and the caller's own hands", () => {
   });
 
   it("brings the bar's own button and footer node in as the caller's markup", () => {
-    expect(snippet({ headerActions: true })).toMatch(/import \{ Table, Button \} from/);
-    expect(tagOf(snippet({ headerActions: true }))).toContain("headerActions={<DeployButton />}");
-    expect(snippet({ headerActions: true })).toContain(
+    expect(bare({ headerActions: true })).toMatch(/import \{ Table, Button \} from/);
+    expect(tagOf(bare({ headerActions: true }))).toContain("headerActions={<DeployButton />}");
+    expect(bare({ headerActions: true })).toContain(
       'const DeployButton = () => <Button size="xs">Deploy</Button>;',
     );
-    expect(tagOf(snippet({ footer: true }))).toContain("footer={<p");
+    expect(tagOf(bare({ footer: true }))).toContain("footer={<p");
   });
 });
 
 /* ------------------------------------------- the config against the component */
+
+/* ------------------------------------------------- what the page opens with */
+
+describe("what the page opens with", () => {
+  it("puts the whole command bar over a twelve-column ledger", () => {
+    const tag = tagOf(snippet());
+    expect(tag).toContain("columns={WIDE_COLUMNS}");
+    expect(tag).toContain("data={ROWS.map(widen)}");
+    expect(tag).toContain('headerTitle="Service ledger"');
+    for (const name of [
+      "showColumnSelector",
+      "groupable",
+      "userStickyColumns",
+      "resizableColumns",
+      "headerActions",
+    ]) {
+      expect(tag, name).toContain(name);
+    }
+    // Copying the snippet copies the card: the button it shows and the two kit
+    // components the six extra columns are drawn with.
+    expect(snippet()).toContain('const DeployButton = () => <Button size="xs">Deploy</Button>;');
+    const imports = /import \{([^}]*)\} from "@cjlapao\/ui-kit";/.exec(snippet())?.[1] ?? "";
+    for (const name of ["Table", "Button", "Badge", "Progress"]) {
+      expect(imports, name).toContain(name);
+    }
+  });
+
+  it("switches the ledger back to six columns and says so in the code", () => {
+    const narrow = snippet({ wideTable: false });
+    expect(tagOf(narrow)).toContain("columns={COLUMNS}");
+    expect(tagOf(narrow)).toContain("data={ROWS}");
+    expect(narrow).toContain("const COLUMNS: TableColumn<ServiceRow>[] =");
+    expect(narrow).not.toContain("WIDE_COLUMNS");
+    expect(narrow).not.toContain("widen");
+    expect(narrow).not.toContain("WideRow");
+  });
+
+  it("prints the six columns the wide ledger adds, and only with the wide ledger", () => {
+    const added = ["tier", "version", "p95", "errorRate", "lastDeploy", "notes"];
+    const wide = snippet();
+    expect(wide).toContain("const WIDE_COLUMNS: TableColumn<WideRow>[] = [");
+    for (const id of added) expect(wide, id).toContain(`id: "${id}"`);
+    const narrow = snippet({ wideTable: false });
+    for (const id of added) expect(narrow, id).not.toContain(`id: "${id}"`);
+  });
+
+  it("gives widen a field for every field the wide row type claims", () => {
+    // A column that reads a field `widen` never writes renders an empty cell, and a
+    // field `widen` writes that no type names is a lie about the data. The two lists
+    // are read out of the printed code, not from memory.
+    const code = snippet();
+    const typeLine = /type WideRow = ServiceRow & \{([^}]*)\};/.exec(code);
+    expect(typeLine, "the snippet prints the WideRow type").not.toBeNull();
+    const claimed = (typeLine?.[1].match(/^\s*([a-zA-Z][a-zA-Z0-9]*):/gm) ?? []).map((line) =>
+      line.trim().replace(":", ""),
+    );
+    const body = /const widen = \(r: ServiceRow\): WideRow => \{([\s\S]*?)\n\};/.exec(code);
+    expect(body, "the snippet prints widen").not.toBeNull();
+    const written = (body?.[1].match(/^\s{4}([a-zA-Z][a-zA-Z0-9]*):/gm) ?? []).map((line) =>
+      line.trim().replace(":", ""),
+    );
+    expect(written.sort()).toEqual(claimed.sort());
+    expect(claimed.sort()).toEqual([
+      "errorRate",
+      "lastDeploy",
+      "notes",
+      "p95",
+      "tier",
+      "version",
+    ]);
+    // And it widens rather than replaces: the core fields ride along.
+    expect(code).toContain("    ...r,");
+  });
+
+  it("hands the tier badge a tone, not a word", () => {
+    const tones = /const TIER_TONES: Record<WideRow\["tier"\],([^>]+)>/.exec(snippet());
+    expect(tones, "the snippet prints TIER_TONES").not.toBeNull();
+    expect(tones?.[1]).not.toContain("string");
+    for (const tone of ["amber", "slate", "orange"]) expect(tones?.[1], tone).toContain(`"${tone}"`);
+  });
+
+  it("still draws a wrapping cell for the notes, which is what makes the table wide", () => {
+    // A string cell is drawn nowrap and can only be clipped; a notes column that
+    // wraps is the reason the ledger has something to scroll, so it has to stay JSX.
+    expect(snippet()).toContain('id: "notes"');
+    expect(snippet()).toContain('className="block whitespace-normal');
+  });
+});
 
 describe("the controls against the component they drive", () => {
   it("never labels a control with a source citation", () => {

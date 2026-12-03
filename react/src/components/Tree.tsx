@@ -63,6 +63,23 @@ export interface TreeProps
   tone?: TrueColor;
   /** @default "md" */
   size?: TreeSize;
+  /**
+   * Fires when a row is activated: on its double-click, and on Enter over the
+   * focused row. Reporting only — the tree decides nothing about what
+   * activation means. With {@link rowClickToggles} it forms the row gestures
+   * of a file browser.
+   * @default undefined
+   */
+  onActivate?: (node: TreeItem) => void;
+  /**
+   * A folder row's click opens/shuts it as well as selecting it — the
+   * click-to-browse-down gesture. Double-click pairing applies: a quick second
+   * click on the same row undoes the first one's fold flip and does not
+   * re-select, so a double-click lands exactly where a single click started.
+   * The chevron is untouched either way.
+   * @default false
+   */
+  rowClickToggles?: boolean;
   /** Shown when there are no items (or the filter matches nothing). */
   emptyMessage?: ReactNode;
   /** Accessible name for the tree. */
@@ -129,6 +146,16 @@ export const collectExpandableIds = (items: TreeItem[]): string[] => {
 };
 
 /**
+ * How close together two clicks on the same row must be to count as one
+ * double-click rather than two single clicks — the browser fires `click` for
+ * both halves of the pair before it fires `dblclick`, so the row's click
+ * handler has to pair them itself. Comfortably inside the OS double-click
+ * threshold (~500 ms) yet far enough out that deliberate double clicks still
+ * pair.
+ */
+const DBLCLICK_PAIR_MS = 250;
+
+/**
  * Displays hierarchical data with expand/collapse, single/multiple/checkbox
  * selection, a case-insensitive filter and full roving-keyboard navigation.
  *
@@ -145,6 +172,8 @@ export const Tree: React.FC<TreeProps> = ({
   defaultExpandedIds,
   onExpandedChange,
   onToggle,
+  onActivate,
+  rowClickToggles = false,
   filter,
   tone = "blue",
   size = "md",
@@ -168,6 +197,13 @@ export const Tree: React.FC<TreeProps> = ({
   );
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const rowRefs = useRef(new Map<string, HTMLDivElement | null>());
+  // The first click of a potential double-click pair, per row: a second click
+  // on the same row inside the window is the pair's tail, not a new click.
+  const clickPairRef = useRef<{
+    id: string;
+    time: number;
+    toggled: boolean;
+  } | null>(null);
 
   const selectedSet = useMemo(
     () => new Set(selectedIds ?? internalSelected),
@@ -406,6 +442,9 @@ export const Tree: React.FC<TreeProps> = ({
         event.preventDefault();
         const id = current?.node.id ?? (targetId ?? focusedId ?? rovingId);
         if (id && selectionMode !== "none") toggleSelect(id);
+        // Enter activates as well as selects — Space stays pure selection, so
+        // a keyboard user always keeps a gesture that only chooses.
+        if (event.key === "Enter" && current) onActivate?.(current.node);
         break;
       }
       default:
@@ -503,7 +542,13 @@ export const Tree: React.FC<TreeProps> = ({
           data-tree-id={node.id}
           tabIndex={rovingId === node.id ? 0 : -1}
           className={classNames(
-            "flex w-full min-w-0 cursor-default items-center rounded-md transition-colors focus:outline-none",
+            // my-0.5 keeps a sliver of track between stacked rows: without it
+            // two selected neighbours fuse into one block and read as a
+            // single row. select-none: rows are activated by double-click,
+            // and a browser that answers that gesture by painting the label
+            // selected turns the next click into a drag-clear instead of a
+            // fold — the row answers, the text never does.
+            "my-0.5 flex w-full min-w-0 cursor-default select-none items-center rounded-md transition-colors focus:outline-none",
             sizeTokens.row,
             selectedByMode
               ? `bg-${tone}-50/80 text-${tone}-800 dark:bg-${tone}-500/10 dark:text-${tone}-300`
@@ -515,7 +560,33 @@ export const Tree: React.FC<TreeProps> = ({
           onClick={() => {
             if (isDisabled) return;
             setFocusedId(node.id);
+            if (rowClickToggles) {
+              const now = Date.now();
+              const last = clickPairRef.current;
+              if (
+                last !== null &&
+                last.id === node.id &&
+                now - last.time <= DBLCLICK_PAIR_MS
+              ) {
+                // The pair's tail is not a new click: selection stays as the
+                // first click left it, and the fold flip it applied is undone
+                // — a double-click that activates must not also leave the row
+                // open or shut.
+                clickPairRef.current = null;
+                if (last.toggled) toggleExpand(node.id);
+                return;
+              }
+              const toggled = hasChildren && !filterActive;
+              if (toggled) toggleExpand(node.id);
+              clickPairRef.current = { id: node.id, time: now, toggled };
+            }
             toggleSelect(node.id);
+          }}
+          onDoubleClick={() => {
+            // Enter activates too (handleKeyDown); this is the pointer half.
+            if (!onActivate || isDisabled) return;
+            setFocusedId(node.id);
+            onActivate(node);
           }}
           onFocus={() => setFocusedId(node.id)}
         >
@@ -534,13 +605,21 @@ export const Tree: React.FC<TreeProps> = ({
                 toggleExpand(node.id);
               }}
               className={classNames(
-                "grid shrink-0 place-items-center rounded text-neutral-400 transition-colors hover:bg-neutral-200/60 hover:text-neutral-600 dark:text-neutral-500 dark:hover:bg-neutral-700/50 dark:hover:text-neutral-300",
+                // outline-none: a click leaves DOM focus on this button, and
+                // the UA ring would stack a second, mis-sized focus box on
+                // top of the row's own ring. The row carries the focus
+                // affordance; this button is aria-hidden and unreachable by
+                // keyboard, so there is nothing for the ring to serve.
+                "grid shrink-0 place-items-center rounded text-neutral-400 outline-none transition-colors hover:bg-neutral-200/60 hover:text-neutral-600 dark:text-neutral-500 dark:hover:bg-neutral-700/50 dark:hover:text-neutral-300",
                 sizeTokens.chevronBox,
               )}
             >
+              {/* Flex, not a bare inline span: an inline-level box would put
+                  the icon on the text baseline, and the offset it gains there
+                  turns into a sideways shift once rotate-90 swings it. */}
               <span
                 className={classNames(
-                  "transition-transform duration-150",
+                  "flex items-center justify-center transition-transform duration-150",
                   expanded && "rotate-90",
                 )}
               >
@@ -598,7 +677,10 @@ export const Tree: React.FC<TreeProps> = ({
           <span className="min-w-0 flex-1 truncate">{node.label}</span>
         </div>
         {hasChildren && expanded && (
-          <div role="group" aria-labelledby={rowId}>
+          // Flex, like the tree container itself, so the rows' my-0.5 stays a
+          // true gap: block flow would collapse two neighbours' margins into
+          // one and make the depth rhythm depend on nesting.
+          <div role="group" aria-labelledby={rowId} className="flex w-full flex-col">
             {kids.map((child, i) =>
               renderNode(child, depth + 1, kids.length, i + 1),
             )}

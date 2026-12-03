@@ -1,0 +1,173 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FileTree } from "@cjlapao/ui-kit";
+import type { FileTreeProps, FileTreeQuickLink } from "@cjlapao/ui-kit";
+import {
+  Playground,
+  usePlayground,
+  type PlaygroundPreviewProps,
+  type PlaygroundState,
+} from "../../shared/playground";
+import {
+  boundaryOf,
+  CAPTION_ATTR,
+  datasetNameOf,
+  itemsOf,
+  quickLinksOnOf,
+  ROOT_ATTR,
+  STAGE_CLASS,
+} from "./fileTreeFixture";
+import { fileTreeCode, fileTreeConfig, plainProps } from "./fileTreePlayground";
+
+const quote = (value: string): string => `“${value}”`;
+
+/**
+ * The preview. The browser keeps its own current folder — the page hands over data
+ * and steps back — so the reader's double-clicks and ↑ clicks land inside the
+ * component. The caption above it is written back from the DOM the component just
+ * produced, which is the only way it can stay true to a folder the page does not
+ * own; `onCurrentChange` is the trigger that re-runs the read.
+ */
+const Browser = ({ state, data }: PlaygroundPreviewProps) => {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const captionRef = useRef<HTMLParagraphElement | null>(null);
+  // The reader's own re-roots do not touch the playground state, so the caption
+  // listens for the component's report to know when to re-read the DOM.
+  const [current, setCurrent] = useState<string | null>(null);
+
+  const props: FileTreeProps = {
+    items: itemsOf(datasetNameOf(state)),
+    ...plainProps(state),
+    ...(boundaryOf(state) === "none"
+      ? {}
+      : { topId: boundaryOf(state) as string }),
+    ...(quickLinksOnOf(state) && data.quickLinks
+      ? { quickLinks: data.quickLinks as FileTreeQuickLink[] }
+      : {}),
+    // Reporting only — the component stays uncontrolled; the callback never feeds
+    // a prop back in, so the snippet and the browser agree on every value.
+    onCurrentChange: setCurrent,
+  };
+
+  useEffect(() => {
+    const root = rootRef.current;
+    const caption = captionRef.current;
+    if (!root || !caption) return;
+    const toolbar = root.querySelector<HTMLElement>('[role="toolbar"]');
+    const buttons = toolbar ? [...toolbar.querySelectorAll("button")] : [];
+    const up = buttons[0];
+    const chips = buttons.slice(1);
+    const name = toolbar?.querySelector("span[class*='font-semibold']")?.textContent ?? "";
+    const parts: string[] = [];
+    parts.push(
+      name
+        ? `The header reads ${quote(name)}`
+        : "The header has no bold name — rootLabel is empty and no ceiling is set",
+    );
+    parts.push(
+      up && up.disabled
+        ? "↑ is disabled; this is as high as the browser goes"
+        : "↑ climbs one level",
+    );
+    if (chips.length > 0) {
+      const shut = chips.filter((chip) => (chip as HTMLButtonElement).disabled).length;
+      parts.push(
+        shut === 0
+          ? `all ${chips.length} chips can re-root the tree`
+          : `${shut} of ${chips.length} chips name ids the tree cannot reach and render disabled`,
+      );
+    }
+    caption.textContent = `${parts.join("; ")}.`;
+  }, [state, data, current]);
+
+  return (
+    <div className={`flex w-full flex-col items-center gap-3 ${STAGE_CLASS}`}>
+      <p
+        className="w-full max-w-sm text-xs leading-5 text-neutral-500 dark:text-neutral-400"
+        {...{ [CAPTION_ATTR]: "" }}
+        ref={captionRef}
+      />
+      <div
+        className="w-full max-w-sm rounded-lg border border-neutral-200 dark:border-neutral-800"
+        {...{ [ROOT_ATTR]: "" }}
+        ref={rootRef}
+      >
+        <FileTree {...props} />
+      </div>
+    </div>
+  );
+};
+
+/* A new file system, a new ceiling or new chips is a new browser rather than a live
+ * edit: where the reader had browsed to belongs to the data they were handed. */
+const Stage = (props: PlaygroundPreviewProps) => (
+  <Browser
+    key={[props.state.dataset, props.state.boundary, props.state.quickLinks].join(":")}
+    {...props}
+  />
+);
+
+const hintFor = (state: PlaygroundState): ReactNode => {
+  if (String(state.dataset) === "none") {
+    return (
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        Nothing was handed over: the header still stands over an empty body. That
+        body is <code>Tree</code>&apos;s, so{" "}
+        <code>emptyMessage</code> is the control that gives an empty browser words
+        — type some while this is on.
+      </p>
+    );
+  }
+  if (String(state.dataset) === "loose") {
+    return (
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        A lone file at the top level: nothing can be entered, and ↑ is disabled
+        because the implicit top is already the ceiling. The browser is still a
+        header over rows — the rows are simply leaves.
+      </p>
+    );
+  }
+  if (String(state.boundary) !== "none") {
+    return (
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        The ceiling is set to {quote(String(state.boundary))}: everything above it
+        is hidden outright — those rows are never rendered — the bold header name
+        is the ceiling node itself, and ↑ starts disabled there. Enter{" "}
+        <b>Documents</b> and ↑ wakes up; climb back and it stops again.
+      </p>
+    );
+  }
+  if (quickLinksOnOf(state)) {
+    return (
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        The Downloads chip names an id the data does not have, so it renders
+        disabled — a chip that cannot be clicked, not a chip that does nothing.
+        Double-click <b>Documents</b> or Enter it to re-root under the chips, then
+        click Home to jump back.
+      </p>
+    );
+  }
+  return (
+    <p className="text-xs text-neutral-500 dark:text-neutral-400">
+      Double-click a folder — or press <kbd>Enter</kbd> on a focused row — to enter
+      it; ↑ climbs back out, and rows keep Tree&apos;s keys. The chevron still
+      opens a folder in place without entering it; that affordance is Tree&apos;s
+      and the browser does not touch it. Switch the stage to Code for the{" "}
+      <code>&lt;FileTree /&gt;</code> these settings make, file system and all.
+    </p>
+  );
+};
+
+export function FileTreePlayground() {
+  const playground = usePlayground(fileTreeConfig);
+  return (
+    <Playground
+      playground={playground}
+      code={fileTreeCode}
+      preview={Stage}
+      filename="FileTreeDemo.tsx"
+      hint={hintFor}
+    />
+  );
+}
+
+export default FileTreePlayground;

@@ -619,6 +619,14 @@ src(`@source inline("group-hover:bg-{COLOR}-300");`);
 src(`@source inline("dark:group-hover:bg-{COLOR}-500/35");`);
 src(`@source inline("border-{COLOR}-100");`);
 src(`@source inline("dark:border-{COLOR}-500/20");`);
+// Shades for the pinned cell's twin of the group-header tr rule (AccessMatrix
+// pseudo group rows): the row's own bottom border is painted at the row's
+// layer and dies under the sticky cell's opaque base, so the cell carries the
+// rule's shades as custom properties (`getGroupHeaderStickyRuleClass`) and
+// its ::before paints them — a `dark:` variant on the pseudo's subject would
+// never match, hence the property form on the cell itself.
+src(`@source inline("[--ui-table-sticky-rule:var(--color-{COLOR}-100)]");`);
+src(`@source inline("dark:[--ui-table-sticky-rule:color-mix(in_srgb,var(--color-{COLOR}-500)_20%,transparent)]");`);
 L("");
 
 // Gantt. The bar/lane/column/link tokens in common/gantt/tokens.ts emit

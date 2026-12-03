@@ -17,7 +17,10 @@ import {
   ROOT_ATTR,
   SELECTORS,
   STAGE_CLASS,
+  COMPARISON_LABELS,
   buttonLabelOf,
+  cellTextsOf,
+  comparisonLabelsOf,
   countsOf,
   dataRowsOf,
   datasetOf,
@@ -27,12 +30,15 @@ import {
   foldNameOf,
   groupRowsOf,
   headerLabelsOf,
+  labelsOf,
   limitOf,
   loaderProgressOf,
   loaderTypeOf,
   loadingOf,
+  nounsOf,
   permissionsOf,
   stickyBackgroundOf,
+  withAuthoredText,
 } from "./accessMatrixFixture";
 import { accessMatrixCode, accessMatrixConfig, plainProps } from "./accessMatrixPlayground";
 
@@ -78,8 +84,10 @@ const Matrix = ({ state }: PlaygroundPreviewProps) => {
   const captionRef = useRef<HTMLParagraphElement | null>(null);
 
   const dataset = datasetOf(state);
-  const permissions = permissionsOf(dataset);
+  const permissions = withAuthoredText(permissionsOf(dataset), cellTextsOf(state));
   const counts = countsOf(dataset);
+  const nouns = nounsOf(dataset);
+  const labels = labelsOf(state);
 
   /* The knobs whose value is a class list or a node cannot ride on `plainProps`, so the
    * stage reads them the same way the Code view's `emit` does. */
@@ -87,6 +95,7 @@ const Matrix = ({ state }: PlaygroundPreviewProps) => {
   const progress = loaderProgressOf(state);
   const barOpen = loadingOf(state) && loaderTypeOf(state) === "progress";
   const askedForEmpty = emptyCopyOf(state);
+  const comparing = comparisonLabelsOf(state);
 
   const props: AccessMatrixProps = {
     permissions,
@@ -94,6 +103,7 @@ const Matrix = ({ state }: PlaygroundPreviewProps) => {
     ...(sticky === "transparent" ? { stickyBackground: "bg-transparent" } : {}),
     ...(barOpen && progress !== undefined && progress > 0 ? { loaderProgress: progress } : {}),
     ...(dataset === "none" && askedForEmpty ? { emptyState: askedForEmpty } : {}),
+    ...(comparing ? { stateLabels: { ...COMPARISON_LABELS } } : {}),
   };
 
   const writeBack = (): void => {
@@ -101,6 +111,8 @@ const Matrix = ({ state }: PlaygroundPreviewProps) => {
     if (!root) return;
     const seen = seenOf(root);
     const hidden = Math.max(0, counts.roles - limitOf(state));
+    const noun = nouns.group;
+    const itemsNoun = nouns.item;
 
     if (gridRef.current) {
       const parts: string[] = [];
@@ -110,24 +122,38 @@ const Matrix = ({ state }: PlaygroundPreviewProps) => {
         );
       } else if (seen.bands === 0) {
         parts.push(
-          `${plural(counts.roles, "role")} on the list, ${hidden} of them past the limit, so the card shows ${quote(seen.emptyLine || "nothing")} and the button is the only way in`,
+          `${plural(counts.roles, noun)} on the list, ${hidden} of them past the limit, so the card shows ${quote(seen.emptyLine || "nothing")} and the button is the only way in`,
         );
       } else {
-        parts.push(`${plural(counts.roles, "role")} on the list`);
-        parts.push(`${plural(seen.bands, "fold")} drawn, ${plural(seen.bodies, "resource row", "resource rows")} beneath them`);
-        parts.push(`${plural(seen.actions.length, "action column")}: ${seen.actions.map(quote).join(", ")}`);
+        parts.push(`${plural(counts.roles, noun, nouns.groups)} on the list`);
+        parts.push(`${plural(seen.bands, "fold")} drawn, ${plural(seen.bodies, `${itemsNoun} row`, `${itemsNoun} rows`)} beneath them`);
+        parts.push(`${plural(seen.actions.length, `${nouns.action} column`)}: ${seen.actions.map(quote).join(", ")}`);
         if (seen.button) parts.push(`the button below reads ${quote(seen.button)}`);
       }
       gridRef.current.textContent = parts.join("; ");
     }
 
     if (cellsRef.current) {
-      const granted = root.querySelectorAll(SELECTORS.enabled).length;
-      const refused = root.querySelectorAll(SELECTORS.disabled).length;
+      // Counted by the words the marks answer to right now — shipped labels or
+      // comparison ones — never by a hardcoded pair the toggle could orphan.
+      const granted = root.querySelectorAll(`[aria-label="${labels.yes}"]`).length;
+      const partial = root.querySelectorAll(`[aria-label="${labels.partial}"]`).length;
+      const refused = root.querySelectorAll(`[aria-label="${labels.no}"]`).length;
+      const inapplicable = root.querySelectorAll(`[aria-label="${labels.na}"]`).length;
+      const texted = root.querySelectorAll(SELECTORS.texted).length;
+      const total = granted + partial + refused + inapplicable + texted;
+      const extras: string[] = [];
+      if (partial > 0) extras.push(`${partial} carry ${quote(labels.partial)}`);
+      if (inapplicable > 0) extras.push(`${inapplicable} carry ${quote(labels.na)}`);
       cellsRef.current.textContent =
-        granted + refused === 0
+        total === 0
           ? "no cell is drawn, so nothing is granted or refused"
-          : `${granted} of the ${granted + refused} drawn cells carry ${quote(COPY.enabled)}, the rest ${quote(COPY.disabled)}`;
+          : [
+              `${granted} of the ${total} drawn cells carry ${quote(labels.yes)}`,
+              ...extras,
+              `${refused} carry ${quote(labels.no)}`,
+              ...(texted === 0 ? [] : [`and ${texted} say it in words`]),
+            ].join(", ");
     }
 
     if (foldsRef.current) {
@@ -146,25 +172,29 @@ const Matrix = ({ state }: PlaygroundPreviewProps) => {
           ? "An empty list is still a list: the body answers in the component's own words."
           : loadingOf(state)
             ? loaderTypeOf(state) === "skeleton"
-              ? `The same ${plural(counts.roles, "role")}, standing down behind pulsing placeholders.`
-              : `The same ${plural(counts.roles, "role")}, with the ${loaderTypeOf(state)} treatment laid over them.`
+              ? `The same ${plural(counts.roles, noun, nouns.groups)}, standing down behind pulsing placeholders.`
+              : `The same ${plural(counts.roles, noun, nouns.groups)}, with the ${loaderTypeOf(state)} treatment laid over them.`
             : seen.bands === 0
-              ? `${plural(counts.roles, "role")} on the list and none of them on the card — the limit has them all, and the button underneath is the only way to them.`
+              ? `${plural(counts.roles, noun, nouns.groups)} on the list and none of them on the card — the limit has them all, and the button underneath is the only way to them.`
               : seen.shut.length > 0
-                ? `${plural(counts.roles, "role")} on the grid, ${seen.shut.length} of ${seen.bands} ${seen.shut.length === 1 ? "fold" : "folds"} shut to a single row.`
+                ? `${plural(counts.roles, noun, nouns.groups)} on the grid, ${seen.shut.length} of ${seen.bands} ${seen.shut.length === 1 ? "fold" : "folds"} shut to a single row.`
                 : seen.bands < counts.roles
-                  ? `${plural(counts.roles, "role")} on the list, ${counts.roles - seen.bands} held back below the card.`
-                  : `${plural(counts.roles, "role")}, one pinned resource column and ${plural(seen.actions.length, "centred column")} per action.`;
+                  ? `${plural(counts.roles, noun, nouns.groups)} on the list, ${counts.roles - seen.bands} held back below the card.`
+                  : `${plural(counts.roles, noun, nouns.groups)}, one pinned resource column and ${plural(seen.actions.length, "centred column")} per ${nouns.action}.`;
     }
   };
 
   useEffect(() => {
     writeBack();
   });
+  // The observer outlives every render, so it must not hold a render's
+  // closure: the words the marks answer to can change without a remount.
+  const writeRef = useRef(writeBack);
+  writeRef.current = writeBack;
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    const observer = new MutationObserver(() => writeBack());
+    const observer = new MutationObserver(() => writeRef.current());
     observer.observe(root, {
       attributes: true,
       childList: true,
@@ -198,6 +228,7 @@ const Matrix = ({ state }: PlaygroundPreviewProps) => {
 /** What the controls column says about the state the reader is looking at. */
 const hintFor = (state: PlaygroundState): string => {
   const counts = countsOf(datasetOf(state));
+  const nouns = nounsOf(datasetOf(state));
   if (counts.roles === 0)
     return "Nothing was handed over: the empty line is the component's own until the page writes its own with emptyState.";
   if (loadingOf(state))
@@ -206,9 +237,22 @@ const hintFor = (state: PlaygroundState): string => {
   if (held === counts.roles)
     return "A limit below one hides every fold: what is left on the card is the empty line, and the button is the only way back.";
   if (held > 0)
-    return `The button under the card is the only way to the last ${held === 1 ? "role" : `${held} roles`}: press it and the folds below grow.`;
+    return `The button under the card is the only way to the last ${plural(held, nouns.group, nouns.groups)}: press it and the folds below grow.`;
   if (stickyBackgroundOf(state) === "transparent")
     return "Scroll the body sideways: the pinned column now lets the card's own surface show through it.";
+  if (
+    String(state.checkTone ?? "inherit") !== "inherit" ||
+    String(state.dashTone ?? "inherit") !== "inherit" ||
+    String(state.partialTone ?? "inherit") !== "inherit" ||
+    String(state.naTone ?? "inherit") !== "inherit"
+  )
+    return "One mark answers a hue of its own now — the card, the folds, the counts and the button still follow the surface tone.";
+  if (comparisonLabelsOf(state))
+    return "The cells answer in product words now — the marks keep their shape, the words beside them in the accessibility tree change.";
+  if (cellTextsOf(state))
+    return "Three cells have stepped out of the icon set: their words are the accessible names now, and the hue only hints which way each leans.";
+  if (datasetOf(state) === "products")
+    return "It is a comparison now: plans trade marks cell by cell, one entry per feature under each plan, tilde and dot saying what a tick cannot.";
   return "Click a group row and its resources fold away; the chevron, the count and the row's own tint all follow.";
 };
 

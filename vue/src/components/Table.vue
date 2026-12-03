@@ -1348,8 +1348,12 @@ const headerToneClasses = computed(() =>
       : `bg-${resolvedAccentTone.value}-50/50 text-${resolvedAccentTone.value}-700 border-${resolvedAccentTone.value}-200/60 dark:bg-${resolvedAccentTone.value}-500/15 dark:text-${resolvedAccentTone.value}-100 dark:border-${resolvedAccentTone.value}-500/30`
     : getToneHeaderClasses(resolvedAccentTone.value),
 );
-const headerBaseClasses =
-  "text-xs font-semibold uppercase tracking-wide text-left";
+// No `text-left` here: the column's own `getCellAlignment` is the single
+// source of the horizontal alignment class (it returns `text-left` when a
+// column sets no `align`). Two `text-*` utilities on one `th` would leave
+// the winner to Tailwind's emission order, which silently left-aligned
+// centered columns' header labels while their marks stayed centered.
+const headerBaseClasses = "text-xs font-semibold uppercase tracking-wide";
 
 const tbodyClasses = computed(() =>
   classNames(

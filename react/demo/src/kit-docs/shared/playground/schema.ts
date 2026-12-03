@@ -82,9 +82,13 @@ export type PlaygroundField =
        * Which control the choice gets. `"auto"` takes the segmented
        * `MultiToggle` for a short list and a `Select` once segments would be
        * unreadably narrow — the same rule `ChoiceControl` applies.
+       * `"swatches"` renders the kit's own `ColorSwatches`: options whose
+       * value is a `TrueColor` become selectable dots, every other option
+       * (the "none"/"inherit" sentinels) becomes a dashed dot button under
+       * the grid. A choice whose values are not hues should not use it.
        * @default "auto"
        */
-      control?: "auto" | "segments" | "select";
+      control?: "auto" | "segments" | "select" | "swatches";
       /**
        * How the value prints: quoted, or bare. `"number"` is what a numeric
        * ladder (`maxVisible`, `limit`) needs, since a `choice` value is a string.

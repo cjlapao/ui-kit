@@ -172,8 +172,13 @@ export default function AccessMatrixPage() {
           <p>
             A granted cell and a refused one are not told apart by colour alone: one is a check, the
             other a dash, and each publishes which it is. The check takes the tone&rsquo;s 500 step
-            (400 in the dark) inside a disc filled at twelve percent, and the dash sits at a fixed
-            slate regardless of tone, so a tinted grid does not flatten the two together. A fold is a
+            (400 in the dark) inside a disc filled at twelve percent, and the dash sits at a quiet
+            slate — so a tinted grid does not flatten the two together. Either mark may disagree with
+            the card: <C>checkTone</C> and <C>dashTone</C> give a mark its own hue, and both default
+            to the two answers just named. And when a cell answers in a word instead of a mark — the
+            entry&rsquo;s <C>value</C> — the word is what gets read aloud and the hue only hints
+            which way it leans, so the page has to choose words that say granted and refused in
+            themselves. A fold is a
             tone-filled row with a tone border underneath it, and the row handler the matrix hands the
             table makes every row — resources included — wear <C>cursor-pointer</C>, so the pointer
             promises more than the fold alone answers. Banding counts every row of the body, folds

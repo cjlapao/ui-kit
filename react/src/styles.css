@@ -1643,6 +1643,28 @@
   z-index: -2;
   background-color: var(--ui-table-sticky-base);
   background-image: linear-gradient(var(--ui-table-row-stripe), var(--ui-table-row-stripe));
+  /* A row-level `border-b` (a group row's bottom rule, say) is painted at the
+     row's layer, and this cell — positioned, opaque base — paints above it:
+     the rule dies under the pin while the rest of the row keeps it. The cell's
+     shades for the rule arrive as custom properties (a `dark:` variant on the
+     pseudo-element's subject never matches); with none set, this border is
+     transparent and invisible, exactly as before. */
+  border-bottom: 1px solid var(--ui-table-sticky-rule, transparent);
+}
+/* When a cell declares a rule, the backing must reach the grid line itself:
+   the cell box stops above the collapsed border's row, and the pseudo-element
+   border would sit one pixel early. One pixel down lands it on the line, and
+   the base — with its own rule painted — covers the row-layer copy beneath. */
+.ui-table-sticky-cell[class*="--ui-table-sticky-rule"]::before {
+  bottom: -1px;
+}
+/* And the caller's paint (`::after`) must cover it like the `tr` background
+   covers the rule on the unpinned side: there the line reads as the row's
+   wash plus the rule stacked; a shorter `::after` would leave the rule's
+   lower row with only one of the two, and the line would dissolve into the
+   wash — same colour, same alpha. */
+.ui-table-sticky-cell[class*="--ui-table-sticky-rule"]::after {
+  bottom: -1px;
 }
 .ui-table-sticky-cell::after {
   z-index: -1;

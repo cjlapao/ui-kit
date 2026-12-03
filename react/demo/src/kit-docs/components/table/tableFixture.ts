@@ -1,4 +1,5 @@
-import type { TableColumn } from "@cjlapao/ui-kit";
+import { Badge, Progress, type TableColumn } from "@cjlapao/ui-kit";
+import { createElement } from "react";
 import type { PlaygroundState } from "../../shared/playground/schema";
 
 /* ──────────────────────────────────────────────────────────────────────────────────
@@ -176,6 +177,69 @@ export const STATUS_LABELS: Record<ServiceRow["status"], string> = {
 /** The one cell renderer the fixture uses; kept as data so snippet and stage agree. */
 export const statusLabel = (r: ServiceRow): string => STATUS_LABELS[r.status];
 
+/* ──────────────────────────────────────────────────────────────────────────────
+ * The wide ledger.
+ *
+ * Six more columns than the table ships with, so the playground has a grid wide
+ * enough to need a scrollbar and a command bar worth opening. They are *derived*
+ * rather than written out: `LEDGER` stays eight fields wide, so the paging,
+ * infinite-scroll and empty-state fixtures keep their one-line rows, and the extra
+ * fields follow from the numbers a row already carries — a service at 97.4% uptime
+ * is not also healthy at the 95th percentile. The hash settles what the row cannot
+ * say, and being a hash rather than `Math.random()` it is the same on every reload:
+ * a screenshot that changes means the table changed, not that the dice were rolled
+ * again. Nothing here reads the clock, for the same reason.
+ * ────────────────────────────────────────────────────────────────────────────── */
+
+export type WideRow = ServiceRow & {
+  tier: "gold" | "silver" | "bronze";
+  version: string;
+  p95: number;
+  errorRate: number;
+  lastDeploy: string;
+  notes: string;
+};
+
+/** FNV-1a: a few instructions, no tables of constants, stable across reloads. */
+const hashOf = (text: string): number => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  }
+  return h >>> 0;
+};
+
+const TIERS: readonly WideRow["tier"][] = ["gold", "silver", "bronze"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/** What the bar under a p95 reads: 1.2s of tail latency is a full bar. */
+export const p95Bar = (p95: number): number => Math.min(100, Math.round((p95 / 1200) * 100));
+
+/** The hue a tier wears. Exported because the printed snippet names it. */
+export const TIER_TONES: Record<WideRow["tier"], "amber" | "slate" | "orange"> = {
+  gold: "amber",
+  silver: "slate",
+  bronze: "orange",
+};
+
+export const widen = (r: ServiceRow): WideRow => {
+  const h = hashOf(r.id);
+  const tail = r.status === "degraded" ? 480 + (h % 620) : r.status === "paused" ? 120 + (h % 180) : 90 + (h % 330);
+  return {
+    ...r,
+    // A service at 100% over 42 deploys is not on the bronze tier.
+    tier: r.uptime >= 99.9 ? TIERS[h % 2] : TIERS[1 + (h % 2)],
+    version: `v${1 + (h % 4)}.${h % 12}.${Math.floor(h / 8) % 10}`,
+    p95: tail,
+    errorRate: Number(((100 - r.uptime) * (0.6 + (h % 50) / 80)).toFixed(2)),
+    lastDeploy: `${1 + (h % 27)} ${MONTHS[h % 12]}`,
+    notes: `${r.service} — ${r.channel} in ${r.region}, on-call ${r.owner}, incident ${1 + (h % 40)}d ago`,
+  };
+};
+
+/** The fleet a wide table draws: the same rows, with the six extra fields filled in. */
+export const wideOf = (rows: readonly ServiceRow[]): WideRow[] => rows.map(widen);
+
 export const COLUMNS: TableColumn<ServiceRow>[] = [
   {
     id: "service",
@@ -233,6 +297,105 @@ export const COLUMNS: TableColumn<ServiceRow>[] = [
 export const GROUPABLE_IDS = COLUMNS.filter((column) => column.groupable !== false).map(
   (column) => column.id,
 );
+
+/**
+ * The six columns that only the wide ledger draws, and the twelve it draws when the
+ * toggle is on. Their widths add ≈870px to the ≈830px the core six ask for, which is
+ * what puts the table past the playground card and gives the wheel something to do.
+ *
+ * Every cell here returns JSX on purpose. A cell that returns a string is drawn
+ * `whitespace-nowrap` by the table and can only be clipped; a JSX cell is drawn as
+ * given, so `notes` can be the one column in the fixture that wraps instead of
+ * truncating — and the widest honest thing in the table, which is the number the
+ * measurement has to agree with.
+ */
+const EXTRA_COLUMNS: TableColumn<WideRow>[] = [
+  {
+    id: "tier",
+    header: "Tier",
+    accessor: "tier",
+    sortable: true,
+    groupable: true,
+    minWidth: 110,
+    render: (r) => createElement(Badge, { count: r.tier, tone: TIER_TONES[r.tier], variant: "soft", size: "sm" }),
+  },
+  {
+    id: "version",
+    header: "Version",
+    accessor: "version",
+    sortable: true,
+    groupable: true,
+    minWidth: 110,
+    render: (r) => createElement("span", { className: "font-mono text-xs text-neutral-600 dark:text-neutral-400" }, r.version),
+  },
+  {
+    id: "p95",
+    header: "P95 latency",
+    accessor: "p95",
+    sortable: true,
+    align: "right",
+    minWidth: 150,
+    sortValue: (r) => r.p95,
+    render: (r) =>
+      createElement(
+        "span",
+        { className: "flex items-center justify-end gap-2" },
+        createElement("span", { className: "tabular-nums text-xs" }, `${r.p95} ms`),
+        // The width lives on a wrapper, not on `Progress` itself: the track carries
+        // `w-full` internally, and a `w-16` handed to the component loses to it, which
+        // leaves a 100%-of-an-auto-width-span bar — measured at 0px.
+        createElement(
+          "span",
+          { className: "w-16 shrink-0" },
+          createElement(Progress, {
+            value: p95Bar(r.p95),
+            size: "xs",
+            tone: r.p95 > 500 ? "rose" : "blue",
+          }),
+        ),
+      ),
+  },
+  {
+    id: "errorRate",
+    header: "Error rate",
+    accessor: "errorRate",
+    sortable: true,
+    align: "right",
+    minWidth: 120,
+    render: (r) => createElement("span", { className: "tabular-nums" }, `${r.errorRate.toFixed(2)}%`),
+  },
+  {
+    id: "lastDeploy",
+    header: "Last deploy",
+    accessor: "lastDeploy",
+    sortable: true,
+    minWidth: 130,
+  },
+  {
+    id: "notes",
+    header: "Notes",
+    accessor: "notes",
+    sortable: true,
+    minWidth: 250,
+    render: (r) =>
+      createElement(
+        "span",
+        { className: "block whitespace-normal text-xs leading-5 text-neutral-600 dark:text-neutral-400" },
+        r.notes,
+      ),
+  },
+];
+
+/** The twelve-column ledger: the core six, then the six the wide table adds. */
+export const WIDE_COLUMNS: TableColumn<WideRow>[] = [...COLUMNS, ...EXTRA_COLUMNS];
+
+/**
+ * The core six seen through the wide row. The playground draws one `<Table>` and
+ * picks its column set from a toggle; typing both sets the same way is what lets it,
+ * and slicing the array above keeps the six the very same objects rather than copies
+ * that could drift from them.
+ */
+export const CORE_COLUMNS: TableColumn<WideRow>[] = WIDE_COLUMNS.slice(0, COLUMNS.length);
 
 export const columnIds = (): string[] => COLUMNS.map((column) => column.id);
 
@@ -395,9 +558,37 @@ export const rowsLiteral = (rows: readonly ServiceRow[]): string =>
     )
       .join("\n")}\n]`;
 
+/**
+ * How a rendered cell is spelled in the snippet, keyed by column id. The stage draws
+ * these cells through `createElement`, which no reader wants to copy; this is the
+ * same markup said the way they would write it. `tableSnippet.test.ts` checks the
+ * words here still name every field the wide row carries, so the two cannot drift
+ * apart unnoticed.
+ */
+const PRINTED_RENDER: Record<string, string> = {
+  uptime: "render: (r) => `${r.uptime.toFixed(2)}%`",
+  status: "render: statusLabel",
+  tier: 'render: (r) => <Badge count={r.tier} tone={TIER_TONES[r.tier]} variant="soft" size="sm" />',
+  version: 'render: (r) => <span className="font-mono text-xs">{r.version}</span>',
+  p95:
+    "render: (r) => (\n" +
+    '        <span className="flex items-center justify-end gap-2">\n' +
+    '          <span className="tabular-nums text-xs">{r.p95} ms</span>\n' +
+    '          <span className="w-16 shrink-0">\n' +
+    '            <Progress value={p95Bar(r.p95)} size="xs" tone={r.p95 > 500 ? "rose" : "blue"} />\n' +
+    "          </span>\n" +
+    "        </span>\n" +
+    "      )",
+  errorRate: 'render: (r) => <span className="tabular-nums">{r.errorRate.toFixed(2)}%</span>',
+  notes: 'render: (r) => <span className="block whitespace-normal text-xs leading-5">{r.notes}</span>',
+};
+
 /** The column array, printed field by field from the objects the preview uses. */
-export const columnsLiteral = (): string =>
-  `[\n${COLUMNS.map((column) => {
+export const columnsLiteral = (wide = false): string => {
+  const columns: readonly TableColumn<WideRow>[] = wide
+    ? WIDE_COLUMNS
+    : (COLUMNS as readonly TableColumn<WideRow>[]);
+  return `[\n${columns.map((column) => {
     const entries: string[] = [
       `id: ${literal(column.id)}`,
       `header: ${literal(String(column.header))}`,
@@ -411,10 +602,62 @@ export const columnsLiteral = (): string =>
       entries.push(`width: ${typeof column.width === "number" ? column.width : literal(String(column.width))}`);
     if (column.sticky) entries.push(`sticky: ${literal(column.sticky)}`);
     if (column.defaultHidden) entries.push("defaultHidden: true");
-    if (column.id === "uptime") entries.push("render: (r) => `${r.uptime.toFixed(2)}%`");
-    if (column.id === "status") entries.push("render: statusLabel");
+    const printed = PRINTED_RENDER[column.id];
+    if (printed) entries.push(printed);
     return `  { ${entries.join(", ")} },`;
   }).join("\n")}\n]`;
+};
+
+/**
+ * The wide ledger's own declarations, printed verbatim when the reader turns the
+ * wide table on — the type, the two helpers its cells call, and `widen` itself. Hand
+ * written rather than `widen.toString()`, because a production build minifies and a
+ * minified function is not a snippet; the test that keys `WideRow`'s fields against
+ * what `widen` actually returns is what keeps this honest.
+ */
+export const WIDE_ROW_TYPE_SOURCE =
+  'type WideRow = ServiceRow & {\n' +
+  '  tier: "gold" | "silver" | "bronze";\n' +
+  "  version: string;\n" +
+  "  p95: number;\n" +
+  "  errorRate: number;\n" +
+  "  lastDeploy: string;\n" +
+  "  notes: string;\n" +
+  "};";
+
+export const WIDE_SOURCE =
+  "const TIERS: readonly WideRow[\"tier\"][] = [\"gold\", \"silver\", \"bronze\"];\n" +
+  "const TIER_TONES: Record<WideRow[\"tier\"], \"amber\" | \"slate\" | \"orange\"> = {\n" +
+  "  gold: \"amber\",\n" +
+  "  silver: \"slate\",\n" +
+  "  bronze: \"orange\",\n" +
+  "};\n" +
+  "const MONTHS = [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", \"Nov\", \"Dec\"];\n" +
+  "\n" +
+  "// 1.2s of tail latency fills the bar.\n" +
+  "const p95Bar = (p95: number): number => Math.min(100, Math.round((p95 / 1200) * 100));\n" +
+  "\n" +
+  "// FNV-1a, so the same service gets the same tier on every reload.\n" +
+  "const hashOf = (text: string): number => {\n" +
+  "  let h = 0x811c9dc5;\n" +
+  "  for (let i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);\n" +
+  "  return h >>> 0;\n" +
+  "};\n" +
+  "\n" +
+  "// The six columns the wide ledger draws are read off the row, not stored beside it.\n" +
+  "const widen = (r: ServiceRow): WideRow => {\n" +
+  "  const h = hashOf(r.id);\n" +
+  "  const tail = r.status === \"degraded\" ? 480 + (h % 620) : r.status === \"paused\" ? 120 + (h % 180) : 90 + (h % 330);\n" +
+  "  return {\n" +
+  "    ...r,\n" +
+  "    tier: r.uptime >= 99.9 ? TIERS[h % 2] : TIERS[1 + (h % 2)],\n" +
+  "    version: `v${1 + (h % 4)}.${h % 12}.${Math.floor(h / 8) % 10}`,\n" +
+  "    p95: tail,\n" +
+  "    errorRate: Number(((100 - r.uptime) * (0.6 + (h % 50) / 80)).toFixed(2)),\n" +
+  "    lastDeploy: `${1 + (h % 27)} ${MONTHS[h % 12]}`,\n" +
+  "    notes: `${r.service} — ${r.channel} in ${r.region}, on-call ${r.owner}, incident ${1 + (h % 40)}d ago`,\n" +
+  "  };\n" +
+  "};";
 
 /** The status renderer, printed next to the columns that reference it. */
 export const STATUS_LABELS_SOURCE =

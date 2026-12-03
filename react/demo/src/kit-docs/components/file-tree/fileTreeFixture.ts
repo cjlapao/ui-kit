@@ -1,0 +1,393 @@
+import type { FileTreeQuickLink, TreeItem } from "@cjlapao/ui-kit";
+import type { PropDoc } from "../../shared/A11ySections";
+import type { PlaygroundState } from "../../shared/playground/schema";
+
+/* ──────────────────────────────────────────────────────────────────────────────────
+ * Everything the FileTree page knows about the component, in one file: the file system
+ * the browser is handed, the quick links it wears, the knobs read out of the playground
+ * state, and the two API tables.
+ *
+ * The rule the whole file obeys is the Tree page's rule: a reader reads what is there.
+ * A control emptied by the reader means the prop is absent, so the corresponding key is
+ * missing from the props the preview is handed and from the printed snippet — never a
+ * stand-in value. The two exceptions are deliberate: `ariaLabel` and `rootLabel` open at
+ * words, because a browser whose header has no name and whose tree cannot be named is a
+ * bug the playground must not open wearing. Both clear to genuinely unset.
+ * ────────────────────────────────────────────────────────────────────────────── */
+
+/** Class on the stage wrapper, so a test can find its own preview and nothing else. */
+export const STAGE_CLASS = "kit-docs-file-tree-stage";
+/** Attribute on the element that holds the rendered browser. */
+export const ROOT_ATTR = "data-file-tree-root";
+/** Attribute on the line written above the rendered browser. */
+export const CAPTION_ATTR = "data-stage-caption";
+
+/* ──────────────────────────────────────────────────────────────────────────────────
+ * The data. A filesystem, because everyone can read one and the labels keep every
+ * claim honest: the boundary hides `home` and `etc` entirely, a quick link to an id
+ * the data does not have renders disabled, and the filter can be made to keep nothing
+ * inside the browsed folder while matching text exists above it.
+ * ────────────────────────────────────────────────────────────────────────────── */
+
+const ROOT: TreeItem = {
+  id: "root",
+  label: "/",
+  icon: "Server",
+  children: [
+    {
+      id: "home",
+      label: "home",
+      icon: "Home",
+      children: [
+        {
+          id: "user",
+          label: "user",
+          icon: "User",
+          children: [
+            {
+              id: "documents",
+              label: "Documents",
+              icon: "Folder",
+              children: [
+                { id: "readme", label: "README.md", icon: "File" },
+                { id: "notes", label: "notes.txt", icon: "File" },
+              ],
+            },
+            {
+              id: "pictures",
+              label: "Pictures",
+              icon: "Image",
+              children: [{ id: "logo", label: "logo.png", icon: "Image" }],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "etc",
+      label: "etc",
+      icon: "Settings",
+      children: [{ id: "config", label: "config", icon: "File" }],
+    },
+  ],
+};
+
+/** A top level with nothing to enter: the browser has a header and no folders at all. */
+const LOOSE: TreeItem[] = [{ id: "readme", label: "README.md", icon: "File" }];
+
+export const DATASET_NAMES = ["full", "loose", "none"] as const;
+export type FileTreeDatasetName = (typeof DATASET_NAMES)[number];
+
+const DATASETS: Record<FileTreeDatasetName, TreeItem[]> = {
+  full: [ROOT],
+  loose: LOOSE,
+  none: [],
+};
+
+/** Chips for the header: two ids the data knows, one it does not — that chip renders
+ *  disabled, which is the behaviour the page exists to show. */
+export const QUICK_LINKS: FileTreeQuickLink[] = [
+  { id: "user", label: "Home", icon: "Home" },
+  { id: "documents", label: "Documents", icon: "Folder" },
+  { id: "downloads", label: "Downloads", icon: "Download" },
+];
+
+/** Every node, with its parent, walked once at module load. */
+const index = new Map<string, { node: TreeItem; parent: string | null }>();
+const indexWalk = (list: TreeItem[], parent: string | null): void => {
+  for (const node of list) {
+    index.set(node.id, { node, parent });
+    indexWalk(node.children ?? [], node.id);
+  }
+};
+indexWalk([ROOT], null);
+
+export const itemsOf = (dataset: FileTreeDatasetName): TreeItem[] => DATASETS[dataset];
+
+export const labelOf = (id: string): string | undefined => index.get(id)?.node.label;
+
+export const parentOf = (id: string): string | null => index.get(id)?.parent ?? null;
+
+/** Rows the current dataset holds. */
+export const countsOf = (dataset: FileTreeDatasetName): { rows: number; folders: number } => {
+  let rows = 0;
+  let folders = 0;
+  const walk = (list: TreeItem[]): void => {
+    for (const node of list) {
+      rows += 1;
+      if (node.children?.length) {
+        folders += 1;
+        walk(node.children);
+      }
+    }
+  };
+  walk(itemsOf(dataset));
+  return { rows, folders };
+};
+
+/* ──────────────────────────────────────────────────────────────────────────────────
+ * The knobs, read out of the state the same playground owns.
+ * ────────────────────────────────────────────────────────────────────────────── */
+
+export const datasetNameOf = (state: PlaygroundState): FileTreeDatasetName => {
+  const raw = String(state.dataset ?? "full");
+  return (DATASET_NAMES as readonly string[]).includes(raw)
+    ? (raw as FileTreeDatasetName)
+    : "full";
+};
+
+/** "none" means the prop is genuinely unset — the implicit top is the boundary then. */
+export const boundaryOf = (state: PlaygroundState): string =>
+  String(state.boundary ?? "none");
+
+export const quickLinksOnOf = (state: PlaygroundState): boolean => state.quickLinks === true;
+
+export const selectionModeOf = (state: PlaygroundState): string =>
+  String(state.selectionMode ?? "none");
+
+export const filterOf = (state: PlaygroundState): string => String(state.filter ?? "");
+
+export const rootLabelOf = (state: PlaygroundState): string => String(state.rootLabel ?? "");
+
+/** Rows the inner Tree is handed before the reader clicks anything: the boundary's
+ *  children when it is set, the whole list at the implicit top. */
+export const renderedSliceOf = (state: PlaygroundState): TreeItem[] => {
+  const items = itemsOf(datasetNameOf(state));
+  const boundary = boundaryOf(state);
+  if (boundary === "none") return items;
+  return index.get(boundary)?.node.children ?? [];
+};
+
+/** Rows Tree would draw for a list under a filter: a row stands when its own label
+ *  matches or a descendant's does — the same keeping rule Tree applies. */
+const keptUnder = (items: TreeItem[], filter: string): number => {
+  const needle = filter.trim().toLowerCase();
+  if (!needle) return items.length;
+  const matches = (node: TreeItem): boolean =>
+    node.label.toLowerCase().includes(needle) ||
+    (node.children ?? []).some(matches);
+  return items.filter(matches).length;
+};
+
+/** An empty line can show: the folder on screen holds nothing, or the filter keeps nothing. */
+export const drawsNothing = (state: PlaygroundState): boolean =>
+  keptUnder(renderedSliceOf(state), filterOf(state)) === 0;
+
+/* ──────────────────────────────────────────────────────────────────────────────────
+ * Snippet helpers — one source for the preview's data and the Code view's literal.
+ * `format()` puts every leaf on its own line, so the printed tree reads like the
+ * `TreeItem[]` the reader would have typed.
+ * ────────────────────────────────────────────────────────────────────────────── */
+
+const format = (value: unknown, level: number): string => {
+  const pad = "  ".repeat(level);
+  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "[]";
+    const parts = value.map((item) => format(item, level + 1));
+    const flat = `[${parts.join(", ")}]`;
+    if (!flat.includes("\n") && flat.length + level * 2 <= 72) return flat;
+    return `[\n${parts.map((part) => `${pad}  ${part}`).join(",\n")},\n${pad}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>).filter(
+    ([, item]) => item !== undefined,
+  );
+  if (entries.length === 0) return "{}";
+  const parts = entries.map(
+    ([key, item]) => `${key}: ${format(item, level + 1)}`,
+  );
+  const flat = `{ ${parts.join(", ")} }`;
+  if (!flat.includes("\n") && flat.length + level * 2 <= 72) return flat;
+  return `{\n${parts.map((part) => `${pad}  ${part}`).join(",\n")},\n${pad}}`;
+};
+
+export const itemsLiteral = (dataset: FileTreeDatasetName): string =>
+  format(itemsOf(dataset), 0);
+
+export const itemsNote = (dataset: FileTreeDatasetName): string => {
+  const { rows, folders } = countsOf(dataset);
+  if (rows === 0) return "nothing at all — the browser is left with its header and an empty body";
+  if (folders === 0) return `${rows} file${rows === 1 ? "" : "s"} and no folder — there is nothing to enter`;
+  return `${rows} nodes, ${folders} of them folders — / down to logo.png, with etc beside home`;
+};
+
+/* ──────────────────────────────────────────────────────────────────────────────────
+ * The API tables. Every default below is the component's own, read from the
+ * destructuring at the top of react/src/components/FileTree.tsx — and the snippet
+ * test fails the page when one drifts.
+ * ────────────────────────────────────────────────────────────────────────────── */
+
+export const FILE_TREE_PROPS: PropDoc[] = [
+  {
+    name: "items",
+    type: "TreeItem[]",
+    description:
+      "The whole hierarchy — the same list &quot;Tree&quot; eats. Only the browsed folder&rsquo;s subtree is ever rendered; the rest of the list stays out of the DOM, but its ids stay known, and that is what quick links, ↑ and the ceiling resolve against.",
+  },
+  {
+    name: "currentId",
+    type: "string | null",
+    description:
+      "Controlled: the folder whose contents are shown; null or omitted is the top. The ceiling still wins — an id above &quot;topId&quot; is reported through &quot;onCurrentChange&quot; but never obeyed, and a dev warning says so once.",
+  },
+  {
+    name: "defaultCurrentId",
+    type: "string",
+    default: "undefined (uncontrolled)",
+    description:
+      "Where browsing starts when the page does not hold the current folder. Read once; above the ceiling it is clamped down, with a dev warning.",
+  },
+  {
+    name: "onCurrentChange",
+    type: "(id: string | null) => void",
+    description:
+      "Reports every re-root the component makes — ↑, a quick link, entering a folder; null is back at the top. A click on a link already at the browsed folder is a no-op and reports nothing.",
+  },
+  {
+    name: "quickLinks",
+    type: "FileTreeQuickLink[]",
+    description:
+      "Labeled chips on the right of the header; clicking re-roots to that node. An id the data does not have — or one outside the ceiling&rsquo;s subtree — renders the chip disabled rather than broken.",
+  },
+  {
+    name: "onActivate",
+    type: "(node: TreeItem) => void",
+    description:
+      "The page&rsquo;s own open handler. Present, it owns double-click and Enter on folders — nothing re-roots — and it is the file-open callback; absent, activating a folder enters it and a file reports nothing.",
+  },
+  {
+    name: "topId",
+    type: "string",
+    description:
+      "The outermost folder the browser may ever show. ↑ is disabled there, a &quot;currentId&quot; above it is clamped down, and a quick link outside its subtree renders disabled. The node never appears as a row; its label is the bold header name at the top. Unset — or unknown, with a dev warning — makes the top of &quot;items&quot; the boundary.",
+  },
+  {
+    name: "rootLabel",
+    type: "string",
+    description:
+      "The bold header name at the implicit top — only reachable when &quot;topId&quot; is unset, since an explicit boundary names itself.",
+  },
+  {
+    name: "headerAriaLabel",
+    type: "string",
+    default: "&quot;File navigation&quot;",
+    description:
+      "Accessible name of the header toolbar — one of the two strings the kit speaks by default.",
+  },
+  {
+    name: "upLabel",
+    type: "string",
+    default: "&quot;Go up one level&quot;",
+    description:
+      "Accessible name of the ↑ button; the chevron glyph itself is decoration and the name overrides it.",
+  },
+  {
+    name: "selectionMode",
+    type: "TreeSelectionMode",
+    default: '"none"',
+    description:
+      "Passed to the inner Tree: none, single, multiple or checkbox. Space stays pure selection whatever the mode.",
+  },
+  {
+    name: "selectedIds",
+    type: "string[]",
+    description: "Controlled selection, passed straight to Tree.",
+  },
+  {
+    name: "defaultSelectedIds",
+    type: "string[]",
+    default: "[]",
+    description: "Seed for the uncontrolled selection; a one-shot read, like Tree&rsquo;s.",
+  },
+  {
+    name: "onSelectionChange",
+    type: "(ids: string[]) => void",
+    description: "Reports the chosen ids, from Tree. A row click both selects and — on a folder — opens it, since &quot;rowClickToggles&quot; is what makes this a browser.",
+  },
+  {
+    name: "expandedIds",
+    type: "string[]",
+    description:
+      "Controlled expansion, passed straight to Tree. Folds belong to the Tree instance, so they survive a re-root: enter a folder, climb out, and it is still open how you left it.",
+  },
+  {
+    name: "defaultExpandedIds",
+    type: "string[]",
+    default: "[]",
+    description: "Seed for the uncontrolled open list; a one-shot read.",
+  },
+  {
+    name: "onExpandedChange",
+    type: "(ids: string[]) => void",
+    description: "Reports the open list, from Tree.",
+  },
+  {
+    name: "onToggle",
+    type: "(node: TreeItem, expanded: boolean) => void",
+    description: "The single-row view of a fold change, from Tree.",
+  },
+  {
+    name: "filter",
+    type: "string",
+    description:
+      "Case-insensitive substring on labels, filtering within the browsed folder only — text above the ceiling can match and still show nothing.",
+  },
+  {
+    name: "tone",
+    type: "TrueColor",
+    default: '"blue"',
+    description:
+      "The selection tint of the rows; it reaches the inner Tree and never the header, whose buttons stay neutral at any tone.",
+  },
+  {
+    name: "size",
+    type: "TreeSize",
+    default: '"md"',
+    description:
+      "Row pitch, and the header follows it: the bar and the chips track the row height — h-9 and a 28 px chip at md, h-8 and a 24 px chip at sm.",
+  },
+  {
+    name: "emptyMessage",
+    type: "ReactNode",
+    description:
+      "Shown in place of the rows when the browsed folder has nothing to show — no children, or a filter that keeps nothing of them.",
+  },
+  {
+    name: "ariaLabel",
+    type: "string",
+    description:
+      "Accessible name of the tree region — Tree warns in dev when it is missing, so this is the one control the playground opens pre-filled and clears to nothing on purpose.",
+  },
+  {
+    name: "className",
+    type: "string",
+    description: "Appended to the outer wrapper div, not to the header or the rows.",
+  },
+  {
+    name: "style",
+    type: "CSSProperties",
+    description: "Inline style on the outer wrapper div.",
+  },
+];
+
+export const FILE_TREE_QUICK_LINK_PROPS: PropDoc[] = [
+  {
+    name: "id",
+    type: "string",
+    description:
+      "Id of the node clicking re-roots to. An id the tree does not know — or cannot reach because it lives above &quot;topId&quot; — renders the chip disabled rather than broken.",
+  },
+  {
+    name: "label",
+    type: "string",
+    description:
+      "The chip&rsquo;s words, which are also its accessible name; the icon carries no text of its own.",
+  },
+  {
+    name: "icon",
+    type: "string | ReactElement",
+    description:
+      "A registry name or an element, drawn before the label and purely decorative.",
+  },
+];

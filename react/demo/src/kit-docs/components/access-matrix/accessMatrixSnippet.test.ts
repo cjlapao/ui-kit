@@ -7,6 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { iconRegistry, TRUE_COLORS } from "@cjlapao/ui-kit";
 import { hasCitation } from "../../../../scripts/label-citations.mjs";
 import { createEmitter } from "../../shared/playground/emit";
 import type { PlaygroundState, PlaygroundValue } from "../../shared/playground/schema";
@@ -261,6 +262,16 @@ describe("the list behind the grid", () => {
       }
     }
   });
+
+  it("hands the three words to the list only once the page says them", () => {
+    expect(snippet()).not.toContain("value:");
+    const words = snippet({ cellTexts: true });
+    expect(words).toContain('{ group: "Owner", resource: "Billing", action: "View", enabled: true, value: "Full control" },');
+    expect(words).toContain('{ group: "Editor", resource: "Documents", action: "Edit", enabled: true, value: "Team only" },');
+    expect(words).toContain('{ group: "Viewer", resource: "Documents", action: "View", enabled: true, value: "Read only" },');
+    // every other triple is printed exactly as it was without the words
+    expect(words.replace(/, value: "[^"]*"/g, "")).toBe(snippet());
+  });
 });
 
 /* -------------------------------------- the controls against the component they drive */
@@ -315,7 +326,7 @@ describe("the controls against the component they drive", () => {
 
   it("documents the entry shape the fixture prints", () => {
     const documented = PERMISSION_PROPS.map((row) => row.name);
-    expect(documented).toEqual(["group", "resource", "action", "enabled"]);
+    expect(documented).toEqual(["group", "resource", "action", "enabled", "value", "state", "tone"]);
   });
 
   it("says in the API table what the component's own defaults are", () => {
@@ -336,8 +347,11 @@ describe("the controls against the component they drive", () => {
     expect(source).toContain(`"${COPY.empty}"`);
     expect(source).toContain('"Show less"');
     expect(source).toContain("Show ${hiddenCount} more");
-    expect(source).toContain('aria-label="Enabled"');
-    expect(source).toContain('aria-label="Disabled"');
+    // The four mark words live in the component's own shipped-label table now.
+    expect(source).toContain('yes: "Enabled"');
+    expect(source).toContain('no: "Disabled"');
+    expect(source).toContain('partial: "Partial"');
+    expect(source).toContain('na: "Not applicable"');
     expect(source).toContain("select-none");
     expect(source).toContain("rotate-90");
   });
@@ -422,5 +436,87 @@ describe("the examples", () => {
       expect(pageCode).toContain(name);
     }
     expect((pageCode.match(/<ExampleCard/g) ?? []).length).toBe(examples.length);
+  });
+});
+
+/* ------------------------------------------------------- the whole palette */
+
+describe("the whole palette on the three tone knobs", () => {
+  it("offers all twenty-one TrueColors on tone, checkTone and dashTone", () => {
+    for (const id of ["tone", "checkTone", "dashTone"]) {
+      const field = ACCESS_MATRIX_FIELDS.find((entry) => entry.id === id);
+      expect(field?.kind, id).toBe("choice");
+      const values = field?.kind === "choice" ? field.options.map((o) => o.value) : [];
+      for (const hue of TRUE_COLORS) expect(values, `${id} ${hue}`).toContain(hue);
+    }
+  });
+
+  it("prints every hue the reader can drive the card, the tick or the dash to", () => {
+    for (const hue of TRUE_COLORS) {
+      expect(tagOf(snippet({ tone: hue })), hue).toContain(`tone="${hue}"`);
+      expect(tagOf(snippet({ checkTone: hue })), hue).toContain(`checkTone="${hue}"`);
+      expect(tagOf(snippet({ dashTone: hue })), hue).toContain(`dashTone="${hue}"`);
+    }
+  });
+
+  it("stays silent while the marks sit on their sentinels", () => {
+    expect(snippet()).not.toMatch(/checkTone|dashTone/);
+    expect(snippet({ checkTone: "inherit", dashTone: "inherit" })).not.toMatch(/checkTone|dashTone/);
+  });
+});
+
+/* --------------------------------------------------- comparison states */
+
+describe("the marks comparing products", () => {
+  it("offers every glyph option among real registry names", () => {
+    for (const id of ["checkIcon", "dashIcon", "partialIcon", "naIcon"]) {
+      const field = ACCESS_MATRIX_FIELDS.find((entry) => entry.id === id);
+      expect(field?.kind, id).toBe("choice");
+      const values = field?.kind === "choice" ? field.options.map((o) => o.value) : [];
+      expect(values, id).toContain("shipped");
+      for (const name of values.filter((value) => value !== "shipped")) {
+        expect(name in iconRegistry, `${id} ${name}`).toBe(true);
+      }
+    }
+  });
+
+  it("prints a glyph swap by name and nothing while it sits on shipped", () => {
+    expect(tagOf(snippet({ checkIcon: "Star" }))).toContain('checkIcon="Star"');
+    expect(tagOf(snippet({ dashIcon: "Close" }))).toContain('dashIcon="Close"');
+    expect(tagOf(snippet({ partialIcon: "Equal" }))).toContain('partialIcon="Equal"');
+    expect(tagOf(snippet({ naIcon: "Help" }))).toContain('naIcon="Help"');
+    expect(snippet()).not.toMatch(/checkIcon|dashIcon|partialIcon|naIcon/);
+    expect(snippet({ checkIcon: "shipped", naIcon: "shipped" })).not.toMatch(
+      /checkIcon|dashIcon|partialIcon|naIcon/,
+    );
+  });
+
+  it("prints the two inheriting hues the swatches can drive", () => {
+    for (const hue of TRUE_COLORS) {
+      expect(tagOf(snippet({ partialTone: hue })), hue).toContain(`partialTone="${hue}"`);
+      expect(tagOf(snippet({ naTone: hue })), hue).toContain(`naTone="${hue}"`);
+    }
+    expect(snippet({ partialTone: "inherit", naTone: "inherit" })).not.toMatch(/partialTone|naTone/);
+  });
+
+  it("prints the comparison words only when the reader asks for them", () => {
+    expect(snippet()).not.toMatch(/stateLabels/);
+    expect(tagOf(snippet({ comparisonLabels: true }))).toContain(
+      'stateLabels={{ yes: "Yes", partial: "Limited", no: "No", na: "—" }}',
+    );
+  });
+
+  it("prints the plans list with states and tones where they live", () => {
+    const code = snippet({ dataset: "products" });
+    expect(code).toContain('state: "partial"');
+    expect(code).toContain('state: "na"');
+    expect(code).toContain('tone: "amber"');
+    expect(code).toContain('tone: "rose"');
+    // the roles list still prints neither — the shipped shape is untouched
+    expect(snippet()).not.toMatch(/state:|tone:/);
+    // and the columns, function name and note all say plans, not roles
+    expect(code).toContain("// The action columns are the unique actions, in this order: Pro, Team, Free.");
+    expect(code).toContain("export default function PlansDemo()");
+    expect(code).toContain("3 plans, 5 features, 15 triples — 9 of them included.");
   });
 });

@@ -278,3 +278,155 @@ describe("Tree — shape", () => {
     expect(report).toHaveAttribute("aria-posinset", "1");
   });
 });
+
+describe("Tree — activation and click-to-toggle", () => {
+  it("does nothing on double-click while onActivate is absent", () => {
+    render(<Tree items={items} rowClickToggles />);
+    const docs = rowLabel("Documents");
+    fireEvent.click(docs);
+    fireEvent.click(docs);
+    fireEvent.dblClick(docs);
+    // The pair cancelled itself: the fold is back as found.
+    expect(docs).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("fires onActivate on row double-click", () => {
+    const onActivate = vi.fn();
+    render(<Tree items={items} onActivate={onActivate} />);
+    fireEvent.dblClick(rowLabel("Music"));
+    expect(onActivate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "music" }),
+    );
+  });
+
+  it("fires onActivate on Enter while Space stays pure selection", () => {
+    const onActivate = vi.fn();
+    render(<Tree items={items} selectionMode="single" onActivate={onActivate} />);
+    const music = rowLabel("Music");
+    music.focus();
+
+    fireEvent.keyDown(music, { key: " " });
+    expect(onActivate).not.toHaveBeenCalled();
+    expect(music).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(music, { key: "Enter" });
+    expect(onActivate).toHaveBeenCalledTimes(1);
+    expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ id: "music" }));
+  });
+
+  it("never activates a disabled row", () => {
+    const onActivate = vi.fn();
+    render(
+      <Tree
+        items={[{ id: "x", label: "Locked", disabled: true }]}
+        onActivate={onActivate}
+      />,
+    );
+    fireEvent.dblClick(rowLabel("Locked"));
+    expect(onActivate).not.toHaveBeenCalled();
+  });
+
+  it("leaves clicks byte-identical while rowClickToggles is off", () => {
+    render(<Tree items={items} selectionMode="single" />);
+    const docs = rowLabel("Documents");
+    fireEvent.click(docs);
+    fireEvent.click(docs);
+    expect(docs).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens and shuts a branch from the row when rowClickToggles is on", () => {
+    render(<Tree items={items} selectionMode="single" rowClickToggles />);
+    const docs = rowLabel("Documents");
+    fireEvent.click(docs);
+    expect(docs).toHaveAttribute("aria-expanded", "true");
+    expect(rowLabel("Report.pdf")).toBeTruthy();
+    expect(docs).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(docs);
+    expect(docs).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps the chevron expand-only beside row toggling", () => {
+    const onSelectionChange = vi.fn();
+    render(
+      <Tree
+        items={items}
+        selectionMode="single"
+        rowClickToggles
+        onSelectionChange={onSelectionChange}
+      />,
+    );
+    fireEvent.click(chevronOf(rowLabel("Documents")));
+    expect(rowLabel("Documents")).toHaveAttribute("aria-expanded", "true");
+    expect(onSelectionChange).not.toHaveBeenCalled();
+  });
+
+  it("leaves the fold exactly as it was when clicks pair on one row", () => {
+    vi.useFakeTimers();
+    try {
+      const onSelectionChange = vi.fn();
+      render(
+        <Tree
+          items={items}
+          selectionMode="multiple"
+          rowClickToggles
+          onSelectionChange={onSelectionChange}
+        />,
+      );
+      const docs = rowLabel("Documents");
+      fireEvent.click(docs);
+      expect(docs).toHaveAttribute("aria-expanded", "true");
+      fireEvent.click(docs);
+      expect(docs).toHaveAttribute("aria-expanded", "false");
+      // Selection is whatever the first click made it — the tail does not
+      // re-toggle it, so a double-click cannot select-and-deselect.
+      expect(onSelectionChange).toHaveBeenCalledTimes(1);
+      expect(onSelectionChange).toHaveBeenCalledWith(["docs"]);
+      expect(docs).toHaveAttribute("aria-selected", "true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("treats clicks outside the pairing window as two single clicks", () => {
+    vi.useFakeTimers();
+    try {
+      const onSelectionChange = vi.fn();
+      render(
+        <Tree
+          items={items}
+          selectionMode="multiple"
+          rowClickToggles
+          onSelectionChange={onSelectionChange}
+        />,
+      );
+      const docs = rowLabel("Documents");
+      fireEvent.click(docs);
+      vi.advanceTimersByTime(400);
+      fireEvent.click(docs);
+      expect(docs).toHaveAttribute("aria-expanded", "false");
+      expect(onSelectionChange).toHaveBeenCalledTimes(2);
+      expect(docs).toHaveAttribute("aria-selected", "false");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("skips fold toggling from clicks while a filter holds the branch open", () => {
+    const onExpandedChange = vi.fn();
+    render(
+      <Tree
+        items={items}
+        rowClickToggles
+        filter="Report"
+        onExpandedChange={onExpandedChange}
+      />,
+    );
+    const docs = rowLabel("Documents");
+    // Filtered branches render expanded regardless of state; a click must
+    // not touch the expansion state underneath.
+    fireEvent.click(docs);
+    fireEvent.click(docs);
+    expect(onExpandedChange).not.toHaveBeenCalled();
+    expect(docs).toHaveAttribute("aria-expanded", "true");
+  });
+});

@@ -7,6 +7,8 @@ import type { PlaygroundCodeContext } from "../../shared/playground/schema";
 import {
   LATER,
   STATUS_LABELS_SOURCE,
+  WIDE_ROW_TYPE_SOURCE,
+  WIDE_SOURCE,
   columnIds,
   fleetOf,
   GROUPABLE_IDS,
@@ -26,7 +28,17 @@ import {
  * `showGroupHeader` true, `defaultGroupExpanded` true, `headerTitle` "". The optional
  * strings and numbers open empty or at zero because the component holds no value for
  * them at all: an untouched control prints no attribute and the preview receives none.
+ *
+ * Six fields are the deliberate exception — the caption, the five that make the
+ * command bar a command bar, and the wide ledger. They open *on*, because a reader
+ * who has not touched a control should be looking at the table this component is
+ * actually for rather than a bare grid. `docDefault` carries the component's own
+ * value through that, since the snippet is the diff against `docDefault`: the bar
+ * prints because the card shows it, and drops out of both together when switched off.
  * ────────────────────────────────────────────────────────────────────────────── */
+
+/** Whether the stage is drawing the twelve-column ledger. On unless switched off. */
+export const wideTableOf = (state: PlaygroundState): boolean => state.wideTable !== false;
 
 const option = (value: string, label?: string) => ({ value, label: label ?? value });
 
@@ -280,7 +292,12 @@ export const TABLE_FIELDS: PlaygroundField[] = [
     label: "Caption",
     group: "toolbar",
     prop: "headerTitle",
-    default: "",
+    // On because a command bar with nothing in it is not a command bar. `docDefault`
+    // stays the component's own — the snippet is the diff against *that*, so the bar
+    // the reader sees on the card is a bar the snippet prints, and clearing the
+    // caption drops it from both.
+    default: "Service ledger",
+    docDefault: "",
   },
   {
     kind: "toggle",
@@ -288,7 +305,8 @@ export const TABLE_FIELDS: PlaygroundField[] = [
     label: "Put a button in the bar",
     group: "toolbar",
     prop: null,
-    default: false,
+    default: true,
+    docDefault: false,
     emit: (value) => (value === true ? HEADER_ACTIONS_ATTR : null),
   },
   {
@@ -306,7 +324,8 @@ export const TABLE_FIELDS: PlaygroundField[] = [
     label: "Offer the Columns menu",
     group: "toolbar",
     prop: "showColumnSelector",
-    default: false,
+    default: true,
+    docDefault: false,
   },
   {
     kind: "toggle",
@@ -314,7 +333,8 @@ export const TABLE_FIELDS: PlaygroundField[] = [
     label: "Let the reader group rows",
     group: "toolbar",
     prop: "groupable",
-    default: false,
+    default: true,
+    docDefault: false,
   },
   {
     kind: "toggle",
@@ -322,7 +342,8 @@ export const TABLE_FIELDS: PlaygroundField[] = [
     label: "Offer the pin menu",
     group: "toolbar",
     prop: "userStickyColumns",
-    default: false,
+    default: true,
+    docDefault: false,
   },
   {
     kind: "toggle",
@@ -330,7 +351,8 @@ export const TABLE_FIELDS: PlaygroundField[] = [
     label: "Let columns be dragged wider",
     group: "toolbar",
     prop: "resizableColumns",
-    default: false,
+    default: true,
+    docDefault: false,
   },
 
   /* --- sorting and grouping ---------------------------------------------- */
@@ -449,6 +471,14 @@ export const TABLE_FIELDS: PlaygroundField[] = [
   },
 
   /* --- scrolling and paging ------------------------------------------------ */
+  {
+    kind: "toggle",
+    id: "wideTable",
+    label: "Wide ledger (twelve columns)",
+    group: "scroll",
+    prop: null,
+    default: true,
+  },
   {
     kind: "number",
     id: "maxHeight",
@@ -738,10 +768,20 @@ export const tableCode = ({ state, h }: PlaygroundCodeContext): string => {
   const scrolling = isScrolling(state) && !isPaged(state) && live && count > 0;
   const withPanel = hasPanel(state) && live;
   const sorted = isSorted(state);
+  // The card and the snippet agree by construction: whichever column set the stage
+  // is drawing is the constant the Code view names, and the wide one is only ever
+  // named with the rows it needs beside it.
+  const wide = wideTableOf(state);
 
   const attributes: string[] = [
-    "columns={COLUMNS}",
-    scrolling ? "data={ROWS.concat(appended)}" : "data={ROWS}",
+    `columns={${wide ? "WIDE_COLUMNS" : "COLUMNS"}}`,
+    wide
+      ? scrolling
+        ? "data={ROWS.concat(appended).map(widen)}"
+        : "data={ROWS.map(widen)}"
+      : scrolling
+        ? "data={ROWS.concat(appended)}"
+        : "data={ROWS}",
     ROW_KEY_ATTR,
     ...h.props({ fields: [byId("variant")] }),
     ...h.props({ fields: SURFACE }),
@@ -792,7 +832,13 @@ export const tableCode = ({ state, h }: PlaygroundCodeContext): string => {
       });`,
     );
   }
-  if (state.selection === true) hooks.push("const [selected, setSelected] = useState<ServiceRow[]>([ROWS[0]]);");
+  if (state.selection === true) {
+    hooks.push(
+      wide
+        ? "const [selected, setSelected] = useState<WideRow[]>([ROWS[0]].map(widen));"
+        : "const [selected, setSelected] = useState<ServiceRow[]>([ROWS[0]]);",
+    );
+  }
   if (state.rowClick === true) hooks.push("const [chosen, setChosen] = useState<string | null>(null);");
   if (paged) {
     hooks.push("const [page, setPage] = useState(1);");
@@ -802,12 +848,14 @@ export const tableCode = ({ state, h }: PlaygroundCodeContext): string => {
 
   const dataDecls: string[] = [
     'type ServiceRow = { id: string; service: string; owner: string; region: "eu-west" | "us-east" | "ap-south"; channel: "stable" | "canary" | "beta"; status: "healthy" | "degraded" | "paused"; uptime: number; deploys: number };',
+    ...(wide ? ["", WIDE_ROW_TYPE_SOURCE] : []),
     "",
     STATUS_LABELS_SOURCE,
+    ...(wide ? ["", WIDE_SOURCE] : []),
     "",
     `// ${rowsNote(state)}\nconst ROWS: ServiceRow[] = ${rowsLiteral(rows)};`,
     "",
-    `const COLUMNS: TableColumn<ServiceRow>[] = ${columnsLiteral()};`,
+    `const ${wide ? "WIDE_COLUMNS" : "COLUMNS"}: TableColumn<${wide ? "WideRow" : "ServiceRow"}>[] = ${columnsLiteral(wide)};`,
   ];
   if (scrolling) {
     dataDecls.push(
@@ -869,6 +917,7 @@ export const tableCode = ({ state, h }: PlaygroundCodeContext): string => {
   const imports = ["Table"];
   if (state.headerActions === true) imports.push("Button");
   if (withPanel) imports.push("Panel");
+  if (wide) imports.push("Badge", "Progress");
 
   const lines: string[] = [`import { ${imports.join(", ")} } from "@cjlapao/ui-kit";`];
   if (typeImports.length) lines.push(`import type { ${typeImports.join(", ")} } from "@cjlapao/ui-kit";`);

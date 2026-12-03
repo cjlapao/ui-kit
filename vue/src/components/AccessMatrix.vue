@@ -10,6 +10,14 @@ export interface AccessMatrixPermission {
   resource: string;
   action: string;
   enabled: boolean;
+  /**
+   * A word that stands in for the tick or the dash in this cell. `enabled`
+   * stays the source of truth — a granted entry's word is tinted `checkTone`'s,
+   * a refused entry's `dashTone`'s (muted neutral when unset) — and the word,
+   * not the colour, has to say which state it is. Absent, empty or
+   * whitespace-only: the icon shows.
+   */
+  value?: string;
 }
 
 export interface AccessMatrixProps {
@@ -18,6 +26,18 @@ export interface AccessMatrixProps {
   limit?: number;
   variant?: TableVariant;
   tone?: PanelTone;
+  /**
+   * The hue the enabled checkmark wears when it should disagree with `tone` —
+   * the mark, not the card. Omitted, it follows the surface's accent, as it
+   * always has; `"none"` is the neutral accent, as everywhere else in the kit.
+   */
+  checkTone?: PanelTone;
+  /**
+   * The hue the disabled dash wears when it should disagree with the shipped
+   * slate. Omitted, it stays `slate-300` / `dark:slate-600`; set, it takes the
+   * tone's 300 and 600 steps. `"none"` is the neutral accent.
+   */
+  dashTone?: PanelTone;
   /** Forwards to Table: row-height density scale. */
   density?: TableDensity;
   /** Forwards to Table: draw the vertical grid lines between columns. */
@@ -112,7 +132,7 @@ const EnabledCell = (tone: PanelTone): VNode =>
     ],
   );
 
-const DisabledCell = (): VNode =>
+const DisabledCell = (tone?: PanelTone): VNode =>
   h(
     "span",
     { class: "flex items-center justify-center", "aria-label": "Disabled" },
@@ -122,7 +142,11 @@ const DisabledCell = (): VNode =>
         {
           viewBox: "0 0 20 20",
           fill: "none",
-          class: "h-5 w-5 text-slate-300 dark:text-slate-600",
+          // The shipped colour stays one literal — a static class pair beside
+          // a same-specificity dynamic one resolves by emission order.
+          class: tone
+            ? `h-5 w-5 text-${tone}-300 dark:text-${tone}-600`
+            : "h-5 w-5 text-slate-300 dark:text-slate-600",
         },
         [
           h("path", {
@@ -132,6 +156,37 @@ const DisabledCell = (): VNode =>
             "stroke-linecap": "round",
           }),
         ],
+      ),
+    ],
+  );
+
+// A word standing where the tick or the dash would be. The word is the cell's
+// whole accessible name, so it — not the colour — must say which state it is.
+const TextCell = (
+  text: string,
+  granted: boolean,
+  checkAccent: PanelTone,
+  dashAccent?: PanelTone,
+): VNode =>
+  h(
+    "span",
+    { class: "flex items-center justify-center", "data-access-cell": "value" },
+    [
+      h(
+        "span",
+        {
+          title: text,
+          // 10rem on the spacing scale, so a long word cannot blow out a centred
+          // action column; `title` keeps the full text. Words are type, not
+          // stroke: the granted step sits one rung heavier than the tick's 500,
+          // and a refused word never wears the dash's deliberately faint 300.
+          class: granted
+            ? `max-w-40 truncate text-sm text-${checkAccent}-600 dark:text-${checkAccent}-400`
+            : dashAccent
+              ? `max-w-40 truncate text-sm text-${dashAccent}-500 dark:text-${dashAccent}-400`
+              : "max-w-40 truncate text-sm text-neutral-500 dark:text-neutral-400",
+        },
+        text,
       ),
     ],
   );
@@ -200,6 +255,26 @@ const visibleGroups = computed(() =>
   expanded.value ? allGroups.value : allGroups.value.slice(0, props.limit),
 );
 const resolvedAccentTone = computed(() => getSurfaceAccentColor(props.tone ?? "none"));
+// The marks may disagree with the card: the tick falls back to the surface's
+// own accent (exactly the shipped behaviour), the dash falls back to nothing
+// — its shipped slate is the literal branch of `DisabledCell`.
+const resolvedCheckTone = computed(() =>
+  getSurfaceAccentColor(props.checkTone ?? props.tone ?? "none"),
+);
+const resolvedDashTone = computed(() =>
+  props.dashTone === undefined ? undefined : getSurfaceAccentColor(props.dashTone),
+);
+// The word standing in for a cell's icon, keyed like the boolean lookup.
+// A blank string is no value at all, so the icon shows.
+const cellValues = computed(() => {
+  const map = new Map<string, string>();
+  for (const p of props.permissions) {
+    if (p.value !== undefined && p.value.trim().length > 0) {
+      map.set(`${p.group}::${p.resource}::${p.action}`, p.value);
+    }
+  }
+  return map;
+});
 const hiddenCount = computed(() => allGroups.value.length - props.limit);
 
 // Build rows: group header pseudo-rows + data rows, with collapsed groups omitted
@@ -314,7 +389,18 @@ const columns = computed((): TableColumn<MatrixRow>[] => {
     hideable: false,
     render: (row: MatrixRow) => {
       if (row._isGroupHeader) return null;
-      return row[action] === true ? EnabledCell(resolvedAccentTone.value) : DisabledCell();
+      const text = cellValues.value.get(`${row._group}::${row._resource}::${action}`);
+      if (text !== undefined) {
+        return TextCell(
+          text,
+          row[action] === true,
+          resolvedCheckTone.value,
+          resolvedDashTone.value,
+        );
+      }
+      return row[action] === true
+        ? EnabledCell(resolvedCheckTone.value)
+        : DisabledCell(resolvedDashTone.value);
     },
   }));
 

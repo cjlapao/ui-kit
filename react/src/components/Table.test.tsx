@@ -160,6 +160,39 @@ describe("Table — surface family", () => {
   });
 });
 
+describe("Table — header alignment", () => {
+  const alignColumns: TableColumn<Row>[] = [
+    { id: "name", header: "Name", accessor: "name" },
+    { id: "role", header: "Role", accessor: "role", align: "center" },
+    { id: "age", header: "Age", accessor: "age", align: "right" },
+  ];
+
+  const thClass = (container: HTMLElement, header: string) =>
+    thByHeader(container, header)?.getAttribute("class") ?? "";
+
+  it("centers a centered column's header with exactly one alignment class", () => {
+    const { container } = render(<Table columns={alignColumns} data={rows} />);
+    const cls = thClass(container, "Role");
+    expect(cls).toContain("text-center");
+    expect(cls).not.toContain("text-left");
+  });
+
+  it("keeps the left default when a column has no align", () => {
+    const { container } = render(<Table columns={alignColumns} data={rows} />);
+    const cls = thClass(container, "Name");
+    expect(cls).toContain("text-left");
+    expect(cls).not.toContain("text-center");
+  });
+
+  it("right-aligns a right column's header without a stray left", () => {
+    const { container } = render(<Table columns={alignColumns} data={rows} />);
+    const cls = thClass(container, "Age");
+    expect(cls).toContain("text-right");
+    expect(cls).not.toContain("text-left");
+    expect(cls).not.toContain("text-center");
+  });
+});
+
 // ── Density ────────────────────────────────────────────────────────────────────
 
 describe("Table — density", () => {
@@ -477,6 +510,37 @@ describe("Table — tone-tinted rows", () => {
     expect(groupHeaderTr.className).toContain("ease-out");
     expect(groupHeaderTd.className).toContain("transition-colors");
     expect(groupHeaderTd.className).toContain("ease-out");
+  });
+
+  it("paints the group band once — the expander wears no fill of its own", () => {
+    const grouped: Row[] = [
+      { id: 1, name: "Zoe", role: "Admin", age: 34 },
+      { id: 2, name: "Ava", role: "Admin", age: 29 },
+    ];
+    const { container } = render(
+      <Table
+        columns={baseColumns}
+        data={grouped}
+        tone="rose"
+        groupBy="role"
+        showGroupHeader
+      />,
+    );
+    const groupHeaderTr = Array.from(
+      container.querySelectorAll("tbody tr"),
+    ).find((t) => t.querySelector("td[colspan]"))!;
+    const groupHeaderTd = groupHeaderTr.querySelector("td[colspan]")!;
+    const chip = groupHeaderTd.querySelector('[role="button"]')!;
+    // The band *is* the spanning cell's wash, and it is painted once. The
+    // expander lives inside that cell, so any fill of its own — even
+    // `bg-inherit`, which merely copies the cell — lays the same translucent
+    // tone over itself: darker, four-pixel corners, i.e. a pill glued to the
+    // group label. The count, by contrast, is meant to read as a circle.
+    expect(groupHeaderTd.className).toContain("bg-rose-100");
+    expect(chip.className).not.toMatch(/(^|\s)(dark:)?bg-/);
+    const badge = chip.querySelector(".badge-count")!.parentElement!;
+    expect(badge.className).toContain("rounded-full");
+    expect(badge.className).toMatch(/(^|\s)(dark:)?bg-/);
   });
 });
 
@@ -990,6 +1054,66 @@ describe("Table — body scrolling", () => {
     expect(viewport.scrollLeft).toBe(90);
   });
 
+  it("carries the reader's sideways position through a re-measure", () => {
+    // jsdom has no layout, so the two numbers the component has to survive are
+    // written by hand: the page offers 600px, every cell wants 300, so the settled
+    // table is 900 wide and the reader's end of the scroll is 400 (900 − the 500
+    // the box shows). What matters is the squeeze in between: `measure()` puts the
+    // table at the container's width to read the columns, and for that moment the
+    // content is no wider than the box — a real browser clamps the offset to what
+    // it can hold and does not give it back when the widths return. The clamp is
+    // emulated where the browser performs it, on the layout flush the read forces.
+    const PAGE = 600;
+    const CELL = 300;
+    const BOX = 500;
+    const rect = (width: number): DOMRect =>
+      ({ width, height: 40, top: 0, left: 0, right: width, bottom: 40, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    let bodyTable: HTMLElement | null = null;
+    let left = 0;
+    const clamp = () => {
+      const reach = parseFloat(bodyTable?.style.width || "0") - BOX;
+      left = Math.max(0, Math.min(left, Number.isFinite(reach) ? reach : 0));
+    };
+    const proto = Element.prototype as unknown as { getBoundingClientRect: () => DOMRect };
+    const realRect = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = function getBoundingClientRect(this: Element) {
+      const el = this as HTMLElement;
+      if (el.tagName === "TABLE") return rect(parseFloat(el.style.width || "0") || 0);
+      if (el.tagName === "TH" || el.tagName === "TD") {
+        clamp(); // the flush that does the clamping
+        return rect(CELL);
+      }
+      return rect(PAGE);
+    };
+
+    try {
+      const { container, rerender } = render(<Table columns={baseColumns} data={rows} maxHeight={200} />);
+      const viewport = container.querySelector('[data-slot="scrollarea-viewport"]') as HTMLElement;
+      bodyTable = viewport.querySelector("table") as HTMLElement;
+      Object.defineProperty(viewport, "clientWidth", { configurable: true, get: () => BOX });
+      Object.defineProperty(viewport, "scrollLeft", {
+        configurable: true,
+        get: () => (clamp(), left),
+        set: (value: number) => {
+          left = value;
+        },
+      });
+
+      // One pass with the layout in place settles the table at its measured width.
+      rerender(<Table columns={baseColumns} data={rows} maxHeight={200} />);
+      expect(bodyTable.style.width).toBe("900px");
+
+      // Put the reader at the far end, then do what the docs playground does on a
+      // keystroke: re-render the host, which runs the measuring effect again under
+      // the wheel. The view has to come back to where the reader left it.
+      viewport.scrollLeft = 400;
+      rerender(<Table columns={baseColumns} data={rows} maxHeight={200} />);
+      expect(viewport.scrollLeft).toBe(400);
+    } finally {
+      proto.getBoundingClientRect = realRect;
+    }
+  });
+
   it.each(["default", "simple", "outlined", "tonal"] as const)("uses opaque chrome for %s", (variant) => {
     const { container } = render(<Table columns={baseColumns} data={rows} variant={variant} footer="Row count" />);
     expect(firstTh(container).className).toContain("dark:bg-neutral-800");
@@ -1032,4 +1156,154 @@ it("blends sticky hover over one stripe layer, matching the rest of the row", ()
   expect(action).toHaveClass("bg-transparent");
   expect(action.className).not.toContain("dark:bg-neutral-800/15");
   expect(action.className).toContain("dark:group-hover/table-row:bg-neutral-800/30");
+});
+
+
+describe("Table — what a pinned column is painted with", () => {
+  /** The actions column, pinned right — the cell under test in every case here. */
+  const pinnedCell = (name: string) =>
+    screen.getByText(`Actions for ${name}`).closest("td") as HTMLElement;
+
+  const withActions = (override?: Partial<TableColumn<Row>>): TableColumn<Row>[] => [
+    ...baseColumns,
+    {
+      id: "actions",
+      header: "Actions",
+      width: 80,
+      isActionsColumn: true,
+      render: (row) => <button>Actions for {row.name}</button>,
+      ...override,
+    },
+  ];
+
+  it("gives a pinned cell no background of its own, so it wears the card it sits on", () => {
+    render(<Table columns={withActions()} data={rows} stickyActions hoverable />);
+    const cell = pinnedCell("Zoe");
+    expect(cell).toHaveClass("ui-table-sticky-cell");
+    // The opaque backing is `.ui-table-sticky-cell::before`'s job: it fills the cell
+    // with `--ui-table-sticky-base`, the card's own fill composited to full alpha.
+    // Anything written on the cell itself is inherited by `::after` and painted one
+    // layer above that — which is how a tonal card used to come up grey.
+    expect(cell.className).not.toMatch(/(^|\s)(dark:)?bg-(white|neutral-900)(\s|$)/);
+    expect(cell).toHaveClass("bg-transparent");
+  });
+
+  it("still puts a caller's stickyBackground on the layer the reader sees", () => {
+    render(
+      <Table
+        columns={withActions({ stickyBackground: "bg-fuchsia-100" })}
+        data={rows}
+        stickyActions
+      />,
+    );
+    const cell = pinnedCell("Zoe");
+    expect(cell).toHaveClass("bg-fuchsia-100");
+    expect(cell.className).not.toContain("bg-transparent");
+  });
+
+  it("lets a per-row stickyBackground override the column's", () => {
+    render(
+      <Table
+        columns={withActions({
+          stickyBackground: "bg-fuchsia-100",
+          stickyBackgroundFn: (row) => (row.id === rows[0].id ? "bg-emerald-100" : undefined),
+        })}
+        data={rows}
+        stickyActions
+      />,
+    );
+    expect(pinnedCell(rows[0].name)).toHaveClass("bg-emerald-100");
+    expect(pinnedCell(rows[1].name)).toHaveClass("bg-fuchsia-100");
+  });
+
+  it("keeps a caller's paint on the pinned cell when the row wears the zebra band", () => {
+    // The band reaches a pinned cell through `::before`'s stripe gradient on its
+    // own, so a striped row is no reason to drop what the caller asked for: this
+    // is the AccessMatrix group row, which hands the pin a tone wash and the
+    // `tr` keeps painting it even when the cell stopped wearing it.
+    render(
+      <Table
+        columns={withActions({ stickyBackground: "bg-fuchsia-100" })}
+        data={rows}
+        stickyActions
+        striped
+      />,
+    );
+    const striped = pinnedCell(rows[1].name);
+    expect(striped).toHaveClass("bg-fuchsia-100");
+    expect(striped.className).not.toContain("bg-transparent");
+  });
+
+  it("keeps a per-row paint on the pinned cell when the row wears the zebra band", () => {
+    render(
+      <Table
+        columns={withActions({
+          stickyBackgroundFn: (row) =>
+            row.id === rows[1].id ? "bg-emerald-100" : undefined,
+        })}
+        data={rows}
+        stickyActions
+        striped
+      />,
+    );
+    // rows[1] is the striped row (originalIndex 1).
+    expect(pinnedCell(rows[1].name)).toHaveClass("bg-emerald-100");
+    // And a row the caller said nothing about still wears nothing.
+    expect(pinnedCell(rows[0].name)).toHaveClass("bg-transparent");
+  });
+
+  it("keeps the row's own colour on a pinned cell when it is selected or highlighted", () => {
+    render(
+      <Table
+        columns={withActions()}
+        data={rows}
+        stickyActions
+        selectedItems={[rows[0]]}
+        rowHighlight={(row) => row.id === rows[1].id}
+      />,
+    );
+    for (const name of [rows[0].name, rows[1].name]) {
+      const cell = pinnedCell(name);
+      const row = cell.closest("tr") as HTMLElement;
+      // The pinned cell must not fall back to the plain surface: it carries the
+      // selected/highlight wash its own row carries, so the row reads as one band.
+      const shared = [...cell.classList].filter(
+        (cls) => /^(dark:)?bg-/.test(cls) && row.classList.contains(cls),
+      );
+      expect(shared.length).toBeGreaterThan(0);
+      expect(cell.className).not.toContain("bg-transparent");
+    }
+  });
+
+  it("keeps a scrolled-under column's resize handle inside its own header cell", () => {
+    // A pinned header cell wore `z-10`, and so did the resize handle of the column
+    // scrolled beneath it. That handle lives in a `relative` cell whose z-index is
+    // `auto` — which is not a stacking context — so the two met in the context
+    // around the table, where tree order gave the later cell the win and the pin
+    // let its grip and its 1px line through the cell's own tone. The fix is
+    // containment rather than a bigger number: every header cell owns its context,
+    // exactly as `.ui-table-sticky-cell` isolates a pinned body cell.
+    const columns: TableColumn<Row>[] = [
+      { id: "name", header: "Name", accessor: "name", sticky: "left", sortable: true },
+      { id: "role", header: "Role", accessor: "role", sortable: true },
+      { id: "age", header: "Age", accessor: "age" },
+    ];
+    const { container } = render(
+      <Table columns={columns} data={rows} resizableColumns tone="rose" />,
+    );
+    const pinned = thByHeader(container, "Name");
+    expect(pinned).toHaveClass("sticky", "left-0", "z-10");
+
+    // The layer that used to arrive over the pin, living in a neighbouring cell.
+    const neighbour = thByHeader(container, "Role");
+    const handle = neighbour.querySelector('[class*="cursor-col-resize"]');
+    expect(handle).not.toBeNull();
+    expect(neighbour).toHaveClass("relative", "isolate");
+    // A non-resizable cell has no handle today, and gets the containment anyway:
+    // confining the cell is what stops any future positioned child escaping it.
+    expect(thByHeader(container, "Age")).toHaveClass("isolate");
+    for (const th of Array.from(container.querySelectorAll("thead th"))) {
+      expect(th).toHaveClass("isolate");
+    }
+  });
 });

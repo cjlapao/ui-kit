@@ -835,6 +835,7 @@ export {
   default as AccessMatrix,
   type AccessMatrixProps,
   type AccessMatrixPermission,
+  type MatrixState,
 } from "./AccessMatrix";
 export {
   default as VariablePicker,
@@ -913,6 +914,12 @@ export {
   type TreeSelectionMode,
   type TreeSize,
 } from "./Tree";
+export {
+  default as FileTree,
+  resetFileTreeWarned,
+  type FileTreeProps,
+  type FileTreeQuickLink,
+} from "./FileTree";
 
 // Organization Chart
 export {

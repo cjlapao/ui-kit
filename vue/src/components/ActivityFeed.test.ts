@@ -1140,5 +1140,26 @@ describe("ActivityFeed", () => {
       expect(zoneOf(wrapper.find('[role="region"] .pl-5 > div').element)).toBeNull();
       wrapper.unmount();
     });
+
+    it("never makes the row's own Panel body a scroller — the xs trigger's spill survives", () => {
+      // An `xs` IconButton is a 28px box in the 20px band: it spills 4px
+      // above the content box. Panel's default `scrollable` body clips
+      // that spill — which cut the trigger's top (the wash included). The
+      // row Panel must render its body unscrollable so the spill rides
+      // the row's own `xs` padding instead.
+      const wrapper = mount(ActivityFeed, {
+        props: {
+          items: [
+            { id: "a", title: "deployed", timestamp: "now", actions: h("span", "menu") },
+          ] as ActivityFeedItem[],
+        },
+        attachTo: document.body,
+      });
+      const section = wrapper.find("li > section").element;
+      // Panel's scrollable body is marked by `overflow-auto` on a wrapper
+      // between the section and the row's header.
+      expect(section.querySelector(".overflow-auto")).toBeNull();
+      wrapper.unmount();
+    });
   });
 });

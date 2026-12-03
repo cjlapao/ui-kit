@@ -32,6 +32,10 @@ export const SELECTORS = {
   dataRow: 'tbody tr:not([class*="select-none"])',
   enabled: '[aria-label="Enabled"]',
   disabled: '[aria-label="Disabled"]',
+  partial: '[aria-label="Partial"]',
+  na: '[aria-label="Not applicable"]',
+  /** Cells whose tick or dash has stepped aside for a word. */
+  texted: '[data-access-cell="value"]',
   stickyCell: 'td[class*="sticky"]',
   skeleton: ".animate-pulse",
   status: '[role="status"]',
@@ -89,6 +93,8 @@ export const COPY = {
   showLess: "Show less",
   enabled: "Enabled",
   disabled: "Disabled",
+  partial: "Partial",
+  na: "Not applicable",
 } as const;
 
 export const showMoreLabel = (hidden: number): string =>
@@ -100,6 +106,62 @@ export const showMoreLabel = (hidden: number): string =>
  * ────────────────────────────────────────────────────────────────────────────── */
 
 export const ACTION_LABELS = ["View", "Edit", "Delete", "Share", "Export"] as const;
+
+/* The comparison list: features down the side, plans across the top. The marks
+ * are three characters per feature, one per plan in `PLAN_LABELS` order:
+ * `y` included, `p` limited (state "partial"), `-` refused, `.` not applicable.
+ * Two cells carry a hue of their own, one from each family, so the page shows
+ * the per-entry `tone` rather than telling the reader about it. */
+export const PLAN_LABELS = ["Pro", "Team", "Free"] as const;
+
+type FeatureMark = "y" | "p" | "-" | ".";
+type FeaturePlan = { feature: string; marks: string };
+type FeatureGroup = { group: string; features: FeaturePlan[] };
+
+export const PLAN_REPORT: FeatureGroup[] = [
+  {
+    group: "Collaboration",
+    features: [
+      { feature: "Realtime cursors", marks: "yp-" },
+      { feature: "Shared drives", marks: "yy." },
+      { feature: "Guest seats", marks: "pp-" },
+    ],
+  },
+  {
+    group: "Security",
+    features: [
+      { feature: "SAML sign-in", marks: "y.." },
+      { feature: "Audit log", marks: "yp." },
+    ],
+  },
+];
+
+/** The two cells that carry a hue of their own, keyed `group::feature::plan`. */
+const PLAN_TONES: Record<string, string> = {
+  "Collaboration::Realtime cursors::Team": "amber",
+  "Collaboration::Realtime cursors::Free": "rose",
+};
+
+const expandPlan = (plan: FeatureGroup): AccessMatrixPermission[] =>
+  plan.features.flatMap((entry) =>
+    PLAN_LABELS.map((action, index) => {
+      const mark = entry.marks[index] as FeatureMark;
+      const key = `${plan.group}::${entry.feature}::${action}`;
+      const row: AccessMatrixPermission = {
+        group: plan.group,
+        resource: entry.feature,
+        action,
+        enabled: mark === "y" || mark === "p",
+      };
+      if (mark === "p") row.state = "partial";
+      if (mark === ".") row.state = "na";
+      const tone = PLAN_TONES[key];
+      if (tone !== undefined) row.tone = tone as AccessMatrixPermission["tone"];
+      return row;
+    }),
+  );
+
+const PLAN_PERMISSIONS: AccessMatrixPermission[] = PLAN_REPORT.flatMap(expandPlan);
 
 type ResourcePlan = { resource: string; grants: string };
 type RolePlan = { role: string; resources: ResourcePlan[] };
@@ -169,7 +231,7 @@ const expand = (plan: RolePlan): AccessMatrixPermission[] =>
 /** Every triple, in the order `ROLE_PLAN` lists them. */
 export const PERMISSIONS: AccessMatrixPermission[] = ROLE_PLAN.flatMap(expand);
 
-export const DATASETS = ["all", "authored", "single", "none"] as const;
+export const DATASETS = ["all", "authored", "single", "none", "products"] as const;
 export type Dataset = (typeof DATASETS)[number];
 
 const DATASET_ROLES: Record<Dataset, string[]> = {
@@ -177,6 +239,7 @@ const DATASET_ROLES: Record<Dataset, string[]> = {
   authored: ["Owner", "Editor", "Commenter", "Viewer"],
   single: ["Owner"],
   none: [],
+  products: PLAN_REPORT.map((plan) => plan.group),
 };
 
 export const datasetOf = (state: PlaygroundState): Dataset => {
@@ -187,37 +250,105 @@ export const datasetOf = (state: PlaygroundState): Dataset => {
 export const rolesOf = (dataset: Dataset): string[] => DATASET_ROLES[dataset];
 
 export const permissionsOf = (dataset: Dataset): AccessMatrixPermission[] =>
-  PERMISSIONS.filter((row) => DATASET_ROLES[dataset].includes(row.group));
+  dataset === "products"
+    ? PLAN_PERMISSIONS
+    : PERMISSIONS.filter((row) => DATASET_ROLES[dataset].includes(row.group));
+
+/** The columns, whatever they stand for: plans compare, roles do not. */
+export const actionsOf = (dataset: Dataset): readonly string[] =>
+  dataset === "products" ? PLAN_LABELS : ACTION_LABELS;
+
+/** What the page calls the three axes of the list — honest captions, not role-speak for plans. */
+export const nounsOf = (
+  dataset: Dataset,
+): { group: string; groups: string; item: string; action: string } =>
+  dataset === "products"
+    ? { group: "category", groups: "categories", item: "feature", action: "plan" }
+    : { group: "role", groups: "roles", item: "resource", action: "action" };
 
 /** What the grid should hold, counted from the plan rather than from the DOM. */
-export const countsOf = (dataset: Dataset): { roles: number; resources: number; cells: number; granted: number } => {
+export const countsOf = (dataset: Dataset): { roles: number; resources: number; cells: number; granted: number; texted: number } => {
   const rows = permissionsOf(dataset);
   return {
     roles: new Set(rows.map((row) => row.group)).size,
     resources: new Set(rows.map((row) => `${row.group}::${row.resource}`)).size,
-    cells: new Set(rows.map((row) => `${row.group}::${row.resource}`)).size * ACTION_LABELS.length,
+    cells:
+      new Set(rows.map((row) => `${row.group}::${row.resource}`)).size *
+      (dataset === "products" ? PLAN_LABELS.length : ACTION_LABELS.length),
     granted: rows.filter((row) => row.enabled).length,
+    texted: rows.filter(
+      (row) => AUTHORED_TEXT[`${row.group}::${row.resource}::${row.action}`] !== undefined,
+    ).length,
   };
 };
 
+/**
+ * The words three cells say instead of an icon, keyed by `group::resource::action`.
+ * The one source the preview, the printed `PERMISSIONS` literal and the counts all
+ * read, so the snippet can never print a word the grid never showed.
+ */
+export const AUTHORED_TEXT: Record<string, string> = {
+  "Owner::Billing::View": "Full control",
+  "Editor::Documents::Edit": "Team only",
+  "Viewer::Documents::View": "Read only",
+};
+
+/** The list with those three words handed to their cells. */
+export const withAuthoredText = (
+  rows: AccessMatrixPermission[],
+  on: boolean,
+): AccessMatrixPermission[] =>
+  on
+    ? rows.map((row) => {
+        const text = AUTHORED_TEXT[`${row.group}::${row.resource}::${row.action}`];
+        return text === undefined ? row : { ...row, value: text };
+      })
+    : rows;
+
+/** Whether the reader asked three cells to say it in words. */
+export const cellTextsOf = (state: PlaygroundState): boolean => boolOf(state, "cellTexts");
+
 /** The list as the reader would type it, one line per triple. */
-export const permissionsLiteral = (dataset: Dataset): string => {
-  const rows = permissionsOf(dataset);
+export const permissionsLiteral = (dataset: Dataset, withText = false): string => {
+  const rows = withAuthoredText(permissionsOf(dataset), withText);
   if (rows.length === 0) return "[]";
-  const lines = rows.map(
-    (row) =>
-      `  { group: ${JSON.stringify(row.group)}, resource: ${JSON.stringify(row.resource)}, action: ${JSON.stringify(
-        row.action,
-      )}, enabled: ${String(row.enabled)} },`,
-  );
+  const lines = rows.map((row) => {
+    const value = row.value === undefined ? "" : `, value: ${JSON.stringify(row.value)}`;
+    const state = row.state === undefined ? "" : `, state: ${JSON.stringify(row.state)}`;
+    const tone = row.tone === undefined ? "" : `, tone: ${JSON.stringify(row.tone)}`;
+    return `  { group: ${JSON.stringify(row.group)}, resource: ${JSON.stringify(row.resource)}, action: ${JSON.stringify(
+      row.action,
+    )}, enabled: ${String(row.enabled)}${value}${state}${tone} },`;
+  });
   return `[\n${lines.join("\n")}\n]`;
 };
 
 export const permissionsNote = (dataset: Dataset): string => {
   const counts = countsOf(dataset);
   if (counts.roles === 0) return "Nothing to grant: the empty state is what answers.";
+  if (dataset === "products") {
+    return `${PLAN_LABELS.length} plans, ${counts.resources} features, ${counts.cells} triples — ${counts.granted} of them included.`;
+  }
   return `${counts.roles} roles, ${counts.resources} resources, ${counts.cells} triples — ${counts.granted} of them granted.`;
 };
+
+/* The comparison words, the one source the toggle, the stage's counting and the
+ * printed prop all read — what the snippet promises is what the grid says. */
+export const COMPARISON_LABELS = {
+  yes: "Yes",
+  partial: "Limited",
+  no: "No",
+  na: "—",
+} as const;
+
+export const comparisonLabelsOf = (state: PlaygroundState): boolean =>
+  boolOf(state, "comparisonLabels");
+
+/** The words the marks currently answer to — shipped until the toggle is on. */
+export const labelsOf = (state: PlaygroundState): Record<"yes" | "partial" | "no" | "na", string> =>
+  comparisonLabelsOf(state)
+    ? { ...COMPARISON_LABELS }
+    : { yes: COPY.enabled, partial: COPY.partial, no: COPY.disabled, na: COPY.na };
 
 /* ──────────────────────────────────────────────────────────────────────────────────
  * Raw readers. Each returns undefined when the control is untouched, which is exactly
@@ -299,6 +430,45 @@ export const ACCESS_MATRIX_PROPS: PropRow[] = [
     default: "&quot;none&quot;",
     description:
       "The container tint. Forwarded to the table for the header band, the zebra and the group rows, and used for the check mark&rsquo;s colour, the group counts and the button&rsquo;s accent. &quot;none&quot; is not a colour: it resolves to the neutral accent.",
+  },
+  {
+    name: "checkTone",
+    type: "PanelTone",
+    description:
+      "The hue the check mark wears when it should disagree with &quot;tone&quot; — the mark, not the card. Omitted, it follows the surface&rsquo;s accent, as it shipped before the knob existed; &quot;none&quot; is the neutral accent like everywhere else. The band, the counts and the button keep answering &quot;tone&quot;.",
+  },
+  {
+    name: "dashTone",
+    type: "PanelTone",
+    description:
+      "The hue the dash wears when it should disagree with the shipped slate. Omitted, it stays text-slate-300 / dark:text-slate-600 so a tinted grid does not flatten granted and refused together; set, it takes that tone&rsquo;s 300 and 600 steps. &quot;none&quot; is the neutral accent.",
+  },
+  {
+    name: "partialTone",
+    type: "PanelTone",
+    description:
+      "The hue the partial mark wears. Omitted, it follows &quot;checkTone&quot;&rsquo;s resolved accent — a &quot;yes, but&quot; is nearer yes than no; the tilde then shares the tick&rsquo;s ring family down to its 500 step. &quot;none&quot; is the neutral accent.",
+  },
+  {
+    name: "naTone",
+    type: "PanelTone",
+    description:
+      "The hue the N/A dot wears. Omitted, it follows &quot;dashTone&quot; — the shipped slate when that is unset too — because &quot;does not apply&quot; and &quot;refused&quot; should sit at the same quiet 300 step unless told otherwise.",
+  },
+  {
+    name: "checkIcon",
+    type: "IconName",
+    description:
+      "A registry glyph replacing the shipped tick in every enabled cell — custom names from `registerIcons` resolve too. An unresolvable name keeps the shipped mark rather than leaving a blank cell that still announces a state; sizing, tint through `currentColor` and the accessible name stay the component&rsquo;s. &quot;dashIcon&quot;, &quot;partialIcon&quot; and &quot;naIcon&quot; do the same for the other three marks.",
+  },
+  { name: "dashIcon", type: "IconName", description: "Registry glyph replacing the shipped dash; same fallback rules as `checkIcon`." },
+  { name: "partialIcon", type: "IconName", description: "Registry glyph replacing the partial tilde; same fallback rules as `checkIcon`." },
+  { name: "naIcon", type: "IconName", description: "Registry glyph replacing the N/A dot; same fallback rules as `checkIcon`." },
+  {
+    name: "stateLabels",
+    type: "Partial<Record<MatrixState, string>>",
+    description:
+      "The words assistive tech hears per state. Shipped: Enabled / Partial / Disabled / Not applicable — an access-control grid announces exactly that. A comparison grid passes { yes: &quot;Yes&quot;, partial: &quot;Limited&quot;, no: &quot;No&quot;, na: &quot;—&quot; } and the cells answer in product words. Word cells keep announcing the word itself; labels never reach them.",
   },
   {
     name: "density",
@@ -418,5 +588,23 @@ export const PERMISSION_PROPS: PropRow[] = [
     type: "boolean",
     description:
       "The cell. True is a check mark in the tone&rsquo;s colour, false a dash in neutral — both published as a span whose label says which, so the grid is not read as a field of graphics.",
+  },
+  {
+    name: "value",
+    type: "string",
+    description:
+      "A word that stands in for the tick or the dash in this cell. `enabled` stays the source of truth — a granted entry&rsquo;s word is tinted `checkTone`&rsquo;s, a refused entry&rsquo;s `dashTone`&rsquo;s (muted neutral when unset) — and the word, not the colour, has to say which state it is. Absent, empty or whitespace-only: the icon shows.",
+  },
+  {
+    name: "state",
+    type: "MatrixState",
+    description:
+      "What the cell reports when `enabled` cannot say it: &quot;partial&quot; for a yes-with-caveats, &quot;na&quot; for a feature that does not apply to this row. Present, it picks the mark and the accessible word and wins over `enabled` — a comparison grid&rsquo;s ladder is word, then state, then `enabled`. Absent, `enabled` decides exactly as shipped.",
+  },
+  {
+    name: "tone",
+    type: "PanelTone",
+    description:
+      "The hue this one cell&rsquo;s mark wears when it should disagree with the component-level knob for its state — the granted highlight of a single headline row, say. &quot;none&quot; is the neutral accent; absent, the cell follows the component.",
   },
 ];

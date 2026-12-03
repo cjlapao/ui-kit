@@ -13,7 +13,10 @@ import {
 } from "../../shared/playground";
 import {
   CAPTION_ATTR,
-  COLUMNS,
+  CORE_COLUMNS,
+  WIDE_COLUMNS,
+  widen,
+  wideOf,
   COPY,
   EVENTS_REPORT,
   FOOTER_REPORT,
@@ -41,8 +44,8 @@ import {
   sortColumnOf,
   sortDirectionOf,
 } from "./tableFixture";
-import type { ServiceRow } from "./tableFixture";
-import { plainProps, tableCode, tableConfig } from "./tablePlayground";
+import type { ServiceRow, WideRow } from "./tableFixture";
+import { plainProps, tableCode, tableConfig, wideTableOf } from "./tablePlayground";
 
 const quote = (value: string): string => `“${value}”`;
 
@@ -94,8 +97,8 @@ const Ledger = ({ state, set }: PlaygroundPreviewProps) => {
    * this component, so the seeds re-apply instead of haunting the last table. */
   const [page, setPage] = useState(1);
   const [appended, setAppended] = useState<ServiceRow[]>([]);
-  const [selected, setSelected] = useState<ServiceRow[]>(
-    () => (selectionOn && fleet.length > 0 && !loading ? [fleet[0]] : []),
+  const [selected, setSelected] = useState<WideRow[]>(
+    () => (selectionOn && fleet.length > 0 && !loading ? [widen(fleet[0])] : []),
   );
   const [told, setTold] = useState("Nothing clicked yet");
 
@@ -103,17 +106,22 @@ const Ledger = ({ state, set }: PlaygroundPreviewProps) => {
    * over. The component counts, the caller slices — so the slicing happens here. */
   const fetched = appending ? fleet.concat(appended) : fleet;
   const size = pageSizeOf(state);
-  const rows = paged
+  // Widened last, after the paging and the appended pages, so the six extra fields
+  // are a property of the row rather than of the dataset: `LEDGER` stays eight
+  // fields wide and every fixture — paging, infinite scroll, the empty state — gets
+  // the wide columns for free. The narrow set simply never reads them.
+  const wide = wideTableOf(state);
+  const rows = wideOf(paged
     ? fetched.slice((page - 1) * size, (page - 1) * size + size)
-    : fetched;
+    : fetched);
 
-  const toggleSelected = (row: ServiceRow): void => {
+  const toggleSelected = (row: WideRow): void => {
     const picked = selected.some((each) => each.id === row.id);
     setSelected(picked ? selected.filter((each) => each.id !== row.id) : selected.concat(row));
     setTold(`${picked ? "Unpicked" : "Picked"} ${row.service}`);
   };
 
-  const chooseRow = (row: ServiceRow): void => {
+  const chooseRow = (row: WideRow): void => {
     setTold(`Clicked ${row.service}, owned by ${row.owner}`);
   };
 
@@ -360,7 +368,7 @@ const Ledger = ({ state, set }: PlaygroundPreviewProps) => {
   }, []);
 
   const sorted = sortColumnOf(state);
-  const extra = plainProps(state) as Partial<TableProps<ServiceRow>>;
+  const extra = plainProps(state) as Partial<TableProps<WideRow>>;
 
   /* Three knobs print themselves rather than riding the plain list, so the card has
    * to pick them up by hand — under the same conditions the controls show them. */
@@ -369,8 +377,8 @@ const Ledger = ({ state, set }: PlaygroundPreviewProps) => {
   const cap = maxHeightOf(state);
   const cardWidth = state.panelItem === true ? panelMinItemWidthOf(state) : undefined;
 
-  const props: TableProps<ServiceRow> = {
-    columns: COLUMNS,
+  const props: TableProps<WideRow> = {
+    columns: wide ? WIDE_COLUMNS : CORE_COLUMNS,
     data: rows,
     ...extra,
     ...(selectionOn ? { selectedItems: selected, rowKey: (row) => row.id } : {}),
@@ -503,10 +511,13 @@ const Stage = (props: PlaygroundPreviewProps) => (
       props.state.pagination,
       props.state.infiniteScroll,
       props.state.pageSize,
-      props.state.panelItem,
-      props.state.defaultView,
-      props.state.selection,
-    ].join(":")}
+    props.state.panelItem,
+    props.state.defaultView,
+    props.state.selection,
+    // A different column set is a different table: resized widths, pinned columns and
+    // hidden columns from the narrow one would otherwise be inherited by the wide one.
+    props.state.wideTable,
+  ].join(":")}
     {...props}
   />
 );

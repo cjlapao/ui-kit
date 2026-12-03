@@ -14,6 +14,7 @@ import {
   ROOT_ATTR,
   ROWS_REPORT,
   SELECTORS,
+  WIDE_COLUMNS,
   STAGE_CLASS,
 } from "./tableFixture";
 
@@ -32,13 +33,47 @@ const settle = async (): Promise<void> => {
   });
 };
 
-/** One playground, with every control group unfolded. */
-const open = (): ReturnType<typeof render> => {
+/** One playground, with every control group unfolded — nothing else touched. */
+const unfolded = (): ReturnType<typeof render> => {
   const view = render(<TablePlayground />);
   const expand = Array.from(view.container.querySelectorAll("button")).find(
     (node) => (node.textContent ?? "").trim() === "Expand all",
   );
   if (expand) fireEvent.click(expand);
+  return view;
+};
+
+/** The stage the page actually opens with: caption, full bar, twelve columns. */
+const asShipped = unfolded;
+
+/** Click a switch until it reads what the test asked for, instead of blindly
+ *  clicking it. A test that wants grouping switched on should not care whether the
+ *  page happened to start with it on. */
+const setSwitch = (view: ReturnType<typeof render>, id: string, wanted: boolean): void => {
+  const node = holder(view, id).querySelector<HTMLInputElement>('[role="switch"]');
+  if (!node) throw new Error(`${id} is not a switch`);
+  if (node.checked !== wanted) fireEvent.click(node);
+};
+
+/* The controls the page opens *on* and the component itself leaves off. The playground
+ * shows the table with its command bar up and the ledger wide — see the defaults tests —
+ * but a test about sorting, grouping, paging or the empty state is not looking at twelve
+ * columns, and a 2,100px table only adds numbers such a test would have to explain. So
+ * `open` hands back the plain table; `asShipped` is the real default state. */
+const PAGE_OWN_DEFAULTS = [
+  "wideTable",
+  "headerActions",
+  "showColumnSelector",
+  "groupable",
+  "userStickyColumns",
+  "resizableColumns",
+];
+
+/** One playground, every group unfolded, and the table on its own: what `Table` ships. */
+const open = (): ReturnType<typeof render> => {
+  const view = unfolded();
+  type(view, "headerTitle", "");
+  for (const id of PAGE_OWN_DEFAULTS) setSwitch(view, id, false);
   return view;
 };
 
@@ -722,5 +757,83 @@ describe("remembering", () => {
     fireEvent.click(menuInput(view, "checkbox", "Uptime"));
     await settle();
     expect(Object.keys(localStorage).some((key) => key.startsWith("docs:fleet-ledger"))).toBe(true);
+  });
+});
+
+/* ---------------------------------------------- the way the playground opens */
+
+/* Everything above reaches the table through `open`, which takes the page's two
+ * additions back off. What follows leaves them on, because they are what a reader
+ * lands on: a card with its command bar up and a ledger wide enough to have to
+ * scroll. These are the defaults the page ships, so they are tested as shipped. */
+
+describe("the way the playground opens", () => {
+  it("draws the whole ledger, twelve columns wide", async () => {
+    const view = asShipped();
+    await settle();
+    expect(headerCells(view)).toHaveLength(WIDE_COLUMNS.length);
+    expect(rows(view)).toContain(`across ${WIDE_COLUMNS.length} columns`);
+    for (const title of ["Tier", "Version", "P95 latency", "Error rate", "Last deploy", "Notes"]) {
+      expect(head(view), title).toContain(`“${title}”`);
+    }
+  });
+
+  it("puts every control the bar can hold in the card", async () => {
+    const view = asShipped();
+    await settle();
+    expect(head(view)).toContain("the bar is captioned “Service ledger”");
+    for (const label of [COPY.toggleColumnVisibility, COPY.configureGrouping, COPY.configureSticky]) {
+      expect(head(view), label).toContain(`“${label}”`);
+    }
+    // Twelve draggable edges, one per column, and the caller's own button.
+    expect(head(view)).toContain(`${WIDE_COLUMNS.length} edges carry a role="separator"`);
+    const deploy = Array.from(root(view).querySelectorAll("button")).find(
+      (node) => (node.textContent ?? "").trim() === "Deploy",
+    );
+    expect(deploy === undefined).toBe(false);
+  });
+
+  it("is wide on purpose: the columns cannot fit the card", async () => {
+    // A table that fits is a table whose horizontal scroll nobody exercises. The
+    // minimum widths are what the component honours when nothing has been dragged,
+    // so their total is the narrowest the ledger can be — wider than any card the
+    // docs page puts it in. Read off the headers the component actually styled.
+    const view = asShipped();
+    await settle();
+    const floors = headerCells(view).map((cell) => Number.parseFloat(cell.style.minWidth ?? "0"));
+    expect(floors).toHaveLength(WIDE_COLUMNS.length);
+    expect(floors.every((px) => px > 0)).toBe(true);
+    expect(floors.reduce((sum, px) => sum + px, 0)).toBeGreaterThan(1600);
+  });
+
+  it("groups on a column that only the wide ledger has", async () => {
+    const view = asShipped();
+    await settle();
+    fireEvent.click(barButton(view, COPY.configureGrouping));
+    await settle();
+    const offered = Array.from(
+      document.querySelectorAll("[data-slot='table-menu'] input[type='radio']"),
+    ).map((node) => (node.closest("label")?.textContent ?? "").trim());
+    expect(offered).toContain("Tier");
+    expect(offered).toContain("Version");
+  });
+
+  it("goes back to six columns when the wide ledger is switched off", async () => {
+    const view = asShipped();
+    setSwitch(view, "wideTable", false);
+    await settle();
+    expect(headerCells(view)).toHaveLength(6);
+    expect(rows(view)).toContain("across 6 columns");
+    expect(head(view)).not.toContain("“Tier”");
+  });
+
+  it("draws the notes as prose that wraps rather than a clipped line", async () => {
+    // String cells are drawn nowrap by the component and can only be clipped; the
+    // notes cell has to be JSX that wraps, or the ledger is wide for nothing.
+    const view = asShipped();
+    await settle();
+    const cells = bodyRows(view)[0]?.querySelectorAll<HTMLElement>(SELECTORS.cell);
+    const cell = cells?.[cells.length - 1]?.querySelector<HTMLElement>("span");
+    expect(cell?.getAttribute("class") ?? "").toContain("whitespace-normal");
   });
 });

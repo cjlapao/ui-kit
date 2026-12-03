@@ -1,5 +1,12 @@
 import React from "react";
-import { Input, MultiToggle, Textarea } from "@cjlapao/ui-kit";
+import {
+  ColorSwatches,
+  Input,
+  MultiToggle,
+  Textarea,
+  TRUE_COLORS,
+  type TrueColor,
+} from "@cjlapao/ui-kit";
 import { ChoiceControl, Control, SelectControl, ToggleRow } from "../PlaygroundPanel";
 import { ControlAccordion, type ControlGroup } from "../ControlAccordion";
 import type { PlaygroundField, PlaygroundHandle } from "./schema";
@@ -19,6 +26,63 @@ const FieldRow: React.FC<{ field: PlaygroundField; handle: PlaygroundHandle }> =
 
   switch (field.kind) {
     case "choice":
+      if (field.control === "swatches") {
+        /*
+         * The kit's own swatch strip as a tone picker: hue-valued options
+         * become dots, and every non-hue option (the "none"/"inherit"
+         * sentinels) keeps its voice as a dashed dot button under the grid —
+         * the same state value the buttons and the select edit, so the
+         * snippet line is untouched.
+         */
+        const isHue = (value: string): value is TrueColor =>
+          (TRUE_COLORS as readonly string[]).includes(value);
+        const hueColors = field.options
+          .map((option) => option.value)
+          .filter(isHue);
+        const sentinels = field.options.filter((option) => !isHue(option.value));
+        const current = String(state[field.id] ?? field.default);
+        return (
+          <Control label={field.label}>
+            <div className="flex flex-col gap-1">
+              <ColorSwatches
+                selectable
+                size="sm"
+                colors={hueColors}
+                value={isHue(current) ? current : undefined}
+                onSelect={(tone) => set(field.id, tone)}
+              />
+              {sentinels.map((option) => {
+                const active = current === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => set(field.id, option.value)}
+                    aria-pressed={active}
+                    className={
+                      "inline-flex w-fit items-center gap-1.5 rounded-full py-0.5 pe-2 ps-0.5 text-start text-[11px] font-medium transition-colors " +
+                      (active
+                        ? "text-neutral-800 dark:text-neutral-100"
+                        : "text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200")
+                    }
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={
+                        "size-4 shrink-0 rounded-full border border-dashed " +
+                        (active
+                          ? "border-neutral-500 ring-2 ring-neutral-900 ring-offset-2 ring-offset-white dark:border-neutral-300 dark:ring-white dark:ring-offset-neutral-900"
+                          : "border-neutral-300 dark:border-neutral-600")
+                      }
+                    />
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </Control>
+        );
+      }
       if (field.control === "select") {
         return (
           <SelectControl

@@ -488,6 +488,19 @@ export const TREE_PROPS: PropRow[] = [
       "The single-node view of the same event — the row that moved and where it went. Handy for logging a fold; a page keeping a set of ids wants &quot;onExpandedChange&quot; instead.",
   },
   {
+    name: "onActivate",
+    type: "(node: TreeItem) =&gt; void",
+    description:
+      "Activation, reported only: the row&rsquo;s double-click and Enter over the focused row both fire it, and the tree itself does nothing in response — rows move nobody. Space stays pure selection, so a keyboard user always keeps a gesture that only chooses. This is the seam &quot;FileTree&quot; builds its folder-entering on.",
+  },
+  {
+    name: "rowClickToggles",
+    type: "boolean",
+    default: "false",
+    description:
+      "A folder row&rsquo;s click opens or shuts it as well as selecting it — the click-to-browse-down gesture. The second click of a quick pair on the same row is not a new click: the choice stays as the first click left it and the fold flip is undone, so a double-click leaves the row exactly as it was found. The chevron is untouched either way, still expand-only.",
+  },
+  {
     name: "filter",
     type: "string",
     description:

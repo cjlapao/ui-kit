@@ -160,13 +160,19 @@ const regionAttrs = computed<Record<string, unknown>>(() => ({
   <!-- The template row is a Panel, not hand-rolled chrome: `rowVariant`,
        `rowTone` and `rowCorner` on `xs` padding. Hover, cursor and click
        come from the Panel API — the item's `onClick`, or the disclosure's
-       toggle when the row is the control, arrives as the card action. -->
+       toggle when the row is the control, arrives as the card action.
+       `scrollable=false`: a row's body is never a viewport — no height cap,
+       it only ever grows — and Panel's default body scroller clips the
+       actions zone's documented 4px button spill at the content box, cutting
+       the trigger's top. Off, the spill rides the row's own `xs` padding,
+       which is 8px (12px at `sm:`) — room to spare. -->
   <Panel
     :variant="view.variant"
     :tone="view.tone"
     :corner="view.corner"
     :raised-surface="view.raisedSurface"
     padding="xs"
+    :scrollable="false"
     :active="view.active"
     :pulse="view.pulse"
     :border-color="view.borderColor"

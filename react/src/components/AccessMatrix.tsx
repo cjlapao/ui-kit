@@ -1,4 +1,5 @@
 import { getSurfaceAccentColor } from "../theme/Theme";
+import type { TrueColor } from "../theme/Theme";
 import React, { useMemo, useState } from "react";
 import classNames from "classnames";
 import Table, {
@@ -6,19 +7,57 @@ import Table, {
   getGroupHeaderClass,
   getGroupHeaderBorderClass,
   getGroupHeaderBaseBg,
+  getGroupHeaderStickyRuleClass,
   getGroupRowHoverClass,
 } from "./Table";
 import Button from "./Button";
 import Badge from "./Badge";
+import { CustomIcon } from "./CustomIcon";
+import { resolveIcon, type IconComponent } from "../icons/customRegistry";
+import type { IconName } from "../icons/registry";
 import type { TableVariant, TableLoaderType } from "./Table";
 import type { PanelTone } from "./Panel";
 import type { TableDensity, SurfaceCorner } from "../theme";
+
+/**
+ * What one cell reports. `yes` and `no` are the shipped two states behind
+ * `enabled`; `partial` says "yes, but not all of it" and `na` says "this does
+ * not apply here" — the two a comparison grid lives on.
+ */
+export type MatrixState = "yes" | "partial" | "no" | "na";
+
+const SHIPPED_STATE_LABELS: Record<MatrixState, string> = {
+  yes: "Enabled",
+  partial: "Partial",
+  no: "Disabled",
+  na: "Not applicable",
+};
 
 export interface AccessMatrixPermission {
   group: string;
   resource: string;
   action: string;
   enabled: boolean;
+  /**
+   * A word that stands in for the tick or the dash in this cell. `enabled`
+   * stays the source of truth — a granted entry's word is tinted
+   * `checkTone`'s, a refused entry's `dashTone`'s (muted neutral when unset)
+   * — and the word, not the colour, has to say which state it is. Absent,
+   * empty or whitespace-only: the icon shows.
+   */
+  value?: string;
+  /**
+   * The state this cell reports when `enabled` cannot say it: partly granted,
+   * or not applicable. Present, it picks the mark and the accessible word and
+   * wins over `enabled`; absent, `enabled` decides exactly as shipped.
+   */
+  state?: MatrixState;
+  /**
+   * The hue this cell's mark wears when it should disagree with the
+   * component-level knob for its state. `"none"` is the neutral accent, as
+   * everywhere in the kit; absent, the cell follows the component.
+   */
+  tone?: PanelTone;
 }
 
 export interface AccessMatrixProps {
@@ -28,6 +67,48 @@ export interface AccessMatrixProps {
   /** Forwards to Table: the container surface (panel family). */
   variant?: TableVariant;
   tone?: PanelTone;
+  /**
+   * The hue the enabled checkmark wears when it should disagree with `tone` —
+   * the mark, not the card. Omitted, it follows the surface's accent, as it
+   * always has; `"none"` is the neutral accent, as everywhere else in the kit.
+   */
+  checkTone?: PanelTone;
+  /**
+   * The hue the disabled dash wears when it should disagree with the shipped
+   * slate. Omitted, it stays `slate-300` / `dark:slate-600`; set, it takes the
+   * tone's 300 and 600 steps. `"none"` is the neutral accent.
+   */
+  dashTone?: PanelTone;
+  /**
+   * The hue the partial mark wears. Omitted, it follows the tick's resolved
+   * accent — a "yes, but" is nearer yes than no.
+   */
+  partialTone?: PanelTone;
+  /**
+   * The hue the N/A dot wears. Omitted, it follows the dash's resolved
+   * accent — the shipped slate when `dashTone` is unset too.
+   */
+  naTone?: PanelTone;
+  /**
+   * A registry glyph replacing the shipped tick in every enabled cell. Custom
+   * names from `registerIcons` resolve too; an unresolvable name keeps the
+   * shipped mark — a typo must never leave a blank cell that still says it is
+   * enabled. Sizing, tint and the accessible name stay the component's.
+   */
+  checkIcon?: IconName;
+  /** Registry glyph replacing the shipped dash. Same fallback rules as `checkIcon`. */
+  dashIcon?: IconName;
+  /** Registry glyph replacing the partial tilde. Same fallback rules as `checkIcon`. */
+  partialIcon?: IconName;
+  /** Registry glyph replacing the N/A dot. Same fallback rules as `checkIcon`. */
+  naIcon?: IconName;
+  /**
+   * The words assistive tech hears per state. Shipped: Enabled / Partial /
+   * Disabled / Not applicable — pass `{ yes: "Yes", partial: "Limited",
+   * no: "No", na: "—" }` for a comparison grid. Word cells keep announcing
+   * the word itself; labels never reach them.
+   */
+  stateLabels?: Partial<Record<MatrixState, string>>;
   /** Forwards to Table: row-height density scale. */
   density?: TableDensity;
   /** Forwards to Table: draw the vertical grid lines between columns. */
@@ -98,39 +179,131 @@ function ChevronSvg({ expanded }: { expanded: boolean }) {
   );
 }
 
-const EnabledCell: React.FC<{ tone: PanelTone }> = ({ tone }) => (
-  <span className="flex items-center justify-center" aria-label="Enabled">
-    <svg
-      viewBox="0 0 20 20"
-      fill="none"
-      className={`h-5 w-5 text-${tone}-500 dark:text-${tone}-400`}
-    >
-      <circle cx="10" cy="10" r="9" fill="currentColor" fillOpacity="0.12" />
-      <path
-        d="M6.5 10.5l2.5 2.5 4.5-5"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+/**
+ * One mark cell: the accessible span is always the component's — the glyph,
+ * shipped or registry-resolved, is decoration beside it. A resolved override
+ * renders through `CustomIcon` (tinted by the same class, through
+ * `currentColor`); an unresolvable name never reaches here, so the shipped
+ * glyph stands — a cell that announces a state must never show nothing.
+ */
+const MarkSpan: React.FC<{
+  label: string;
+  className: string;
+  glyph?: IconComponent;
+  children: React.ReactNode;
+}> = ({ label, className, glyph, children }) => (
+  <span className="flex items-center justify-center" aria-label={label}>
+    {glyph ? (
+      <CustomIcon icon={glyph} className={className} />
+    ) : (
+      <svg viewBox="0 0 20 20" fill="none" className={className}>
+        {children}
+      </svg>
+    )}
   </span>
 );
 
-const DisabledCell: React.FC = () => (
-  <span className="flex items-center justify-center" aria-label="Disabled">
-    <svg
-      viewBox="0 0 20 20"
-      fill="none"
-      className="h-5 w-5 text-slate-300 dark:text-slate-600"
+const EnabledCell: React.FC<{ tone: TrueColor; glyph?: IconComponent; label: string }> = ({
+  tone,
+  glyph,
+  label,
+}) => (
+  <MarkSpan label={label} glyph={glyph} className={`h-5 w-5 text-${tone}-500 dark:text-${tone}-400`}>
+    <circle cx="10" cy="10" r="9" fill="currentColor" fillOpacity="0.12" />
+    <path
+      d="M6.5 10.5l2.5 2.5 4.5-5"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </MarkSpan>
+);
+
+const PartialCell: React.FC<{ tone: TrueColor; glyph?: IconComponent; label: string }> = ({
+  tone,
+  glyph,
+  label,
+}) => (
+  // The tick's ring with a tilde inside: "yes, but not all of it" stays in
+  // the tick's family, at the tick's 500 rung.
+  <MarkSpan label={label} glyph={glyph} className={`h-5 w-5 text-${tone}-500 dark:text-${tone}-400`}>
+    <circle cx="10" cy="10" r="9" fill="currentColor" fillOpacity="0.12" />
+    <path
+      d="M6.2 10.5q1.9-2.2 3.8 0t3.8 0"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+    />
+  </MarkSpan>
+);
+
+const DisabledCell: React.FC<{ tone?: TrueColor; glyph?: IconComponent; label: string }> = ({
+  tone,
+  glyph,
+  label,
+}) => (
+  <MarkSpan
+    label={label}
+    glyph={glyph}
+    className={
+      tone
+        ? `h-5 w-5 text-${tone}-300 dark:text-${tone}-600`
+        : // The shipped colour stays one literal — a static class pair beside
+          // a same-specificity dynamic one resolves by emission order.
+          "h-5 w-5 text-slate-300 dark:text-slate-600"
+    }
+  >
+    <path d="M6 10h8" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+  </MarkSpan>
+);
+
+const NaCell: React.FC<{ tone?: TrueColor; glyph?: IconComponent; label: string }> = ({
+  tone,
+  glyph,
+  label,
+}) => (
+  // A lone dot without the ring: optically quieter than the dash, because
+  // "does not apply" should not compete with "refused".
+  <MarkSpan
+    label={label}
+    glyph={glyph}
+    className={
+      tone
+        ? `h-5 w-5 text-${tone}-300 dark:text-${tone}-600`
+        : "h-5 w-5 text-slate-300 dark:text-slate-600"
+    }
+  >
+    <circle cx="10" cy="10" r="1.75" fill="currentColor" />
+  </MarkSpan>
+);
+
+// A word standing where the tick or the dash would be. The word is the cell's
+// whole accessible name, so it — not the colour — must say which state it is.
+const TextCell: React.FC<{
+  text: string;
+  state: MatrixState;
+  accent?: TrueColor;
+}> = ({ text, state, accent }) => (
+  <span className="flex items-center justify-center" data-access-cell="value">
+    <span
+      title={text}
+      className={classNames(
+        // 10rem on the spacing scale, so a long word cannot blow out a centred
+        // action column; `title` keeps the full text. Words are type, not
+        // stroke: only the yes-word sits one rung heavier than the tick's 500
+        // — a partial's word, like a refused one, never wears the heavy 600,
+        // and no word wears the dash's deliberately faint 300.
+        "max-w-40 truncate text-sm",
+        state === "yes" && accent
+          ? `text-${accent}-600 dark:text-${accent}-400`
+          : accent
+            ? `text-${accent}-500 dark:text-${accent}-400`
+            : "text-neutral-500 dark:text-neutral-400",
+      )}
     >
-      <path
-        d="M6 10h8"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-    </svg>
+      {text}
+    </span>
   </span>
 );
 
@@ -139,6 +312,15 @@ const AccessMatrix: React.FC<AccessMatrixProps> = ({
   limit = 5,
   variant = "outlined",
   tone: surfaceTone = "none",
+  checkTone,
+  dashTone,
+  partialTone,
+  naTone,
+  checkIcon,
+  dashIcon,
+  partialIcon,
+  naIcon,
+  stateLabels,
   density,
   bordered = false,
   corner,
@@ -155,6 +337,25 @@ const AccessMatrix: React.FC<AccessMatrixProps> = ({
   emptyState,
 }) => {
   const tone = getSurfaceAccentColor(surfaceTone);
+  // The marks may disagree with the card: the tick falls back to the surface's
+  // own accent (exactly the shipped behaviour), the dash falls back to nothing
+  // — its shipped slate is the literal branch of `DisabledCell`.
+  const checkAccent = getSurfaceAccentColor(checkTone ?? surfaceTone);
+  const dashAccent =
+    dashTone === undefined ? undefined : getSurfaceAccentColor(dashTone);
+  // Each new state hangs off its older sibling: a "yes, but" follows the
+  // tick, an "N/A" follows the dash. Untouched pages paint as shipped.
+  const partialAccent =
+    partialTone === undefined ? checkAccent : getSurfaceAccentColor(partialTone);
+  const naAccent = naTone === undefined ? dashAccent : getSurfaceAccentColor(naTone);
+  const glyphOf = (name?: IconName): IconComponent | undefined =>
+    name === undefined ? undefined : resolveIcon(name);
+  const checkGlyph = glyphOf(checkIcon);
+  const dashGlyph = glyphOf(dashIcon);
+  const partialGlyph = glyphOf(partialIcon);
+  const naGlyph = glyphOf(naIcon);
+  const labelFor = (state: MatrixState): string =>
+    stateLabels?.[state] ?? SHIPPED_STATE_LABELS[state];
   const [expanded, setExpanded] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
     new Set(),
@@ -235,6 +436,33 @@ const AccessMatrix: React.FC<AccessMatrixProps> = ({
     return result;
   }, [permissions, visibleGroups, actions, collapsedGroups]);
 
+  // The word standing in for a cell's icon, keyed like the boolean lookup.
+  // A blank string is no value at all, so the icon shows.
+  const values = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of permissions) {
+      if (p.value !== undefined && p.value.trim().length > 0) {
+        map.set(`${p.group}::${p.resource}::${p.action}`, p.value);
+      }
+    }
+    return map;
+  }, [permissions]);
+
+  // The per-entry state and hue, keyed like the boolean and word lookups.
+  // Entries saying neither are absent — the cell then resolves as shipped.
+  const cells = useMemo(() => {
+    const map = new Map<string, { state?: MatrixState; tone?: PanelTone }>();
+    for (const p of permissions) {
+      if (p.state !== undefined || p.tone !== undefined) {
+        map.set(`${p.group}::${p.resource}::${p.action}`, {
+          state: p.state,
+          tone: p.tone,
+        });
+      }
+    }
+    return map;
+  }, [permissions]);
+
   const toggleGroup = (group: string) => {
     setCollapsedGroups((prev) => {
       const next = new Set(prev);
@@ -257,7 +485,9 @@ const AccessMatrix: React.FC<AccessMatrixProps> = ({
       sortable: false,
       resizable: false,
       hideable: false,
-      // Normal rows use this (falls back to Table's opaque default when omitted);
+      // Normal rows use this; when the caller omits it the pinned column wears the card's own
+      // surface, because Table leaves the cell transparent and the stylesheet composites the
+      // card behind it.
       // group-header rows override it via stickyBackgroundFn below.
       stickyBackground,
       stickyBackgroundFn: (row) =>
@@ -267,7 +497,11 @@ const AccessMatrix: React.FC<AccessMatrixProps> = ({
             // opaque base would otherwise block the tr's `hover:` fill that
             // shows through the transparent cells to its right. The
             // `group-hover:` variant fires on the tr's `group` class.
-            `${getGroupHeaderBaseBg(tone)} ${getGroupRowHoverClass(tone)}`
+            // The trailing custom-property pair re-paints the tr's bottom rule
+            // inside the cell's own backing — the row-layer copy of it dies
+            // under the pinned cell's opaque base. Shades ride on the cell
+            // (where the dark variant matches); `::before` paints the rule.
+            `${getGroupHeaderBaseBg(tone)} ${getGroupRowHoverClass(tone)} ${getGroupHeaderStickyRuleClass(tone)}`
           : undefined,
       render: (row) => {
         if (row._isGroupHeader) {
@@ -299,13 +533,73 @@ const AccessMatrix: React.FC<AccessMatrixProps> = ({
       hideable: false,
       render: (row: MatrixRow) => {
         if (row._isGroupHeader) return null;
-        return row[action] === true ? <EnabledCell tone={tone} /> : <DisabledCell />;
+        const key = `${row._group}::${row._resource}::${action}`;
+        const cell = cells.get(key);
+        // One ladder per cell: word > state mark > enabled mark.
+        const state: MatrixState =
+          cell?.state ?? (row[action] === true ? "yes" : "no");
+        const toneOf = (fallback?: TrueColor): TrueColor | undefined =>
+          cell?.tone !== undefined ? getSurfaceAccentColor(cell.tone) : fallback;
+        const text = values.get(key);
+        if (text !== undefined) {
+          return (
+            <TextCell
+              text={text}
+              state={state}
+              accent={toneOf(
+                state === "yes"
+                  ? checkAccent
+                  : state === "partial"
+                    ? partialAccent
+                    : state === "no"
+                      ? dashAccent
+                      : naAccent,
+              )}
+            />
+          );
+        }
+        switch (state) {
+          case "yes":
+            return (
+              <EnabledCell label={labelFor("yes")} tone={toneOf(checkAccent)!} glyph={checkGlyph} />
+            );
+          case "partial":
+            return (
+              <PartialCell
+                label={labelFor("partial")}
+                tone={toneOf(partialAccent)!}
+                glyph={partialGlyph}
+              />
+            );
+          case "no":
+            return (
+              <DisabledCell label={labelFor("no")} tone={toneOf(dashAccent)} glyph={dashGlyph} />
+            );
+          default:
+            return <NaCell label={labelFor("na")} tone={toneOf(naAccent)} glyph={naGlyph} />;
+        }
       },
     }));
 
     return [resourceCol, ...actionCols];
     // collapsedGroups is needed so the chevron direction re-renders on toggle
-  }, [actions, stickyBackground, tone, collapsedGroups]);
+  }, [
+    actions,
+    stickyBackground,
+    tone,
+    checkAccent,
+    dashAccent,
+    partialAccent,
+    naAccent,
+    checkGlyph,
+    dashGlyph,
+    partialGlyph,
+    naGlyph,
+    stateLabels,
+    values,
+    cells,
+    collapsedGroups,
+  ]);
 
   return (
     <div
