@@ -2810,15 +2810,16 @@ const createTheme = (): ThemeDefinition => {
     // Button active-hover classes (hover within the active state).
     // Light-mode soft/ghost/icon step the *text* out to -800 because their
     // fill steps to -200 and {c}-700 on {c}-200 only reaches 3.84 on orange;
-    // -800 clears 4.5:1 on all 21.
+    // -800 clears 4.5:1 on all 21. Explicit dark hover text prevents the
+    // light hover color from overriding the active dark text.
     theme.buttonActiveHover.solid[color] =
       `hover:bg-${color}-300 dark:hover:bg-${color}-200`;
     theme.buttonActiveHover.soft[color] =
-      `hover:bg-${color}-200 hover:text-${color}-800 dark:hover:bg-${color}-500/30`;
+      `hover:bg-${color}-200 hover:text-${color}-800 dark:hover:bg-${color}-500/30 dark:hover:text-${color}-100`;
     theme.buttonActiveHover.outline[color] =
       `hover:bg-${color}-100 dark:hover:bg-${color}-500/25`;
     theme.buttonActiveHover.ghost[color] =
-      `hover:bg-${color}-200 hover:text-${color}-800 dark:hover:bg-${color}-500/25`;
+      `hover:bg-${color}-200 hover:text-${color}-800 dark:hover:bg-${color}-500/25 dark:hover:text-${color}-100`;
     theme.buttonActiveHover.link[color] =
       `hover:text-${color}-900 dark:hover:text-${color}-200`;
     theme.buttonActiveHover.clear[color] =

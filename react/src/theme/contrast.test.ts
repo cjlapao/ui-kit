@@ -111,24 +111,29 @@ function contrastRatio(fgRgb: [number, number, number], bgRgb: [number, number, 
 }
 
 /**
- * Resolve the effective text + fill tokens for a mode from a set of class
- * strings (later strings override earlier ones — the way the component
- * composes base + hover/active tokens). `stripHover` admits `hover:`-
- * prefixed tokens (base/hover vs. active/active-hover states).
+ * Resolve effective tokens with hover taking precedence over base styles,
+ * and dark variants taking precedence within the same interaction state.
  */
 function effectivePair(
   classStrings: string[],
   mode: "light" | "dark",
   stripHover: boolean,
 ): { text: string | null; fill: { name: string; alpha: number } | null } {
-  const tokens = classStrings.join(" ").split(/\s+/).reverse();
+  const tokens = classStrings.join(" ").split(/\s+/).map((token, index) => {
+    const isDark = token.startsWith("dark:");
+    const rest = isDark ? token.slice("dark:".length) : token;
+    const isHover = rest.startsWith("hover:");
+    return { token, index, isDark, isHover };
+  }).filter(({ isDark, isHover }) =>
+    (mode === "dark" || !isDark) && (stripHover || !isHover),
+  ).sort((a, b) =>
+    (Number(b.isHover) * 2 + Number(b.isDark)) -
+      (Number(a.isHover) * 2 + Number(a.isDark)) || b.index - a.index,
+  );
   let text: string | null = null;
   let fill: { name: string; alpha: number } | null = null;
-  for (const t of tokens) {
-    const isDark = t.startsWith("dark:");
-    let rest = isDark ? t.slice("dark:".length) : t;
-    if (mode === "light" && isDark) continue;
-    if (mode === "dark" && !isDark) continue;
+  for (const { token, isDark } of tokens) {
+    let rest = isDark ? token.slice("dark:".length) : token;
     if (rest.startsWith("hover:")) {
       if (!stripHover) continue;
       rest = rest.slice("hover:".length);
