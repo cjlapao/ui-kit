@@ -21,6 +21,11 @@ describe('DiagramFlow node shapes (K1)', () => {
     }
   });
 
+  it('curves the cylinder bottom outward to meet its bottom anchor', () => {
+    const geometry = diagramFlowShapeGeometry('cylinder', 240, 120);
+    expect(geometry.d).toContain('V 106 A 120 14 0 0 1 0 106');
+  });
+
   for (const shape of DIAGRAM_FLOW_SHAPES) for (const [width, height] of sizes) it(`renders ${shape} at ${width}×${height}`, () => {
     const { container } = render(<DiagramFlow graph={single({ id: 'x', title: 'X', position: { x: 0, y: 0 }, width, height, shape })} onChange={vi.fn()} />);
     const nodeElement = container.querySelector<HTMLElement>('[data-diagram-node="x"]')!;
@@ -29,7 +34,9 @@ describe('DiagramFlow node shapes (K1)', () => {
     if (shape === 'card') { expect(layer).toBeNull(); return; }
     expect(layer, shape).toBeTruthy();
     expect(layer!.getAttribute('data-diagram-shape-kind')).toBe(shape);
-    expect(layer!.getAttribute('viewBox')).toBe(`0 0 ${width} ${height}`);
+    const actualWidth = shape === 'circle' ? Math.max(width, height) : width;
+    const actualHeight = shape === 'circle' ? Math.max(width, height) : height;
+    expect(layer!.getAttribute('viewBox')).toBe(`0 0 ${actualWidth} ${actualHeight}`);
     expect(layer!.style.left).toBe(nodeElement.style.left);
     expect(layer!.style.top).toBe(nodeElement.style.top);
     expect(nodeElement.style.clipPath).toContain('shape');
@@ -38,7 +45,7 @@ describe('DiagramFlow node shapes (K1)', () => {
     // Title and content render inside the shape's inner box: the content
     // wrapper carries the shape's inset as padding.
     const content = nodeElement.querySelector<HTMLElement>('.overflow-y-auto')!;
-    const geometry = diagramFlowShapeGeometry(shape, width, height);
+    const geometry = diagramFlowShapeGeometry(shape, actualWidth, actualHeight);
     if (geometry.inset.left) expect(content.style.paddingLeft).toBe(`${geometry.inset.left}px`);
   });
 
@@ -49,6 +56,20 @@ describe('DiagramFlow node shapes (K1)', () => {
     const cardHeight = height();
     rerender(<DiagramFlow graph={{ ...plain, nodes: [{ ...plain.nodes[0], shape: 'cloud' }] }} onChange={vi.fn()} />);
     expect(height()).toBeGreaterThan(cardHeight);
+  });
+
+  it('resizes circles equally on both axes and stores the actual dimensions', () => {
+    const graph = single({ id: 'x', title: 'X', shape: 'circle', width: 180, height: 180, position: { x: 0, y: 0 } });
+    const change = vi.fn();
+    const { container, rerender } = render(<DiagramFlow graph={graph} onChange={change} />);
+    fireEvent.click(container.querySelector('[data-diagram-node="x"]')!);
+    fireEvent.keyDown(container.querySelector('[data-diagram-resize="x"]')!, { key: 'ArrowLeft' });
+    const updated = change.mock.lastCall![0] as DiagramFlowGraph;
+    expect(updated.nodes[0].width).toBe(160);
+    expect(updated.nodes[0].height).toBe(160);
+    rerender(<DiagramFlow graph={updated} onChange={change} />);
+    expect(container.querySelector<HTMLElement>('[data-diagram-node="x"]')!.style.width).toBe('160px');
+    expect(container.querySelector<HTMLElement>('[data-diagram-node="x"]')!.style.height).toBe('160px');
   });
 
   it('cuts the drawn outline at connected bulbs', () => {

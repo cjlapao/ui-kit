@@ -16,7 +16,7 @@ export type DiagramFlowStatus = 'pending' | 'running' | 'succeeded' | 'failed' |
 /** Outline drawn around a node's content. 'card' is today's Panel surface.
  * Every other outline passes through the bounding box at each side's
  * midpoint, so connection attachment keeps working unchanged. */
-export const DIAGRAM_FLOW_SHAPES = ['card', 'hexagon', 'cylinder', 'queue', 'cloud', 'actor', 'pill'] as const;
+export const DIAGRAM_FLOW_SHAPES = ['card', 'hexagon', 'cylinder', 'queue', 'cloud', 'actor', 'pill', 'diamond', 'document', 'folder', 'package', 'component', 'deployment', 'circle', 'parallelogram', 'stack'] as const;
 export type DiagramFlowShape = typeof DIAGRAM_FLOW_SHAPES[number];
 /** How a shape's interior is painted. 'solid' is today's wash; 'outline'
  * draws the stroke only; 'hatched' paints diagonal lines (a non-colour cue). */

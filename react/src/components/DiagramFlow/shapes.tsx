@@ -1,6 +1,6 @@
 import type { TrueColor } from '../../theme/Theme';
 import type { SurfaceVariant } from '../../theme/Theme';
-import type { DiagramFlowFill, DiagramFlowShape } from './model';
+import { DIAGRAM_FLOW_SHAPES, type DiagramFlowFill, type DiagramFlowShape } from './model';
 
 /**
  * Geometry for one non-card node outline, computed in node-local coordinates
@@ -29,6 +29,36 @@ const hexB = (w: number) => clamp(w * 0.22, 10, Math.min(40, w / 3));
 const cylinderRy = (h: number) => clamp(h * 0.16, 5, 14);
 const queueRr = (w: number, h: number) => Math.min(10, h / 4, w / 2);
 const actorR = (w: number, h: number) => clamp(Math.min(w, h) * 0.16, 6, Math.max(6, h / 4 - 2));
+
+type Point = { x: number; y: number };
+/** Polygonal outlines share their vertices with the port intersection logic. */
+function architecturePolygon(shape: DiagramFlowShape, w: number, h: number): Point[] | undefined {
+  const fold = Math.min(w * .16, h * .24, 24), tab = Math.min(w * .35, 68), lip = Math.min(h * .16, 16);
+  const pts = (...coords: number[]) => Array.from({ length: coords.length / 2 }, (_, i) => ({ x: coords[i * 2], y: coords[i * 2 + 1] }));
+  switch (shape) {
+    case 'diamond': return pts(w / 2, 0, w, h / 2, w / 2, h, 0, h / 2);
+    case 'document': return pts(0, 0, w - fold, 0, w, fold, w, h, 0, h);
+    case 'folder': return pts(0, 0, tab, 0, tab + lip, lip, w, lip, w, h, 0, h);
+    case 'package': return pts(0, 0, tab, 0, tab + lip, lip, w, lip, w, h, 0, h);
+    case 'component': return pts(0, 0, w, 0, w, h, 0, h);
+    case 'deployment': return pts(0, lip, lip, 0, w, 0, w, h - lip, w - lip, h, 0, h);
+    case 'parallelogram': { const slant = Math.min(w * .18, 40); return pts(slant, 0, w, 0, w - slant, h, 0, h); }
+    case 'stack': return pts(0, lip, lip, lip, lip, 0, w, 0, w, h - lip, w - lip, h - lip, w - lip, h, 0, h);
+    default: return undefined;
+  }
+}
+function polygonAnchor(points: Point[], side: 'top' | 'right' | 'bottom' | 'left', t: number, w: number, h: number): Point {
+  const horizontal = side === 'top' || side === 'bottom', axis = horizontal ? 'x' : 'y', other = horizontal ? 'y' : 'x';
+  const coordinate = t * (horizontal ? w : h), hits: number[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length], delta = b[axis] - a[axis];
+    if (Math.abs(delta) < 1e-9) { if (Math.abs(coordinate - a[axis]) < 1e-9) hits.push(a[other], b[other]); continue; }
+    const f = (coordinate - a[axis]) / delta;
+    if (f >= -1e-9 && f <= 1 + 1e-9) hits.push(a[other] + f * (b[other] - a[other]));
+  }
+  const value = (side === 'top' || side === 'left') ? Math.min(...hits) : Math.max(...hits);
+  return horizontal ? { x: coordinate, y: value } : { x: value, y: coordinate };
+}
 
 // The cloud is a chain of quadratic Béziers. Intersect the same curves used
 // by its path with the requested horizontal or vertical line.
@@ -77,14 +107,22 @@ export function diagramFlowCylinderLid(width: number, height: number): string {
 /** One function per outline, as required by the S96 design. */
 export function diagramFlowShapeGeometry(shape: DiagramFlowShape, width: number, height: number): DiagramFlowShapeGeometry {
   const w = Math.max(1, width), h = Math.max(1, height);
+  const polygon = architecturePolygon(shape, w, h);
+  if (polygon) {
+    const inset = shape === 'diamond' ? { top: h * .26, right: w * .26, bottom: h * .26, left: w * .26 }
+      : shape === 'parallelogram' ? { top: 4, right: w * .18, bottom: 4, left: w * .18 }
+      : { top: shape === 'folder' || shape === 'package' || shape === 'deployment' || shape === 'stack' ? Math.min(h * .16, 16) : 4, right: shape === 'document' ? Math.min(w * .16, h * .24, 24) : 4, bottom: 4, left: shape === 'stack' ? Math.min(h * .16, 16) : 4 };
+    return { d: `M ${polygon.map(point => `${at(point.x)} ${at(point.y)}`).join(' L ')} Z`, inset, clips: true };
+  }
   switch (shape) {
+    case 'circle': return { d: `M ${at(w / 2)} 0 A ${at(w / 2)} ${at(h / 2)} 0 1 1 ${at(w / 2)} ${at(h)} A ${at(w / 2)} ${at(h / 2)} 0 1 1 ${at(w / 2)} 0 Z`, inset: { top: h * .15, right: w * .15, bottom: h * .15, left: w * .15 }, clips: true };
     case 'hexagon': {
       const b = hexB(w);
       return { d: `M ${at(b)} 0 H ${at(w - b)} L ${at(w)} ${at(h / 2)} L ${at(w - b)} ${at(h)} H ${at(b)} L 0 ${at(h / 2)} Z`, inset: { top: 4, right: b, bottom: 4, left: b }, clips: true };
     }
     case 'cylinder': {
       const ry = cylinderRy(h);
-      return { d: `M 0 ${at(ry)} A ${at(w / 2)} ${at(ry)} 0 0 1 ${at(w)} ${at(ry)} V ${at(h - ry)} A ${at(w / 2)} ${at(ry)} 0 0 0 0 ${at(h - ry)} Z`, inset: { top: 2 * ry + 2, right: 4, bottom: ry + 4, left: 4 }, clips: true };
+      return { d: `M 0 ${at(ry)} A ${at(w / 2)} ${at(ry)} 0 0 1 ${at(w)} ${at(ry)} V ${at(h - ry)} A ${at(w / 2)} ${at(ry)} 0 0 1 0 ${at(h - ry)} Z`, inset: { top: 2 * ry + 2, right: 4, bottom: ry + 4, left: 4 }, clips: true };
     }
     case 'queue': {
       const dividers = diagramFlowQueueDividers(w);
@@ -137,7 +175,7 @@ export function diagramFlowNodeDecoration(node: { shape?: DiagramFlowShape; fill
   if (node.shape === undefined || node.shape === 'card') return node.fill !== undefined && node.fill !== 'solid' ? 'card' : null;
   return DIAGRAM_SHAPE_SET.has(node.shape) ? node.shape : 'card';
 }
-const DIAGRAM_SHAPE_SET = new Set<string>(['hexagon', 'cylinder', 'queue', 'cloud', 'actor', 'pill']);
+const DIAGRAM_SHAPE_SET = new Set<string>(DIAGRAM_FLOW_SHAPES);
 
 /**
  * The point where a port on (side, t) actually meets the drawn outline, in
@@ -151,7 +189,14 @@ const DIAGRAM_SHAPE_SET = new Set<string>(['hexagon', 'cylinder', 'queue', 'clou
 export function diagramFlowShapeOutlinePoint(shape: DiagramFlowShape, width: number, height: number, side: 'top' | 'right' | 'bottom' | 'left', t: number): { x: number; y: number } {
   const w = Math.max(1, width), h = Math.max(1, height);
   const u = Math.min(1, Math.max(0, t));
+  const polygon = architecturePolygon(shape, w, h);
+  if (polygon) return polygonAnchor(polygon, side, u, w, h);
   switch (shape) {
+    case 'circle': {
+      const extent = Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2));
+      if (side === 'top' || side === 'bottom') return { x: w * u, y: h / 2 * (side === 'top' ? 1 - extent : 1 + extent) };
+      return { x: w / 2 * (side === 'left' ? 1 - extent : 1 + extent), y: h * u };
+    }
     case 'hexagon': {
       const b = hexB(w);
       if (side === 'top') return { x: b + u * (w - 2 * b), y: 0 };
@@ -249,6 +294,11 @@ export function DiagramFlowShapeLayer({ node, shape, fill, tone, variant = 'outl
     <path data-diagram-shape-outline d={geometry.d} fill={paint} stroke={stroke} strokeWidth={1.5} mask={ports.length ? `url(#${clipId}-ports)` : undefined} />
     {shape === 'cylinder' && <path data-diagram-shape-detail d={diagramFlowCylinderLid(width, height)} fill="none" stroke={stroke} strokeWidth={1.5} />}
     {shape === 'queue' && diagramFlowQueueDividers(width).map(x => <path key={x} data-diagram-shape-detail={`queue-${x}`} d={`M ${at(x)} 2 V ${at(height - 2)}`} fill="none" stroke={stroke} strokeWidth={1.5} />)}
+    {shape === 'document' && (() => { const f = Math.min(width * .16, height * .24, 24); return <path data-diagram-shape-detail="fold" d={`M ${at(width - f)} 0 V ${at(f)} H ${at(width)}`} fill="none" stroke={stroke} strokeWidth={1.5} />; })()}
+    {shape === 'package' && <path data-diagram-shape-detail="package" d={`M 0 ${at(Math.min(height * .16, 16))} H ${at(width)}`} fill="none" stroke={stroke} strokeWidth={1.5} />}
+    {shape === 'component' && <path data-diagram-shape-detail="component" d={`M ${at(width - 25)} 8 H ${at(width - 8)} V 29 H ${at(width - 25)} Z M ${at(width - 29)} 12 H ${at(width - 21)} V 16 H ${at(width - 29)} Z M ${at(width - 29)} 21 H ${at(width - 21)} V 25 H ${at(width - 29)} Z`} fill="none" stroke={stroke} strokeWidth={1.5} />}
+    {shape === 'deployment' && (() => { const l = Math.min(height * .16, 16); return <path data-diagram-shape-detail="deployment" d={`M 0 ${at(l)} H ${at(width - l)} L ${at(width)} 0 M ${at(width - l)} ${at(l)} V ${at(height)} M ${at(width - l)} ${at(l)} L ${at(width)} 0`} fill="none" stroke={stroke} strokeWidth={1.5} />; })()}
+    {shape === 'stack' && (() => { const l = Math.min(height * .16, 16); return <path data-diagram-shape-detail="stack" d={`M ${at(l)} ${at(l)} H ${at(width - l)} V ${at(height - l)} M ${at(l)} ${at(l)} V ${at(height - l)}`} fill="none" stroke={stroke} strokeWidth={1.5} />; })()}
     {highlighted && <path data-diagram-shape-highlight d={geometry.d} fill="none" stroke="#3b82f6" strokeWidth={3} mask={ports.length ? `url(#${clipId}-ports)` : undefined} />}
   </svg>;
 }

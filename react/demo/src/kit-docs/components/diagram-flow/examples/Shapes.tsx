@@ -9,6 +9,15 @@ const initial: DiagramFlowGraph = {
     { id: 'vendor', title: 'Vendor', subtitle: 'cloud', position: { x: 0, y: 200 }, shape: 'cloud', tone: 'violet' },
     { id: 'operator', title: 'Operator', subtitle: 'actor', position: { x: 280, y: 200 }, shape: 'actor', tone: 'rose' },
     { id: 'flag', title: 'Feature', subtitle: 'pill', position: { x: 560, y: 200 }, shape: 'pill' },
+    { id: 'decision', title: 'Approve?', subtitle: 'diamond', position: { x: 0, y: 400 }, shape: 'diamond', tone: 'amber' },
+    { id: 'document', title: 'Spec', subtitle: 'document', position: { x: 280, y: 400 }, shape: 'document', tone: 'blue' },
+    { id: 'folder', title: 'Sources', subtitle: 'folder', position: { x: 560, y: 400 }, shape: 'folder', tone: 'emerald' },
+    { id: 'package', title: 'Package', subtitle: 'package', position: { x: 0, y: 650 }, shape: 'package', tone: 'violet' },
+    { id: 'component', title: 'API', subtitle: 'component', position: { x: 280, y: 650 }, shape: 'component', tone: 'blue' },
+    { id: 'deployment', title: 'Server', subtitle: 'deployment', position: { x: 560, y: 650 }, shape: 'deployment', tone: 'emerald' },
+    { id: 'event', title: 'Event', subtitle: 'circle', position: { x: 0, y: 900 }, shape: 'circle', tone: 'rose' },
+    { id: 'input', title: 'Input', subtitle: 'parallelogram', position: { x: 280, y: 900 }, shape: 'parallelogram', tone: 'amber' },
+    { id: 'stack', title: 'Workers', subtitle: 'stack', position: { x: 560, y: 900 }, shape: 'stack', tone: 'violet' },
   ],
   connections: [
     { id: 'core-store', sourceId: 'core', targetId: 'store', outcome: 'success' },
@@ -29,6 +38,6 @@ export default function Shapes() {
         {DIAGRAM_FLOW_FILLS.map(value => <option key={value} value={value}>{value}</option>)}
       </select>
     </label>
-    <DiagramFlow graph={graph} onChange={setGraph} readOnly={false} height={420} />
+    <DiagramFlow graph={graph} onChange={setGraph} readOnly={false} fitOnLoad height={620} />
   </div>;
 }

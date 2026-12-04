@@ -575,7 +575,7 @@ function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNode
     const stepperPadding = node.dotStepper?.padding ?? 'none';
     const stepperHeight = node.dotStepper ? ({ xs: 16, sm: 20, md: 24, lg: 32, xl: 40 }[stepperSize] + { none: 0, xs: 12, sm: 20, md: 32, lg: 40, xl: 48 }[stepperPadding] + 12) : 0;
     const contentHeight = measureNode(flowNode, layoutOptions, expanded) + (node.subtitle || node.description || node.items?.length || node.progress !== undefined ? 24 : 0) + stepperHeight;
-    const width = sizePreview?.id === node.id ? sizePreview.width : node.width ?? WIDTH;
+    let width = sizePreview?.id === node.id ? sizePreview.width : node.width ?? WIDTH;
     let height = sizePreview?.id === node.id ? sizePreview.height : Math.max(node.height ?? Math.max(paddingHeight, contentHeight), minimum);
     const shape = diagramFlowNodeDecoration(node);
     if (shape && node.height === undefined && sizePreview?.id !== node.id) {
@@ -585,6 +585,7 @@ function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNode
         height = Math.max(height, contentHeight + inset.top + inset.bottom, paddingHeight, minimum);
       }
     }
+    if (shape === 'circle') width = height = Math.max(width, height);
     return { width, height };
   };
   // The half-viewport inset only widens the scroll range so a centering
@@ -707,8 +708,12 @@ function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNode
     if (!node) return;
     const panel = { ...nodePanelProps, ...node.panelProps };
     const minHeight = typeof panel.minHeight === 'number' ? panel.minHeight : 0;
-    const nextWidth = Math.max(120, snap(width));
-    const nextHeight = Math.max(60, minHeight, snap(height));
+    let nextWidth = Math.max(120, snap(width));
+    let nextHeight = Math.max(60, minHeight, snap(height));
+    if (node.shape === 'circle') {
+      const current = nodeSize(node).width, dx = width - current, dy = height - current;
+      nextWidth = nextHeight = Math.max(120, minHeight, snap(current + (Math.abs(dx) >= Math.abs(dy) ? dx : dy)));
+    }
     if (graph.nodes.some(n => { const other = nodeSize(n); return n.id !== id && node.position.x < n.position.x + other.width + 16 && node.position.x + nextWidth + 16 > n.position.x && node.position.y < n.position.y + other.height + 16 && node.position.y + nextHeight + 16 > n.position.y; })) {
       setNotice(t('kit.diagramFlow.overlapSize')); return;
     }
@@ -1272,7 +1277,7 @@ function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNode
         </svg>
         {!editDisabled && selectedNode && !nodeDisabled(selectedNode) && (() => { const size = nodeSize(selectedNode); return <button type="button" data-diagram-resize={selectedNode.id} aria-label={t('kit.diagramFlow.resize', { title: selectedNode.title })} title={t('kit.diagramFlow.resizeHint')} className="absolute z-20 flex items-end justify-end rounded-sm border border-blue-500 bg-white text-blue-600 shadow focus-visible:outline focus-visible:outline-2 dark:bg-neutral-900" style={{ left: selectedNode.position.x + offsetX + size.width - 10, top: selectedNode.position.y + offsetY + size.height - 10, width: 20, height: 20, cursor: 'nwse-resize', touchAction: 'none' }}
           onPointerDown={event => { if (event.button !== 0) return; event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); resize.current = { id: selectedNode.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, ...size }; }}
-          onPointerMove={event => { const r = resize.current; if (!r || r.pointerId !== event.pointerId) return; setSizePreview({ id: r.id, width: Math.max(120, snap(r.width + (event.clientX - r.startX) / zoom)), height: Math.max(60, snap(r.height + (event.clientY - r.startY) / zoom)) }); }}
+          onPointerMove={event => { const r = resize.current; if (!r || r.pointerId !== event.pointerId) return; const dx = (event.clientX - r.startX) / zoom, dy = (event.clientY - r.startY) / zoom; const circleSize = selectedNode.shape === 'circle' ? Math.max(120, snap(r.width + (Math.abs(dx) >= Math.abs(dy) ? dx : dy))) : undefined; setSizePreview({ id: r.id, width: circleSize ?? Math.max(120, snap(r.width + dx)), height: circleSize ?? Math.max(60, snap(r.height + dy)) }); }}
           onPointerUp={event => { const r = resize.current; if (!r || r.pointerId !== event.pointerId) return; resize.current = null; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); setSizePreview(null); if (Math.hypot(event.clientX - r.startX, event.clientY - r.startY) >= 4) resizeNode(r.id, r.width + (event.clientX - r.startX) / zoom, r.height + (event.clientY - r.startY) / zoom); }}
           onPointerCancel={() => { resize.current = null; setSizePreview(null); }} onLostPointerCapture={() => { resize.current = null; setSizePreview(null); }}
           onKeyDown={event => { const directions: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }; const delta = directions[event.key]; if (delta) { event.preventDefault(); resizeNode(selectedNode.id, size.width + delta[0] * spacing, size.height + delta[1] * spacing); } }}>

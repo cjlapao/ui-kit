@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import DiagramFlowComponent, { type DiagramFlowProps } from './DiagramFlow';
-import type { DiagramFlowGraph } from './model';
-import { diagramFlowShapeOutlinePoint } from './shapes';
+import { DIAGRAM_FLOW_SHAPES, type DiagramFlowGraph } from './model';
+import { diagramFlowShapeGeometry, diagramFlowShapeOutlinePoint } from './shapes';
 
 function DiagramFlow(props: DiagramFlowProps) { return <DiagramFlowComponent readOnly={false} autoCreate={false} {...props} />; }
 
@@ -28,13 +28,24 @@ describe('DiagramFlow shape port anchors (K1+K2)', () => {
   const W = 240, H = 120;
 
   it('keeps anchors finite across the complete outline at different aspect ratios', () => {
-    for (const shape of shapes) for (const [width, height] of [[120, 240], [240, 120]]) for (const side of ['top', 'right', 'bottom', 'left'] as const) for (let i = 0; i <= 100; i++) {
+    for (const shape of DIAGRAM_FLOW_SHAPES) for (const [width, height] of [[120, 240], [240, 120]]) for (const side of ['top', 'right', 'bottom', 'left'] as const) for (let i = 0; i <= 100; i++) {
       const point = diagramFlowShapeOutlinePoint(shape, width, height, side, i / 100);
       expect(Number.isFinite(point.x) && Number.isFinite(point.y), `${shape} ${side} ${i}`).toBe(true);
       expect(point.x).toBeGreaterThanOrEqual(-0.01);
       expect(point.x).toBeLessThanOrEqual(width + 0.01);
       expect(point.y).toBeGreaterThanOrEqual(-0.01);
       expect(point.y).toBeLessThanOrEqual(height + 0.01);
+    }
+  });
+
+  it('places architecture-shape anchors on their actual polygon edges', () => {
+    for (const shape of ['diamond', 'document', 'folder', 'package', 'component', 'deployment', 'parallelogram', 'stack'] as const) {
+      const values = diagramFlowShapeGeometry(shape, W, H).d.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+      const points = Array.from({ length: values.length / 2 }, (_, i) => ({ x: values[2 * i], y: values[2 * i + 1] }));
+      for (const side of ['top', 'right', 'bottom', 'left'] as const) for (let i = 0; i <= 10; i++) {
+        const p = diagramFlowShapeOutlinePoint(shape, W, H, side, i / 10);
+        expect(points.some((a, j) => { const b = points[(j + 1) % points.length]; const cross = (p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x); return Math.abs(cross) < .01 && p.x >= Math.min(a.x, b.x) - .01 && p.x <= Math.max(a.x, b.x) + .01 && p.y >= Math.min(a.y, b.y) - .01 && p.y <= Math.max(a.y, b.y) + .01; }), `${shape} ${side} ${i}`).toBe(true);
+      }
     }
   });
 
