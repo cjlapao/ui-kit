@@ -1,4 +1,12 @@
 export { default as DiagramFlow } from './DiagramFlow';
-export type { DiagramFlowProps, DiagramFlowGridProps, DiagramFlowInspectorHelpers, DiagramFlowConnectionInspectorHelpers, DiagramFlowFollowMode } from './DiagramFlow';
-export { applyDiagramFlowOperation, validateDiagramFlow } from './model';
-export type { DiagramFlowConnection, DiagramFlowConnectorStyle, DiagramFlowDirection, DiagramFlowGraph, DiagramFlowGroup, DiagramFlowNode, DiagramFlowOperation, DiagramFlowOutcome, DiagramFlowPanelProps, DiagramFlowPosition, DiagramFlowSide, DiagramFlowStatus } from './model';
+export type { DiagramFlowProps, DiagramFlowGridProps, DiagramFlowInspectorHelpers, DiagramFlowConnectionInspectorHelpers, DiagramFlowFollowMode, DiagramFlowViewport, DiagramFlowHandle } from './DiagramFlow';
+export { DiagramFlowMinimap } from './Minimap';
+export type { DiagramFlowMinimapProps, DiagramFlowMinimapNode, DiagramFlowMinimapGroup } from './Minimap';
+export { diagramFlowSvg, diagramFlowExportImage } from './exportImage';
+export type { DiagramFlowExportSnapshot, DiagramFlowExportFormat, DiagramFlowExportNode, DiagramFlowExportGroup, DiagramFlowExportEdge, DiagramFlowExportBadge } from './exportImage';
+export { applyDiagramFlowOperation, validateDiagramFlow, diagramFlowGroupMemberIds, DIAGRAM_FLOW_SHAPES, DIAGRAM_FLOW_FILLS, DIAGRAM_FLOW_CAPS } from './model';
+export { diagramFlowShapeOutlinePoint } from './shapes';
+export type { DiagramFlowShapeGeometry } from './shapes';
+export { DIAGRAM_FLOW_STATES, diagramFlowStateStyle, diagramFlowEdgeStateProps, DIAGRAM_FLOW_STATE_GLYPHS } from './states';
+export type { DiagramFlowState } from './states';
+export type { DiagramFlowBadge, DiagramFlowCap, DiagramFlowConnection, DiagramFlowConnectorStyle, DiagramFlowDirection, DiagramFlowFill, DiagramFlowGraph, DiagramFlowGroup, DiagramFlowNode, DiagramFlowOperation, DiagramFlowOutcome, DiagramFlowPanelProps, DiagramFlowPort, DiagramFlowPosition, DiagramFlowShape, DiagramFlowSide, DiagramFlowStatus } from './model';

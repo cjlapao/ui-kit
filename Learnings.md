@@ -2149,3 +2149,47 @@ the Panel inside as a plain block. Table's toolbar menus are the reference.
   sampling every node's `getBoundingClientRect` in a loop, on top of Playwright's
   actionability waits, sat past four minutes without printing: bound probes with
   `timeout 200` and trace the nodes you actually care about.
+
+## DiagramFlow's complex-scenario pass: keep the old DOM byte-identical by making every new pixel opt-in (2026-12-03)
+
+- S96 (K1–K6: shapes/fills, border ports, connector styles + caps, nested/collapsible
+  groups, states + badges, viewport/minimap/export) shipped against an unedited
+  99-test `DiagramFlow.test.tsx` whose snapshot must not move. Every one of the 66 new
+  tests lives in a sibling file (`DiagramFlow.shapes/ports/lines/groups/states/viewport.test.tsx`),
+  and every new element renders only when a graph *asks*: the cap layer draws
+  **explicit** caps only (`edge.sourceCap ?? 'none'`), derived arrow caps stay markers,
+  badges/state icons render behind a truthiness gate, the scroll listener attaches only
+  when `onViewportChange || minimap` exist. `TestNoRefUseMeansUnchanged` pins the whole
+  idea by diffing rendered HTML with and without a ref — `forwardRef` costs zero DOM.
+- Three jsdom traps cost real time and are worth remembering. (1) The harness's `TMPDIR`
+  is read-only, so every vitest run needs `TMPDIR=$PWD/node_modules/.tmp` or jsdom dies
+  with ENOENT. (2) `getComputedStyle().getPropertyValue('--custom')` is catastrophically
+  slow in jsdom — a rim-sync probe calling it per node hit the 5s timeout; gate custom-
+  property reads behind a cheap `querySelector(...)` truthiness check. (3) React emits
+  `markerStart`/`markerEnd` props as `marker-start`/`marker-end`; tests must read both
+  spellings or they "prove" markers are missing.
+- Undo round-trips need `toEqual` against the *original*, which means the operation must
+  restore the exact key set: `{...group, collapsed: false}` fails because `collapsed`
+  now exists where it didn't. The fix is a delete-on-default pattern —
+  `(({collapsed: _o, ...rest}) => rest)(group)` — not a conditional value.
+- Two rules that keep states honest rather than decorative: the `dimmed` cue is a fixed
+  `opacity: .65` (measured ≈7:1 against both themes' surfaces, safely above the 3:1
+  AA-large bar) and warning/error states add *glyphs in the DOM*, so forced-colours and
+  greyscale keep the cue — a CSS-only colour change could not. Both live in
+  `states.ts` with a `@media (forced-colors: active)` block in `diagram-flow.css`.
+- `exportImage` builds its SVG from the **model**, never from the live DOM. That single
+  choice makes "excludes the inspector and editing chrome" a structural guarantee
+  instead of a removal list, keeps the export deterministic, and makes it jsdom-testable
+  (SVG Blob text assertions; PNG needs a real canvas and is only smoke-covered).
+- Perf bound, measured rather than felt: 200 nodes + 199 edges render in ~2.1s and a
+  node click costs ~350ms in jsdom (≈4ms/node of re-render). Named bounds in
+  `TestHundredsOfNodesStayInteractive` are 3s/600ms with the measured numbers in the
+  failure messages — jsdom is the slow floor, not the shipping target.
+- Shapes must keep one geometry contract in two places: the outline path and the port
+  anchor. Bounding-box anchors made connectors visibly detach from hexagon slants, pill
+  caps and cylinder arcs — the fix is a single parameter source (`hexB`, `cylinderRy`,
+  `actorR`…) that both the `d`-builder and `diagramFlowShapeOutlinePoint` read, an
+  optional `shape` threaded through `ports.ts`, and `PathEndpoint.anchor` so the
+  orthogonal router starts on the outline while the box keeps driving obstacles. The
+  docstring claim "every outline passes through the side midpoints" is a *test*: the
+  actor head broke it until the head circle moved to (w/2, r).

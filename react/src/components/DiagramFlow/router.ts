@@ -343,6 +343,32 @@ export const routeLength = (points: { x: number; y: number }[]): number => {
   return total;
 };
 
+/** A point on a node's border with the outward unit normal of its side. */
+export interface DirectedPoint { x: number; y: number; dx: number; dy: number }
+
+/** Direct connection without lanes: one segment between two border points. */
+export const routeStraightLine = (from: DirectedPoint, to: DirectedPoint): Route => ({
+  points: [{ x: from.x, y: from.y }, { x: to.x, y: to.y }],
+  d: `M ${round(from.x)} ${round(from.y)} L ${round(to.x)} ${round(to.y)}`,
+});
+
+/** A single smooth cubic departure and arrival along each side's normal. */
+export const routeCurve = (from: DirectedPoint, to: DirectedPoint): Route => {
+  const dist = Math.hypot(to.x - from.x, to.y - from.y);
+  const reach = Math.min(140, Math.max(28, dist * 0.4));
+  const c1x = from.x + from.dx * reach, c1y = from.y + from.dy * reach;
+  const c2x = to.x + to.dx * reach, c2y = to.y + to.dy * reach;
+  const at = (t: number): { x: number; y: number } => {
+    const u = 1 - t;
+    const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    return { x: a * from.x + b * c1x + c * c2x + d * to.x, y: a * from.y + b * c1y + c * c2y + d * to.y };
+  };
+  return {
+    points: [{ x: from.x, y: from.y }, at(.25), at(.5), at(.75), { x: to.x, y: to.y }],
+    d: `M ${round(from.x)} ${round(from.y)} C ${round(c1x)} ${round(c1y)}, ${round(c2x)} ${round(c2y)}, ${round(to.x)} ${round(to.y)}`,
+  };
+};
+
 /** A port the node's outline detours around. */
 export interface OutlineBulge {
   side: PortSide;
@@ -491,6 +517,13 @@ export interface PathEndpoint {
    * fraction along the new side.
    */
   t: number;
+  /**
+   * When set, the drawn start/end point of the route, in world coordinates.
+   * Shaped nodes pass the point their port anchor resolves to on the outline;
+   * the box keeps driving obstacles, so a slanted hexagon edge still receives
+   * a connector that visibly touches the paint instead of floating at the box.
+   */
+  anchor?: { x: number; y: number };
   /**
    * The visual idiom, as a preference: these sides get a bonus, never a
    * straitjacket — a card in the way always outranks the idiom.
@@ -794,15 +827,24 @@ export const routeBetween = (
 
   for (const fromSide of from.sides ?? SIDES) {
     for (const toSide of to.sides ?? SIDES) {
-      const fromPort = port(from.box, fromSide, from.t);
-      const toPort = port(to.box, toSide, to.t);
+      const fromPort = from.anchor && (from.sides?.length ?? 1) > 0 && from.sides?.[0] === fromSide
+        ? { ...port(from.box, fromSide, from.t), x: from.anchor.x, y: from.anchor.y }
+        : port(from.box, fromSide, from.t);
+      const toPort = to.anchor && (to.sides?.length ?? 1) > 0 && to.sides?.[0] === toSide
+        ? { ...port(to.box, toSide, to.t), x: to.anchor.x, y: to.anchor.y }
+        : port(to.box, toSide, to.t);
       const fromTrim = retreat(fromPort, trim);
       const toTrim = retreat(toPort, trim);
       const pairDist = Math.hypot(toTrim.x - fromTrim.x, toTrim.y - fromTrim.y);
       const reach = Math.max(4, Math.min(stub, pairDist / 2));
-      const safeReach = (p: Port) => {
+      const safeReach = (p: Port, own: Box) => {
+        // Shaped ports may lie inside the bounding box. The stub must first
+        // reach its exterior; otherwise the first bend cuts across the node.
+        const escape = p.side === 'top' ? p.y - own.y : p.side === 'bottom' ? own.y + own.height - p.y : p.side === 'left' ? p.x - own.x : own.x + own.width - p.x;
+        const required = Math.max(0, escape) + 0.5;
         let available = reach;
         for (const b of [...obstacles, from.box, to.box]) {
+          if (sameBox(b, own)) continue;
           let distance = Infinity;
           if (p.dx && p.y > b.y && p.y < b.y + b.height)
             distance = p.dx > 0 ? b.x - p.x : p.x - b.x - b.width;
@@ -810,10 +852,17 @@ export const routeBetween = (
             distance = p.dy > 0 ? b.y - p.y : p.y - b.y - b.height;
           if (distance >= 0) available = Math.min(available, distance / 2);
         }
-        return Math.max(0.5, available);
+        if (available < required && required > 0.5) {
+          // A longer stub is safe if no other node is in its way.
+          const end = { x: p.x + p.dx * required, y: p.y + p.dy * required };
+          if (segmentsCrossBoxes([p, end], obstacles.filter(b => !sameBox(b, own)))) return null;
+          return required;
+        }
+        return Math.max(required, available);
       };
-      const fromReach = safeReach(fromTrim),
-        toReach = safeReach(toTrim);
+      const fromReach = safeReach(fromTrim, from.box),
+        toReach = safeReach(toTrim, to.box);
+      if (fromReach === null || toReach === null) continue;
       const fromStub = {
         x: fromTrim.x + fromPort.dx * fromReach,
         y: fromTrim.y + fromPort.dy * fromReach,

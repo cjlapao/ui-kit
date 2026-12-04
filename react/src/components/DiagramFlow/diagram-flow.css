@@ -8,3 +8,27 @@
 .cj-diagram-flow .cj-network-graph__inspector { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .cj-diagram-flow .cj-inspector-dock__content { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
 .cj-diagram-flow input, .cj-diagram-flow textarea, .cj-diagram-flow select, .cj-diagram-flow [contenteditable]:not([contenteditable="false"]) { -webkit-user-select:text; user-select:text; }
+
+/* Shaped nodes use their SVG for surface and state; the Panel hosts content
+   and interaction only. Its rectangular rim must never cover the outline. */
+.cj-diagram-flow { --diagram-shape-base: var(--color-white, #fff); }
+.dark .cj-diagram-flow { --diagram-shape-base: var(--color-neutral-900, #171717); }
+.cj-diagram-flow [data-diagram-node][data-diagram-shaped] {
+  background: transparent !important;
+  border-color: transparent !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+.cj-diagram-flow [data-diagram-shape]:has(+ [data-diagram-node]:focus-visible) [data-diagram-shape-outline] {
+  stroke: var(--color-blue-500, #3b82f6);
+  stroke-width: 3px;
+}
+
+/* State cues must survive forced-colors and high-contrast modes: the outline,
+   the dim and the badge colours are state semantics, not decoration, so those
+   elements keep their authored colours. The warning and error icons and badge
+   labels are DOM content and never depend on colour alone. */
+@media (forced-colors: active) {
+  .cj-diagram-flow [data-diagram-state] { forced-color-adjust: none; }
+  .cj-diagram-flow [data-diagram-badge] { forced-color-adjust: none; }
+}

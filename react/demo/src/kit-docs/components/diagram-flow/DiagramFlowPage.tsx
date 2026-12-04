@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DiagramFlow, type DiagramFlowGraph, type DiagramFlowPanelProps, type DiagramFlowProps, type DiagramFlowGridProps, type DiagramFlowFollowMode, type DiagramFlowConnectorStyle, type DiagramFlowDirection, type SurfaceTone, type SurfaceVariant, type SurfaceCorner, type GlassOpacity, type GlassVibrancy } from '@cjlapao/ui-kit';
+import { DIAGRAM_FLOW_FILLS, DIAGRAM_FLOW_SHAPES, DiagramFlow, type DiagramFlowFill, type DiagramFlowGraph, type DiagramFlowPanelProps, type DiagramFlowProps, type DiagramFlowGridProps, type DiagramFlowFollowMode, type DiagramFlowConnectorStyle, type DiagramFlowDirection, type DiagramFlowShape, type SurfaceTone, type SurfaceVariant, type SurfaceCorner, type GlassOpacity, type GlassVibrancy } from '@cjlapao/ui-kit';
 import { PageHeader } from '../../shared/PageHeader';
 import { PlaygroundPanel, SelectControl, ToggleRow } from '../../shared/PlaygroundPanel';
 import { SurfaceToneControl } from '../../shared/SurfaceToneControl';
@@ -12,6 +12,18 @@ import Basics from './examples/Basics';
 import basicsCode from './examples/Basics.tsx?raw';
 import CustomBody from './examples/CustomBody';
 import customBodyCode from './examples/CustomBody.tsx?raw';
+import Shapes from './examples/Shapes';
+import shapesCode from './examples/Shapes.tsx?raw';
+import Ports from './examples/Ports';
+import portsCode from './examples/Ports.tsx?raw';
+import Lines from './examples/Lines';
+import linesCode from './examples/Lines.tsx?raw';
+import NestedGroups from './examples/NestedGroups';
+import nestedGroupsCode from './examples/NestedGroups.tsx?raw';
+import States from './examples/States';
+import statesCode from './examples/States.tsx?raw';
+import Viewport from './examples/Viewport';
+import viewportCode from './examples/Viewport.tsx?raw';
 
 const initial: DiagramFlowGraph = {
   nodes: [
@@ -101,7 +113,7 @@ export default function DiagramFlowPage() {
       </> },
       { id: 'nodes', title: 'Nodes and editing', controls: <>
         <SelectControl label="Node variant" value={panel.variant ?? 'outlined'} options={surfaceVariantOptions} onChange={value => setPanel(current => ({ ...current, variant: value as DiagramFlowPanelProps['variant'] }))} />
-        <SurfaceToneControl label="Node tone" value={panel.tone ?? 'none'} onChange={value => setPanel(current => ({ ...current, tone: value }))} />
+        <SurfaceToneControl label="Node tone" value={panel.tone ?? 'none'} onChange={value => { setPanel(current => ({ ...current, tone: value })); setGraph(current => ({ ...current, nodes: current.nodes.map(node => { const next = { ...node }; delete next.tone; if (next.panelProps?.tone !== undefined) { next.panelProps = { ...next.panelProps }; delete next.panelProps.tone; } return next; }) })); }} />
         <SelectControl label="Node padding" value={panel.padding ?? 'sm'} options={['none', 'xs', 'sm', 'md', 'lg', 'xl'].map(value => ({ label: value, value }))} onChange={value => setPanel(current => ({ ...current, padding: value as DiagramFlowPanelProps['padding'] }))} />
         <SelectControl label="Connector style" value={connectorStyle} options={[{ label: 'Bulb', value: 'bulb' }, { label: 'Arrow', value: 'arrow' }, { label: 'Arrow and bulb', value: 'arrowbulb' }]} onChange={value => setConnectorStyle(value as DiagramFlowConnectorStyle)} />
         <SelectControl label="Connector direction" value={connectorDirection} options={[{ label: 'Source to target', value: 'right' }, { label: 'Target to source', value: 'left' }, { label: 'Both', value: 'both' }]} onChange={value => setConnectorDirection(value as DiagramFlowDirection)} />
@@ -118,6 +130,11 @@ export default function DiagramFlowPage() {
         <ToggleRow label="Read only" checked={readOnly} onChange={setReadOnly} />
         <ToggleRow label="Auto-create nodes" checked={autoCreate} onChange={setAutoCreate} />
         <ToggleRow label="Animate connections" checked={animated} onChange={setAnimated} />
+      </> },
+      { id: 'shapes', title: 'Shapes and fills', controls: <>
+        <SelectControl label="Node shape" value={graph.nodes[0]?.shape ?? 'card'} options={DIAGRAM_FLOW_SHAPES.map(value => ({ label: value, value }))} onChange={value => setGraph(current => ({ ...current, nodes: current.nodes.map(node => { const next = { ...node }; if (value === 'card') delete next.shape; else next.shape = value as DiagramFlowShape; return next; }) }))} />
+        <SelectControl label="Node fill" value={graph.nodes[0]?.fill ?? 'solid'} options={DIAGRAM_FLOW_FILLS.map(value => ({ label: value, value }))} onChange={value => setGraph(current => ({ ...current, nodes: current.nodes.map(node => { const next = { ...node }; if (value === 'solid') delete next.fill; else next.fill = value as DiagramFlowFill; return next; }) }))} />
+        <p className="text-xs text-neutral-500">Shape and fill are per-node data; the playground applies them to every node so you can see any outline at any size. A card with a solid fill renders exactly as before.</p>
       </> },
       { id: 'groups', title: 'Groups', controls: <>
         <p className="text-xs text-neutral-500">Turn off Read only, then select the Verification loop title in the diagram. Change its title, color, position and members in the inspector, or drag its title to move the group.</p>
@@ -136,6 +153,12 @@ export default function DiagramFlowPage() {
     <section className="flex flex-col gap-5"><h2 className="text-xs font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">Examples</h2>
       <ExampleCard title="Controlled editing" description="The application owns the graph. Enable editing to add a connected node by dropping a connector in empty space." code={basicsCode} filename="Basics.tsx"><Basics /></ExampleCard>
       <ExampleCard title="Custom node content" description="Append application content and interactive controls inside a node. Give the node enough height for its custom body." code={customBodyCode} filename="CustomBody.tsx"><CustomBody /></ExampleCard>
+      <ExampleCard title="Node shapes and fills" description="Draw nodes as hexagons, cylinders, queues, clouds, actors and pills with solid, outline or hatched fills. Shapes are data: the kit draws them, the application decides what each means. Every outline still crosses each side's midpoint, so connections attach unchanged." code={shapesCode} filename="Shapes.tsx"><Shapes /></ExampleCard>
+      <ExampleCard title="Ports on the border" description="Nodes declare named ports on their sides; connections attach to a port by id. Ports without an offset auto-spread along their side, chips are focusable with an accessible name, and onPortClick reports activations. A connection naming an unknown port still draws to the node and validateDiagramFlow reports it." code={portsCode} filename="Ports.tsx"><Ports /></ExampleCard>
+      <ExampleCard title="Connector styles" description="Solid, dashed or dotted lines at three weights; orthogonal, curved or straight routes; independent end caps (none, arrow, open-arrow, bulb, diamond); and a count badge for bundled dependencies. Dashed means inferred, red dotted with diamonds means deprecated — the styles stay distinguishable in greyscale, and the hit area never shrinks below 12px." code={linesCode} filename="Lines.tsx"><Lines /></ExampleCard>
+      <ExampleCard title="Nested, collapsible and banded groups" description="Groups nest to any depth — a parent's region contains its children and moving a parent moves its descendants. Collapse a group to one card showing its member count: edges onto its members re-attach to the card and bundle with a count badge. A band group spans the canvas width behind its members with the title at the left edge, and never captures their pointer events. A cyclic or missing parentId is reported by validateDiagramFlow and drawn as a root." code={nestedGroupsCode} filename="NestedGroups.tsx"><NestedGroups /></ExampleCard>
+      <ExampleCard title="States and badges" description="Nodes and connections take a state: highlighted adds an outline (a shape cue, not only a hue), dimmed fades the element while large text stays above WCAG AA, and warning/error add an icon that survives greyscale and forced-colours modes. Badges on a node’s corner carry provenance like computed, agent or legacy. States compose with tone, status and active — this is the PR overlay vocabulary: outline what the change touches and fade the rest." code={statesCode} filename="States.tsx"><States /></ExampleCard>
+      <ExampleCard title="Viewport, minimap and export" description="The application reads the viewport (onViewportChange reports pan and zoom) and drives it through the ref: fitTo frames a set of nodes, focus centres one, setViewport jumps, and both animate unless reduced motion is requested. The minimap shows group regions, node dots (a dimmed node stays faded) and the viewport rectangle; click it to jump. exportImage serialises groups, badges and styled edges to SVG or PNG — never the inspector or editing chrome." code={viewportCode} filename="Viewport.tsx"><Viewport /></ExampleCard>
     </section>
     <PropsTable props={[
       { name: 'graph / onChange', type: 'DiagramFlowGraph / (graph, operation) => void', description: 'Controlled nodes and connections. Each edit emits a validated graph and an atomic operation; the application persists the result.' },
@@ -156,10 +179,13 @@ export default function DiagramFlowPage() {
       { name: 'activeNodeIds / node.active / node.status', type: 'readonly string[] / boolean / DiagramFlowStatus', description: 'Mark active work independently of selection. activeNodeIds overrides node.active and status=running; an empty array clears all activity.' },
       { name: 'followMode / defaultFollowMode / onFollowModeChange', type: '"off" | "following" | "paused" / callback', default: 'off', description: 'Follow centers active nodes without selecting them. Manual pan, keyboard navigation, fit and zoom pause following; use the toolbar to resume. Multiple active nodes are centered as a group.' },
       { name: 'fitOnLoad', type: 'boolean', default: 'false', description: 'Fit the diagram once after nodes and viewport dimensions are available. When following is enabled, the fitted view centers on active work.' },
+      { name: 'onViewportChange', type: '(viewport: { x: number; y: number; zoom: number }) => void', description: 'Called whenever the canvas is panned or the zoom changes, with the viewport in world pixels. Without it (and without minimap) no scroll listener attaches at all.' },
+      { name: 'minimap', type: 'boolean', default: 'false', description: 'A corner overview: group regions wash behind node dots, dimmed nodes stay faded, and the viewport rectangle shows where the picture is. Clicking it centres the canvas there.' },
       { name: 'renderNodeBody', type: '(node: DiagramFlowNode) => ReactNode', description: 'Append custom content to a node. Return undefined to use node.body; return null to suppress it. Interactive descendants receive their own events. Reserve space with node.height.' },
       { name: 'nodePanelProps / node.panelProps / node.tone', type: 'DiagramFlowPanelProps / DiagramFlowPanelProps / TrueColor', description: 'Set shared node Panel options and override them per node. DiagramFlow owns interaction and positioning handlers.' },
       { name: 'readOnly / autoCreate', type: 'boolean / boolean', default: 'true / true', description: 'Read-only disables editing. With editing enabled, auto-create adds one node and connection when a connector is dropped in clear space.' },
       { name: 'onNodeClick / onConnectionClick / onNodeCreate / onConnect / onReconnect', type: 'callbacks', description: 'Report node and connection selection, node creation, new connections and endpoint changes. Changes also flow through onChange.' },
+      { name: 'onPortClick', type: '(nodeId: string, portId: string) => void', description: 'Reports activation of a declared port chip (click or keyboard) without selecting the node.' },
       { name: 'onNodeEdit / onConnectionEdit', type: 'callbacks', description: 'Request an application-owned editor on double-click.' },
       { name: 'height / fullHeight / fullWidth / gridSize', type: 'number / boolean / boolean / number', default: '560 / false / Panel default / 20', description: 'Viewport height and snap spacing. fullHeight overrides height and fills a parent with a defined height. fullWidth is inherited from Panel.' },
       { name: 'size / progressType / itemProgress / maxVisibleItems', type: 'ControlSize / ConnectionFlowProgressType / ConnectionFlowItemProgress / number', default: 'md / bar / bar / 2', description: 'Configure node content, progress and item rows. Nodes can override their own progress settings.' },
@@ -169,6 +195,11 @@ export default function DiagramFlowPage() {
     <PropsTable title="Group API" props={[
       { name: 'id / title / nodeIds', type: 'string / string / string[]', description: 'Unique group ID, visible title and existing member node IDs. Empty groups are retained but not displayed. Nodes can belong to multiple groups.' },
       { name: 'tone / data', type: 'TrueColor / unknown', default: 'violet / —', description: 'Optional region tint and application-owned data. Bounds follow member positions and sizes automatically.' },
+      { name: 'parentId', type: 'string', description: 'Nest the group inside another. A missing parent or a cycle is reported by validateDiagramFlow and drawn as a root; moving a parent moves every descendant group’s members.' },
+      { name: 'collapsed', type: 'boolean', description: 'Draw the group as one card with its member count; edges onto hidden members re-attach to the card and bundle with count. Click the card, or apply the toggle-group operation, to expand again.' },
+      { name: 'kind', type: '"region" | "band"', default: 'region', description: 'A band spans the canvas width behind its members with the title at the left edge; the region stays pointer-transparent so members stay clickable.' },
+      { name: 'badge / subtitle', type: 'string', description: 'A small pill at the box’s top-right and a muted line under the title.' },
+      { name: 'fill', type: '"solid" | "outline" | "hatched"', description: 'Box paint beyond the default translucent tint: solid tint, border-only outline, or diagonal hatch stripes.' },
     ]} />
     <section className="flex flex-col gap-3 text-sm leading-6 text-neutral-600 dark:text-neutral-400">
       <h3 className="text-base font-semibold text-neutral-800 dark:text-neutral-200">Using groups</h3>
@@ -187,7 +218,7 @@ export default function DiagramFlowPage() {
 
 <DiagramFlow graph={graph} onChange={setGraph} readOnly={false} />`} />
       <p>Set <C>readOnly={'{false}'}</C> to edit: select the group title to change its title, tone, coordinates or members, and drag the title or use arrow keys to move all members together. Removing a group leaves its nodes and connections in place. The inspector keeps at least one member so the group remains visible; an application can still supply an empty group.</p>
-      <p>Each change calls <C>onChange</C> with the updated graph and an operation such as <C>update-group</C>, <C>move-group</C> or <C>remove-group</C>. Persist the graph in your application. Undo and redo restore group changes along with other diagram edits.</p>
+      <p>Each change calls <C>onChange</C> with the updated graph and an operation such as <C>update-group</C>, <C>move-group</C>, <C>toggle-group</C> or <C>remove-group</C>. Persist the graph in your application. Undo and redo restore group changes along with other diagram edits.</p>
     </section>
     <PropsTable title="Node API" props={[
       { name: 'id / title', type: 'string', description: 'Stable unique node ID and visible title. Titles also label the node for assistive technology.' },
@@ -196,6 +227,11 @@ export default function DiagramFlowPage() {
       { name: 'imgIcon / emoji', type: 'string', description: 'Base64 image reference (data URI) or emoji drawn in the node glyph slot. One glyph always wins: imgIcon first, then emoji, then icon; each is constrained to the same glyph-sized box.' },
       { name: 'body', type: 'ReactNode', description: 'Optional application content appended below standard content. It can contain interactive controls. JSX is not JSON-serializable; use renderNodeBody with node.data for persisted graphs.' },
       { name: 'tone / panelProps / active', type: 'TrueColor / DiagramFlowPanelProps / boolean', description: 'Individual node tone and Panel options override shared nodePanelProps. active describes application state.' },
+      { name: 'shape', type: '"card" | "hexagon" | "cylinder" | "queue" | "cloud" | "actor" | "pill"', default: 'card', description: 'Draw an architecture shape at the node’s full width and height. Selection, pointer hit testing and connection anchors follow its outline. Automatically sized nodes allow room for the shape’s content insets; explicit dimensions remain under application control.' },
+      { name: 'fill', type: '"solid" | "outline" | "hatched"', default: 'solid', description: 'Paint the shape with an opaque, tone-tinted surface, an outline only, or diagonal hatching. Solid surfaces follow the node tone and variant; borderColor can override the outline.' },
+      { name: 'ports', type: 'DiagramFlowPort[]', description: 'Named attachment points drawn as focusable chips on the border: { id, side, offset?, label?, kind?, tone?, data? }. Ports without an offset auto-spread evenly along their side and never overlap; the chip’s accessible name comes from label. Connections attach with fromPort/toPort.' },
+      { name: 'state', type: '"default" | "dimmed" | "highlighted" | "warning" | "error"', default: 'default', description: 'Overlay that composes with tone, shape and status. dimmed fades the node but keeps large text above WCAG AA; highlighted adds an outline, not only a hue; warning/error add an icon. The cues are DOM (attributes and glyphs), so they survive forced-colours mode.' },
+      { name: 'badges', type: '{ label: string; tone?: TrueColor; icon?: string; title?: string }[]', description: 'Small pills at the node’s top-right — provenance like computed, agent, person, or legacy. Each pill’s accessible name is title, falling back to label; the icon is decorative. Empty labels are rejected by validateDiagramFlow.' },
       { name: 'status / progress / progressType', type: 'DiagramFlowStatus / number / ConnectionFlowProgressType', description: 'Application-provided state and progress from 0 to 1, displayed as a bar or spinner.' },
       { name: 'items / itemProgress / maxItems', type: 'ConnectionFlowNodeItem[] / ConnectionFlowItemProgress / number', description: 'Optional substeps and their progress display. maxItems controls how many rows appear before expansion.' },
       { name: 'dotStepper', type: 'DotStepperProps', description: 'Optional per-node stepper. It fills the node width by default; set fullWidth to false for compact layout. The application owns its steps, active index and selection callback.' },
@@ -207,6 +243,12 @@ export default function DiagramFlowPage() {
       { name: 'color / labelBackgroundColor', type: 'TrueColor / TrueColor', description: 'Override a connection color independently of its outcome and set a solid label background. The label text uses contrasting black or white for readability in both themes.' },
       { name: 'outcome / connectorStyle / direction', type: 'DiagramFlowOutcome / DiagramFlowConnectorStyle / DiagramFlowDirection', description: 'Path outcome (unknown, success, failure or loop), optional terminal style and flow direction. Loops default to violet. Selected connections expose direction and style controls in edit mode.' },
       { name: 'fromSide / toSide', type: 'DiagramFlowSide', description: 'Optional attachment sides. The router allocates available ports and routes around nodes.' },
+      { name: 'fromPort / toPort', type: 'string', description: 'Attach the connection to a named port on the source/target node; the route starts and ends at that port’s point. An unknown id falls back to the node and is reported by validateDiagramFlow.' },
+      { name: 'lineStyle / weight', type: '"solid" | "dashed" | "dotted" / "thin" | "normal" | "thick"', default: 'solid (dashed for failure/loop) / normal', description: 'Dash pattern and width (1.25 / 2 / 3.5 px). Dotted draws round-capped 2px dots. An explicit lineStyle wins over the outcome default; the hit area stays ≥12px at any weight. Dots animate along dashed and dotted lines unchanged.' },
+      { name: 'route', type: '"orthogonal" | "curved" | "straight"', default: 'orthogonal', description: 'Lane-aware orthogonal routing (today), a single smooth cubic that leaves and arrives along each side’s normal, or a straight segment. Curved and straight edges do not charge lanes to other routes.' },
+      { name: 'sourceCap / targetCap', type: '"none" | "arrow" | "open-arrow" | "bulb" | "diamond"', description: 'Independent end caps. When set they win over connectorStyle/direction for that end; geometry is shape (greyscale-distinguishable), colour follows the connector. "arrow" reuses the shared marker; "bulb" keeps the border notch.' },
+      { name: 'count', type: 'number', description: 'Bundle count; when greater than 1 a small badge at the line’s midpoint shows it.' },
+      { name: 'state', type: '"default" | "dimmed" | "highlighted" | "warning" | "error"', default: 'default', description: 'Overlay that composes with outcome and line style. dimmed lowers the stroke opacity; highlighted adds a soft halo under the line; warning/error place an icon at the line’s midpoint, offset from the count badge.' },
       { name: 'label / conditionLabel / condition / satisfied', type: 'string / string / unknown / boolean', description: 'Labels use up to two lines with ellipsis, stay connected to their path and retain the full text for assistive technology. Conditions and join state remain application-owned.' },
       { name: 'animated / data', type: 'boolean / unknown', description: 'Opt into travelling dots and attach application-owned data.' },
     ]} />

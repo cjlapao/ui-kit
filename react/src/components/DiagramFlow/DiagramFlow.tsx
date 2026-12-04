@@ -1,6 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
-import { routeBetween, routePolyline, routeCrossings, type Box, type PortSide } from './router';
+import { Fragment, useEffect, forwardRef, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, Ref } from 'react';
+import { PORT_NORMALS, routeBetween, routeCrossings, routeCurve, routePolyline, routeStraightLine,
+  type Box, type PortSide } from './router';
 import Panel, { SkeletonBar, type PanelProps } from '../Panel';
 import Button, { type ButtonVariant, type ButtonWeight } from '../Button';
 import { InspectorResizeHandle, useInspectorResize, type InspectorSizingProps } from '../internal/InspectorResize';
@@ -19,8 +20,15 @@ import { DEFAULT_SURFACE_PADDING, TRUE_COLORS, getSurfaceHoverTokens, type Contr
 import { useKitT } from '../../i18n';
 import { getTrueColorHex } from '../../theme/themeColors';
 import { contrastRatio } from '../../utils/colorMath';
-import { DIAGRAM_SIDES, alignedDiagramPorts, freeDiagramPort, nearestDiagramSide, type DiagramPort } from './ports';
-import { applyDiagramFlowOperation, validateDiagramFlow, type DiagramFlowConnection, type DiagramFlowConnectorStyle, type DiagramFlowDirection, type DiagramFlowGraph, type DiagramFlowNode, type DiagramFlowOperation, type DiagramFlowOutcome, type DiagramFlowPanelProps } from './model';
+import { DIAGRAM_SIDES, alignedDiagramPorts, diagramFlowPortPoints, freeDiagramPort, nearestDiagramSide, type DiagramPort } from './ports';
+import { DiagramFlowPortsLayer, type DiagramFlowPortChip } from './PortsLayer';
+import { DiagramFlowCapLayer, diagramFlowCapAngle } from './caps';
+import { DiagramFlowGroupsLayer } from './groupsLayer';
+import { DIAGRAM_FLOW_STATE_GLYPHS, diagramFlowStateStyle, diagramFlowEdgeStateProps } from './states';
+import { DiagramFlowMinimap } from './Minimap';
+import { diagramFlowExportImage, type DiagramFlowExportSnapshot } from './exportImage';
+import { DiagramFlowShapeLayer, diagramFlowNodeDecoration, diagramFlowShapeGeometry } from './shapes';
+import { applyDiagramFlowOperation, diagramFlowGroupMemberIds, validateDiagramFlow, type DiagramFlowCap, type DiagramFlowConnection, type DiagramFlowConnectorStyle, type DiagramFlowDirection, type DiagramFlowGraph, type DiagramFlowGroup, type DiagramFlowNode, type DiagramFlowOperation, type DiagramFlowOutcome, type DiagramFlowPanelProps, type DiagramFlowShape } from './model';
 
 export type DiagramFlowFollowMode = 'off' | 'following' | 'paused';
 
@@ -53,6 +61,8 @@ export interface DiagramFlowProps extends InspectorSizingProps, Omit<PanelProps,
   renderNodeBody?: (node: DiagramFlowNode) => ReactNode;
   /** Called when a node is clicked, including when it is a connection target. */
   onNodeClick?: (node: DiagramFlowNode) => void;
+  /** Called when a node's declared port chip is clicked or activated. */
+  onPortClick?: (nodeId: string, portId: string) => void;
   /** Called when a connection is selected by click or keyboard. */
   onConnectionClick?: (connection: DiagramFlowConnection) => void;
   /** Reports a successful connection request after onChange. */
@@ -97,6 +107,10 @@ export interface DiagramFlowProps extends InspectorSizingProps, Omit<PanelProps,
   activeNodeIds?: readonly string[];
   /** Fit the diagram once when it first has a measurable viewport. @default false */
   fitOnLoad?: boolean;
+  /** Reports the viewport whenever the canvas is panned or the zoom changes. @since 0.2.78 */
+  onViewportChange?: (viewport: DiagramFlowViewport) => void;
+  /** Draw the corner overview: group regions, node dots (a dimmed node stays faded) and the viewport rectangle; clicking it centres the canvas there. @default false */
+  minimap?: boolean;
   /** Control or initialize following of active nodes. @default 'off' */
   followMode?: DiagramFlowFollowMode;
   defaultFollowMode?: DiagramFlowFollowMode;
@@ -206,7 +220,45 @@ function captionColors(tone: TrueColor | undefined) {
   const text = contrastRatio('#000000', background) >= contrastRatio('#ffffff', background) ? '#000000' : '#ffffff';
   return { background, text };
 }
+/** Node id prefix for a collapsed group's single-node card. */
+const COLLAPSED_PREFIX = 'collapsed:';
+/** Line look for one connection: caps win over connectorStyle/direction; explicit lineStyle wins over the outcome default dash; weight scales the stroke while the hit path stays 12px. */
+function edgeLineStyle(edge: DiagramFlowConnection, connectorStyle: DiagramFlowConnectorStyle, connectorDirection: DiagramFlowDirection) {
+  const shapes = terminalShapes(edge.connectorStyle ?? connectorStyle, edge.direction ?? connectorDirection);
+  const sourceCap: DiagramFlowCap = edge.sourceCap ?? (shapes.sourceBulb ? 'bulb' : shapes.sourceArrow ? 'arrow' : 'none');
+  const targetCap: DiagramFlowCap = edge.targetCap ?? (shapes.targetBulb ? 'bulb' : shapes.targetArrow ? 'arrow' : 'none');
+  const dash = edge.lineStyle === 'dashed' ? '6 4' : edge.lineStyle === 'dotted' ? '2 4' : edge.lineStyle === 'solid' ? undefined : (edge.outcome === 'failure' || edge.outcome === 'loop' ? '6 4' : undefined);
+  const weight = edge.weight ?? 'normal';
+  const width = weight === 'thin' ? 1.25 : weight === 'thick' ? 3.5 : 2;
+  return { sourceCap, targetCap, dash, weight, width };
+}
+/** Midpoint of a route's waypoint chain, for count badges. */
+function polylineMid(points: { x: number; y: number }[]): { x: number; y: number } {
+  if (points.length === 0) return { x: 0, y: 0 };
+  const half = routeLength(points) / 2;
+  let travelled = 0;
+  for (let i = 1; i < points.length; i++) {
+    const segment = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    if (travelled + segment >= half) { const k = segment === 0 ? 0 : (half - travelled) / segment; return { x: points[i - 1].x + (points[i].x - points[i - 1].x) * k, y: points[i - 1].y + (points[i].y - points[i - 1].y) * k }; }
+    travelled += segment;
+  }
+  return points[points.length - 1];
+}
 const ENDPOINT_KEYS = { source: 'kit.diagramFlow.source', target: 'kit.diagramFlow.target' } as const;
+
+/** The visible window of the canvas in world pixels and the applied zoom. */
+export interface DiagramFlowViewport { x: number; y: number; zoom: number }
+/** Imperative viewport control; every method is safe before the first paint (it no-ops without a viewport). */
+export interface DiagramFlowHandle {
+  /** Frame the given nodes (and only those), leaving `padding` pixels on each side. Animates unless the user asked for reduced motion. */
+  fitTo(nodeIds: string[], opts?: { padding?: number }): void;
+  /** Centre one node, keeping the zoom. Animates unless reduced motion is requested. */
+  focus(nodeId: string): void;
+  /** Jump to an exact viewport. */
+  setViewport(viewport: DiagramFlowViewport): void;
+  /** Serialise the diagram — groups, nodes with badges, styled edges — never the inspector or editing chrome. */
+  exportImage(format: 'png' | 'svg'): Promise<Blob>;
+}
 
 
 function FlowDot({ edge, route, group, speed, interval, direction }: { edge: DiagramFlowConnection; route: { d: string; points: { x: number; y: number }[] }; group: { edge: DiagramFlowConnection; route: { points: { x: number; y: number }[] } }[]; speed: number; interval: number; direction: 'left' | 'right' }) {
@@ -220,7 +272,7 @@ function FlowDot({ edge, route, group, speed, interval, direction }: { edge: Dia
 type ConnectionGesture = { kind: 'create'; sourceId: string; outcome: DiagramFlowOutcome; side?: PortSide } | { kind: 'reconnect'; edgeId: string; endpoint: 'source' | 'target' };
 type PointerConnection = { gesture: ConnectionGesture; pointerId: number; x: number; y: number; startX: number; startY: number };
 
-export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNodeBody, onNodeClick, onConnectionClick, onConnect, onReconnect, onNodeCreate, activeNodeIds, fitOnLoad = false, followMode, defaultFollowMode = 'off', onFollowModeChange, inspector = false, inspectorTitle, autoRevealSelected = true, autoCenterSelected = false, autoFitOnInspector = false, inspectorWidth = 280, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth = 320, inspectorStackBelow, inspectorVariant = 'auto', inspectorTone = 'auto', inspectorPadding = 'auto', inspectorButtonVariant = 'solid', inspectorButtonTone = 'slate', inspectorButtonWeight, renderInspectorBody, renderInspectorActions, renderInspectorHeaderExtra, renderConnectionInspectorBody, renderConnectionInspectorActions, height = 560, fullHeight = false, loading = false, gridSize = 20, grid = true, gridTone = 'auto', connectorStyle = 'bulb', connectorDirection = 'right', readOnly = true, autoCreate = true, nodePanelProps, animated = true, dotSpeed = 120, dotInterval = 700, size = 'md', progressType = 'bar', itemProgress = 'bar', maxVisibleItems = 2, className, style, variant = 'outlined', tone = 'none', padding = 'none', ...surfaceProps }: DiagramFlowProps) {
+function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNodeBody, onNodeClick, onPortClick, onConnectionClick, onConnect, onReconnect, onNodeCreate, activeNodeIds, fitOnLoad = false, onViewportChange, minimap = false, followMode, defaultFollowMode = 'off', onFollowModeChange, inspector = false, inspectorTitle, autoRevealSelected = true, autoCenterSelected = false, autoFitOnInspector = false, inspectorWidth = 280, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth = 320, inspectorStackBelow, inspectorVariant = 'auto', inspectorTone = 'auto', inspectorPadding = 'auto', inspectorButtonVariant = 'solid', inspectorButtonTone = 'slate', inspectorButtonWeight, renderInspectorBody, renderInspectorActions, renderInspectorHeaderExtra, renderConnectionInspectorBody, renderConnectionInspectorActions, height = 560, fullHeight = false, loading = false, gridSize = 20, grid = true, gridTone = 'auto', connectorStyle = 'bulb', connectorDirection = 'right', readOnly = true, autoCreate = true, nodePanelProps, animated = true, dotSpeed = 120, dotInterval = 700, size = 'md', progressType = 'bar', itemProgress = 'bar', maxVisibleItems = 2, className, style, variant = 'outlined', tone = 'none', padding = 'none', ...surfaceProps }: DiagramFlowProps, ref: Ref<DiagramFlowHandle>) {
   const t = useKitT();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const root = useRef<HTMLElement>(null);
@@ -285,6 +337,10 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+  const [viewState, setViewState] = useState({ left: 0, top: 0 });
+  const viewportAnimation = useRef<number | null>(null);
+  const onViewportChangeRef = useRef(onViewportChange);
+  onViewportChangeRef.current = onViewportChange;
   const pendingZoomScroll = useRef<{ left: number; top: number } | null>(null);
   const pan = useRef<{ pointerId: number; x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
   const suppressPanClick = useRef(false);
@@ -349,7 +405,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
         const styles = getComputedStyle(node);
         const outlined = styles.outlineStyle !== 'none' && parseFloat(styles.outlineWidth) > 0;
         const working = node.hasAttribute('data-diagram-active');
-        paint = { width: outlined ? parseFloat(styles.outlineWidth) : working ? 2 : parseFloat(styles.borderTopWidth) || 1, color: outlined ? styles.outlineColor : working ? (styles.getPropertyValue('--color-blue-500').trim() || '#3b82f6') : styles.borderTopColor };
+        const shapeStroke = node.hasAttribute('data-diagram-shaped') ? styles.getPropertyValue('--diagram-shape-stroke').trim() : ''; paint = { width: outlined ? parseFloat(styles.outlineWidth) : working ? 2 : parseFloat(styles.borderTopWidth) || 1, color: shapeStroke || (outlined ? styles.outlineColor : working ? (styles.getPropertyValue('--color-blue-500').trim() || '#3b82f6') : styles.borderTopColor) };
         paints.set(node, paint);
       }
       if (rim.style.stroke !== paint.color) rim.style.stroke = paint.color;
@@ -436,6 +492,20 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     view.addEventListener('wheel', wheel, { passive: false });
     return () => view.removeEventListener('wheel', wheel);
   }, [locked, follow, followMode, onFollowModeChange]);
+  // The viewport is reported only when someone listens; without the prop or the minimap nothing attaches.
+  useEffect(() => {
+    if (!onViewportChange && !minimap) return;
+    const view = viewport.current;
+    if (!view) return;
+    const report = () => {
+      setViewState(state => state.left === view.scrollLeft && state.top === view.scrollTop ? state : { left: view.scrollLeft, top: view.scrollTop });
+      onViewportChangeRef.current?.({ x: view.scrollLeft, y: view.scrollTop, zoom: zoomRef.current });
+    };
+    view.addEventListener('scroll', report, { passive: true });
+    return () => view.removeEventListener('scroll', report);
+  }, [onViewportChange, minimap]);
+  useEffect(() => { onViewportChangeRef.current?.({ x: viewport.current?.scrollLeft ?? 0, y: viewport.current?.scrollTop ?? 0, zoom }); }, [zoom, onViewportChange]);
+  useEffect(() => () => { if (viewportAnimation.current !== null) cancelAnimationFrame(viewportAnimation.current); }, []);
   useEffect(() => {
     const view = viewport.current;
     if (!view || locked) return;
@@ -454,10 +524,46 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
   }, [locked]);
   const errors = useMemo(() => validateDiagramFlow(graph), [graph]);
   const layoutOptions = useMemo(() => ({ ...DEFAULT_LAYOUT_OPTIONS, metrics: NODE_METRICS[size], itemProgress, maxVisibleItems }), [size, itemProgress, maxVisibleItems]);
+  // Collapsed groups hide their member nodes and re-attach their edges onto a
+  // single card. The walk tolerates cycles: a cyclic or missing parent is a
+  // validation problem, drawn as a root, never an infinite loop here.
+  const collapse = useMemo(() => {
+    const groups = graph.groups ?? [];
+    if (!groups.some(group => group.collapsed)) return null;
+    const validParent = (group: DiagramFlowGroup) => group.parentId !== undefined && groups.some(item => item.id === group.parentId);
+    const collapsedIds = new Set(groups.filter(group => group.collapsed).map(group => group.id));
+    const hiddenGroups = new Set<string>();
+    const walking = new Set<string>();
+    const walk = (id: string, under: boolean) => {
+      if (walking.has(id)) return;
+      walking.add(id);
+      if (under) hiddenGroups.add(id);
+      const nextUnder = under || collapsedIds.has(id);
+      for (const child of groups) if (child.parentId === id && validParent(child)) walk(child.id, nextUnder);
+    };
+    for (const group of groups) if (!validParent(group)) walk(group.id, false);
+    const depthOf = (group: DiagramFlowGroup) => { let depth = 0, parent = group.parentId; const seen = new Set([group.id]); while (parent !== undefined && groups.some(item => item.id === parent) && !seen.has(parent) && depth < 32) { seen.add(parent); depth += 1; parent = groups.find(item => item.id === parent)?.parentId; } return depth; };
+    const rep = new Map<string, string>();
+    for (const group of [...groups].sort((a, b) => depthOf(b) - depthOf(a))) if (collapsedIds.has(group.id) && !hiddenGroups.has(group.id)) for (const memberId of group.nodeIds) if (!rep.has(memberId)) rep.set(memberId, group.id);
+    return { hiddenGroups, rep };
+  }, [graph.groups]);
   const nodes = useMemo(() => {
-    const members = new Set(graph.groups?.find(group => group.id === groupPreview?.id)?.nodeIds ?? []);
-    return graph.nodes.map(n => preview?.id === n.id ? { ...n, position: { x: preview.x, y: preview.y } } : groupPreview && members.has(n.id) ? { ...n, position: { x: n.position.x + groupPreview.x, y: n.position.y + groupPreview.y } } : n);
-  }, [graph.nodes, graph.groups, preview, groupPreview]);
+    const members = diagramFlowGroupMemberIds(graph.groups, groupPreview?.id ?? '');
+    const base = graph.nodes.map(n => preview?.id === n.id ? { ...n, position: { x: preview.x, y: preview.y } } : groupPreview && members.has(n.id) ? { ...n, position: { x: n.position.x + groupPreview.x, y: n.position.y + groupPreview.y } } : n);
+    if (!collapse) return base;
+    const visible = base.filter(n => !collapse.rep.has(n.id));
+    const cards: DiagramFlowNode[] = [];
+    for (const group of graph.groups ?? []) {
+      if (!group.collapsed || collapse.hiddenGroups.has(group.id)) continue;
+      const memberIds = diagramFlowGroupMemberIds(graph.groups, group.id);
+      const memberNodes = graph.nodes.filter(n => memberIds.has(n.id));
+      if (!memberNodes.length) continue;
+      const x = memberNodes.reduce((total, n) => total + n.position.x, 0) / memberNodes.length;
+      const y = memberNodes.reduce((total, n) => total + n.position.y, 0) / memberNodes.length;
+      cards.push({ id: `${COLLAPSED_PREFIX}${group.id}`, title: group.title, subtitle: t('kit.diagramFlow.collapsedMembers', { count: memberNodes.length }), position: { x: Math.round(x - WIDTH / 2), y: Math.round(y - HEIGHT / 2) }, width: WIDTH, ...(group.tone ? { tone: group.tone } : {}), data: group.data });
+    }
+    return [...visible, ...cards];
+  }, [graph.nodes, graph.groups, preview, groupPreview, collapse, t]);
   const byId = useMemo(() => new Map(nodes.map(n => [n.id, n])), [nodes]);
   const nodeSize = (node: DiagramFlowNode) => {
     const panel = { ...nodePanelProps, ...node.panelProps };
@@ -469,7 +575,17 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     const stepperPadding = node.dotStepper?.padding ?? 'none';
     const stepperHeight = node.dotStepper ? ({ xs: 16, sm: 20, md: 24, lg: 32, xl: 40 }[stepperSize] + { none: 0, xs: 12, sm: 20, md: 32, lg: 40, xl: 48 }[stepperPadding] + 12) : 0;
     const contentHeight = measureNode(flowNode, layoutOptions, expanded) + (node.subtitle || node.description || node.items?.length || node.progress !== undefined ? 24 : 0) + stepperHeight;
-    return { width: sizePreview?.id === node.id ? sizePreview.width : node.width ?? WIDTH, height: sizePreview?.id === node.id ? sizePreview.height : Math.max(node.height ?? Math.max(paddingHeight, contentHeight), minimum) };
+    const width = sizePreview?.id === node.id ? sizePreview.width : node.width ?? WIDTH;
+    let height = sizePreview?.id === node.id ? sizePreview.height : Math.max(node.height ?? Math.max(paddingHeight, contentHeight), minimum);
+    const shape = diagramFlowNodeDecoration(node);
+    if (shape && node.height === undefined && sizePreview?.id !== node.id) {
+      // Shape insets consume space independently of the content's Panel padding.
+      for (let i = 0; i < 10; i++) {
+        const { inset } = diagramFlowShapeGeometry(shape, width, height);
+        height = Math.max(height, contentHeight + inset.top + inset.bottom, paddingHeight, minimum);
+      }
+    }
+    return { width, height };
   };
   // The half-viewport inset only widens the scroll range so a centering
   // camera can pin a node to the middle even next to the graph's origin.
@@ -489,15 +605,54 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
   const offsetY = followInsetY + 60 - Math.min(0, ...nodes.map(n => n.position.y - 80));
   const width = Math.max(900, ...nodes.map(n => n.position.x + offsetX + nodeSize(n).width + 140 + followInsetX));
   const canvasHeight = Math.max(500, ...nodes.map(n => n.position.y + offsetY + nodeSize(n).height + 140 + followInsetY));
-  const groupBoxes = (graph.groups ?? []).flatMap(group => {
-    const members = group.nodeIds.flatMap(id => { const node = byId.get(id); return node ? [node] : []; });
-    if (!members.length) return [];
-    const left = Math.min(...members.map(node => node.position.x + offsetX)) - 28;
-    const top = Math.min(...members.map(node => node.position.y + offsetY)) - 48;
-    const right = Math.max(...members.map(node => node.position.x + offsetX + nodeSize(node).width)) + 28;
-    const bottom = Math.max(...members.map(node => node.position.y + offsetY + nodeSize(node).height)) + 28;
-    return [{ group, box: { x: left, y: top, width: right - left, height: bottom - top } }];
-  });
+  const groupBoxes = useMemo(() => {
+    const groups = (graph.groups ?? []).filter(group => !collapse?.hiddenGroups.has(group.id) && !group.collapsed);
+    const memberBox = (group: DiagramFlowGroup) => {
+      const members = group.nodeIds.flatMap(id => { const node = byId.get(id); return node ? [node] : []; });
+      if (!members.length) return null;
+      const left = Math.min(...members.map(node => node.position.x + offsetX)) - 28;
+      const top = Math.min(...members.map(node => node.position.y + offsetY)) - 48;
+      const right = Math.max(...members.map(node => node.position.x + offsetX + nodeSize(node).width)) + 28;
+      const bottom = Math.max(...members.map(node => node.position.y + offsetY + nodeSize(node).height)) + 28;
+      return { left, top, right, bottom };
+    };
+    const spans = new Map(groups.map(group => [group.id, memberBox(group)] as const));
+    // A nested child's region widens its parent's; a cyclic or missing parent never loops.
+    for (let pass = 0; pass < 4; pass++) for (const group of groups) {
+      if (group.parentId === undefined) continue;
+      const child = spans.get(group.id);
+      if (!child) continue;
+      const parent = spans.get(group.parentId);
+      if (!parent) spans.set(group.parentId, { ...child });
+      else { parent.left = Math.min(parent.left, child.left); parent.top = Math.min(parent.top, child.top); parent.right = Math.max(parent.right, child.right); parent.bottom = Math.max(parent.bottom, child.bottom); }
+    }
+    return groups.flatMap(group => {
+      const span = spans.get(group.id);
+      if (!span) return [];
+      const box = group.kind === 'band' ? { x: 8, y: span.top, width: Math.max(900, width) - 16, height: span.bottom - span.top } : { x: span.left, y: span.top, width: span.right - span.left, height: span.bottom - span.top };
+      return [{ group, box }];
+    });
+  }, [graph.groups, collapse, byId, offsetX, offsetY, nodePanelProps, sizePreview, expanded, layoutOptions, width]);
+  // With a collapsed group, edges onto hidden members re-attach to its card and
+  // bundle into one line carrying a `count`. Untouched edges keep their order.
+  const drawnConnections = useMemo(() => {
+    if (!collapse || collapse.rep.size === 0) return graph.connections;
+    const endpoint = (nodeId: string) => { const owner = collapse.rep.get(nodeId); return owner ? `${COLLAPSED_PREFIX}${owner}` : nodeId; };
+    const result: DiagramFlowConnection[] = [];
+    const seen = new Map<string, { index: number; occurrences: number; bundled: boolean }>();
+    for (const edge of graph.connections) {
+      const sourceId = endpoint(edge.sourceId), targetId = endpoint(edge.targetId);
+      if (sourceId === targetId) continue;
+      const bundled = sourceId !== edge.sourceId || targetId !== edge.targetId;
+      const key = `${sourceId}->${targetId}`;
+      const prior = bundled ? seen.get(key) : undefined;
+      if (prior?.bundled) { prior.occurrences += 1; continue; }
+      seen.set(key, { index: result.length, occurrences: 1, bundled });
+      result.push(bundled ? { ...edge, sourceId, targetId } : edge);
+    }
+    for (const { index, occurrences, bundled } of seen.values()) if (bundled && occurrences > 1) { const current = result[index]!; result[index] = { ...current, count: Math.max(occurrences, current.count ?? 0) }; }
+    return result;
+  }, [graph.connections, collapse]);
   const spacing = Number.isFinite(gridSize) ? Math.max(1, gridSize) : 20;
   // The lattice follows the diagram tone unless the caller pins one; an
   // untinted diagram keeps the neutral gray it has always worn.
@@ -539,7 +694,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     commit({ type: 'move', id, position });
   };
   const moveGroup = (id: string, delta: { x: number; y: number }) => {
-    const members = new Set(graph.groups?.find(group => group.id === id)?.nodeIds ?? []);
+    const members = diagramFlowGroupMemberIds(graph.groups, id);
     if (!members.size || (!delta.x && !delta.y)) return;
     const moving = graph.nodes.filter(node => members.has(node.id));
     const others = graph.nodes.filter(node => !members.has(node.id));
@@ -600,34 +755,65 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     const obstacles = nodes.map(box);
     const occupied: { x: number; y: number }[][] = [];
     const allocations = new Map<string, DiagramPort[]>();
-    const laidOut = graph.connections.flatMap(edge => {
+    const laidOut = drawnConnections.flatMap(edge => {
       const from = byId.get(edge.sourceId), to = byId.get(edge.targetId);
       if (!from || !to || from.id === to.id) return [];
       const a = box(from), b = box(to), dx = b.x - a.x, dy = b.y - a.y;
       const sides: [PortSide, PortSide] = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? ['right', 'left'] : ['left', 'right']) : (dy >= 0 ? ['bottom', 'top'] : ['top', 'bottom']);
-      const findPort = (box: Box, side: PortSide, used: DiagramPort[]) =>
-        [side, ...DIAGRAM_SIDES.filter(s => s !== side)].map(s => freeDiagramPort(box, s, used)).find(p => p !== null);
+      const findPort = (box: Box, side: PortSide, used: DiagramPort[], shape?: DiagramFlowShape, fixedSide = false) => {
+        const candidates = (fixedSide ? [side] : [side, ...DIAGRAM_SIDES.filter(s => s !== side)]).flatMap(s => freeDiagramPort(box, s, used, shape) ?? []);
+        // Recessed ports need an escape stub through the bounding box. Prefer
+        // an exposed side when the midpoint is occupied by another connector.
+        const exposed = (p: DiagramPort) => p.side === 'top' ? p.y <= box.y + .5 : p.side === 'bottom' ? p.y >= box.y + box.height - .5 : p.side === 'left' ? p.x <= box.x + .5 : p.x >= box.x + box.width - .5;
+        return shape && !fixedSide ? candidates.find(exposed) ?? candidates[0] : candidates[0];
+      };
       const fromUsed = allocations.get(from.id) ?? [], toUsed = allocations.get(to.id) ?? [];
-      const initialFrom = findPort(a, edge.fromSide ?? sides[0], fromUsed);
-      const initialTo = findPort(b, edge.toSide ?? sides[1], toUsed);
+      const fromShape = diagramFlowNodeDecoration(from) ?? undefined;
+      const toShape = diagramFlowNodeDecoration(to) ?? undefined;
+      const declaredFrom = Array.from(diagramFlowPortPoints(from.ports, a, fromShape).values());
+      const declaredTo = Array.from(diagramFlowPortPoints(to.ports, b, toShape).values());
+      const namedFrom = edge.fromPort !== undefined ? diagramFlowPortPoints(from.ports, a, fromShape).get(edge.fromPort) : undefined;
+      const namedTo = edge.toPort !== undefined ? diagramFlowPortPoints(to.ports, b, toShape).get(edge.toPort) : undefined;
+      const initialFrom = namedFrom ?? findPort(a, edge.fromSide ?? sides[0], [...fromUsed, ...declaredFrom], fromShape, !!edge.fromSide);
+      const initialTo = namedTo ?? findPort(b, edge.toSide ?? sides[1], [...toUsed, ...declaredTo], toShape, !!edge.toSide);
       if (!initialFrom || !initialTo) return [];
-      const [fromPort, toPort] = alignedDiagramPorts(a, initialFrom.side, fromUsed, b, initialTo.side, toUsed) ?? [initialFrom, initialTo];
-      const route = routeBetween({ box: a, t: fromPort.t, sides: [fromPort.side] }, { box: b, t: toPort.t, sides: [toPort.side] }, obstacles, { style: 'orthogonal', clearance: 12, stub: 22, radius: 8, strictObstacles: true, occupied });
+      let [fromPort, toPort] = namedFrom || namedTo ? [namedFrom ?? initialFrom, namedTo ?? initialTo] : alignedDiagramPorts(a, initialFrom.side, fromUsed, b, initialTo.side, toUsed, fromShape, toShape) ?? [initialFrom, initialTo];
+      const routeStyle = edge.route ?? 'orthogonal';
+      let route: { points: { x: number; y: number }[]; d: string } | null = null;
+      if (routeStyle === 'orthogonal') {
+        const tryRoute = (start: DiagramPort, end: DiagramPort) => routeBetween({ box: a, t: start.t, sides: [start.side], anchor: { x: start.x, y: start.y } }, { box: b, t: end.t, sides: [end.side], anchor: { x: end.x, y: end.y } }, obstacles, { style: 'orthogonal', clearance: 12, stub: 22, radius: 8, strictObstacles: true, occupied });
+        route = tryRoute(fromPort, toPort);
+        if (!route && (fromShape || toShape)) {
+          const starts = namedFrom || edge.fromSide ? [fromPort] : [fromPort, ...DIAGRAM_SIDES.filter(side => side !== fromPort.side).flatMap(side => freeDiagramPort(a, side, [...fromUsed, ...declaredFrom], fromShape) ?? [])];
+          const ends = namedTo || edge.toSide ? [toPort] : [toPort, ...DIAGRAM_SIDES.filter(side => side !== toPort.side).flatMap(side => freeDiagramPort(b, side, [...toUsed, ...declaredTo], toShape) ?? [])];
+          outer: for (const start of starts) for (const end of ends) {
+            if (start === fromPort && end === toPort) continue;
+            const candidate = tryRoute(start, end);
+            if (candidate) { fromPort = start; toPort = end; route = candidate; break outer; }
+          }
+        }
+      }
+      else {
+        const na = PORT_NORMALS[fromPort.side], nb = PORT_NORMALS[toPort.side];
+        const fp = { x: fromPort.x, y: fromPort.y, dx: na.dx, dy: na.dy };
+        const tp = { x: toPort.x, y: toPort.y, dx: nb.dx, dy: nb.dy };
+        route = routeStyle === 'straight' ? routeStraightLine(fp, tp) : routeCurve(fp, tp);
+      }
       if (!route) return [];
-      occupied.push(route.points);
+      if (routeStyle === 'orthogonal') occupied.push(route.points);
       allocations.set(from.id, [...(allocations.get(from.id) ?? []), fromPort]);
       allocations.set(to.id, [...(allocations.get(to.id) ?? []), toPort]);
       return [{ edge, route, fromPort, toPort }];
     });
-    const hops = routeCrossings(laidOut.map(({ edge, route }) => ({ id: edge.id, points: route.points, style: 'orthogonal' as const })), { cornerRadius: 8 });
+    const hops = routeCrossings(laidOut.filter(({ edge }) => (edge.route ?? 'orthogonal') === 'orthogonal').map(({ edge, route }) => ({ id: edge.id, points: route.points, style: 'orthogonal' as const })), { cornerRadius: 8 });
     return laidOut.map(item => ({ ...item, route: { ...item.route, d: hops.get(item.edge.id) ?? item.route.d } }));
-  }, [nodes, byId, graph.connections, offsetX, offsetY, nodePanelProps, sizePreview, expanded, layoutOptions]);
+  }, [nodes, byId, drawnConnections, offsetX, offsetY, nodePanelProps, sizePreview, expanded, layoutOptions]);
   const bulbPorts = useMemo(() => {
     const map = new Map<string, DiagramPort[]>();
     for (const { edge, fromPort, toPort } of routes) {
-      const shapes = terminalShapes(edge.connectorStyle ?? connectorStyle, edge.direction ?? connectorDirection);
-      if (shapes.sourceBulb) map.set(edge.sourceId, [...(map.get(edge.sourceId) ?? []), fromPort]);
-      if (shapes.targetBulb) map.set(edge.targetId, [...(map.get(edge.targetId) ?? []), toPort]);
+      const { sourceCap, targetCap } = edgeLineStyle(edge, connectorStyle, connectorDirection);
+      if (sourceCap === 'bulb') map.set(edge.sourceId, [...(map.get(edge.sourceId) ?? []), fromPort]);
+      if (targetCap === 'bulb') map.set(edge.targetId, [...(map.get(edge.targetId) ?? []), toPort]);
     }
     return map;
   }, [routes, connectorStyle, connectorDirection]);
@@ -650,12 +836,17 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
   const visibleCanvasHeight = Math.max(canvasHeightWithCaptions, viewportSize.height / zoom);
   const nodeBox = (node: DiagramFlowNode): Box => ({ x: node.position.x + offsetX, y: node.position.y + offsetY, ...nodeSize(node) });
   const nodeDisabled = (node: DiagramFlowNode) => locked || (node.panelProps?.disabled ?? nodePanelProps?.disabled ?? false);
+  const portChips = useMemo<DiagramFlowPortChip[]>(() => nodes.flatMap(node => {
+    if (!node.ports || node.ports.length === 0) return [];
+    const points = diagramFlowPortPoints(node.ports, nodeBox(node), diagramFlowNodeDecoration(node) ?? undefined);
+    return node.ports.flatMap(nodePort => { const point = points.get(nodePort.id); return point ? [{ nodeId: node.id, port: nodePort, point }] : []; });
+  }), [nodes, offsetX, offsetY, nodePanelProps, sizePreview, expanded, layoutOptions]);
   const portsFor = (node: DiagramFlowNode, excludedEdge?: string) => {
     const used = routes.filter(r => r.edge.id !== excludedEdge).flatMap(r => [
       ...(r.edge.sourceId === node.id ? [r.fromPort] : []),
       ...(r.edge.targetId === node.id ? [r.toPort] : []),
     ]);
-    return DIAGRAM_SIDES.flatMap(side => { const port = freeDiagramPort(nodeBox(node), side, used); return port ? [port] : []; });
+    return DIAGRAM_SIDES.flatMap(side => { const port = freeDiagramPort(nodeBox(node), side, used, diagramFlowNodeDecoration(node) ?? undefined); return port ? [port] : []; });
   };
   const pointAt = (clientX: number, clientY: number) => {
     const bounds = canvas.current?.getBoundingClientRect();
@@ -700,11 +891,17 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
   const dropAt = (point: { x: number; y: number }, gesture: ConnectionGesture) => {
     const edge = gesture.kind === 'reconnect' ? graph.connections.find(e => e.id === gesture.edgeId) : undefined;
     const fixed = gesture.kind === 'create' ? gesture.sourceId : gesture.endpoint === 'source' ? edge?.targetId : edge?.sourceId;
-    const target = nodes.find(n => { const b = nodeBox(n); return !nodeDisabled(n) && n.id !== fixed && point.x >= b.x - 20 && point.x <= b.x + b.width + 20 && point.y >= b.y - 20 && point.y <= b.y + b.height + 20; });
+    const target = nodes.find(n => {
+      const b = nodeBox(n);
+      if (nodeDisabled(n) || n.id === fixed || point.x < b.x - 20 || point.x > b.x + b.width + 20 || point.y < b.y - 20 || point.y > b.y + b.height + 20) return false;
+      if (!diagramFlowNodeDecoration(n)) return true;
+      const outline = Array.from(canvas.current?.querySelectorAll<SVGPathElement>('[data-diagram-shape-outline]') ?? []).find(path => path.closest('[data-diagram-shape]')?.getAttribute('data-diagram-shape') === n.id);
+      if (!outline || typeof outline.isPointInFill !== 'function' || typeof DOMPoint === 'undefined') return true;
+      return outline.isPointInFill(new DOMPoint(point.x - b.x, point.y - b.y)) || portsFor(n, edge?.id).some(port => Math.hypot(port.x - point.x, port.y - point.y) <= 20);
+    });
     if (!target) return null;
     const choices = portsFor(target, edge?.id);
-    const preferred = nearestDiagramSide(nodeBox(target), point.x, point.y);
-    const port = choices.find(p => p.side === preferred) ?? choices.sort((a, b) => Math.hypot(a.x - point.x, a.y - point.y) - Math.hypot(b.x - point.x, b.y - point.y))[0];
+    const port = choices.sort((a, b) => Math.hypot(a.x - point.x, a.y - point.y) - Math.hypot(b.x - point.x, b.y - point.y))[0];
     return port ? { node: target, port, choices } : null;
   };
   const createCandidate = (point: { x: number; y: number }, gesture: ConnectionGesture) => {
@@ -824,6 +1021,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     close: () => setSelectedEdge(null),
   } : undefined;
   const activateNode = (node: DiagramFlowNode) => {
+    if (node.id.startsWith(COLLAPSED_PREFIX)) { if (!locked) commit({ type: 'toggle-group', id: node.id.slice(COLLAPSED_PREFIX.length), collapsed: false }); return; }
     if (locked) return;
     if (suppressClick.current) { suppressClick.current = false; return; }
     onNodeClick?.(node);
@@ -895,6 +1093,69 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
   } : undefined;
   const inspectorOpen = !!showInspector && !!(loading || selectedNode || inspectorConnection || selectedGroup);
   const closeDiagramInspector = () => { setSelected(null); setSelectedEdge(null); setSelectedGroupId(null); };
+  const reportViewport = (view: HTMLElement, nextZoom: number) => { onViewportChangeRef.current?.({ x: view.scrollLeft, y: view.scrollTop, zoom: nextZoom }); };
+  const animateViewport = (view: HTMLElement, target: { left: number; top: number }, nextZoom: number) => {
+    pauseFollowing();
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const apply = (left: number, top: number, next: number) => {
+      view.scrollLeft = Math.max(0, left); view.scrollTop = Math.max(0, top);
+      if (next !== zoomRef.current) { zoomRef.current = next; setZoom(next); }
+      reportViewport(view, next);
+    };
+    if (reduced || !animated || typeof window.requestAnimationFrame !== 'function') { apply(target.left, target.top, nextZoom); return; }
+    const from = { left: view.scrollLeft, top: view.scrollTop, zoom: zoomRef.current };
+    const start = Date.now(), duration = 260;
+    if (viewportAnimation.current !== null) { cancelAnimationFrame(viewportAnimation.current); viewportAnimation.current = null; }
+    const step = () => {
+      const t = Math.min(1, (Date.now() - start) / duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      apply(from.left + (target.left - from.left) * ease, from.top + (target.top - from.top) * ease, from.zoom + (nextZoom - from.zoom) * ease);
+      viewportAnimation.current = t < 1 ? window.requestAnimationFrame(step) : null;
+    };
+    viewportAnimation.current = window.requestAnimationFrame(step);
+  };
+  const exportSnapshot = (): DiagramFlowExportSnapshot => ({
+    width: Math.max(1, Math.round(visibleCanvasWidth)), height: Math.max(1, Math.round(visibleCanvasHeight)),
+    groups: groupBoxes.map(({ group, box }) => ({ id: group.id, title: group.title, x: box.x, y: box.y, width: box.width, height: box.height, tone: group.tone, collapsed: group.collapsed === true })),
+    nodes: nodes.map(node => { const dimensions = nodeSize(node); return { id: node.id, title: node.title, subtitle: node.subtitle, x: node.position.x + offsetX, y: node.position.y + offsetY, width: dimensions.width, height: dimensions.height, tone: node.tone, state: node.state, badges: (node.badges ?? []).map(badge => ({ label: badge.label, tone: badge.tone })) }; }),
+    edges: routes.map(({ edge, route }) => { const look = edgeLineStyle(edge, connectorStyle, connectorDirection); const mid = (edge.count ?? 0) > 1 || edge.state === 'warning' || edge.state === 'error' ? polylineMid(route.points) : null; return { id: edge.id, d: route.d, stroke: connectionColor(edge, 600), width: look.width, dash: look.dash, label: edge.label, state: edge.state, count: (edge.count ?? 0) > 1 ? edge.count : undefined, midX: mid?.x, midY: mid?.y }; }),
+  });
+  useImperativeHandle(ref, () => ({
+    fitTo: (nodeIds, opts) => {
+      const view = viewport.current;
+      if (!view) return;
+      const picked = nodes.filter(node => nodeIds.includes(node.id));
+      if (!picked.length) return;
+      const padding = Math.max(0, opts?.padding ?? 40);
+      const boxes = picked.map(node => ({ x: node.position.x + offsetX, y: node.position.y + offsetY, ...nodeSize(node) }));
+      const minX = Math.min(...boxes.map(box => box.x)), minY = Math.min(...boxes.map(box => box.y));
+      const maxX = Math.max(...boxes.map(box => box.x + box.width)), maxY = Math.max(...boxes.map(box => box.y + box.height));
+      const cw = view.clientWidth || viewportSize.width, ch = view.clientHeight || viewportSize.height;
+      if (!cw || !ch) return;
+      const next = Math.max(.1, Math.min(2, (cw - padding * 2) / Math.max(1, maxX - minX), (ch - padding * 2) / Math.max(1, maxY - minY)));
+      animateViewport(view, { left: ((minX + maxX) / 2) * next - cw / 2, top: ((minY + maxY) / 2) * next - ch / 2 }, next);
+    },
+    focus: nodeId => {
+      const view = viewport.current;
+      if (!view) return;
+      const node = nodes.find(candidate => candidate.id === nodeId);
+      if (!node) return;
+      const dimensions = nodeSize(node);
+      const cw = view.clientWidth || viewportSize.width, ch = view.clientHeight || viewportSize.height;
+      const next = zoomRef.current;
+      animateViewport(view, { left: (node.position.x + offsetX + dimensions.width / 2) * next - cw / 2, top: (node.position.y + offsetY + dimensions.height / 2) * next - ch / 2 }, next);
+    },
+    setViewport: value => {
+      const view = viewport.current;
+      if (!view) return;
+      pauseFollowing();
+      const next = Math.max(.1, Math.min(2, value.zoom));
+      view.scrollLeft = Math.max(0, value.x); view.scrollTop = Math.max(0, value.y);
+      if (next !== zoomRef.current) { zoomRef.current = next; setZoom(next); }
+      reportViewport(view, next);
+    },
+    exportImage: format => diagramFlowExportImage(exportSnapshot(), format),
+  }));
   useEffect(() => {
     if (!inspectorOpen || !autoFitOnInspector || locked) return;
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -930,25 +1191,28 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
           onPointerCancel={() => { pan.current = null; setPanning(false); }} onLostPointerCapture={() => { pan.current = null; setPanning(false); }}
           onClick={() => { if (suppressPanClick.current) { suppressPanClick.current = false; return; } setSelected(null); setSelectedEdge(null); setSelectedGroupId(null); setConnecting(null); setNotice(''); }}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0, padding: 0, background: 'transparent', cursor: panning ? 'grabbing' : 'default', touchAction: locked ? 'auto' : 'none' }} />
-        {groupBoxes.map(({ group, box }) => <div key={group.id} data-diagram-group={group.id} data-selected={selectedGroupId === group.id || undefined} style={{ position: 'absolute', left: box.x, top: box.y, width: box.width, height: box.height, borderRadius: 16, border: `1px solid color-mix(in srgb, var(--color-${group.tone ?? 'violet'}-500) ${selectedGroupId === group.id ? 100 : 45}%, transparent)`, boxShadow: selectedGroupId === group.id ? `inset 0 0 0 1px var(--color-${group.tone ?? 'violet'}-500)` : undefined, background: `color-mix(in srgb, var(--color-${group.tone ?? 'violet'}-500) ${selectedGroupId === group.id ? 15 : 9}%, transparent)`, pointerEvents: 'none' }}>
-          <button type="button" data-diagram-group-handle={group.id} disabled={locked || (readOnly && !inspector)} aria-label={group.title || t('kit.diagramFlow.groupInspector')} aria-pressed={selectedGroupId === group.id} style={{ position: 'absolute', left: 12, top: 8, maxWidth: 'calc(100% - 24px)', padding: '4px 8px', border: 0, borderRadius: 6, color: `var(--color-${group.tone ?? 'violet'}-500)`, background: 'transparent', fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', pointerEvents: locked || (readOnly && !inspector) ? 'none' : 'auto', cursor: editDisabled ? 'pointer' : 'grab', touchAction: 'none' }}
-            onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } if (locked) return; setSelectedGroupId(group.id); setSelected(null); setSelectedEdge(null); }}
-            onPointerDown={event => { if (editDisabled || event.button !== 0) return; event.currentTarget.setPointerCapture(event.pointerId); groupDrag.current = { id: group.id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false }; }}
-            onPointerMove={event => { const current = groupDrag.current; if (!current || current.id !== group.id || current.pointerId !== event.pointerId) return; const x = (event.clientX - current.x) / zoom, y = (event.clientY - current.y) / zoom; if (!current.moved && Math.hypot(x, y) < 4) return; current.moved = true; setGroupPreview({ id: group.id, x: snap(x), y: snap(y) }); }}
-            onPointerUp={event => { const current = groupDrag.current; if (!current || current.id !== group.id || current.pointerId !== event.pointerId) return; groupDrag.current = null; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); if (current.moved) { suppressClick.current = true; setTimeout(() => { suppressClick.current = false; }, 0); moveGroup(group.id, { x: snap((event.clientX - current.x) / zoom), y: snap((event.clientY - current.y) / zoom) }); } setGroupPreview(null); }}
-            onPointerCancel={() => { groupDrag.current = null; setGroupPreview(null); }}
-            onLostPointerCapture={() => { groupDrag.current = null; setGroupPreview(null); }}
-            onKeyDown={event => { const delta: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }; const direction = delta[event.key]; if (!editDisabled && direction) { event.preventDefault(); moveGroup(group.id, { x: direction[0] * spacing, y: direction[1] * spacing }); } }}>{group.title || t('kit.diagramFlow.groupInspector')}</button>
-        </div>)}
+        <DiagramFlowGroupsLayer entries={groupBoxes} selectedGroupId={selectedGroupId} locked={locked} handleEnabled={!readOnly || !!inspector} editDisabled={editDisabled} t={t} handleProps={group => ({
+          onClick: () => { if (suppressClick.current) { suppressClick.current = false; return; } if (locked) return; setSelectedGroupId(group.id); setSelected(null); setSelectedEdge(null); },
+          onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => { if (editDisabled || event.button !== 0) return; event.currentTarget.setPointerCapture(event.pointerId); groupDrag.current = { id: group.id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false }; },
+          onPointerMove: (event: ReactPointerEvent<HTMLButtonElement>) => { const current = groupDrag.current; if (!current || current.id !== group.id || current.pointerId !== event.pointerId) return; const x = (event.clientX - current.x) / zoom, y = (event.clientY - current.y) / zoom; if (!current.moved && Math.hypot(x, y) < 4) return; current.moved = true; setGroupPreview({ id: group.id, x: snap(x), y: snap(y) }); },
+          onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => { const current = groupDrag.current; if (!current || current.id !== group.id || current.pointerId !== event.pointerId) return; groupDrag.current = null; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); if (current.moved) { suppressClick.current = true; setTimeout(() => { suppressClick.current = false; }, 0); moveGroup(group.id, { x: snap((event.clientX - current.x) / zoom), y: snap((event.clientY - current.y) / zoom) }); } setGroupPreview(null); },
+          onPointerCancel: () => { groupDrag.current = null; setGroupPreview(null); },
+          onLostPointerCapture: () => { groupDrag.current = null; setGroupPreview(null); },
+          onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => { const delta: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }; const direction = delta[event.key]; if (!editDisabled && direction) { event.preventDefault(); moveGroup(group.id, { x: direction[0] * spacing, y: direction[1] * spacing }); } },
+        })} />
         <svg aria-label={t('kit.diagramFlow.connections')} style={{ position: 'absolute', width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
           <defs><marker id={`${uid}-arrow`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke" /></marker></defs>
-          {routes.map(({ edge, route }) => <g key={edge.id}>
+          {routes.map(({ edge, route, fromPort, toPort }) => { const look = edgeLineStyle(edge, connectorStyle, connectorDirection); const badge = (edge.count ?? 0) > 1 ? polylineMid(route.points) : null; const edgeState = edge.state === 'warning' || edge.state === 'error' ? edge.state : null; const edgeStateAccent = edgeState === 'warning' ? 'amber' : 'rose'; return <g key={edge.id}>
             {selectedEdge === edge.id && <path d={route.d} fill="none" stroke="#60a5fa" strokeWidth="8" opacity=".35" pointerEvents="none" />}
+            {edge.state === 'highlighted' && <path data-diagram-edge-highlight d={route.d} fill="none" stroke={connectionColor(edge, 600)} strokeWidth={look.width + 5} opacity=".3" pointerEvents="none" />}
             <path d={route.d} fill="none" stroke="transparent" strokeWidth="12" pointerEvents="stroke" style={{ outline: 'none', cursor: 'pointer' }} tabIndex={locked ? -1 : 0} role="button" aria-label={t('kit.diagramFlow.edgeLabel', { outcome: t(`kit.diagramFlow.${edge.outcome}`).toLocaleLowerCase(), source: byId.get((edge.direction ?? connectorDirection) === 'left' ? edge.targetId : edge.sourceId)?.title ?? ((edge.direction ?? connectorDirection) === 'left' ? edge.targetId : edge.sourceId), target: byId.get((edge.direction ?? connectorDirection) === 'left' ? edge.sourceId : edge.targetId)?.title ?? ((edge.direction ?? connectorDirection) === 'left' ? edge.sourceId : edge.targetId), label: `${edge.label || edge.conditionLabel ? `, ${edge.label || edge.conditionLabel}` : ''}${(edge.direction ?? connectorDirection) === 'both' ? `, ${t('kit.diagramFlow.directionBoth')}` : ''}` })} onClick={event => { if (locked) return; event.currentTarget.focus(); setSelectedEdge(edge.id); setSelected(null); setSelectedGroupId(null); onConnectionClick?.(edge); }} onKeyDown={e => { if (locked) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedEdge(edge.id); setSelected(null); setSelectedGroupId(null); onConnectionClick?.(edge); } else if (!editDisabled && selectedEdge === edge.id && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); commit({ type: 'remove-connection', id: edge.id }); setSelectedEdge(null); } }} onDoubleClick={() => { if (!locked) onConnectionEdit?.(edge); }} />
-            <path d={route.d} fill="none" stroke={connectionColor(edge, 600)} strokeWidth={selectedEdge === edge.id ? 3 : 2} strokeDasharray={edge.outcome === 'failure' || edge.outcome === 'loop' ? '6 4' : undefined} markerStart={terminalShapes(edge.connectorStyle ?? connectorStyle, edge.direction ?? connectorDirection).sourceArrow ? `url(#${uid}-arrow)` : undefined} markerEnd={terminalShapes(edge.connectorStyle ?? connectorStyle, edge.direction ?? connectorDirection).targetArrow ? `url(#${uid}-arrow)` : undefined} pointerEvents="none" />
+            <path d={route.d} fill="none" stroke={connectionColor(edge, 600)} strokeWidth={selectedEdge === edge.id ? look.width + 1 : look.width} strokeDasharray={look.dash} strokeLinecap={edge.lineStyle === 'dotted' ? 'round' : undefined} markerStart={look.sourceCap === 'arrow' ? `url(#${uid}-arrow)` : undefined} markerEnd={look.targetCap === 'arrow' ? `url(#${uid}-arrow)` : undefined} pointerEvents="none" {...diagramFlowEdgeStateProps(edge.state)} />
+            <DiagramFlowCapLayer caps={[{ end: 'source', cap: edge.sourceCap ?? 'none', x: fromPort.x, y: fromPort.y, angle: diagramFlowCapAngle(fromPort.side) }, { end: 'target', cap: edge.targetCap ?? 'none', x: toPort.x, y: toPort.y, angle: diagramFlowCapAngle(toPort.side) }]} color={connectionColor(edge, 600)} />
+            {badge && <g data-diagram-count={edge.count} transform={`translate(${Math.round(badge.x * 100) / 100} ${Math.round(badge.y * 100) / 100})`} pointerEvents="none"><circle r={8} fill={connectionColor(edge, 600)} /><text textAnchor="middle" dominantBaseline="central" style={{ fill: 'var(--color-white, #fff)', fontSize: 9, fontWeight: 600 }}>{edge.count}</text></g>}
+            {edgeState && (() => { const mid = polylineMid(route.points); const y = mid.y - ((edge.count ?? 0) > 1 ? 22 : 0); return <g data-diagram-edge-state={edgeState} transform={`translate(${Math.round(mid.x * 100) / 100} ${Math.round(y * 100) / 100})`} pointerEvents="none"><circle r={9} fill="var(--color-white, #fff)" stroke={`var(--color-${edgeStateAccent}-500)`} strokeWidth={1.5} /><text textAnchor="middle" dominantBaseline="central" style={{ fill: `var(--color-${edgeStateAccent}-600)`, fontSize: 10, fontWeight: 700 }}>{DIAGRAM_FLOW_STATE_GLYPHS[edgeState]}</text></g>; })()}
             {edge.animated && animated && (edge.direction ?? connectorDirection) !== 'left' && <FlowDot edge={edge} route={route} group={dotGroups.get(edge.sourceId) ?? []} speed={dotSpeed} interval={dotInterval} direction="right" />}
             {edge.animated && animated && (edge.direction ?? connectorDirection) !== 'right' && <FlowDot edge={edge} route={route} group={dotGroups.get(edge.targetId) ?? []} speed={dotSpeed} interval={dotInterval} direction="left" />}
-          </g>)}
+          </g>; })}
           {routes.map(({ edge }) => { const caption = captions.get(edge.id); if (!caption) return null; const colors = captionColors(edge.labelBackgroundColor); return <g key={`caption-${edge.id}`} data-diagram-caption={edge.id}>
             <title>{edge.label || edge.conditionLabel}</title>
             {(caption.anchor.x !== caption.attachment.x || caption.anchor.y !== caption.attachment.y) && <line data-diagram-caption-leader x1={caption.anchor.x} y1={caption.anchor.y} x2={caption.attachment.x} y2={caption.attachment.y} stroke={connectionColor(edge, 600)} strokeWidth={1.5} pointerEvents="none" />}
@@ -974,20 +1238,25 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
           const [rimLight, rimDark] = terminalHoverColors(panel.variant, hue ?? 'none', 'rim');
           return <Panel key={`${edge.id}-${endpoint}`} data-diagram-terminal={endpoint} data-diagram-terminal-node={node.id} data-hover-enabled={hoverEnabled || undefined} data-hovered={hovered || undefined} data-tinted={hue ? true : undefined} data-hover-rim={rimLight && rimDark ? true : undefined} aria-hidden="true" variant={panel.variant} tone={panel.tone} active={!!panel.active || selected === node.id || dropTarget?.node.id === node.id} activeTone={panel.activeTone} borderColor={panel.borderColor} backgroundColor={panel.backgroundColor} transparency={panel.transparency} glassOpacity={panel.glassOpacity} vibrancy={panel.vibrancy} specularMode={panel.specularMode} raisedSurface={panel.raisedSurface} padding="none" clickable={false} hoverable={false} className="!rounded-full transition-colors duration-200" style={{ position: 'absolute', left: port.x - 7, top: port.y - 7, width: 14, height: 14, pointerEvents: 'none', zIndex: 0, borderRadius: '50%', '--terminal-hover-light': light?.paint, '--terminal-hover-dark': dark?.paint, '--terminal-light-color': light?.color, '--terminal-light-alpha': light?.alpha, '--terminal-dark-color': dark?.color, '--terminal-dark-alpha': dark?.alpha, '--terminal-rim-light': rimLight?.paint, '--terminal-rim-dark': rimDark?.paint } as React.CSSProperties}><span data-terminal-hover-overlay aria-hidden="true" className="transition-colors duration-200" style={{ position: 'absolute', inset: 0, borderRadius: 'inherit', pointerEvents: 'none' }} /></Panel>;
         }))}
-        {nodes.map((node, index) => { const panel = { variant: 'outlined' as const, padding: 'sm' as const, ...nodePanelProps, ...(node.tone ? { tone: node.tone } : {}), ...node.panelProps }; const dimensions = nodeSize(node); const renderedBody = renderNodeBody?.(node); const customBody = renderedBody === undefined ? node.body : renderedBody; const hasCustomBody = customBody !== null && customBody !== undefined && customBody !== false; const isActive = activeIds.has(node.id); const flowNode: ConnectionFlowNode = { ...node, active: isActive }; const stepperReadOnly = node.dotStepper?.readOnly ?? !(node.dotStepper?.onStepSelect || node.dotStepper?.renderActiveContent); const hasControls = hasCustomBody || (!!node.dotStepper && !stepperReadOnly) || (node.items?.length ?? 0) > (node.maxItems ?? maxVisibleItems) || expanded.has(node.id); const laid: LaidOutNode = { id: node.id, node: flowNode, outline: '', x: node.position.x, y: node.position.y, ...dimensions, anchorY: dimensions.height / 2, column: 0, depth: 0, tone: nodeTone(flowNode), scrollable: true }; return <Panel key={node.id} {...panel} disabled={nodeDisabled(node)} clickable={hasControls ? false : panel.clickable} role={hasControls ? 'group' : undefined} tabIndex={hasControls ? (nodeDisabled(node) ? -1 : 0) : undefined} data-diagram-node={node.id} data-diagram-active={isActive || undefined} aria-current={isActive ? 'step' : undefined} aria-label={t('kit.diagramFlow.nodeLabel', { title: node.title, status: t(STATUS_KEYS[node.status ?? 'pending']), join: node.join === 'all' ? `, ${t(node.joinReady ? 'kit.diagramFlow.joinReady' : 'kit.diagramFlow.joinWaiting').toLocaleLowerCase()}` : '' })} aria-pressed={hasControls ? undefined : selected === node.id} active={!!panel.active || selected === node.id || dropTarget?.node.id === node.id} onPointerEnter={() => setHoveredNode(node.id)} onPointerLeave={event => { if (!(event.relatedTarget instanceof Element) || event.relatedTarget.getAttribute('data-diagram-port-node') !== node.id) setHoveredNode(null); }} onFocus={() => setHoveredNode(node.id)} onBlur={event => { if (!(event.relatedTarget instanceof Element) || event.relatedTarget.getAttribute('data-diagram-port-node') !== node.id) setHoveredNode(null); }} onClick={() => activateNode(node)} onDoubleClick={() => { if (!locked) onNodeEdit?.(node); }}
+        {nodes.map((node, index) => { const panel = { variant: 'outlined' as const, padding: 'sm' as const, ...nodePanelProps, ...(node.tone ? { tone: node.tone } : {}), ...node.panelProps }; const dimensions = nodeSize(node); const shapeKind = diagramFlowNodeDecoration(node); const shapeTone: TrueColor = panel.tone && panel.tone !== 'none' ? panel.tone : 'neutral'; const geometry = shapeKind ? diagramFlowShapeGeometry(shapeKind, dimensions.width, dimensions.height) : null; const stateGlyph = node.state === 'warning' || node.state === 'error' ? DIAGRAM_FLOW_STATE_GLYPHS[node.state] : undefined; const stateAccent = node.state === 'warning' ? 'amber' : 'rose'; const renderedBody = renderNodeBody?.(node); const customBody = renderedBody === undefined ? node.body : renderedBody; const hasCustomBody = customBody !== null && customBody !== undefined && customBody !== false; const isActive = activeIds.has(node.id); const flowNode: ConnectionFlowNode = { ...node, active: isActive }; const stepperReadOnly = node.dotStepper?.readOnly ?? !(node.dotStepper?.onStepSelect || node.dotStepper?.renderActiveContent); const hasControls = hasCustomBody || (!!node.dotStepper && !stepperReadOnly) || (node.items?.length ?? 0) > (node.maxItems ?? maxVisibleItems) || expanded.has(node.id); const laid: LaidOutNode = { id: node.id, node: flowNode, outline: '', x: node.position.x, y: node.position.y, ...dimensions, anchorY: dimensions.height / 2, column: 0, depth: 0, tone: nodeTone(flowNode), scrollable: true }; return <Fragment key={node.id}>{geometry && shapeKind && <DiagramFlowShapeLayer node={node.id} shape={shapeKind} fill={node.fill ?? 'solid'} tone={shapeTone} variant={panel.variant} backgroundColor={panel.backgroundColor} borderColor={panel.borderColor} width={dimensions.width} height={dimensions.height} geometry={geometry} clipId={`${uid}-shape-${index}`} hatchId={`${uid}-hatch-${index}`} highlighted={!!panel.active || selected === node.id || dropTarget?.node.id === node.id || isActive} x={node.position.x + offsetX} y={node.position.y + offsetY} ports={bulbPorts.get(node.id)} />}<Panel {...panel} data-diagram-shaped={shapeKind || undefined} disabled={nodeDisabled(node)} clickable={hasControls ? false : panel.clickable} role={hasControls ? 'group' : undefined} tabIndex={hasControls ? (nodeDisabled(node) ? -1 : 0) : undefined} data-diagram-node={node.id} data-diagram-active={isActive || undefined} data-diagram-state={node.state && node.state !== 'default' ? node.state : undefined} aria-current={isActive ? 'step' : undefined} aria-label={t('kit.diagramFlow.nodeLabel', { title: node.title, status: t(STATUS_KEYS[node.status ?? 'pending']), join: node.join === 'all' ? `, ${t(node.joinReady ? 'kit.diagramFlow.joinReady' : 'kit.diagramFlow.joinWaiting').toLocaleLowerCase()}` : '' })} aria-pressed={hasControls ? undefined : selected === node.id} active={!!panel.active || selected === node.id || dropTarget?.node.id === node.id} onPointerEnter={() => setHoveredNode(node.id)} onPointerLeave={event => { if (!(event.relatedTarget instanceof Element) || event.relatedTarget.getAttribute('data-diagram-port-node') !== node.id) setHoveredNode(null); }} onFocus={() => setHoveredNode(node.id)} onBlur={event => { if (!(event.relatedTarget instanceof Element) || event.relatedTarget.getAttribute('data-diagram-port-node') !== node.id) setHoveredNode(null); }} onClick={() => activateNode(node)} onDoubleClick={() => { if (!locked) onNodeEdit?.(node); }}
           onPointerDown={event => { if (editDisabled || connecting || event.button !== 0 || (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [data-no-drag]'))) return; event.currentTarget.setPointerCapture(event.pointerId); drag.current = { id: node.id, x: event.clientX, y: event.clientY, original: node.position, moved: false }; }}
           onPointerMove={event => { const d = drag.current; if (!d || d.id !== node.id) return; const dx = (event.clientX - d.x) / zoom, dy = (event.clientY - d.y) / zoom; if (Math.hypot(dx, dy) < 4 && !d.moved) return; d.moved = true; setPreview({ id: node.id, x: snap(d.original.x + dx), y: snap(d.original.y + dy) }); }}
           onPointerUp={event => { const d = drag.current; drag.current = null; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); if (d?.moved) { suppressClick.current = true; setTimeout(() => { suppressClick.current = false; }, 0); move(node.id, { x: snap(d.original.x + (event.clientX - d.x) / zoom), y: snap(d.original.y + (event.clientY - d.y) / zoom) }); } setPreview(null); }}
           onKeyDown={event => { if (event.target !== event.currentTarget) return; if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.currentTarget.click(); return; } if (editDisabled || connecting) return; const delta: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }; const direction = delta[event.key]; if (direction) { event.preventDefault(); move(node.id, { x: snap(node.position.x + direction[0] * spacing), y: snap(node.position.y + direction[1] * spacing) }); } }}
           onPointerCancel={() => { drag.current = null; setPreview(null); }}
           className={`text-left ${dropTarget?.node.id === node.id ? 'ring-4 ring-blue-400/60 ring-offset-2' : ''} ${panel.className ?? ''}`}
-          style={{ ...panel.style, ...(isActive && selected !== node.id ? { boxShadow: 'inset 0 0 0 2px var(--color-blue-500, #3b82f6)' } : {}), position: 'absolute', left: node.position.x + offsetX, top: node.position.y + offsetY, ...nodeSize(node), ...(bulbPorts.has(node.id) ? { maskImage: `url(#${maskId(index)})`, WebkitMaskImage: `url(#${maskId(index)})` } : {}), touchAction: 'none' }}>
+          style={{ ...panel.style, ...diagramFlowStateStyle(node.state === 'default' ? undefined : node.state, panel.tone && panel.tone !== 'none' ? panel.tone : undefined), ...(isActive && selected !== node.id ? { boxShadow: 'inset 0 0 0 2px var(--color-blue-500, #3b82f6)' } : {}), position: 'absolute', left: node.position.x + offsetX, top: node.position.y + offsetY, ...nodeSize(node), ...(!shapeKind && bulbPorts.has(node.id) ? { maskImage: `url(#${maskId(index)})`, WebkitMaskImage: `url(#${maskId(index)})` } : {}), ...(geometry && shapeKind ? { clipPath: `url(#${uid}-shape-${index})`, backgroundColor: 'transparent', borderColor: 'transparent', backdropFilter: 'none', WebkitBackdropFilter: 'none', '--diagram-shape-stroke': `var(--color-${panel.borderColor ?? shapeTone}-500)` } as React.CSSProperties : {}), touchAction: 'none' }}>
+          {(stateGlyph || node.badges?.length) ? <div data-diagram-badges={node.id} style={{ position: 'absolute', right: 6, top: 6, display: 'flex', gap: 4, alignItems: 'center', pointerEvents: 'none', zIndex: 3 }}>
+            {stateGlyph && <span data-diagram-state-icon={node.state} role="img" aria-label={t(node.state === 'warning' ? 'kit.diagramFlow.stateWarning' : 'kit.diagramFlow.stateError')} style={{ width: 16, height: 16, borderRadius: 999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, lineHeight: 1, color: `var(--color-${stateAccent}-600)`, background: 'var(--color-white, #fff)', border: `1px solid var(--color-${stateAccent}-500)` }}>{stateGlyph}</span>}
+            {(node.badges ?? []).map((badge, badgeIndex) => <span key={`${badge.label}-${badgeIndex}`} data-diagram-badge={badge.label} role="img" aria-label={badge.title || badge.label} title={badge.title || badge.label} style={{ fontSize: 9, fontWeight: 600, lineHeight: '14px', padding: '0 6px', borderRadius: 999, color: `var(--color-${badge.tone ?? 'neutral'}-700)`, background: `color-mix(in srgb, var(--color-${badge.tone ?? 'neutral'}-500) 18%, transparent)`, border: `1px solid color-mix(in srgb, var(--color-${badge.tone ?? 'neutral'}-500) 45%, transparent)`, whiteSpace: 'nowrap' }}>{badge.icon ? <span aria-hidden="true" style={{ marginRight: 3 }}>{badge.icon}</span> : null}{badge.label}</span>)}
+          </div> : null}
           {hasControls && <button type="button" disabled={nodeDisabled(node)} className="sr-only focus:not-sr-only" onClick={event => { event.stopPropagation(); activateNode(node); }}>{t('kit.diagramFlow.selectNode', { title: node.title })}</button>}
-          <div className="flex h-full min-h-0 gap-2 overflow-y-auto">
+          <div className="flex h-full min-h-0 gap-2 overflow-y-auto" style={geometry ? { paddingLeft: geometry.inset.left, paddingRight: geometry.inset.right, paddingTop: geometry.inset.top, paddingBottom: geometry.inset.bottom } : undefined}>
             <div className="min-w-0 flex-1"><ConnectionFlowNodeBody node={laid} metrics={NODE_METRICS[size]} options={layoutOptions} scrollable expanded={expanded} moreLabel={count => t('kit.diagramFlow.more', { count })} lessLabel={t('kit.diagramFlow.less')} onToggleExpanded={id => setExpanded(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; })} showProgress={(node.progressType ?? progressType) === 'bar'} headerGlyph={node.imgIcon ? <img data-diagram-node-icon={node.id} src={node.imgIcon} alt="" aria-hidden="true" className="shrink-0 object-contain" style={{ width: NODE_METRICS[size].glyph, height: NODE_METRICS[size].glyph }} /> : node.emoji ? <span data-diagram-node-icon={node.id} aria-hidden="true" className="flex shrink-0 items-center justify-center" style={{ width: NODE_METRICS[size].glyph, height: NODE_METRICS[size].glyph, fontSize: NODE_METRICS[size].glyph, lineHeight: 1 }}>{node.emoji}</span> : undefined} />{node.dotStepper && <div data-no-drag data-diagram-stepper={node.id} className="mt-2 w-full max-w-full overflow-x-auto"><DotStepper variant="none" {...node.dotStepper} fullWidth={node.dotStepper.fullWidth ?? true} readOnly={stepperReadOnly} aria-label={node.dotStepper['aria-label'] ?? t('kit.diagramFlow.nodeSteps', { title: node.title })} /></div>}{node.join === 'all' && <span className="text-xs text-neutral-500">{t(node.joinReady ? 'kit.diagramFlow.joinReady' : 'kit.diagramFlow.joinWaiting')}</span>}{hasCustomBody && <div data-no-drag data-diagram-node-body={node.id} className="mt-2 min-w-0">{customBody}</div>}</div>
             {(node.progressType ?? progressType) === 'spinner' && node.progress !== undefined && <ProgressSpinner size="xs" color={nodeTone(flowNode)} value={node.progress * 100} showValue={false} />}
           </div>
-        </Panel>; })}
+        </Panel></Fragment>; })}
+        <DiagramFlowPortsLayer chips={portChips} onPortClick={onPortClick} />
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 h-full w-full" style={{ overflow: 'visible' }}>
           {routes.flatMap(({ edge, fromPort, toPort }) => [fromPort, toPort].flatMap((port, i) => {
             const shapes = terminalShapes(edge.connectorStyle ?? connectorStyle, edge.direction ?? connectorDirection);
@@ -1013,6 +1282,13 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
         {!editDisabled && routes.filter(({ edge }) => edge.id === selectedEdge).flatMap(({ edge, route }) => (['source', 'target'] as const).map((endpoint, i) => { const point = i ? route.points[route.points.length - 1] : route.points[0]; return <button key={`${edge.id}-${endpoint}`} type="button" data-diagram-endpoint={endpoint} aria-label={t('kit.diagramFlow.endpointLabel', { endpoint: t(ENDPOINT_KEYS[endpoint]), outcome: t(`kit.diagramFlow.${edge.outcome}`).toLocaleLowerCase(), source: byId.get(edge.sourceId)?.title ?? edge.sourceId, target: byId.get(edge.targetId)?.title ?? edge.targetId })} title={t('kit.diagramFlow.endpointTitle', { endpoint: t(ENDPOINT_KEYS[endpoint]) })} {...handleGesture({ kind: 'reconnect', edgeId: edge.id, endpoint })} className="absolute rounded-full border-2 border-blue-600 bg-white shadow focus-visible:outline focus-visible:outline-2" style={{ left: point.x - 9, top: point.y - 9, width: 18, height: 18, touchAction: 'none' }} />; }))}
       </div>
     </div></ScrollArea>
+    {minimap && <div style={{ position: 'absolute', right: 12, bottom: 48, zIndex: 6 }}>
+      <DiagramFlowMinimap label={t('kit.diagramFlow.minimap')} world={{ width: visibleCanvasWidth, height: visibleCanvasHeight }}
+        groups={groupBoxes.map(({ group, box }) => ({ id: group.id, x: box.x, y: box.y, width: box.width, height: box.height, tone: group.tone }))}
+        nodes={nodes.map(node => { const dimensions = nodeSize(node); return { id: node.id, x: node.position.x + offsetX, y: node.position.y + offsetY, width: dimensions.width, height: dimensions.height, tone: node.tone, dimmed: node.state === 'dimmed' }; })}
+        view={{ x: viewState.left / zoom, y: viewState.top / zoom, width: viewportSize.width / zoom, height: viewportSize.height / zoom }}
+        onJump={(x, y) => { const view = viewport.current; if (!view || locked) return; pauseFollowing(); view.scrollLeft = Math.max(0, x * zoomRef.current - (view.clientWidth || viewportSize.width) / 2); view.scrollTop = Math.max(0, y * zoomRef.current - (view.clientHeight || viewportSize.height) / 2); }} />
+    </div>}
     <DiagramFlowControls readOnly={editDisabled} locked={locked} canNode={!!selectedNode} canDelete={!!selected || !!selectedEdge} canUndo={!!history.past.length} canRedo={!!history.future.length} outcome={selectedConnection?.outcome} direction={selectedConnection ? selectedConnection.direction ?? connectorDirection : undefined} connectorStyle={selectedConnection ? selectedConnection.connectorStyle ?? connectorStyle : undefined} zoom={zoom} follow={follow} onFollow={() => { navigationVersion.current += 1; requestFollow(follow === 'following' ? 'paused' : 'following'); }}
       onAdd={() => add(undefined, false)} onBranch={() => selectedNode && add(selectedNode, false)} onChild={() => selectedNode && add(selectedNode, true)}
       onConnect={() => selectedNode && setConnecting({ kind: 'create', sourceId: selectedNode.id, outcome: 'unknown' })}
@@ -1055,7 +1331,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
                 <div className="grid gap-3 text-xs">
                   <label className="grid gap-1">{t('kit.diagramFlow.groupTitle')}<input aria-label={t('kit.diagramFlow.groupTitle')} value={selectedGroup.title} disabled={editDisabled} onChange={event => update({ title: event.target.value })} className="rounded border border-neutral-300 bg-transparent px-2 py-1 dark:border-neutral-700" /></label>
                   <label className="grid gap-1">{t('kit.diagramFlow.groupColor')}<select aria-label={t('kit.diagramFlow.groupColor')} value={selectedGroup.tone ?? 'violet'} disabled={editDisabled} onChange={event => update({ tone: event.target.value as TrueColor })} className="rounded border border-neutral-300 bg-transparent px-2 py-1 dark:border-neutral-700">{TRUE_COLORS.map(color => <option key={color} value={color}>{color}</option>)}</select></label>
-                  <div className="grid grid-cols-2 gap-2">{([['x', x, 'groupX'], ['y', y, 'groupY']] as const).map(([axis, value, key]) => <label key={axis} className="grid gap-1">{t(`kit.diagramFlow.${key}`)}<input key={`${axis}-${value}`} aria-label={t(`kit.diagramFlow.${key}`)} type="number" step={spacing} defaultValue={value} disabled={editDisabled || !members.length} onBlur={event => { const target = event.currentTarget.valueAsNumber; if (Number.isFinite(target)) moveGroup(selectedGroup.id, { x: axis === 'x' ? snap(target - x) : 0, y: axis === 'y' ? snap(target - y) : 0 }); event.currentTarget.value = String(value); }} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} className="min-w-0 rounded border border-neutral-300 bg-transparent px-2 py-1 dark:border-neutral-700" /></label>)}</div>
+                  <div className="grid grid-cols-2 gap-2">{([['x', x, 'kit.diagramFlow.groupX'], ['y', y, 'kit.diagramFlow.groupY']] as const).map(([axis, value, key]) => <label key={axis} className="grid gap-1">{t(key)}<input key={`${axis}-${value}`} aria-label={t(key)} type="number" step={spacing} defaultValue={value} disabled={editDisabled || !members.length} onBlur={event => { const target = event.currentTarget.valueAsNumber; if (Number.isFinite(target)) moveGroup(selectedGroup.id, { x: axis === 'x' ? snap(target - x) : 0, y: axis === 'y' ? snap(target - y) : 0 }); event.currentTarget.value = String(value); }} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} className="min-w-0 rounded border border-neutral-300 bg-transparent px-2 py-1 dark:border-neutral-700" /></label>)}</div>
                   <p className="text-neutral-500">{t('kit.diagramFlow.groupMoveHint')}</p>
                   <fieldset className="grid gap-2 border-t border-neutral-300 pt-3 dark:border-neutral-700"><legend>{t('kit.diagramFlow.groupMembers')}</legend>{graph.nodes.map(node => { const checked = selectedGroup.nodeIds.includes(node.id); return <label key={node.id} className="flex items-center gap-2"><input type="checkbox" checked={checked} disabled={editDisabled || (checked && selectedGroup.nodeIds.length === 1)} title={checked && selectedGroup.nodeIds.length === 1 ? t('kit.diagramFlow.groupMinMember') : undefined} onChange={() => update({ nodeIds: checked ? selectedGroup.nodeIds.filter(id => id !== node.id) : [...selectedGroup.nodeIds, node.id] })} /><span>{node.title}</span></label>; })}</fieldset>
                 </div>
@@ -1088,3 +1364,7 @@ export default function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeE
     </aside>}
   </div>;
 }
+
+const DiagramFlowWithRef = forwardRef(DiagramFlow);
+DiagramFlowWithRef.displayName = 'DiagramFlow';
+export default DiagramFlowWithRef;
