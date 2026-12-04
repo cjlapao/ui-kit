@@ -227,9 +227,9 @@ function edgeLineStyle(edge: DiagramFlowConnection, connectorStyle: DiagramFlowC
   const shapes = terminalShapes(edge.connectorStyle ?? connectorStyle, edge.direction ?? connectorDirection);
   const sourceCap: DiagramFlowCap = edge.sourceCap ?? (shapes.sourceBulb ? 'bulb' : shapes.sourceArrow ? 'arrow' : 'none');
   const targetCap: DiagramFlowCap = edge.targetCap ?? (shapes.targetBulb ? 'bulb' : shapes.targetArrow ? 'arrow' : 'none');
-  const dash = edge.lineStyle === 'dashed' ? '6 4' : edge.lineStyle === 'dotted' ? '2 4' : edge.lineStyle === 'solid' ? undefined : (edge.outcome === 'failure' || edge.outcome === 'loop' ? '6 4' : undefined);
   const weight = edge.weight ?? 'normal';
   const width = weight === 'thin' ? 1.25 : weight === 'thick' ? 3.5 : 2;
+  const dash = edge.lineStyle === 'dashed' ? '6 4' : edge.lineStyle === 'dotted' ? `0 ${Math.max(4, width * 2.5)}` : edge.lineStyle === 'solid' ? undefined : (edge.outcome === 'failure' || edge.outcome === 'loop' ? '6 4' : undefined);
   return { sourceCap, targetCap, dash, weight, width };
 }
 /** Midpoint of a route's waypoint chain, for count badges. */
@@ -1354,6 +1354,7 @@ function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNode
                 <dt>{t('kit.diagramFlow.outcome')}</dt><dd>{t(`kit.diagramFlow.${inspectorConnection.outcome}`)}</dd>
               </dl>
               <div className="grid gap-3 border-t border-neutral-300 pt-3 text-xs dark:border-neutral-700">
+                <label className="grid gap-1">{t('kit.diagramFlow.linePattern')}<select aria-label={t('kit.diagramFlow.linePattern')} value={inspectorConnection.lineStyle ?? ''} onChange={event => connectionInspectorHelpers.updateConnection({ lineStyle: (event.target.value || undefined) as DiagramFlowConnection['lineStyle'] })} className="rounded border border-neutral-300 bg-transparent px-2 py-1 dark:border-neutral-700"><option value="">{t('kit.diagramFlow.lineAutomatic')}</option><option value="solid">{t('kit.diagramFlow.lineSolid')}</option><option value="dashed">{t('kit.diagramFlow.lineDashed')}</option><option value="dotted">{t('kit.diagramFlow.lineDotted')}</option></select></label>
                 <label className="grid gap-1">{t('kit.diagramFlow.connectorColor')}<select aria-label={t('kit.diagramFlow.connectorColor')} value={inspectorConnection.color ?? ''} onChange={event => connectionInspectorHelpers.updateConnection({ color: (event.target.value || undefined) as TrueColor | undefined })} className="rounded border border-neutral-300 bg-transparent px-2 py-1 dark:border-neutral-700"><option value="">{t('kit.diagramFlow.automaticColor')}</option>{TRUE_COLORS.map(color => <option key={color} value={color}>{color}</option>)}</select></label>
                 <label className="grid gap-1">{t('kit.diagramFlow.labelBackgroundColor')}<select aria-label={t('kit.diagramFlow.labelBackgroundColor')} value={inspectorConnection.labelBackgroundColor ?? ''} onChange={event => connectionInspectorHelpers.updateConnection({ labelBackgroundColor: (event.target.value || undefined) as TrueColor | undefined })} className="rounded border border-neutral-300 bg-transparent px-2 py-1 dark:border-neutral-700"><option value="">{t('kit.diagramFlow.automaticColor')}</option>{TRUE_COLORS.map(color => <option key={color} value={color}>{color}</option>)}</select></label>
               </div>

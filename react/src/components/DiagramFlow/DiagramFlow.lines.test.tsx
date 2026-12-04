@@ -52,7 +52,7 @@ describe('DiagramFlow connector styles (K3)', () => {
     };
     expect(dash('solid')).toBeNull();
     expect(dash('dashed')).toBe('6 4');
-    expect(dash('dotted')).toBe('2 4');
+    expect(dash('dotted')).toBe('0 5');
     const openArrow = render(<DiagramFlow graph={two({ sourceCap: 'open-arrow', targetCap: 'open-arrow' })} onChange={vi.fn()} />).container.querySelectorAll('[data-diagram-cap="open-arrow"]');
     const diamond = render(<DiagramFlow graph={two({ sourceCap: 'diamond', targetCap: 'diamond' })} onChange={vi.fn()} />).container.querySelectorAll('[data-diagram-cap="diamond"]');
     expect(openArrow.length).toBe(2);
@@ -60,6 +60,18 @@ describe('DiagramFlow connector styles (K3)', () => {
     expect(openArrow[0]!.getAttribute('fill')).toBe('none');
     expect(diamond[0]!.getAttribute('fill')).toBe('#059669');
     expect(openArrow[0]!.getAttribute('d')).not.toBe(diamond[0]!.getAttribute('d'));
+  });
+
+  it('keeps dotted lines visibly separated at every weight', () => {
+    for (const weight of ['thin', 'normal', 'thick'] as const) {
+      const { container, unmount } = render(<DiagramFlow graph={two({ lineStyle: 'dotted', weight })} onChange={vi.fn()} />);
+      const path = visible(container);
+      const [dot, spacing] = path.getAttribute('stroke-dasharray')!.split(' ').map(Number);
+      expect(dot).toBe(0);
+      expect(spacing).toBeGreaterThan(Number(path.getAttribute('stroke-width')));
+      expect(path).toHaveAttribute('stroke-linecap', 'round');
+      unmount();
+    }
   });
 
   it('keeps the label caption readable on a dashed line', () => {

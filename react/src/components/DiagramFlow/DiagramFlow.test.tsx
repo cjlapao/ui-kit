@@ -416,6 +416,17 @@ describe('DiagramFlow', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Label background' }), { target: { value: 'yellow' } });
     expect(change).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ type: 'update-connection', connection: expect.objectContaining({ color: 'violet', labelBackgroundColor: 'yellow' }) }));
   });
+  it('edits the line pattern in the connection inspector and restores the outcome default', () => {
+    const change = vi.fn();
+    const { rerender } = render(<DiagramFlow graph={graph} onChange={change} inspector />);
+    fireEvent.click(screen.getByRole('button', { name: 'success connection from A to B' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Line pattern' }), { target: { value: 'dotted' } });
+    expect(change).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ type: 'update-connection', connection: expect.objectContaining({ id: 'ab', lineStyle: 'dotted' }) }));
+    rerender(<DiagramFlow graph={change.mock.lastCall![0]} onChange={change} inspector />);
+    expect(screen.getByRole('combobox', { name: 'Line pattern' })).toHaveValue('dotted');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Line pattern' }), { target: { value: '' } });
+    expect(change).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ connection: expect.objectContaining({ lineStyle: undefined }) }));
+  });
   it('edits the selected connection direction and style through controlled updates', () => {
     const change = vi.fn();
     const { rerender } = render(<DiagramFlow graph={graph} onChange={change} />);
