@@ -1,6 +1,7 @@
 import { DEFAULT_LAYOUT_OPTIONS, NODE_METRICS, measureNode, type ConnectionFlowNode } from '../../connectionFlow';
 import type { ControlSize } from '../../theme/Theme';
 import { diagramFlowNodeDecoration, diagramFlowShapeGeometry } from './shapes';
+import { diagramFlowPillsHeight } from './pillLayout';
 import type { DiagramFlowGraph, DiagramFlowInputGraph, DiagramFlowInputNode, DiagramFlowPanelProps } from './model';
 
 export interface DiagramFlowAutoLayoutOptions {
@@ -36,9 +37,9 @@ function sizeOf(node: DiagramFlowInputNode, options: DiagramFlowAutoLayoutOption
   const content = measureNode(flowNode, layout) + (node.subtitle || node.description || node.items?.length || node.progress !== undefined ? 24 : 0) + stepperHeight;
   let width = node.width ?? 180, height = Math.max(node.height ?? Math.max(paddingHeight, content), minHeight);
   const shape = diagramFlowNodeDecoration(node);
-  if (shape && node.height === undefined) for (let i = 0; i < 10; i++) {
-    const { inset } = diagramFlowShapeGeometry(shape, width, height);
-    height = Math.max(height, content + inset.top + inset.bottom, paddingHeight, minHeight);
+  if (node.height === undefined) for (let i = 0; i < 10; i++) {
+    const inset = shape ? diagramFlowShapeGeometry(shape, width, height).inset : { top: 0, bottom: 0 };
+    height = Math.max(height, content + diagramFlowPillsHeight(node, panel, width, height) + inset.top + inset.bottom, paddingHeight, minHeight);
   }
   if (shape === 'circle') width = height = Math.max(width, height);
   return { width, height };

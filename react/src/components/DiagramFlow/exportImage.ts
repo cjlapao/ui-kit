@@ -74,11 +74,16 @@ export function diagramFlowSvg(snapshot: DiagramFlowExportSnapshot): string {
     if (node.subtitle) parts.push(`<text x="${Math.round(node.x + 10)}" y="${Math.round(node.y + 36)}" font-family="system-ui, sans-serif" font-size="9" fill="#737373">${escapeXml(node.subtitle)}</text>`);
     const glyph = node.state ? STATE_GLYPH[node.state] : undefined;
     if (glyph) parts.push(`<text x="${Math.round(node.x + node.width - 16)}" y="${Math.round(node.y + 16)}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="${node.state === 'warning' ? '#d97706' : '#e11d48'}">${glyph}</text>`);
-    node.badges.forEach((badge, index) => {
+    let badgeX = node.x + 10, badgeY = node.y + (node.subtitle ? 44 : 28);
+    node.badges.forEach(badge => {
       const hex = toneHex(badge.tone);
-      const w = badge.label.length * 5 + 10;
-      const x = node.x + node.width - w - 6, y = node.y + (glyph ? 22 : 6) + index * 16;
-      parts.push(`<g data-diagram-badge="${escapeXml(badge.label)}"><rect x="${Math.round(x)}" y="${Math.round(y)}" width="${w}" height="12" rx="6" fill="${hex}" fill-opacity=".15" stroke="${hex}" stroke-opacity=".45"/><text x="${Math.round(x + w / 2)}" y="${Math.round(y + 8.5)}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" font-weight="600" fill="${hex}">${escapeXml(badge.label)}</text></g>`);
+      const maxWidth = Math.max(1, node.width - 20), count = Math.max(0, Math.floor((maxWidth - 10) / 5));
+      const label = badge.label.length > count ? `${badge.label.slice(0, Math.max(0, count - 1))}…` : badge.label;
+      const w = Math.min(maxWidth, label.length * 5 + 10);
+      if (badgeX > node.x + 10 && badgeX + w > node.x + node.width - 10) { badgeX = node.x + 10; badgeY += 16; }
+      if (badgeY + 12 > node.y + node.height) return;
+      parts.push(`<g data-diagram-badge="${escapeXml(badge.label)}"><title>${escapeXml(badge.label)}</title><rect x="${Math.round(badgeX)}" y="${Math.round(badgeY)}" width="${w}" height="12" rx="6" fill="${hex}" fill-opacity=".15" stroke="${hex}" stroke-opacity=".45"/><text x="${Math.round(badgeX + w / 2)}" y="${Math.round(badgeY + 8.5)}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8" font-weight="600" fill="${hex}">${escapeXml(label)}</text></g>`);
+      badgeX += w + 4;
     });
     parts.push('</g>');
   }

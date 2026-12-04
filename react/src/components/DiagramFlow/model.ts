@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { PanelProps } from '../Panel';
 import type { DotStepperProps } from '../DotStepper';
+import type { PillProps } from '../Pill';
 import type { ConnectionFlowItemProgress, ConnectionFlowNodeItem, ConnectionFlowProgressType } from '../../connectionFlow';
 import { TRUE_COLORS, type TrueColor } from '../../theme/Theme';
 import { DIAGRAM_FLOW_STATES, type DiagramFlowState } from './states';
@@ -69,8 +70,10 @@ export interface DiagramFlowNode {
   fill?: DiagramFlowFill;
   /** Visual overlay that composes with tone, shape and status. 'dimmed' fades without dropping large text below AA; 'highlighted' adds an outline; 'warning'/'error' add an icon. */
   state?: DiagramFlowState;
-  /** Small pills at the node's top-right, e.g. provenance or 'legacy'. */
+  /** Provenance badges displayed inside the node. */
   badges?: DiagramFlowBadge[];
+  /** UI-kit Pill properties; text children can be supplied in JSON. */
+  pills?: PillProps[];
   /** Mark work in progress independently from the selected node. */
   active?: boolean;
   /** Node progress, from 0 to 1. */
