@@ -8,6 +8,8 @@ import type {
 import {
   datasetNameOf,
   drawsNothing,
+  FILE_ICONS_SAMPLE,
+  fileIconsSampleOnOf,
   itemsLiteral,
   itemsNote,
   itemsOf,
@@ -21,9 +23,10 @@ import {
  *
  * Every `default` is the value `FileTree` itself ships with, read from the
  * destructuring at the top of react/src/components/FileTree.tsx: `headerAriaLabel`
- * "File navigation", `upLabel` "Go up one level", `selectionMode` "none", `tone`
- * "blue", `size` "md"; the boundary, the chips, the filter and the empty line all
- * open at the value that means "not passed", so an untouched control prints no
+ * "File navigation", `upLabel` "Go up one level", `pathLabel` "Folder path",
+ * `fileIcon` "File", `selectionMode` "none", `tone`
+ * "blue", `size` "md"; the boundary, the chips, the map, the filter and the empty line
+ * all open at the value that means "not passed", so an untouched control prints no
  * attribute at all. Two controls open above their documented default on purpose —
  * `rootLabel` and `ariaLabel` carry words because a browser whose header is blank
  * and whose tree cannot be named is a bug the page must not open wearing; their
@@ -38,6 +41,7 @@ const HUES = ["blue", "emerald", "amber", "rose", "violet", "teal", "slate", "cy
 export const FILE_TREE_GROUPS: PlaygroundGroup[] = [
   { id: "data", title: "The file system", defaultOpen: true },
   { id: "header", title: "The header", defaultOpen: true },
+  { id: "types", title: "File-type icons", defaultOpen: true },
   { id: "rows", title: "The rows", defaultOpen: true },
   { id: "words", title: "Names and empty folders", defaultOpen: true },
 ];
@@ -108,6 +112,38 @@ export const FILE_TREE_FIELDS: PlaygroundField[] = [
     prop: "upLabel",
     default: "Go up one level",
     placeholder: "Go up one level",
+  },
+  {
+    kind: "text",
+    id: "pathLabel",
+    label: "Name for the path input",
+    group: "header",
+    prop: "pathLabel",
+    default: "Folder path",
+    placeholder: "Folder path",
+  },
+
+  /* --- the file-type layer ----------------------------------------------------- */
+  {
+    kind: "choice",
+    id: "fileIcons",
+    label: "File-type icon map",
+    group: "types",
+    prop: null,
+    default: "off",
+    options: [
+      option("off", "No map — the kit's starter opinion fills the gaps"),
+      option("sample", "The Go & docs sample map"),
+    ],
+  },
+  {
+    kind: "text",
+    id: "fileIcon",
+    label: "Glyph for a file nobody claimed",
+    group: "types",
+    prop: "fileIcon",
+    default: "File",
+    placeholder: "File",
   },
 
   /* --- the rows --------------------------------------------------------------- */
@@ -199,6 +235,16 @@ export const fileTreeConfig: PlaygroundConfig = {
       value: () => QUICK_LINKS,
       when: (state) => state.quickLinks === true,
     },
+    {
+      id: "fileIconsMap",
+      constName: "FILE_ICONS",
+      prop: "fileIcons",
+      label: "The file-type map",
+      note: "exact filenames, then the longest suffix, then the star — a hit overrules even the icon the data carries",
+      emit: "literal",
+      value: () => FILE_ICONS_SAMPLE,
+      when: fileIconsSampleOnOf,
+    },
   ],
 };
 
@@ -219,6 +265,8 @@ const PLAIN = [
   byId("rootLabel"),
   byId("headerAriaLabel"),
   byId("upLabel"),
+  byId("pathLabel"),
+  byId("fileIcon"),
   byId("selectionMode"),
   byId("size"),
   byId("tone"),
@@ -252,9 +300,12 @@ export const printedAttributes = (): string[] =>
     "items",
     "quickLinks",
     "topId",
+    "fileIcons",
+    "fileIcon",
     "rootLabel",
     "headerAriaLabel",
     "upLabel",
+    "pathLabel",
     "selectionMode",
     "size",
     "tone",

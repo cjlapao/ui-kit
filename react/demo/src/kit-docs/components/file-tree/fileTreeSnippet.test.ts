@@ -27,6 +27,7 @@ import {
 
 import browsingCode from "./examples/Browsing.tsx?raw";
 import quickLinksCode from "./examples/QuickLinksAndBoundary.tsx?raw";
+import typingPathCode from "./examples/TypingPath.tsx?raw";
 import activationsCode from "./examples/Activations.tsx?raw";
 import pageCode from "./FileTreePage.tsx?raw";
 import stageCode from "./FileTreePlayground.tsx?raw";
@@ -114,7 +115,7 @@ describe("the Code view opens honest", () => {
 
   it("opens every other control at the component's own default and prints nothing for it", () => {
     const tag = tagOf();
-    for (const prop of ["topId", "quickLinks", "headerAriaLabel", "upLabel", "selectionMode", "size", "tone", "filter", "emptyMessage"]) {
+    for (const prop of ["topId", "quickLinks", "fileIcons", "fileIcon", "headerAriaLabel", "upLabel", "pathLabel", "selectionMode", "size", "tone", "filter", "emptyMessage"]) {
       expect(tag, prop).not.toContain(prop);
     }
   });
@@ -173,6 +174,26 @@ describe("each control prints its prop and only its prop", () => {
     expect(tagOf({ selectionMode: "checkbox" })).toContain(`selectionMode="checkbox"`);
     expect(tagOf({ size: "sm" })).toContain(`size="sm"`);
     expect(tagOf({ tone: "emerald" })).toContain(`tone="emerald"`);
+  });
+
+  it("the file-type map is a hoisted constant that only the switch prints", () => {
+    const code = snippet({ fileIcons: "sample" });
+    expect(tagOf({ fileIcons: "sample" })).toContain("fileIcons={FILE_ICONS}");
+    expect(code).toContain("const FILE_ICONS = {");
+    // The sample carries both grammars: a suffix key and an exact filename.
+    expect(code).toContain('".go": "Code"');
+    expect(code).toContain('"README.md": "Book"');
+    expect(code).toContain("// The file-type map —");
+    // Off, the constant is not even declared — and nothing else leaks the map.
+    expect(snippet()).not.toContain("FILE_ICONS");
+    expect(snippet()).not.toContain("Docker");
+  });
+
+  it("the fallback glyph and the path name print once moved off the component's words", () => {
+    expect(tagOf()).not.toContain("fileIcon");
+    expect(tagOf()).not.toContain("pathLabel");
+    expect(tagOf({ fileIcon: "Library" })).toContain(`fileIcon="Library"`);
+    expect(tagOf({ pathLabel: "Type a folder" })).toContain(`pathLabel="Type a folder"`);
   });
 
   it("the empty line appears only when the browser can actually draw nothing", () => {
@@ -336,11 +357,15 @@ describe("the page carries the sections the audit wants", () => {
     }
   });
 
-  it("the screen-reader topic names the two strings the kit coins", () => {
+  it("the screen-reader topic names the three strings the kit coins", () => {
     expect(read(FILES.component)).toContain('headerAriaLabel = "File navigation"');
     expect(pageCode).toContain("File navigation");
     expect(read(FILES.component)).toContain('upLabel = "Go up one level"');
     expect(pageCode).toContain("Go up one level");
+    expect(read(FILES.component)).toContain('pathLabel = "Folder path"');
+    expect(pageCode).toContain("Folder path");
+    // And the path field's error state is documented, not just present.
+    expect(pageCode).toContain("aria-invalid");
   });
 });
 
@@ -350,6 +375,7 @@ describe("examples", () => {
   const examples = [
     ["Browsing.tsx", browsingCode],
     ["QuickLinksAndBoundary.tsx", quickLinksCode],
+    ["TypingPath.tsx", typingPathCode],
     ["Activations.tsx", activationsCode],
   ] as const;
 
@@ -374,6 +400,9 @@ describe("examples", () => {
     expect(quickLinksCode).toContain('defaultCurrentId="home"');
     expect(quickLinksCode).toContain("QUICK_LINKS");
     expect(quickLinksCode).toContain('"downloads"'); // the chip that renders disabled
+    expect(typingPathCode).toContain('defaultCurrentId="documents"');
+    expect(typingPathCode).toContain("onCurrentChange");
+    expect(typingPathCode).not.toContain("onActivate");
     expect(activationsCode).toContain("onActivate");
     // The override example must not also be a browsing example.
     expect(activationsCode).not.toContain("topId");
@@ -388,6 +417,8 @@ describe("the stage is written from the same knobs", () => {
     expect(stageCode).toContain("plainProps(state)");
     // The chips are resolved from the same data source the Code view prints.
     expect(stageCode).toContain("data.quickLinks");
+    // So is the file-type map — one resolution, snippet and pixels alike.
+    expect(stageCode).toContain("data.fileIconsMap");
     // The file system is the same resolution the printed ITEMS is built from.
     expect(stageCode).toContain("itemsOf(datasetNameOf(state))");
     // And nothing the playground does may control the browse position or the folds.

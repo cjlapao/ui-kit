@@ -13,6 +13,8 @@ import Browsing from "./examples/Browsing";
 import browsingCode from "./examples/Browsing.tsx?raw";
 import QuickLinksAndBoundary from "./examples/QuickLinksAndBoundary";
 import quickLinksCode from "./examples/QuickLinksAndBoundary.tsx?raw";
+import TypingPath from "./examples/TypingPath";
+import typingPathCode from "./examples/TypingPath.tsx?raw";
 import Activations from "./examples/Activations";
 import activationsCode from "./examples/Activations.tsx?raw";
 
@@ -21,7 +23,7 @@ export default function FileTreePage() {
     <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
       <PageHeader
         name="FileTree"
-        description="A file browser built on Tree: a header strip — an up button, the bold name of the folder being browsed, quick-link chips — sits over the contents of one folder, and going up re-roots the tree instead of unfolding: the levels above the current folder are not hidden, they are never rendered. topId is the ceiling of that browsing: ↑ is disabled there, a currentId above it is reported but clamped down, and a quick link outside its subtree renders disabled rather than broken. The rows are Tree's, unchanged — single click selects and opens a folder, double-click or Enter activates — except that activating a folder enters it when the page supplies no onActivate, and reports to the page when it does. The kit speaks two words by default, a name for the toolbar and one for the up button; everything else the browser says belongs to the page."
+        description="A file browser built on Tree: a header strip — an up button, the bold clickable name carrying the joined label path of the folder being browsed, quick-link chips — sits over the contents of one folder, and going up re-roots the tree instead of unfolding: the levels above the current folder are not hidden, they are never rendered. topId is the ceiling of that browsing: ↑ is disabled there, a currentId above it is reported but clamped down, and a quick link outside its subtree renders disabled rather than broken. Clicking the bold name opens an address bar: Enter visits when the typed path resolves to a browsable node at or below the ceiling, Escape or blur reverts, and a bad path keeps the field open with a red ring. The rows are Tree's, unchanged — single click selects and opens a folder, double-click or Enter activates — except that activating a folder enters it when the page supplies no onActivate, and reports to the page when it does. A file's icon is decided by one hand: the page's fileIcons map first, then the icon the data carries, then the kit's starter map of extensions to glyphs, then fileIcon. The whole component is a fill-height frame — the header is a fixed bar and the folder is the scrollable viewport beneath it. The kit speaks three words by default, a name for the toolbar, one for the up button and one for the path field; everything else the browser says belongs to the page."
       />
 
       <FileTreePlayground />
@@ -48,6 +50,15 @@ export default function FileTreePage() {
       </ExampleCard>
 
       <ExampleCard
+        title="Typing a path"
+        description="The bold header name is a button showing the joined label path; click it and it opens as an input named by pathLabel. Enter visits a chain that lands on a browsable node — the leading root word is optional, backslashes count as separators and case does not matter — while a chain that lands on a file or a missing segment keeps the field open with a red ring until it is fixed or Escape reverts it. A committed path is a visit: focus lands on the first row of the new contents. The box is a sized parent, so the fill-height frame shows too: the header pins and the folder scrolls beneath it."
+        code={typingPathCode}
+        filename="TypingPath.tsx"
+      >
+        <TypingPath />
+      </ExampleCard>
+
+      <ExampleCard
         title="Owning double-click"
         description="With onActivate the page owns the activation gesture: double-click and Enter report the node and nothing re-roots — the folder stays on screen, and the double-click&rsquo;s pairing has already undone the first click&rsquo;s fold flip, so the row is left exactly as it was. Files take the same call; this is where an opener goes. Browsing continues the pointer way: single click still selects and opens a folder in place."
         code={activationsCode}
@@ -63,13 +74,19 @@ export default function FileTreePage() {
             <C>headerAriaLabel</C> — the kit says <C>&quot;File navigation&quot;</C>{" "}
             unless the page overwrites it. Inside it the up button is named by{" "}
             <C>upLabel</C> (the default <C>&quot;Go up one level&quot;</C>; the glyph
-            is a rotated decoration the name overrides) and each quick-link chip is
+            is a rotated decoration the name overrides), the bold name is a plain
+            button whose words are the joined label path, and each quick-link chip is
             named by its own <C>label</C> text — the icon carries no text. These are
             real <C>type=&quot;button&quot;</C> elements, tabbable while enabled — the
             opposite of Tree&rsquo;s chevron, which is <C>aria-hidden</C> and
             out of the tab order by construction. A chip whose id the tree cannot
             reach is a genuinely disabled button: unfocusable, refused by the
             pointer, and announced disabled when a screen reader browses to it.
+            Clicking the name opens an <C>input</C> named by <C>pathLabel</C> (the
+            default <C>&quot;Folder path&quot;</C>); a committed path that does not
+            resolve marks it <C>aria-invalid</C> with a red ring and keeps it open
+            for the fix, and typing clears both — the error speaks about the current
+            text, not the last attempt.
           </p>
           <p>
             Re-rooting announces itself when the rows hold the focus: FileTree
@@ -77,9 +94,10 @@ export default function FileTreePage() {
             folder changes it moves focus to the first row that is not{" "}
             <C>aria-disabled=&quot;true&quot;</C> — the new contents arrive as a
             focus move, the same way arrow-key movement does in Tree. A re-root from
-            the header does not move focus: the button keeps it, as any toolbar
-            does, and there is no live region anywhere in the component — the new
-            folder&rsquo;s contents wait for the reader to Tab back into the tree.
+            ↑ or a chip does not move focus: the button keeps it, as any toolbar
+            does. A committed path is the deliberate exception — the traveller typed
+            a destination, so focus lands on the first row of the new contents.
+            There is no live region anywhere in the component.
           </p>
           <p>
             At the ceiling the ↑ button is disabled for real, not styled to look it:
@@ -97,11 +115,12 @@ export default function FileTreePage() {
                 keys: ["Tab"],
                 action: (
                   <>
-                    Reaches the header buttons before the tree: the ↑ button and the
-                    enabled quick-link chips are real buttons, so they sit in the tab
-                    order ahead of the rows, and disabled ones are skipped entirely.
-                    The rows keep Tree&rsquo;s roving tabindex — exactly one row is a
-                    tab stop, and the arrow keys do the walking.
+                    Reaches the header buttons before the tree: the ↑ button, the
+                    bold-name button and the enabled quick-link chips are real
+                    buttons, so they sit in the tab order ahead of the rows, and
+                    disabled ones are skipped entirely. The rows keep Tree&rsquo;s
+                    roving tabindex — exactly one row is a tab stop, and the arrow
+                    keys do the walking.
                   </>
                 ),
               },
@@ -122,7 +141,12 @@ export default function FileTreePage() {
               {
                 keys: ["Enter"],
                 action:
-                  "Activates the focused row — the keyboard twin of double-click: with no onActivate a folder re-roots the browser and a file reports nothing; with one, both report to the page. It selects first, in whatever mode the rows are in.",
+                  "Activates the focused row — the keyboard twin of double-click: with no onActivate a folder re-roots the browser and a file reports nothing; with one, both report to the page. It selects first, in whatever mode the rows are in. Inside the path field — opened by clicking or entering the bold header name — it is instead the commit: a path that resolves navigates, one that does not shows its error and stays open.",
+              },
+              {
+                keys: ["Escape"],
+                action:
+                  "Inside the path field only: closes it and reverts the draft, nothing navigated. Clicking away reverts the same way — navigation only ever happens on a good Enter.",
               },
               {
                 keys: ["Space"],
@@ -140,16 +164,20 @@ export default function FileTreePage() {
 
         <A11yTopic title="Internationalization">
           <p>
-            The kit contributes exactly two strings, and they are defaults rather
+            The kit contributes exactly three strings, and they are defaults rather
             than constants: <C>headerAriaLabel</C> opens as{" "}
-            <C>&quot;File navigation&quot;</C> and <C>upLabel</C> as{" "}
-            <C>&quot;Go up one level&quot;</C>. Everything else the browser speaks
-            belongs to the page — <C>rootLabel</C> has no default at all (clear it
+            <C>&quot;File navigation&quot;</C>, <C>upLabel</C> as{" "}
+            <C>&quot;Go up one level&quot;</C>, and <C>pathLabel</C> — the name of
+            the input the header name opens into — as <C>&quot;Folder path&quot;</C>.
+            Everything else the browser speaks belongs to the page —{" "}
+            <C>rootLabel</C> has no default at all (clear it
             and the header has no bold name at the top), quick-link chips say the
             labels the page wrote, and <C>emptyMessage</C> must be supplied to say
             anything when a folder has nothing. The component consults no kit
             dictionary — nothing in FileTree.tsx looks a string up — so translated
-            copy arrives only through props.
+            copy arrives only through props. The path field adds no vocabulary to
+            translate either: it parses label chains, case-insensitively, so its
+            grammar is whatever the data is named in.
           </p>
           <p>
             Nothing mirrors for RTL. The header is a plain flex row — up button,
@@ -175,7 +203,11 @@ export default function FileTreePage() {
             The chrome is neutral at every tone: the focus ring is a hard-coded
             neutral and the hover fill a translucent neutral, and the tone reaches
             only the inner Tree&rsquo;s selection tint — a violet browser still
-            shows a grey focus ring on its chips. A disabled chip or a disabled ↑ is
+            shows a grey focus ring on its chips. The one colour the bar brings by
+            itself is the rejected-path state: a red border and ring around the path
+            input, dark-mode variants included — the only non-neutral header state,
+            and it pairs colour with <C>aria-invalid</C> so it is not colour alone.
+            A disabled chip or a disabled ↑ is
             set apart by <C>opacity-50</C> and <C>cursor-not-allowed</C> and nothing
             else, so the one cue that a chip cannot be clicked is its dimming; at sm
             the bar is h-8 and a chip stands 24 px tall with <C>text-xs</C> labels,

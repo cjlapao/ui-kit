@@ -118,7 +118,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 - **145 pages** in the side menu, **122 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
 - Playground: 121 on the engine · 19 legacy `PlaygroundPanel` · 1 inline · 4 without one.
 - Standard sections: API 129 · Screen reader 122 · Keyboard 121 · i18n 121.
-- Honest controls: 0 pages still wear a source citation as a control's label · 35 pages print a default the props do not document.
+- Honest controls: 0 pages still wear a source citation as a control's label · 36 pages print a default the props do not document.
 - Tests: 122 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/25 done
@@ -206,10 +206,10 @@ side-menu registry and checks every claim in its two panels against the chart so
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
 | ✅ | [Agent Map](agent-map/AgentMapPage.tsx) | `agent-map` | 🟢 engine | 40 fields | ✅ | ✅ | ✅ | ✅ | 5 | `agentMapPreview.test.tsx` `agentMapSnippet.test.ts` |
 | ✅ | [Knowledge Explorer](knowledge-explorer/KnowledgeExplorerPage.tsx) | `knowledge-explorer` | 🟢 engine | 43 fields | ✅ | ✅ | ✅ | ✅ | 5 | `knowledgeExplorerPreview.test.tsx` `knowledgeExplorerSnippet.test.ts` |
-| ✅ | [Table](table/TablePage.tsx) | `table` | 🟢 engine | 52 fields | ✅ | ✅ | ✅ | ✅ | 6 | `tablePreview.test.tsx` `tableSnippet.test.ts` |
+| ✅ | [Table](table/TablePage.tsx) | `table` | 🟢 engine | 53 fields · ⚠ 6 default | ✅ | ✅ | ✅ | ✅ | 6 | `tablePreview.test.tsx` `tableSnippet.test.ts` |
 | ✅ | [Access Matrix](access-matrix/AccessMatrixPage.tsx) | `access-matrix` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 6 | `accessMatrixPreview.test.tsx` `accessMatrixSnippet.test.ts` |
 | ✅ | [Tree](tree/TreePage.tsx) | `tree` | 🟢 engine | 12 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 6 | `treePreview.test.tsx` `treeSnippet.test.ts` |
-| ✅ | [File Tree](file-tree/FileTreePage.tsx) | `file-tree` | 🟢 engine | 12 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 3 | `fileTreeSnippet.test.ts` |
+| ✅ | [File Tree](file-tree/FileTreePage.tsx) | `file-tree` | 🟢 engine | 15 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 4 | `fileTreeSnippet.test.ts` |
 | ✅ | [Organization Chart](org-chart/OrgChartPage.tsx) | `organization-chart` | 🟢 engine | 13 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 6 | `orgChartPreview.test.tsx` `orgChartSnippet.test.ts` |
 | ✅ | [Timeline Panel](timeline-panel/TimelinePanelPage.tsx) | `timeline-panel` | 🟢 engine | 30 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 6 | `timelinePanelPreview.test.tsx` `timelinePanelSnippet.test.ts` |
 | ✅ | [Terminal](terminal/TerminalPage.tsx) | `terminal` | 🟢 engine | 29 fields | ✅ | ✅ | ✅ | ✅ | 6 | `terminalPreview.test.tsx` `terminalSnippet.test.ts` |
@@ -228,7 +228,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Stack Carousel](stack-carousel/StackCarouselPage.tsx) | `stack-carousel` | 🟢 engine | 34 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 7 | `stackCarouselPreview.test.tsx` `stackCarouselSnippet.test.ts` |
 | ✅ | [Trace Graph](trace-graph/TraceGraphPage.tsx) | `trace-graph` | 🟢 engine | 43 fields | ✅ | ✅ | ✅ | ✅ | 7 | `traceGraphPreview.test.tsx` `traceGraphSnippet.test.ts` |
 | ✅ | [Stat Card](stat-card/StatCardPage.tsx) | `stat-card` | 🟢 engine | 46 fields | ✅ | ✅ | ✅ | ✅ | 17 | `statCardPreview.test.tsx` `statCardSnippet.test.ts` |
-| ☐ | [Diagram Flow](diagram-flow/DiagramFlowPage.tsx) | `diagram-flow` | 🟠 inline | — | ✅ | ✅ | ✅ | ✅ | 2 | — |
+| ☐ | [Diagram Flow](diagram-flow/DiagramFlowPage.tsx) | `diagram-flow` | 🟠 inline | — | ✅ | ✅ | ✅ | ✅ | 8 | — |
 | ✅ | [Connection Flow](connection-flow/ConnectionFlowPage.tsx) | `connection-flow` | 🟢 engine | 36 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 20 | `connectionFlowPreview.test.tsx` `connectionFlowSnippet.test.ts` |
 | ✅ | [Metric Bar](metric-bar/MetricBarPage.tsx) | `metric-bar` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 8 | `metricBarPreview.test.tsx` `metricBarSnippet.test.ts` |
 | ✅ | [Multi Progress Bar](multi-progress-bar/MultiProgressBarPage.tsx) | `multi-progress-bar` | 🟢 engine | 30 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 7 | `multiProgressBarPreview.test.tsx` `multiProgressBarSnippet.test.ts` |

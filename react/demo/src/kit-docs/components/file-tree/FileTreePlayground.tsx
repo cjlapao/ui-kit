@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FileTree } from "@cjlapao/ui-kit";
-import type { FileTreeProps, FileTreeQuickLink } from "@cjlapao/ui-kit";
+import type { FileTreeIcon, FileTreeProps, FileTreeQuickLink } from "@cjlapao/ui-kit";
 import {
   Playground,
   usePlayground,
@@ -11,6 +11,7 @@ import {
   boundaryOf,
   CAPTION_ATTR,
   datasetNameOf,
+  fileIconsSampleOnOf,
   itemsOf,
   quickLinksOnOf,
   ROOT_ATTR,
@@ -43,6 +44,9 @@ const Browser = ({ state, data }: PlaygroundPreviewProps) => {
     ...(quickLinksOnOf(state) && data.quickLinks
       ? { quickLinks: data.quickLinks as FileTreeQuickLink[] }
       : {}),
+    ...(fileIconsSampleOnOf(state) && data.fileIconsMap
+      ? { fileIcons: data.fileIconsMap as Record<string, FileTreeIcon> }
+      : {}),
     // Reporting only — the component stays uncontrolled; the callback never feeds
     // a prop back in, so the snippet and the browser agree on every value.
     onCurrentChange: setCurrent,
@@ -53,16 +57,26 @@ const Browser = ({ state, data }: PlaygroundPreviewProps) => {
     const caption = captionRef.current;
     if (!root || !caption) return;
     const toolbar = root.querySelector<HTMLElement>('[role="toolbar"]');
-    const buttons = toolbar ? [...toolbar.querySelectorAll("button")] : [];
-    const up = buttons[0];
-    const chips = buttons.slice(1);
-    const name = toolbar?.querySelector("span[class*='font-semibold']")?.textContent ?? "";
-    const parts: string[] = [];
-    parts.push(
-      name
-        ? `The header reads ${quote(name)}`
-        : "The header has no bold name — rootLabel is empty and no ceiling is set",
+    // The bar now holds three kinds of button: ↑ carries the bar's only
+    // aria-label, the name carries the whole path as its title, chips carry
+    // neither. (While a path is being typed the name is an input, so the
+    // caption says so instead.)
+    const up = toolbar?.querySelector<HTMLButtonElement>("button[aria-label]");
+    const nameButton = toolbar?.querySelector<HTMLButtonElement>("button[title]");
+    const typing = toolbar?.querySelector("input") ?? null;
+    const chips = [...(toolbar?.querySelectorAll("button") ?? [])].filter(
+      (button) => button !== up && button !== nameButton,
     );
+    const name = nameButton?.textContent ?? "";
+    const path = nameButton?.getAttribute("title") ?? "";
+    const parts: string[] = [];
+    if (typing) {
+      parts.push("The header name is open as an input — Enter visits, Escape backs out");
+    } else if (name) {
+      parts.push(`The header reads ${quote(name)} at ${path}`);
+    } else {
+      parts.push("The header has no bold name — rootLabel is empty and no ceiling is set");
+    }
     parts.push(
       up && up.disabled
         ? "↑ is disabled; this is as high as the browser goes"
@@ -97,11 +111,17 @@ const Browser = ({ state, data }: PlaygroundPreviewProps) => {
   );
 };
 
-/* A new file system, a new ceiling or new chips is a new browser rather than a live
- * edit: where the reader had browsed to belongs to the data they were handed. */
+/* A new file system, a new ceiling, new chips or a new icon map is a new browser
+ * rather than a live edit: where the reader had browsed to belongs to the data they
+ * were handed. */
 const Stage = (props: PlaygroundPreviewProps) => (
   <Browser
-    key={[props.state.dataset, props.state.boundary, props.state.quickLinks].join(":")}
+    key={[
+      props.state.dataset,
+      props.state.boundary,
+      props.state.quickLinks,
+      props.state.fileIcons,
+    ].join(":")}
     {...props}
   />
 );
@@ -146,12 +166,24 @@ const hintFor = (state: PlaygroundState): ReactNode => {
       </p>
     );
   }
+  if (fileIconsSampleOnOf(state)) {
+    return (
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        With the map on, <b>README.md</b> trades the File glyph its data carried for
+        Book: a hit in the map is a declaration and overrules even the icon the row
+        came with. <b>notes.txt</b> matches nothing, so its data icon stays. Folders
+        are never consulted — the map is a file-type layer, not a row restyler.
+      </p>
+    );
+  }
   return (
     <p className="text-xs text-neutral-500 dark:text-neutral-400">
       Double-click a folder — or press <kbd>Enter</kbd> on a focused row — to enter
-      it; ↑ climbs back out, and rows keep Tree&apos;s keys. The chevron still
-      opens a folder in place without entering it; that affordance is Tree&apos;s
-      and the browser does not touch it. Switch the stage to Code for the{" "}
+      it; ↑ climbs back out, and rows keep Tree&apos;s keys. The bold header name is
+      a button too: click it to type a path like{" "}
+      <code>home/user/Pictures</code> and Enter visits it. The chevron still opens a
+      folder in place without entering it; that affordance is Tree&apos;s and the
+      browser does not touch it. Switch the stage to Code for the{" "}
       <code>&lt;FileTree /&gt;</code> these settings make, file system and all.
     </p>
   );

@@ -1,4 +1,4 @@
-import type { FileTreeQuickLink, TreeItem } from "@cjlapao/ui-kit";
+import type { FileTreeIcon, FileTreeQuickLink, TreeItem } from "@cjlapao/ui-kit";
 import type { PropDoc } from "../../shared/A11ySections";
 import type { PlaygroundState } from "../../shared/playground/schema";
 
@@ -92,6 +92,17 @@ export const QUICK_LINKS: FileTreeQuickLink[] = [
   { id: "downloads", label: "Downloads", icon: "Download" },
 ];
 
+/** The "Go & docs" file-type map the playground hands over when the reader turns the
+ *  map on. It demonstrates the grammar rather than being useful: a suffix key, an
+ *  exact filename that overrules even the icon the data carries, and a key this tree
+ *  has no file for at all. Over this tree, README.md loses the File glyph the data
+ *  gave it and wears Book — which is exactly what a hit does. */
+export const FILE_ICONS_SAMPLE: Record<string, FileTreeIcon> = {
+  ".go": "Code",
+  "README.md": "Book",
+  "Dockerfile": "Docker",
+};
+
 /** Every node, with its parent, walked once at module load. */
 const index = new Map<string, { node: TreeItem; parent: string | null }>();
 const indexWalk = (list: TreeItem[], parent: string | null): void => {
@@ -141,6 +152,10 @@ export const boundaryOf = (state: PlaygroundState): string =>
   String(state.boundary ?? "none");
 
 export const quickLinksOnOf = (state: PlaygroundState): boolean => state.quickLinks === true;
+
+/** Which file-type map the reader turned on: none or the "Go & docs" sample. */
+export const fileIconsSampleOnOf = (state: PlaygroundState): boolean =>
+  String(state.fileIcons ?? "off") === "sample";
 
 export const selectionModeOf = (state: PlaygroundState): string =>
   String(state.selectionMode ?? "none");
@@ -257,6 +272,19 @@ export const FILE_TREE_PROPS: PropDoc[] = [
       "The page&rsquo;s own open handler. Present, it owns double-click and Enter on folders — nothing re-roots — and it is the file-open callback; absent, activating a folder enters it and a file reports nothing.",
   },
   {
+    name: "fileIcons",
+    type: "Record<string, FileTreeIcon>",
+    description:
+      "The app&rsquo;s file-type map, keyed by exact filename (&quot;Dockerfile&quot;, &quot;.env&quot;), by extension (&quot;.go&quot;, &quot;.test.tsx&quot; — the longest suffix wins) or by &quot;*&quot; for everything else, all case-insensitive. A hit replaces even the icon the data carries: the map is a declaration, not a fallback. Folders are never consulted — a folder named &quot;.app&quot; is still a folder.",
+  },
+  {
+    name: "fileIcon",
+    type: "FileTreeIcon",
+    default: "&quot;File&quot;",
+    description:
+      "What an unclaimed file shows. A file&rsquo;s icon resolves in order of intent: the user map, then the icon the data carries, then the kit&rsquo;s built-in starter map (extensions → Code, Image, Book, Archive, Settings, Script, Docker glyphs), then this. A registry name, an element, or an SVG component.",
+  },
+  {
     name: "topId",
     type: "string",
     description:
@@ -266,7 +294,7 @@ export const FILE_TREE_PROPS: PropDoc[] = [
     name: "rootLabel",
     type: "string",
     description:
-      "The bold header name at the implicit top — only reachable when &quot;topId&quot; is unset, since an explicit boundary names itself.",
+      "The bold header name at the implicit top — only reachable when &quot;topId&quot; is unset, since an explicit boundary names itself. The same word is the base the header path is built from and the optional leading segment a typed path may start with.",
   },
   {
     name: "headerAriaLabel",
@@ -281,6 +309,13 @@ export const FILE_TREE_PROPS: PropDoc[] = [
     default: "&quot;Go up one level&quot;",
     description:
       "Accessible name of the ↑ button; the chevron glyph itself is decoration and the name overrides it.",
+  },
+  {
+    name: "pathLabel",
+    type: "string",
+    default: "&quot;Folder path&quot;",
+    description:
+      "Accessible name of the input the bold header name opens into — the third string the kit speaks by default. The name is a button; click or Enter on it swaps in the input, Enter commits a path that lands on a browsable node at or below the ceiling, and Escape or blur reverts without moving.",
   },
   {
     name: "selectionMode",
