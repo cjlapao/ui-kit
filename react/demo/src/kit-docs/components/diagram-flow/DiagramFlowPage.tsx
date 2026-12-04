@@ -10,6 +10,8 @@ import { ExampleCard } from '../../shared/ExampleCard';
 import { CodeBlock } from '../../shared/CodeBlock';
 import Basics from './examples/Basics';
 import basicsCode from './examples/Basics.tsx?raw';
+import AutoLayout from './examples/AutoLayout';
+import autoLayoutCode from './examples/AutoLayout.tsx?raw';
 import CustomBody from './examples/CustomBody';
 import customBodyCode from './examples/CustomBody.tsx?raw';
 import Shapes from './examples/Shapes';
@@ -152,6 +154,7 @@ export default function DiagramFlowPage() {
     </div>} />
     <section className="flex flex-col gap-5"><h2 className="text-xs font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">Examples</h2>
       <ExampleCard title="Controlled editing" description="The application owns the graph. Enable editing to add a connected node by dropping a connector in empty space." code={basicsCode} filename="Basics.tsx"><Basics /></ExampleCard>
+      <ExampleCard title="Automatic arrangement" description="Omit node positions to arrange generated graphs. Supplied positions stay fixed; use autoLayoutDiagramFlow with mode all to arrange an existing graph horizontally or vertically." code={autoLayoutCode} filename="AutoLayout.tsx"><AutoLayout /></ExampleCard>
       <ExampleCard title="Custom node content" description="Append application content and interactive controls inside a node. Give the node enough height for its custom body." code={customBodyCode} filename="CustomBody.tsx"><CustomBody /></ExampleCard>
       <ExampleCard title="Node shapes and fills" description="Draw workflow and architecture shapes with solid, outline or hatched fills. Connectors attach to the shape's outline." code={shapesCode} filename="Shapes.tsx"><Shapes /></ExampleCard>
       <ExampleCard title="Ports on the border" description="Nodes declare named ports on their sides; connections attach to a port by id. Ports without an offset auto-spread along their side, chips are focusable with an accessible name, and onPortClick reports activations. A connection naming an unknown port still draws to the node and validateDiagramFlow reports it." code={portsCode} filename="Ports.tsx"><Ports /></ExampleCard>
@@ -161,7 +164,9 @@ export default function DiagramFlowPage() {
       <ExampleCard title="Viewport, minimap and export" description="The application reads the viewport (onViewportChange reports pan and zoom) and drives it through the ref: fitTo frames a set of nodes, focus centres one, setViewport jumps, and both animate unless reduced motion is requested. The minimap shows group regions, node dots (a dimmed node stays faded) and the viewport rectangle; click it to jump. exportImage serialises groups, badges and styled edges to SVG or PNG — never the inspector or editing chrome." code={viewportCode} filename="Viewport.tsx"><Viewport /></ExampleCard>
     </section>
     <PropsTable props={[
-      { name: 'graph / onChange', type: 'DiagramFlowGraph / (graph, operation) => void', description: 'Controlled nodes and connections. Each edit emits a validated graph and an atomic operation; the application persists the result.' },
+      { name: 'graph / onChange', type: 'DiagramFlowInputGraph / (graph, operation) => void', description: 'Nodes may omit positions. The component arranges those nodes and keeps explicit positions fixed. Each edit emits a fully positioned graph and an atomic operation; the application persists the result.' },
+      { name: 'autoLayout', type: '{ direction?: "horizontal" | "vertical"; rankGap?: number; nodeGap?: number; groupAware?: boolean }', description: 'Controls placement of nodes without positions. Groups and nested groups get separate lanes by default; set groupAware to false to disable that behavior. Existing positions remain fixed, so conflicting fixed regions or shared members can still overlap. Direction defaults to horizontal. Gaps default to 100 and 60 pixels; positions snap to gridSize.' },
+      { name: 'autoLayoutDiagramFlow', type: '(graph, options?) => DiagramFlowGraph', description: 'Returns a positioned graph without mutating the input. Set mode: "all" to arrange every node, including previously positioned nodes. Set height for custom content so the layout can reserve space.' },
       { name: 'graph.groups', type: 'DiagramFlowGroup[]', description: 'Optional visual regions derived from member node bounds. Select a group title in edit mode to edit its name, color, position and members or remove the group; drag the title or use its arrow keys to move members together. Changes emit atomic operations and support undo. Groups do not affect workflow execution.' },
       { name: 'variant / tone / corner / padding', type: 'PanelProps', default: 'outlined / none / Panel default / none', description: 'The outer canvas is a Panel. Surface options, including glass opacity, vibrancy, raisedSurface and disabled, are forwarded to it. DiagramFlow owns the content, click behavior and scrolling; height and size configure the diagram.' },
       { name: 'loading', type: 'boolean', default: 'false', description: 'Show a diagram-shaped skeleton that fills the viewport; when inspector is enabled, show a matching inspector skeleton. The canvas is not interactive while loading.' },
@@ -222,7 +227,7 @@ export default function DiagramFlowPage() {
     </section>
     <PropsTable title="Node API" props={[
       { name: 'id / title', type: 'string', description: 'Stable unique node ID and visible title. Titles also label the node for assistive technology.' },
-      { name: 'position / width / height', type: '{ x: number; y: number } / number / number', description: 'Canvas coordinates and dimensions. Position is required; width defaults to 180 and height is estimated from built-in content. Set height for custom content.' },
+      { name: 'position / width / height', type: '{ x: number; y: number } / number / number', description: 'Optional canvas coordinates and dimensions. Missing positions are arranged automatically; supplied positions stay fixed. Width defaults to 180 and height is estimated from built-in content. Set height for custom content.' },
       { name: 'subtitle / description / icon', type: 'string', description: 'Optional text and icon rendered with the standard node content.' },
       { name: 'imgIcon / emoji', type: 'string', description: 'Base64 image reference (data URI) or emoji drawn in the node glyph slot. One glyph always wins: imgIcon first, then emoji, then icon; each is constrained to the same glyph-sized box.' },
       { name: 'body', type: 'ReactNode', description: 'Optional application content appended below standard content. It can contain interactive controls. JSX is not JSON-serializable; use renderNodeBody with node.data for persisted graphs.' },

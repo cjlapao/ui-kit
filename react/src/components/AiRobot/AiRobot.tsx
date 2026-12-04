@@ -5,13 +5,15 @@ import { Hex } from "./Hex";
 import { Io } from "./Io";
 import { Andy } from "./Andy";
 import { Spark } from "./Spark";
+import { Maestro } from "./Maestro";
+import { Specialists, type SpecialistIdentity } from "./Specialists";
 import { NewRobots, type NewRobotIdentity } from "./NewRobots";
 import { getTrueColorTextClass, type ControlSize, type TrueColor } from "../../theme/Theme";
 
 export type AiRobotSize = ControlSize;
 export type AiRobotTone = TrueColor;
 export type AiRobotVariant = "outline" | "solid";
-export type AiRobotIdentity = "bop" | "bip" | "bit" | "hex" | "io" | "andy" | "spark" | NewRobotIdentity;
+export type AiRobotIdentity = "bop" | "bip" | "bit" | "hex" | "io" | "andy" | "spark" | "maestro" | SpecialistIdentity | NewRobotIdentity;
 
 const NEW_ROBOTS: readonly string[] = ["pixel", "orbit", "nova", "echo", "dash", "mochi", "gizmo"];
 
@@ -39,12 +41,19 @@ export const AiRobot = memo(function AiRobot({ size = "md", tone = "neutral", id
   const safeSize = typeof size === "number" ? (Number.isFinite(size) && size > 0 ? size : SIZES.md) : (SIZES[size] ?? SIZES.md);
   const maskId = useId();
   const isNewRobot = NEW_ROBOTS.includes(identity);
+  const isSpecialist = identity === "scout" || identity === "merit";
   return (
-    <svg viewBox={isNewRobot ? "0 0 32 32" : identity === "andy" ? "0 -77.5 1179 1179" : identity === "bit" ? "0 0 15 15" : (identity === "bip" || identity === "hex" || identity === "io" || identity === "spark") ? "0 0 24 24" : "0 0 64 64"} xmlns="http://www.w3.org/2000/svg" className={[getTrueColorTextClass(tone), className].filter(Boolean).join(" ")}
+    <svg viewBox={isNewRobot || isSpecialist || identity === "maestro" ? "0 0 32 32" : identity === "andy" ? "0 -77.5 1179 1179" : identity === "bit" ? "0 0 15 15" : (identity === "bip" || identity === "hex" || identity === "io" || identity === "spark") ? "0 0 24 24" : "0 0 64 64"} xmlns="http://www.w3.org/2000/svg" className={[getTrueColorTextClass(tone), className].filter(Boolean).join(" ")}
       role={label ? "img" : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : true}
       data-paused={paused ? "true" : undefined}
       style={{ display: "inline-block", width: safeSize, height: "auto", maxWidth: "100%", verticalAlign: "middle", ...style }}>
       <style>{`
+        @keyframes cj-ai-robot-scout-lens { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+        @keyframes cj-ai-robot-maestro-node { 0%, 100% { opacity: .7; transform: scale(.88); } 50% { opacity: 1; transform: scale(1.12); } }
+        @keyframes cj-ai-robot-maestro-branches { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+        @keyframes cj-ai-robot-maestro-left { 0% { opacity: 0; transform: translate(0, 0); } 18% { opacity: 1; } 75%, 100% { opacity: 0; transform: translate(-9px, 4.1px); } }
+        @keyframes cj-ai-robot-maestro-right { 0% { opacity: 0; transform: translate(0, 0); } 18% { opacity: 1; } 75%, 100% { opacity: 0; transform: translate(9px, 4.1px); } }
+        @keyframes cj-ai-robot-maestro-down { 0% { opacity: 0; transform: translate(0, 0); } 18% { opacity: 1; } 75%, 100% { opacity: 0; transform: translate(0, 5.7px); } }
         @keyframes cj-ai-robot-orbit { to { transform: rotate(360deg); } }
         @keyframes cj-ai-robot-mochi { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-.7px); } }
         @keyframes cj-ai-robot-mochi-ear-left { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg); } }
@@ -75,10 +84,23 @@ export const AiRobot = memo(function AiRobot({ size = "md", tone = "neutral", id
         .cj-ai-robot-mochi-ear-right { transform-box: view-box; transform-origin: 25px 10.2px; animation: cj-ai-robot-mochi-ear-right 2.8s ease-in-out infinite; }
         .cj-ai-robot-scan { animation: cj-ai-robot-scan 2.5s ease-in-out infinite; }
         .cj-ai-robot-echo-wave { transform-box: view-box; transform-origin: 16px 4.2px; animation: cj-ai-robot-echo-wave 3s ease-in-out infinite; }
-        [data-paused="true"] .cj-ai-robot-mochi-ear-left, [data-paused="true"] .cj-ai-robot-mochi-ear-right, [data-paused="true"] .cj-ai-robot-echo-wave, [data-paused="true"] .cj-ai-robot-orbit, [data-paused="true"] .cj-ai-robot-mochi, [data-paused="true"] .cj-ai-robot-scan, [data-paused="true"] .cj-ai-robot-spark-head, [data-paused="true"] .cj-ai-robot-spark-left, [data-paused="true"] .cj-ai-robot-spark-right, [data-paused="true"] .cj-ai-robot-io-mouth, [data-paused="true"] .cj-ai-robot-bit-mouth, [data-paused="true"] .cj-ai-robot-antenna, [data-paused="true"] .cj-ai-robot-wave, [data-paused="true"] .cj-ai-robot-eyes, [data-paused="true"] .cj-ai-robot-bar { animation: none; }
-        @media (prefers-reduced-motion: reduce) { .cj-ai-robot-mochi-ear-left, .cj-ai-robot-mochi-ear-right, .cj-ai-robot-echo-wave, .cj-ai-robot-orbit, .cj-ai-robot-mochi, .cj-ai-robot-scan, .cj-ai-robot-spark-head, .cj-ai-robot-spark-left, .cj-ai-robot-spark-right, .cj-ai-robot-io-mouth, .cj-ai-robot-bit-mouth, .cj-ai-robot-antenna, .cj-ai-robot-wave, .cj-ai-robot-eyes, .cj-ai-robot-bar { animation: none; } }
+        .cj-ai-robot-maestro-node { transform-box: fill-box; transform-origin: center; animation: cj-ai-robot-maestro-node 2.4s ease-in-out infinite; }
+        .cj-ai-robot-maestro-branches { transform-box: view-box; transform-origin: 16px 3px; animation: cj-ai-robot-maestro-branches 3s ease-in-out infinite; }
+        .cj-ai-robot-scout-lens { transform-box: view-box; transform-origin: 27px 5.5px; animation: cj-ai-robot-scout-lens 3s ease-in-out infinite; }
+        [data-paused="true"] .cj-ai-robot-scout-lens { animation: none; }
+        @media (prefers-reduced-motion: reduce) { .cj-ai-robot-scout-lens { animation: none; } }
+        [data-paused="true"] .cj-ai-robot-maestro-branches { animation: none; }
+        @media (prefers-reduced-motion: reduce) { .cj-ai-robot-maestro-branches { animation: none; } }
+        .cj-ai-robot-maestro-signal { transform-box: view-box; animation-duration: 2.4s; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+        .cj-ai-robot-maestro-left { animation-name: cj-ai-robot-maestro-left; }
+        .cj-ai-robot-maestro-right { animation-name: cj-ai-robot-maestro-right; animation-delay: -.8s; }
+        .cj-ai-robot-maestro-down { animation-name: cj-ai-robot-maestro-down; animation-delay: -1.6s; }
+        [data-paused="true"] .cj-ai-robot-maestro-signal { display: none; }
+        @media (prefers-reduced-motion: reduce) { .cj-ai-robot-maestro-signal { display: none; } }
+        [data-paused="true"] .cj-ai-robot-maestro-node, [data-paused="true"] .cj-ai-robot-mochi-ear-left, [data-paused="true"] .cj-ai-robot-mochi-ear-right, [data-paused="true"] .cj-ai-robot-echo-wave, [data-paused="true"] .cj-ai-robot-orbit, [data-paused="true"] .cj-ai-robot-mochi, [data-paused="true"] .cj-ai-robot-scan, [data-paused="true"] .cj-ai-robot-spark-head, [data-paused="true"] .cj-ai-robot-spark-left, [data-paused="true"] .cj-ai-robot-spark-right, [data-paused="true"] .cj-ai-robot-io-mouth, [data-paused="true"] .cj-ai-robot-bit-mouth, [data-paused="true"] .cj-ai-robot-antenna, [data-paused="true"] .cj-ai-robot-wave, [data-paused="true"] .cj-ai-robot-eyes, [data-paused="true"] .cj-ai-robot-bar { animation: none; }
+        @media (prefers-reduced-motion: reduce) { .cj-ai-robot-maestro-node, .cj-ai-robot-mochi-ear-left, .cj-ai-robot-mochi-ear-right, .cj-ai-robot-echo-wave, .cj-ai-robot-orbit, .cj-ai-robot-mochi, .cj-ai-robot-scan, .cj-ai-robot-spark-head, .cj-ai-robot-spark-left, .cj-ai-robot-spark-right, .cj-ai-robot-io-mouth, .cj-ai-robot-bit-mouth, .cj-ai-robot-antenna, .cj-ai-robot-wave, .cj-ai-robot-eyes, .cj-ai-robot-bar { animation: none; } }
       `}</style>
-      {isNewRobot ? <NewRobots identity={identity as NewRobotIdentity} variant={variant} maskId={maskId} /> : identity === "spark" ? <Spark variant={variant} maskId={maskId} /> : identity === "andy" ? <Andy variant={variant} maskId={maskId} /> : identity === "io" ? <Io variant={variant} maskId={maskId} /> : identity === "hex" ? <Hex variant={variant} maskId={maskId} /> : identity === "bit" ? <Bit variant={variant} maskId={maskId} /> : identity === "bip" ? <Bip variant={variant} maskId={maskId} /> : <>
+      {isSpecialist ? <Specialists identity={identity as SpecialistIdentity} variant={variant} maskId={maskId} /> : identity === "maestro" ? <Maestro variant={variant} maskId={maskId} /> : isNewRobot ? <NewRobots identity={identity as NewRobotIdentity} variant={variant} maskId={maskId} /> : identity === "spark" ? <Spark variant={variant} maskId={maskId} /> : identity === "andy" ? <Andy variant={variant} maskId={maskId} /> : identity === "io" ? <Io variant={variant} maskId={maskId} /> : identity === "hex" ? <Hex variant={variant} maskId={maskId} /> : identity === "bit" ? <Bit variant={variant} maskId={maskId} /> : identity === "bip" ? <Bip variant={variant} maskId={maskId} /> : <>
       {variant === "solid" && <defs>
         <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
           <rect width="64" height="64" fill="white" />

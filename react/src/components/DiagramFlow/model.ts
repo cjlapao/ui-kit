@@ -163,6 +163,10 @@ export interface DiagramFlowGraph {
   connections: DiagramFlowConnection[];
   groups?: DiagramFlowGroup[];
 }
+/** Input graph accepted by the editor and auto-layout helper. Missing positions
+ * are generated; supplied positions remain fixed. */
+export type DiagramFlowInputNode = Omit<DiagramFlowNode, 'position'> & { position?: DiagramFlowPosition };
+export interface DiagramFlowInputGraph extends Omit<DiagramFlowGraph, 'nodes'> { nodes: DiagramFlowInputNode[] }
 export type DiagramFlowOperation =
   | { type: 'create'; node: DiagramFlowNode; connection?: DiagramFlowConnection }
   | { type: 'connect'; connection: DiagramFlowConnection }

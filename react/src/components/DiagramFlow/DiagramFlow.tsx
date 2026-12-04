@@ -28,7 +28,8 @@ import { DIAGRAM_FLOW_STATE_GLYPHS, diagramFlowStateStyle, diagramFlowEdgeStateP
 import { DiagramFlowMinimap } from './Minimap';
 import { diagramFlowExportImage, type DiagramFlowExportSnapshot } from './exportImage';
 import { DiagramFlowShapeLayer, diagramFlowNodeDecoration, diagramFlowShapeGeometry } from './shapes';
-import { applyDiagramFlowOperation, diagramFlowGroupMemberIds, validateDiagramFlow, type DiagramFlowCap, type DiagramFlowConnection, type DiagramFlowConnectorStyle, type DiagramFlowDirection, type DiagramFlowGraph, type DiagramFlowGroup, type DiagramFlowNode, type DiagramFlowOperation, type DiagramFlowOutcome, type DiagramFlowPanelProps, type DiagramFlowShape } from './model';
+import { autoLayoutDiagramFlow, type DiagramFlowAutoLayoutOptions } from './autoLayout';
+import { applyDiagramFlowOperation, diagramFlowGroupMemberIds, validateDiagramFlow, type DiagramFlowCap, type DiagramFlowConnection, type DiagramFlowConnectorStyle, type DiagramFlowDirection, type DiagramFlowGraph, type DiagramFlowInputGraph, type DiagramFlowGroup, type DiagramFlowNode, type DiagramFlowOperation, type DiagramFlowOutcome, type DiagramFlowPanelProps, type DiagramFlowShape } from './model';
 
 export type DiagramFlowFollowMode = 'off' | 'following' | 'paused';
 
@@ -53,7 +54,10 @@ export interface DiagramFlowConnectionInspectorHelpers {
 }
 
 export interface DiagramFlowProps extends InspectorSizingProps, Omit<PanelProps, 'children' | 'onChange' | 'onClick' | 'height' | 'size' | 'clickable' | 'scrollable'> {
-  graph: DiagramFlowGraph;
+  /** Nodes may omit positions; the editor arranges them without moving positioned nodes. */
+  graph: DiagramFlowInputGraph;
+  /** Settings for nodes whose positions are omitted. */
+  autoLayout?: Pick<DiagramFlowAutoLayoutOptions, 'direction' | 'rankGap' | 'nodeGap' | 'groupAware'>;
   onChange: (graph: DiagramFlowGraph, operation: DiagramFlowOperation) => void;
   onConnectionEdit?: (connection: DiagramFlowConnection) => void;
   onNodeEdit?: (node: DiagramFlowNode) => void;
@@ -272,8 +276,9 @@ function FlowDot({ edge, route, group, speed, interval, direction }: { edge: Dia
 type ConnectionGesture = { kind: 'create'; sourceId: string; outcome: DiagramFlowOutcome; side?: PortSide } | { kind: 'reconnect'; edgeId: string; endpoint: 'source' | 'target' };
 type PointerConnection = { gesture: ConnectionGesture; pointerId: number; x: number; y: number; startX: number; startY: number };
 
-function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNodeBody, onNodeClick, onPortClick, onConnectionClick, onConnect, onReconnect, onNodeCreate, activeNodeIds, fitOnLoad = false, onViewportChange, minimap = false, followMode, defaultFollowMode = 'off', onFollowModeChange, inspector = false, inspectorTitle, autoRevealSelected = true, autoCenterSelected = false, autoFitOnInspector = false, inspectorWidth = 280, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth = 320, inspectorStackBelow, inspectorVariant = 'auto', inspectorTone = 'auto', inspectorPadding = 'auto', inspectorButtonVariant = 'solid', inspectorButtonTone = 'slate', inspectorButtonWeight, renderInspectorBody, renderInspectorActions, renderInspectorHeaderExtra, renderConnectionInspectorBody, renderConnectionInspectorActions, height = 560, fullHeight = false, loading = false, gridSize = 20, grid = true, gridTone = 'auto', connectorStyle = 'bulb', connectorDirection = 'right', readOnly = true, autoCreate = true, nodePanelProps, animated = true, dotSpeed = 120, dotInterval = 700, size = 'md', progressType = 'bar', itemProgress = 'bar', maxVisibleItems = 2, className, style, variant = 'outlined', tone = 'none', padding = 'none', ...surfaceProps }: DiagramFlowProps, ref: Ref<DiagramFlowHandle>) {
+function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit, onNodeEdit, renderNodeBody, onNodeClick, onPortClick, onConnectionClick, onConnect, onReconnect, onNodeCreate, activeNodeIds, fitOnLoad = false, onViewportChange, minimap = false, followMode, defaultFollowMode = 'off', onFollowModeChange, inspector = false, inspectorTitle, autoRevealSelected = true, autoCenterSelected = false, autoFitOnInspector = false, inspectorWidth = 280, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth = 320, inspectorStackBelow, inspectorVariant = 'auto', inspectorTone = 'auto', inspectorPadding = 'auto', inspectorButtonVariant = 'solid', inspectorButtonTone = 'slate', inspectorButtonWeight, renderInspectorBody, renderInspectorActions, renderInspectorHeaderExtra, renderConnectionInspectorBody, renderConnectionInspectorActions, height = 560, fullHeight = false, loading = false, gridSize = 20, grid = true, gridTone = 'auto', connectorStyle = 'bulb', connectorDirection = 'right', readOnly = true, autoCreate = true, nodePanelProps, animated = true, dotSpeed = 120, dotInterval = 700, size = 'md', progressType = 'bar', itemProgress = 'bar', maxVisibleItems = 2, className, style, variant = 'outlined', tone = 'none', padding = 'none', ...surfaceProps }: DiagramFlowProps, ref: Ref<DiagramFlowHandle>) {
   const t = useKitT();
+  const graph = useMemo(() => autoLayoutDiagramFlow(inputGraph, { direction: autoLayout?.direction, rankGap: autoLayout?.rankGap, nodeGap: autoLayout?.nodeGap, groupAware: autoLayout?.groupAware, gridSize, size, nodePanelProps, itemProgress, maxVisibleItems }), [inputGraph, autoLayout?.direction, autoLayout?.rankGap, autoLayout?.nodeGap, autoLayout?.groupAware, gridSize, size, nodePanelProps, itemProgress, maxVisibleItems]);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -619,7 +624,7 @@ function DiagramFlow({ graph, onChange, onConnectionEdit, onNodeEdit, renderNode
     };
     const spans = new Map(groups.map(group => [group.id, memberBox(group)] as const));
     // A nested child's region widens its parent's; a cyclic or missing parent never loops.
-    for (let pass = 0; pass < 4; pass++) for (const group of groups) {
+    for (let pass = 0; pass < groups.length; pass++) for (const group of groups) {
       if (group.parentId === undefined) continue;
       const child = spans.get(group.id);
       if (!child) continue;

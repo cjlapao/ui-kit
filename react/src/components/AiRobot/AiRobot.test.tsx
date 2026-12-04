@@ -214,4 +214,53 @@ describe("AiRobot", () => {
     expect(container.querySelectorAll(".cj-ai-robot-bar")).toHaveLength(3);
   });
 
+  it.each(["outline", "solid"] as const)("renders Maestro's animated network in %s style", (variant) => {
+    const { container, rerender } = render(<AiRobot identity="maestro" variant={variant} tone="blue" label="Orchestrator" />);
+    const robot = screen.getByRole("img", { name: "Orchestrator" });
+    expect(robot.getAttribute("viewBox")).toBe("0 0 32 32");
+    expect(robot.getAttribute("class")).toContain("text-blue-500");
+    expect(robot.querySelectorAll(".cj-ai-robot-maestro-node")).toHaveLength(3);
+    expect(robot.querySelectorAll(".cj-ai-robot-maestro-signal")).toHaveLength(3);
+    expect(robot.querySelectorAll(".cj-ai-robot-maestro-branches .cj-ai-robot-maestro-node")).toHaveLength(2);
+    expect(robot.querySelectorAll(".cj-ai-robot-maestro-branches .cj-ai-robot-maestro-signal")).toHaveLength(2);
+    expect(robot.querySelectorAll(".cj-ai-robot-bar")).toHaveLength(3);
+    expect(Boolean(robot.querySelector("mask"))).toBe(variant === "solid");
+    const css = container.querySelector("style")?.textContent ?? "";
+    expect(css).toContain('data-paused="true"] .cj-ai-robot-maestro-node');
+    expect(css).toContain('data-paused="true"] .cj-ai-robot-maestro-branches { animation: none; }');
+    expect(css).toContain('data-paused="true"] .cj-ai-robot-maestro-signal { display: none; }');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.cj-ai-robot-maestro-node/);
+    rerender(<AiRobot identity="maestro" variant={variant} paused />);
+    expect(container.querySelector("svg")?.getAttribute("data-paused")).toBe("true");
+  });
+
+  it("keeps Maestro's solid masks independent", () => {
+    const { container } = render(<><AiRobot identity="maestro" variant="solid" /><AiRobot identity="maestro" variant="solid" /></>);
+    const masks = container.querySelectorAll("mask");
+    expect(masks).toHaveLength(2);
+    expect(masks[0].id).not.toBe(masks[1].id);
+  });
+
+  it.each(["scout", "merit"] as const)("renders %s in both styles with its animated role symbol", (identity) => {
+    const { container, rerender } = render(<AiRobot identity={identity} label={identity} tone="blue" />);
+    const robot = screen.getByRole("img", { name: identity });
+    expect(robot.getAttribute("viewBox")).toBe("0 0 32 32");
+    expect(robot.getAttribute("class")).toContain("text-blue-500");
+    expect(robot.querySelector(identity === "scout" ? ".cj-ai-robot-scout-lens" : ".cj-ai-robot-maestro-node")).toBeTruthy();
+    expect(robot.querySelector(".cj-ai-robot-eyes")).toBeTruthy();
+    rerender(<><AiRobot identity={identity} variant="solid" paused /><AiRobot identity={identity} variant="solid" /></>);
+    const masks = container.querySelectorAll("mask");
+    expect(masks).toHaveLength(2);
+    expect(masks[0].id).not.toBe(masks[1].id);
+    expect(masks[0].querySelector(".cj-ai-robot-eyes")).toBeTruthy();
+    expect(container.querySelector("svg")?.getAttribute("data-paused")).toBe("true");
+  });
+
+  it.each(["outline", "solid"] as const)("renders Scout's antenna, mouth and magnifying glass in %s style", (variant) => {
+    const { container } = render(<AiRobot identity="scout" variant={variant} />);
+    expect(container.querySelector(".cj-ai-robot-antenna")).toBeTruthy();
+    expect(container.querySelectorAll(".cj-ai-robot-bar")).toHaveLength(3);
+    expect(container.querySelector(".cj-ai-robot-scout-lens circle")).toBeTruthy();
+  });
+
 });
