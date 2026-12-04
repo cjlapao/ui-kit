@@ -11,8 +11,11 @@ import classNames from "classnames";
 import { isDev } from "../../../common/i18n/warn";
 
 import { useIconRenderer } from "../contexts/IconContext";
+import type { IconComponent } from "../icons/customRegistry";
+import type { IconSize } from "../types/Icon";
 import type { TrueColor } from "../theme/Theme";
 import { Tree, type TreeItem, type TreeSelectionMode, type TreeSize } from "./Tree";
+import { default as CustomIcon } from "./CustomIcon";
 
 export interface FileTreeQuickLink {
   /**
@@ -25,6 +28,9 @@ export interface FileTreeQuickLink {
   /** Registry icon name, or a React element. */
   icon?: string | ReactElement;
 }
+
+/** One file-type icon: a registry name, a React element, or an SVG component. */
+export type FileTreeIcon = string | ReactElement | IconComponent;
 
 export interface FileTreeProps {
   /** The whole hierarchy — the same shape `Tree` consumes. */
@@ -44,6 +50,17 @@ export interface FileTreeProps {
    */
   onActivate?: (node: TreeItem) => void;
   /**
+   * File-type icons keyed by exact filename (`"Dockerfile"`, `".env"`),
+   * extension (`".go"`, `".test.tsx"`) or `"*"` for everything else — all
+   * case-insensitive, the longest extension wins. A hit replaces even the
+   * icon the data carries: the map is the app's deliberate declaration.
+   * Misses keep the data icon; rows with nothing fall through the built-in
+   * starter map to `fileIcon`. Folders are never consulted.
+   */
+  fileIcons?: Record<string, FileTreeIcon>;
+  /** What an unclaimed file shows. @default "File" */
+  fileIcon?: FileTreeIcon;
+  /**
    * The outermost folder the tree may ever show — the ceiling of the whole
    * component. `↑` is disabled there, a `currentId` above it is clamped down,
    * and a quick link outside its subtree renders disabled. Its label is the
@@ -60,6 +77,11 @@ export interface FileTreeProps {
   headerAriaLabel?: string;
   /** Accessible name of the up button. @default "Go up one level" */
   upLabel?: string;
+  /**
+   * Accessible name of the path input the header name opens into.
+   * @default "Folder path"
+   */
+  pathLabel?: string;
   /** @default "none" */
   selectionMode?: TreeSelectionMode;
   selectedIds?: string[];
@@ -108,6 +130,89 @@ const HEADER = {
 const CONTROL_REST =
   "text-neutral-400 transition-colors hover:bg-neutral-200/60 hover:text-neutral-600 dark:text-neutral-500 dark:hover:bg-neutral-700/50 dark:hover:text-neutral-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500 disabled:cursor-not-allowed disabled:opacity-50";
 
+/**
+ * The starter file-type opinion: extensions → existing registry names, so it
+ * costs a table of strings and never a bundle of glyphs. Consulted only
+ * after the data's own icon — it fills what nobody chose, it does not
+ * override what somebody did.
+ */
+const STARTER_ICONS: Record<string, string> = {
+  dockerfile: "Docker",
+  ".ts": "Code",
+  ".tsx": "Code",
+  ".js": "Code",
+  ".jsx": "Code",
+  ".mjs": "Code",
+  ".cjs": "Code",
+  ".json": "Code",
+  ".css": "Code",
+  ".scss": "Code",
+  ".html": "Code",
+  ".py": "Code",
+  ".go": "Code",
+  ".rs": "Code",
+  ".java": "Code",
+  ".rb": "Code",
+  ".php": "Code",
+  ".png": "Image",
+  ".jpg": "Image",
+  ".jpeg": "Image",
+  ".gif": "Image",
+  ".svg": "Image",
+  ".webp": "Image",
+  ".md": "Book",
+  ".mdx": "Book",
+  ".zip": "Archive",
+  ".tar": "Archive",
+  ".gz": "Archive",
+  ".tgz": "Archive",
+  ".rar": "Archive",
+  ".7z": "Archive",
+  ".yml": "Settings",
+  ".yaml": "Settings",
+  ".toml": "Settings",
+  ".ini": "Settings",
+  ".lock": "Settings",
+  ".sh": "Script",
+  ".bash": "Script",
+  ".ps1": "Script",
+  ".bat": "Script",
+};
+
+/**
+ * The map's own grammar, in order: exact filename → the longest dot-suffix
+ * (so `".test.tsx"` beats `".tsx"` — suffixes are tried from the earliest
+ * dot) → the `"*"` catch-all.
+ */
+function lookupFileIcon(
+  label: string,
+  map: Record<string, FileTreeIcon> | undefined,
+): FileTreeIcon | undefined {
+  if (!map) return undefined;
+  const name = label.toLowerCase();
+  const exact = map[name];
+  if (exact !== undefined) return exact;
+  for (let d = name.indexOf("."); d >= 0; d = name.indexOf(".", d + 1)) {
+    const hit = map[name.slice(d)];
+    if (hit !== undefined) return hit;
+  }
+  return map["*"];
+}
+
+/**
+ * SVG components reach `Tree` already wearing their size: `Tree`'s element
+ * branch hands icons through as-is (only names ask the renderer for a size),
+ * and a naked <svg> with no width has no opinion about either. Wrapping in
+ * CustomIcon is what a registry *name* would have gotten anyway.
+ */
+const toTreeIconValue = (
+  icon: FileTreeIcon,
+  size: IconSize,
+): string | ReactElement =>
+  typeof icon === "function"
+    ? React.createElement(CustomIcon, { icon, size })
+    : icon;
+
 // Mirrors the local-warn shape of CustomColorSwatches: one warning per
 // condition, dev only, never throws.
 const warned = new Set<string>();
@@ -142,10 +247,13 @@ export const FileTree: React.FC<FileTreeProps> = ({
   onCurrentChange,
   quickLinks,
   onActivate,
+  fileIcons,
+  fileIcon = "File",
   topId,
   rootLabel,
   headerAriaLabel = "File navigation",
   upLabel = "Go up one level",
+  pathLabel = "Folder path",
   selectionMode = "none",
   selectedIds,
   defaultSelectedIds,
@@ -260,6 +368,126 @@ export const FileTree: React.FC<FileTreeProps> = ({
     if (node.children?.length && isReachable(node.id)) goTo(node.id);
   };
 
+  // Keys are case-insensitive like the labels they meet, so the map is
+  // lowercased once per identity, not once per row.
+  const userIcons = useMemo(
+    () =>
+      fileIcons
+        ? Object.fromEntries(
+            Object.entries(fileIcons).map(([key, value]) => [
+              key.toLowerCase(),
+              value,
+            ]),
+          )
+        : undefined,
+    [fileIcons],
+  );
+
+  // The file-type layer: leaves get the icon the app declared, or the one
+  // the data carried, or the starter opinion, or the plain File — in that
+  // order of intent. Folders are never consulted: a name ending in ".app"
+  // is still a folder. Decoration happens per render over the current
+  // folder's children only, so it rides the re-root for free.
+  const rows = useMemo(() => {
+    const list = currentEntry ? currentEntry.node.children ?? [] : items;
+    return list.map((node) => {
+      if (node.children?.length) return node;
+      const pick =
+        lookupFileIcon(node.label, userIcons) ??
+        node.icon ??
+        lookupFileIcon(node.label, STARTER_ICONS) ??
+        fileIcon;
+      const value = toTreeIconValue(pick, tokens.icon);
+      return node.icon === value ? node : { ...node, icon: value };
+    });
+  }, [currentEntry, items, userIcons, fileIcon]);
+
+  // The address bar: the header name is the joined label chain, and clicking
+  // it swaps in an input. Enter commits a chain that lands on a browsable
+  // node at or below the ceiling; anything else shows its error and stays
+  // open for a fix. Escape or blur revert — navigation only ever happens on
+  // Enter, the way a rename field never commits by accident.
+  const path = useMemo(() => {
+    const chain = currentEntry
+      ? currentEntry.ancestors
+          .map((id) => index.get(id)?.node.label ?? "")
+          .concat(currentEntry.node.label)
+      : [];
+    // The root's own word is written once, as the base — never as a segment
+    // too: the filesystem's "/" node is named for the very separator the
+    // path is built from, and printing it twice reads as "//home/user".
+    const base = (rootLabel ?? "/").replace(/\/+$/, "") || "/";
+    const visible = chain.filter(
+      (label) => label.toLowerCase() !== base.toLowerCase(),
+    );
+    if (!visible.length) return base;
+    // One separator between base and chain, whatever the base ends with.
+    return base === "/" ? `/${visible.join("/")}` : `${base}/${visible.join("/")}`;
+  }, [currentEntry, index, rootLabel]);
+
+  const [editingPath, setEditingPath] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [pathInvalid, setPathInvalid] = useState(false);
+  const pathInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (!editingPath) return;
+    const input = pathInputRef.current;
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }, [editingPath]);
+
+  /** `undefined` = invalid; `null` = the top; a string = that folder. */
+  const resolvePath = (
+    value: string,
+  ): string | null | undefined => {
+    const segments = value
+      .replace(/\\/g, "/")
+      .split("/")
+      .filter((segment) => segment.length > 0);
+    // The root's word is optional anywhere it leads: "/home/user",
+    // "home/user" and "C:/home/user" (over a "/"-named root) all agree.
+    const rootWord = (rootLabel ?? "/").replace(/\/+$/, "").toLowerCase();
+    while (segments[0]?.toLowerCase() === rootWord) segments.shift();
+    let candidates = items;
+    // A single filesystem root absorbs its own separator: the "/" node at
+    // the top of items is the leading slash of every path, not a step
+    // somebody has to type.
+    if (items.length === 1 && items[0].label === "/") {
+      const root = items[0];
+      if (segments.length === 0) {
+        return root.children?.length && isReachable(root.id) ? root.id : null;
+      }
+      candidates = root.children ?? [];
+    }
+    let node: TreeItem | undefined;
+    for (const segment of segments) {
+      node = candidates.find(
+        (candidate) => candidate.label.toLowerCase() === segment.toLowerCase(),
+      );
+      if (!node) return undefined;
+      candidates = node.children ?? [];
+    }
+    if (!node) return null;
+    // Browsable means enterable: same rule as double-click — files and
+    // above-ceiling paths are not places this component can show.
+    if (!node.children?.length || !isReachable(node.id)) return undefined;
+    return node.id;
+  };
+
+  const commitPath = (): void => {
+    const target = resolvePath(draft);
+    if (target === undefined) {
+      setPathInvalid(true);
+      return;
+    }
+    setEditingPath(false);
+    // A typed path is a visit: like a quick link, the traveller should land
+    // on the new contents, so the focus relay is armed by hand.
+    treeHadFocusRef.current = true;
+    goTo(target);
+  };
+
   // The announcement path: a re-root while the rows hold focus lands focus on
   // the first enabled row, so the new contents are read. A re-root from the
   // header leaves focus on the button, as any toolbar does. The flag has to
@@ -281,7 +509,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
 
   return (
     <div
-      className={classNames("flex w-full min-w-0 flex-col", className)}
+      className={classNames("flex h-full w-full min-w-0 flex-col", className)}
       style={style}
     >
       <div
@@ -291,7 +519,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
           // select-none: the bar answers double-clicks with navigation and
           // clicks with jumps — a gesture that painted the folder name or a
           // chip label selected would be the bar misbehaving as prose.
-          "items-center border-b border-neutral-200/80 dark:border-neutral-800",
+          "shrink-0 items-center border-b border-neutral-200/80 dark:border-neutral-800",
           "flex select-none",
           tokens.bar,
         )}
@@ -314,22 +542,69 @@ export const FileTree: React.FC<FileTreeProps> = ({
             {renderIcon("ChevronRight", tokens.icon)}
           </span>
         </button>
-        <span
-          className={classNames(
-            // grow (not flex-1): the name claims its natural width first and
-            // only shares the leftovers — with flex-basis 0 the chips, which
-            // are the chrome of this bar, would starve the one thing that
-            // says where you are. The 9ch floor (icon included) decides who
-            // loses letters
-            // when the leftovers run out: the chips truncate first, and the
-            // folder keeps enough of its name to be recognised.
-            "flex min-w-[9ch] grow items-center gap-1.5 truncate font-semibold text-neutral-700 dark:text-neutral-200",
-            tokens.name,
-          )}
-        >
-          {headerIcon != null && renderIcon(headerIcon, tokens.icon)}
-          {headerName}
-        </span>
+        {editingPath ? (
+          <input
+            ref={pathInputRef}
+            value={draft}
+            type="text"
+            aria-label={pathLabel}
+            aria-invalid={pathInvalid || undefined}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              // The red ring is about *this* text; typing is already a fix
+              // in progress, so it clears and lets Enter judge again.
+              setPathInvalid(false);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commitPath();
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                setEditingPath(false);
+              }
+            }}
+            onBlur={() => setEditingPath(false)}
+            className={classNames(
+              // The same grow-not-flex-1 share of the bar the name had.
+              "min-w-[9ch] grow rounded-md border bg-transparent px-1.5 font-semibold text-neutral-700 outline-none dark:text-neutral-200",
+              pathInvalid
+                ? "border-red-500 ring-1 ring-red-500 dark:border-red-400 dark:ring-red-400"
+                : "border-neutral-300 dark:border-neutral-600",
+              tokens.name,
+            )}
+          />
+        ) : (
+          <button
+            type="button"
+            title={path}
+            onClick={() => {
+              setDraft(path);
+              setPathInvalid(false);
+              setEditingPath(true);
+            }}
+            className={classNames(
+              // grow (not flex-1): the name claims its natural width first and
+              // only shares the leftovers — with flex-basis 0 the chips, which
+              // are the chrome of this bar, would starve the one thing that
+              // says where you are. The 9ch floor (icon included) decides who
+              // loses letters when the leftovers run out: the chips truncate
+              // first, and the folder keeps enough of its name to be read.
+              // The label lives in its own truncate span: a bare text node in
+              // a clipped flex box overflows invisibly next time the icon
+              // takes room.
+              "flex min-w-[9ch] grow cursor-text items-center gap-1.5 rounded-md text-left font-semibold text-neutral-700 hover:bg-neutral-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:text-neutral-200 dark:hover:bg-neutral-700/50 dark:focus-visible:ring-neutral-500",
+              tokens.name,
+            )}
+          >
+            {headerIcon != null && (
+              <span className="flex shrink-0 items-center">
+                {renderIcon(headerIcon, tokens.icon)}
+              </span>
+            )}
+            <span className="truncate">{headerName}</span>
+          </button>
+        )}
         {quickLinks?.map((link) => (
           <button
             key={link.id}
@@ -359,6 +634,11 @@ export const FileTree: React.FC<FileTreeProps> = ({
       </div>
       <div
         ref={treeWrapRef}
+        // The file-manager frame: the header is a fixed bar and the folder
+        // is the viewport. h-full inside an auto-height parent resolves to
+        // auto, so flow-placed usage — where nothing ever scrolled — is
+        // untouched; inside a sized panel this is what pins the header.
+        className="min-h-0 flex-1 overflow-y-auto"
         onFocus={() => {
           treeHadFocusRef.current = true;
         }}
@@ -371,7 +651,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
         }}
       >
         <Tree
-          items={currentEntry ? currentEntry.node.children ?? [] : items}
+          items={rows}
           selectionMode={selectionMode}
           selectedIds={selectedIds}
           defaultSelectedIds={defaultSelectedIds}

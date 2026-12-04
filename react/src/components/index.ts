@@ -919,6 +919,7 @@ export {
   resetFileTreeWarned,
   type FileTreeProps,
   type FileTreeQuickLink,
+  type FileTreeIcon,
 } from "./FileTree";
 
 // Organization Chart

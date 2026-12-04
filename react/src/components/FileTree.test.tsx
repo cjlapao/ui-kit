@@ -1,5 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import React from "react";
+import { IconProvider } from "../contexts/IconContext";
 import FileTree, { resetFileTreeWarned } from "./FileTree";
 import type { TreeItem } from "./Tree";
 
@@ -289,5 +291,210 @@ describe("FileTree — the boundary", () => {
     // The page never moved its own prop, so the view stays inside "user".
     expect(screen.getByText("user")).toBeTruthy();
     expect(row("README.md")).toBeNull();
+  });
+});
+
+/* ── file-type icons ─────────────────────────────────────────────────────── */
+
+/** Captures every value the decoration hands the renderer, name or element. */
+const renderSpyed = (ui: React.ReactElement) => {
+  const spy = vi.fn((
+    icon: string | React.ReactElement,
+    _size: unknown,
+    _className?: unknown,
+  ) => (typeof icon === "string" ? <span data-icon={icon} /> : icon));
+  render(<IconProvider renderIcon={spy as never}>{ui}</IconProvider>);
+  return spy.mock.calls.map((call) => call[0]);
+};
+
+describe("FileTree — file-type icons", () => {
+  it("the map replaces even the icon the data carries", () => {
+    const items: TreeItem[] = [
+      { id: "r", label: "/", children: [{ id: "m", label: "README.md", icon: "Settings" }] },
+    ];
+    const seen = renderSpyed(
+      <FileTree items={items} defaultCurrentId="r" ariaLabel="Files" fileIcons={{ ".md": "Library" }} />,
+    );
+    expect(seen).toContain("Library");
+    expect(seen).not.toContain("Settings");
+  });
+
+  it("the data icon beats the starter map", () => {
+    const items: TreeItem[] = [
+      { id: "r", label: "/", children: [{ id: "a", label: "a.ts", icon: "Settings" }] },
+    ];
+    const seen = renderSpyed(<FileTree items={items} defaultCurrentId="r" ariaLabel="Files" />);
+    expect(seen).toContain("Settings");
+    expect(seen).not.toContain("Code"); // the starter's opinion on .ts
+  });
+
+  it("the starter map fills what nobody chose, and fileIcon is the floor", () => {
+    const items: TreeItem[] = [
+      { id: "r", label: "/", children: [
+        { id: "a", label: "a.ts" },
+        { id: "n", label: "notes.txt" },
+      ] },
+    ];
+    const seen = renderSpyed(<FileTree items={items} defaultCurrentId="r" ariaLabel="Files" />);
+    expect(seen).toContain("Code"); // .ts from the starter
+    expect(seen).toContain("File"); // .txt: nobody claimed it
+    const seen2 = renderSpyed(
+      <FileTree items={items} defaultCurrentId="r" ariaLabel="Files" fileIcon="Library" />,
+    );
+    expect(seen2).toContain("Library");
+    expect(seen2).not.toContain("File");
+  });
+
+  it("matches the longest extension, then the file name, then the star", () => {
+    const items: TreeItem[] = [
+      { id: "r", label: "/", children: [
+        { id: "x", label: "a.test.tsx" },
+        { id: "y", label: "b.tsx" },
+        { id: "z", label: "Dockerfile" },
+        { id: "w", label: "mystery" },
+      ] },
+    ];
+    const seen = renderSpyed(
+      <FileTree
+        items={items}
+        defaultCurrentId="r"
+        ariaLabel="Files"
+        fileIcons={{ ".test.tsx": "Script", ".tsx": "Code", "Dockerfile": "Library", "*": "Settings" }}
+      />,
+    );
+    expect(seen).toContain("Script"); // the longest suffix, not ".tsx"
+    expect(seen).toContain("Code"); // the plain extension still applies
+    expect(seen).toContain("Library"); // exact file name, case-insensitively
+    expect(seen).toContain("Settings"); // the star catches what none matched
+  });
+
+it("wraps an SVG component in CustomIcon so the row still sizes it", () => {
+    const Go = () => <svg />;
+    const items: TreeItem[] = [
+      { id: "r", label: "/", children: [{ id: "m", label: "main.go" }] },
+    ];
+    const seen = renderSpyed(
+      <FileTree items={items} defaultCurrentId="r" ariaLabel="Files" fileIcons={{ ".go": Go }} />,
+    );
+    const wrapped = seen.find((icon) => React.isValidElement(icon)) as
+      | React.ReactElement<{ icon?: unknown; size?: string }>
+      | undefined;
+    expect(wrapped).toBeTruthy();
+    expect(wrapped!.props.icon).toBe(Go);
+    expect(wrapped!.props.size).toBe("sm");
+  });
+
+  it("never decorates a folder, whatever it is named", () => {
+    const items: TreeItem[] = [
+      { id: "r", label: "/", children: [
+        { id: "f", label: "notes.md", children: [{ id: "c", label: "inner" }] },
+      ] },
+    ];
+    const seen = renderSpyed(<FileTree items={items} defaultCurrentId="r" ariaLabel="Files" />);
+    // The folder row shows a chevron and no file icon: the starter's Book
+    // for ".md" applies to files only.
+    expect(seen).toContain("ChevronRight");
+    expect(seen.filter((icon) => icon === "Book")).toHaveLength(0);
+  });
+});
+
+/* ── path bar ────────────────────────────────────────────────────────────── */
+
+const pathInput = () =>
+    screen.getByRole("textbox", { name: "Folder path" }) as HTMLInputElement;
+const openPath = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const typePath = (value: string) => fireEvent.change(pathInput(), { target: { value } });
+const pressEnter = () => fireEvent.keyDown(pathInput(), { key: "Enter" });
+
+describe("FileTree — path bar", () => {
+  it("opens an input holding the full path", () => {
+    render(<FileTree items={fs} rootLabel="/" defaultCurrentId="user" ariaLabel="Files" />);
+    openPath("user");
+    expect((pathInput() as HTMLInputElement).value).toBe("/home/user");
+  });
+
+  it("Enter commits a relative chain and reports the visit", () => {
+    const onCurrentChange = vi.fn();
+    render(<FileTree items={fs} rootLabel="/" ariaLabel="Files" onCurrentChange={onCurrentChange} />);
+    openPath("/");
+    typePath("home/user");
+    pressEnter();
+    expect(onCurrentChange).toHaveBeenCalledWith("user");
+    expect(row("Documents")).toBeTruthy();
+  });
+
+  it("reads the root word, backslashes and any casing as the same path", () => {
+    render(<FileTree items={fs} rootLabel="C:" ariaLabel="Files" />);
+    openPath("C:");
+    typePath("C:\\HOME\\user");
+    pressEnter();
+    expect(row("Documents")).toBeTruthy();
+  });
+
+  it("an invalid path errors in place until Enter finds a valid one", () => {
+    render(<FileTree items={fs} rootLabel="/" ariaLabel="Files" />);
+    openPath("/");
+    typePath("nope");
+    pressEnter();
+    expect(pathInput()).toBeTruthy(); // still open
+    expect(pathInput().getAttribute("aria-invalid")).toBe("true");
+    typePath("home");
+    expect(pathInput().getAttribute("aria-invalid")).toBeNull(); // typing clears the verdict
+    pressEnter();
+    expect(row("user")).toBeTruthy();
+  });
+
+  it("a file is not a place", () => {
+    render(<FileTree items={fs} rootLabel="/" ariaLabel="Files" />);
+    openPath("/");
+    typePath("/home/user/Documents/README.md");
+    pressEnter();
+    expect(pathInput().getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("escape and blur revert without moving", () => {
+    const onCurrentChange = vi.fn();
+    render(<FileTree items={fs} rootLabel="/" ariaLabel="Files" onCurrentChange={onCurrentChange} />);
+    openPath("/");
+    typePath("home/user");
+    fireEvent.keyDown(pathInput(), { key: "Escape" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "/" }));
+    typePath("home");
+    fireEvent.blur(pathInput());
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(onCurrentChange).not.toHaveBeenCalled();
+  });
+
+  it("the ceiling denies the way up", () => {
+    render(<FileTree items={fs} topId="user" ariaLabel="Files" />);
+    openPath("user");
+    typePath("home");
+    pressEnter();
+    expect(pathInput().getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("a typed visit lands focus on the first row", () => {
+    render(<FileTree items={fs} rootLabel="/" ariaLabel="Files" />);
+    openPath("/");
+    typePath("home/user");
+    pressEnter();
+    expect(screen.getByRole("treeitem", { name: "Documents" })).toHaveFocus();
+  });
+});
+
+/* ── frame ───────────────────────────────────────────────────────────────── */
+
+describe("FileTree — frame", () => {
+  it("fills its parent, pins the header and scrolls the folder", () => {
+    const { container } = render(<FileTree items={fs} ariaLabel="Files" />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain("h-full");
+    const toolbar = screen.getByRole("toolbar");
+    expect(toolbar.className).toContain("shrink-0");
+    const body = toolbar.nextElementSibling as HTMLElement;
+    expect(body.className).toContain("overflow-y-auto");
+    expect(body.className).toContain("flex-1");
+    expect(body.className).toContain("min-h-0");
   });
 });
