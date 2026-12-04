@@ -34,6 +34,7 @@ import { BookBookmark } from "./components/BookBookmark";
 import { Box } from "./components/Box";
 import { Brain } from "./components/Brain";
 import { Bug } from "./components/Bug";
+import { BuildingBlocks } from "./components/BuildingBlocks";
 import { CPlusPlus } from "./components/CPlusPlus";
 import { Cache } from "./components/Cache";
 import { Calendar } from "./components/Calendar";
@@ -139,6 +140,7 @@ import { Logout } from "./components/Logout";
 import { Map } from "./components/Map";
 import { Memory } from "./components/Memory";
 import { Minio } from "./components/Minio";
+import { Module } from "./components/Module";
 import { Money } from "./components/Money";
 import { Moon } from "./components/Moon";
 import { NetworkNodes } from "./components/NetworkNodes";
@@ -287,6 +289,7 @@ export type IconName =
   | "Box"
   | "Brain"
   | "Bug"
+  | "BuildingBlocks"
   | "CPlusPlus"
   | "Cache"
   | "Calendar"
@@ -392,6 +395,7 @@ export type IconName =
   | "Map"
   | "Memory"
   | "Minio"
+  | "Module"
   | "Money"
   | "Moon"
   | "NetworkNodes"
@@ -541,6 +545,7 @@ export const iconRegistry: Record<
   Box: Box,
   Brain: Brain,
   Bug: Bug,
+  BuildingBlocks: BuildingBlocks,
   CPlusPlus: CPlusPlus,
   Cache: Cache,
   Calendar: Calendar,
@@ -646,6 +651,7 @@ export const iconRegistry: Record<
   Map: Map,
   Memory: Memory,
   Minio: Minio,
+  Module: Module,
   Money: Money,
   Moon: Moon,
   NetworkNodes: NetworkNodes,

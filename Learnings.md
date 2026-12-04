@@ -19,6 +19,12 @@ The React components directory is the single source of truth; Vue and both
      `role="img"` — the class points at an Iconify stylesheet that never ships,
      and a-hiding an icon component is wrong for consumers), HTML comments and
      metadata elements (`<title>`, `<desc>`) — keep the inner shapes.
+   - **Carrier stripping gotcha**: drop bgCarrier/tracerCarrier with a strict
+     empty-tag regex (`<g id="SVGRepo_…" …></g>`), but iconCarrier *holds* the
+     shapes — unwrap its wrapper tags keeping the content. A greedy
+     `[\s\S]*?</g>` strip swallows the shapes with it; the `<g`-leftover and
+     path-count guards catch both mistakes before any write. Don't anchor
+     shape guards to `$` — heredoc pastes end with a newline (`\s*$`).
    - **Replace every hardcoded colour with `currentColor`** (`fill="#0F0F0F"` →
      `fill="currentColor"`; for stroke icons, `stroke="#..."` →
      `stroke="currentColor"`). Watch for colour hidden in a CSS class —
