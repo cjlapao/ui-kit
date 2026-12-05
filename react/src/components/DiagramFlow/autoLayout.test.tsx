@@ -65,6 +65,25 @@ describe('DiagramFlow automatic layout', () => {
     expect(one.bottom <= two.y || two.bottom <= one.y || one.right <= two.x || two.right <= one.x).toBe(true);
     for (const child of [one, two]) expect(parent.x <= child.x && parent.y <= child.y && parent.right >= child.right && parent.bottom >= child.bottom).toBe(true);
   });
+  it.each(['horizontal', 'vertical'] as const)('keeps contained groups distinct inside an implicit parent in %s layout', direction => {
+    const input: DiagramFlowInputGraph = {
+      nodes: ['a', 'b', 'c', 'd', 'e'].map(id => ({ id, title: id, width: 180, height: 80 })),
+      connections: [],
+      groups: [
+        { id: 'all', title: 'All modules', nodeIds: ['a', 'b', 'c', 'd'] },
+        { id: 'first', title: 'First', nodeIds: ['a', 'b'] },
+        { id: 'second', title: 'Second', nodeIds: ['c', 'd'] },
+        { id: 'separate', title: 'Separate', nodeIds: ['e'] },
+      ],
+    };
+    const { container } = render(<DiagramFlow graph={input} autoLayout={{ direction }} onChange={vi.fn()} />);
+    const bounds = (id: string) => { const el = container.querySelector<HTMLElement>(`[data-diagram-group="${id}"]`)!; const x = parseFloat(el.style.left), y = parseFloat(el.style.top); return { x, y, right: x + parseFloat(el.style.width), bottom: y + parseFloat(el.style.height) }; };
+    const parent = bounds('all'), first = bounds('first'), second = bounds('second'), separate = bounds('separate');
+    expect(first.bottom <= second.y || second.bottom <= first.y || first.right <= second.x || second.right <= first.x).toBe(true);
+    for (const child of [first, second]) expect(parent.x < child.x && parent.y < child.y && parent.right > child.right && parent.bottom > child.bottom).toBe(true);
+    expect(parent.bottom <= separate.y || separate.bottom <= parent.y || parent.right <= separate.x || separate.right <= parent.x).toBe(true);
+    expect(input.groups![1].parentId).toBeUndefined();
+  });
   it('can opt out of group-aware arrangement', () => {
     const input: DiagramFlowInputGraph = { nodes: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }], connections: [], groups: [{ id: 'g', title: 'Group', nodeIds: ['a'] }] };
     expect(autoLayoutDiagramFlow(input, { groupAware: false }).nodes).toEqual(autoLayoutDiagramFlow({ ...input, groups: [] }).nodes);

@@ -96,10 +96,32 @@ export function autoLayoutDiagramFlow(input: DiagramFlowInputGraph, options: Dia
   // adds 48px above and 28px below members, or 28px on either horizontal side.
   const groups = options.groupAware === false ? [] : input.groups ?? [];
   const groupById = new Map(groups.map((group, i) => [group.id, { group, i }]));
+  // A generated graph may describe a surrounding region by listing all its
+  // nodes without specifying parentId on each smaller region. Treat strict
+  // containment as a layout hierarchy, without changing the graph's metadata.
+  const memberSets = new Map(groups.map(group => [group.id, new Set(group.nodeIds.filter(id => index.has(id)))]));
+  const parentOf = new Map(groups.flatMap(group => group.parentId && groupById.has(group.parentId) ? [[group.id, group.parentId] as const] : []));
+  for (const group of groups) {
+    if (group.parentId !== undefined) continue;
+    const members = memberSets.get(group.id)!;
+    if (!members.size) continue;
+    const candidates = groups.filter(candidate => {
+      const other = memberSets.get(candidate.id)!;
+      if (other.size <= members.size || ![...members].every(id => other.has(id))) return false;
+      const seen = new Set<string>();
+      let current: string | undefined = candidate.id;
+      while (current && !seen.has(current)) {
+        if (current === group.id) return false;
+        seen.add(current); current = parentOf.get(current);
+      }
+      return true;
+    }).sort((a, b) => memberSets.get(a.id)!.size - memberSets.get(b.id)!.size);
+    if (candidates[0]) parentOf.set(group.id, candidates[0].id);
+  }
   const pathOf = (id: string) => {
     const path: number[] = [], seen = new Set<string>();
     let current: string | undefined = id;
-    while (current && !seen.has(current)) { seen.add(current); const entry = groupById.get(current); if (!entry) break; path.unshift(entry.i); current = entry.group.parentId; }
+    while (current && !seen.has(current)) { seen.add(current); const entry = groupById.get(current); if (!entry) break; path.unshift(entry.i); current = parentOf.get(current); }
     return path;
   };
   const memberships = nodes.map(node => groups.filter(group => group.nodeIds.includes(node.id)).sort((a, b) => pathOf(b.id).length - pathOf(a.id).length)[0]);
@@ -117,6 +139,7 @@ export function autoLayoutDiagramFlow(input: DiagramFlowInputGraph, options: Dia
   const crossSize = (i: number) => vertical ? sizes[i].width : sizes[i].height;
   const crossPosition = (i: number) => vertical ? nodes[i].position!.x : nodes[i].position!.y;
   const margin = vertical ? 28 : 48;
+  const laneMargin = (lane: Lane) => margin * Math.max(1, lane.path.length);
   for (const lane of orderedLanes) {
     const counts = new Map<number, number[]>();
     for (const i of lane.members) { const rank = ranks[component[i]]; counts.set(rank, [...(counts.get(rank) ?? []), i]); }
@@ -125,9 +148,9 @@ export function autoLayoutDiagramFlow(input: DiagramFlowInputGraph, options: Dia
     lane.fixed = pinned.length > 0;
     if (lane.fixed) {
       const first = Math.min(...pinned.map(crossPosition)), last = Math.max(...pinned.map(i => crossPosition(i) + crossSize(i)));
-      lane.start = first - margin;
-      lane.span = ceil(last - first + required + margin * 2 + nodeGap);
-    } else lane.span = ceil(required + margin * 2 + nodeGap);
+      lane.start = first - laneMargin(lane);
+      lane.span = ceil(last - first + required + laneMargin(lane) * 2 + nodeGap);
+    } else lane.span = ceil(required + laneMargin(lane) * 2 + nodeGap);
   }
   const reserved = orderedLanes.filter(lane => lane.fixed).map(lane => ({ start: lane.start, end: lane.start + lane.span }));
   let laneCursor = 0;
@@ -162,7 +185,7 @@ export function autoLayoutDiagramFlow(input: DiagramFlowInputGraph, options: Dia
       if (positions[i]) continue;
       const dim = sizes[i];
       const lane = laneOf[i];
-      if (lane) cross = laneCursors.get(lane.key) ?? ceil(lane.start + margin);
+      if (lane) cross = laneCursors.get(lane.key) ?? ceil(lane.start + laneMargin(lane));
       const laneMain = main + (lane ? bandOffsets.get(lane.key) ?? 0 : 0);
       let x = vertical ? cross : main, y = vertical ? laneMain : cross;
       for (;;) {

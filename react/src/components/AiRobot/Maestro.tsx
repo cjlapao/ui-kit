@@ -10,16 +10,17 @@ export function Maestro({ variant, maskId }: { variant: AiRobotVariant; maskId: 
         <rect x="11" y="21.2" width="10" height="3.6" rx="1.8" fill="black" />
       </mask>
     </defs>}
-    <g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+    <g transform="translate(2 4.5) scale(.875)" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
       <path d="M16 4.7v4" />
-      <g className="cj-ai-robot-maestro-branches">
-        <path d="M8.5 6.4 14.5 3.5M23.5 6.4 17.5 3.5" />
+      <g className="cj-ai-robot-maestro-branches" data-side="left">
+        <path d="M8.5 6.4 14.5 3.5" />
         <circle className="cj-ai-robot-maestro-node" cx="7" cy="7.1" r="1.4" />
+        <circle className="cj-ai-robot-maestro-signal cj-ai-robot-maestro-left" cx="16" cy="3" r="1" fill="currentColor" stroke="none" aria-hidden="true" />
+      </g>
+      <g className="cj-ai-robot-maestro-branches" data-side="right">
+        <path d="M23.5 6.4 17.5 3.5" />
         <circle className="cj-ai-robot-maestro-node" cx="25" cy="7.1" r="1.4" style={{ animationDelay: "-.8s" }} />
-        <g fill="currentColor" stroke="none" aria-hidden="true">
-          <circle className="cj-ai-robot-maestro-signal cj-ai-robot-maestro-left" cx="16" cy="3" r="1" />
-          <circle className="cj-ai-robot-maestro-signal cj-ai-robot-maestro-right" cx="16" cy="3" r="1" />
-        </g>
+        <circle className="cj-ai-robot-maestro-signal cj-ai-robot-maestro-right" cx="16" cy="3" r="1" fill="currentColor" stroke="none" aria-hidden="true" />
       </g>
       <circle className="cj-ai-robot-maestro-node" cx="16" cy="3" r="1.7" style={{ animationDelay: "-1.6s" }} />
       <g fill="currentColor" stroke="none" aria-hidden="true">

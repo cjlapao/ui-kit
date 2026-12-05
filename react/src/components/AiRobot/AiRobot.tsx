@@ -49,8 +49,12 @@ export const AiRobot = memo(function AiRobot({ size = "md", tone = "neutral", id
       style={{ display: "inline-block", width: safeSize, height: "auto", maxWidth: "100%", verticalAlign: "middle", ...style }}>
       <style>{`
         @keyframes cj-ai-robot-scout-lens { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+        @keyframes cj-ai-robot-merit-check { 0%, 10%, 100% { stroke-dashoffset: 1; } 24%, 86% { stroke-dashoffset: 0; } }
         @keyframes cj-ai-robot-maestro-node { 0%, 100% { opacity: .7; transform: scale(.88); } 50% { opacity: 1; transform: scale(1.12); } }
-        @keyframes cj-ai-robot-maestro-branches { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+        @keyframes cj-ai-robot-maestro-branches {
+          0%, 100% { transform: rotate(var(--cj-ai-robot-maestro-start-angle)); }
+          50% { transform: rotate(0deg); }
+        }
         @keyframes cj-ai-robot-maestro-left { 0% { opacity: 0; transform: translate(0, 0); } 18% { opacity: 1; } 75%, 100% { opacity: 0; transform: translate(-9px, 4.1px); } }
         @keyframes cj-ai-robot-maestro-right { 0% { opacity: 0; transform: translate(0, 0); } 18% { opacity: 1; } 75%, 100% { opacity: 0; transform: translate(9px, 4.1px); } }
         @keyframes cj-ai-robot-maestro-down { 0% { opacity: 0; transform: translate(0, 0); } 18% { opacity: 1; } 75%, 100% { opacity: 0; transform: translate(0, 5.7px); } }
@@ -85,8 +89,13 @@ export const AiRobot = memo(function AiRobot({ size = "md", tone = "neutral", id
         .cj-ai-robot-scan { animation: cj-ai-robot-scan 2.5s ease-in-out infinite; }
         .cj-ai-robot-echo-wave { transform-box: view-box; transform-origin: 16px 4.2px; animation: cj-ai-robot-echo-wave 3s ease-in-out infinite; }
         .cj-ai-robot-maestro-node { transform-box: fill-box; transform-origin: center; animation: cj-ai-robot-maestro-node 2.4s ease-in-out infinite; }
-        .cj-ai-robot-maestro-branches { transform-box: view-box; transform-origin: 16px 3px; animation: cj-ai-robot-maestro-branches 3s ease-in-out infinite; }
+        .cj-ai-robot-maestro-branches { transform-box: view-box; transform-origin: 16px 3px; animation: cj-ai-robot-maestro-branches 3.6s ease-in-out infinite; }
+        .cj-ai-robot-maestro-branches[data-side="left"] { --cj-ai-robot-maestro-start-angle: 54.5deg; }
+        .cj-ai-robot-maestro-branches[data-side="right"] { --cj-ai-robot-maestro-start-angle: -54.5deg; }
         .cj-ai-robot-scout-lens { transform-box: view-box; transform-origin: 27px 5.5px; animation: cj-ai-robot-scout-lens 3s ease-in-out infinite; }
+        .cj-ai-robot-merit-check { stroke-dasharray: 1; animation: cj-ai-robot-merit-check 3.6s ease-in-out infinite both; }
+        [data-paused="true"] .cj-ai-robot-merit-check { animation: none; }
+        @media (prefers-reduced-motion: reduce) { .cj-ai-robot-merit-check { animation: none; } }
         [data-paused="true"] .cj-ai-robot-scout-lens { animation: none; }
         @media (prefers-reduced-motion: reduce) { .cj-ai-robot-scout-lens { animation: none; } }
         [data-paused="true"] .cj-ai-robot-maestro-branches { animation: none; }

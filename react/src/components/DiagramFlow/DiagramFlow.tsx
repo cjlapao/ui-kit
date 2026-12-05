@@ -635,6 +635,22 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
       if (!parent) spans.set(group.parentId, { ...child });
       else { parent.left = Math.min(parent.left, child.left); parent.top = Math.min(parent.top, child.top); parent.right = Math.max(parent.right, child.right); parent.bottom = Math.max(parent.bottom, child.bottom); }
     }
+    // Strict member containment also describes a surrounding visual region.
+    // Give that region room around its children, including space for its title.
+    // This is purely visual: it does not create parent relationships in the graph.
+    const memberSets = new Map(groups.map(group => [group.id, new Set(group.nodeIds.filter(id => byId.has(id)))]));
+    for (const child of [...groups].sort((a, b) => memberSets.get(a.id)!.size - memberSets.get(b.id)!.size)) {
+      const members = memberSets.get(child.id)!, childSpan = spans.get(child.id);
+      if (!members.size || !childSpan) continue;
+      for (const parent of groups) {
+        const parentMembers = memberSets.get(parent.id)!, parentSpan = spans.get(parent.id);
+        if (!parentSpan || parentMembers.size <= members.size || ![...members].every(id => parentMembers.has(id))) continue;
+        parentSpan.left = Math.min(parentSpan.left, childSpan.left - 28);
+        parentSpan.top = Math.min(parentSpan.top, childSpan.top - 48);
+        parentSpan.right = Math.max(parentSpan.right, childSpan.right + 28);
+        parentSpan.bottom = Math.max(parentSpan.bottom, childSpan.bottom + 28);
+      }
+    }
     return groups.flatMap(group => {
       const span = spans.get(group.id);
       if (!span) return [];

@@ -221,8 +221,12 @@ describe("AiRobot", () => {
     expect(robot.getAttribute("class")).toContain("text-blue-500");
     expect(robot.querySelectorAll(".cj-ai-robot-maestro-node")).toHaveLength(3);
     expect(robot.querySelectorAll(".cj-ai-robot-maestro-signal")).toHaveLength(3);
-    expect(robot.querySelectorAll(".cj-ai-robot-maestro-branches .cj-ai-robot-maestro-node")).toHaveLength(2);
-    expect(robot.querySelectorAll(".cj-ai-robot-maestro-branches .cj-ai-robot-maestro-signal")).toHaveLength(2);
+    const branches = robot.querySelectorAll(".cj-ai-robot-maestro-branches");
+    expect(branches).toHaveLength(2);
+    branches.forEach((branch) => {
+      expect(branch.querySelectorAll(".cj-ai-robot-maestro-node")).toHaveLength(1);
+      expect(branch.querySelectorAll(".cj-ai-robot-maestro-signal")).toHaveLength(1);
+    });
     expect(robot.querySelectorAll(".cj-ai-robot-bar")).toHaveLength(3);
     expect(Boolean(robot.querySelector("mask"))).toBe(variant === "solid");
     const css = container.querySelector("style")?.textContent ?? "";
@@ -246,13 +250,15 @@ describe("AiRobot", () => {
     const robot = screen.getByRole("img", { name: identity });
     expect(robot.getAttribute("viewBox")).toBe("0 0 32 32");
     expect(robot.getAttribute("class")).toContain("text-blue-500");
-    expect(robot.querySelector(identity === "scout" ? ".cj-ai-robot-scout-lens" : ".cj-ai-robot-maestro-node")).toBeTruthy();
+    expect(robot.querySelector(identity === "scout" ? ".cj-ai-robot-scout-lens" : ".cj-ai-robot-merit-check")).toBeTruthy();
     expect(robot.querySelector(".cj-ai-robot-eyes")).toBeTruthy();
     rerender(<><AiRobot identity={identity} variant="solid" paused /><AiRobot identity={identity} variant="solid" /></>);
     const masks = container.querySelectorAll("mask");
     expect(masks).toHaveLength(2);
     expect(masks[0].id).not.toBe(masks[1].id);
-    expect(masks[0].querySelector(".cj-ai-robot-eyes")).toBeTruthy();
+    const solidRobot = container.querySelector("svg");
+    expect(solidRobot?.querySelector(".cj-ai-robot-eyes")).toBeTruthy();
+    expect(solidRobot?.querySelector(`[mask="url(#${masks[0].id})"]`)).toBeTruthy();
     expect(container.querySelector("svg")?.getAttribute("data-paused")).toBe("true");
   });
 
