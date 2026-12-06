@@ -6,6 +6,8 @@ import { Io } from "./Io";
 import { Andy } from "./Andy";
 import { Spark } from "./Spark";
 import { Maestro } from "./Maestro";
+import { Switch } from "./Switch";
+import { Relay } from "./Relay";
 import { Specialists, type SpecialistIdentity } from "./Specialists";
 import { NewRobots, type NewRobotIdentity } from "./NewRobots";
 import { getTrueColorTextClass, type ControlSize, type TrueColor } from "../../theme/Theme";
@@ -13,7 +15,7 @@ import { getTrueColorTextClass, type ControlSize, type TrueColor } from "../../t
 export type AiRobotSize = ControlSize;
 export type AiRobotTone = TrueColor;
 export type AiRobotVariant = "outline" | "solid";
-export type AiRobotIdentity = "bop" | "bip" | "bit" | "hex" | "io" | "andy" | "spark" | "maestro" | SpecialistIdentity | NewRobotIdentity;
+export type AiRobotIdentity = "bop" | "bip" | "bit" | "hex" | "io" | "andy" | "spark" | "maestro" | "switch" | "relay" | SpecialistIdentity | NewRobotIdentity;
 
 const NEW_ROBOTS: readonly string[] = ["pixel", "orbit", "nova", "echo", "dash", "mochi", "gizmo"];
 
@@ -28,6 +30,12 @@ export interface AiRobotProps {
   identity?: AiRobotIdentity;
   /** Body style. */
   variant?: AiRobotVariant;
+  /** Use a stronger shade of the robot's tone on pointer hover. */
+  hoverable?: boolean;
+  /** Draw the robot in its active shade. */
+  active?: boolean;
+  /** Override the tone while active. Defaults to tone. */
+  activeTone?: AiRobotTone;
   /** Pause the wave, eyes, and mouth animation. */
   paused?: boolean;
   /** Accessible name. Omit for a decorative robot. */
@@ -37,19 +45,46 @@ export interface AiRobotProps {
 }
 
 /** A lightweight animated robot using the shared color palette. */
-export const AiRobot = memo(function AiRobot({ size = "md", tone = "neutral", identity = "bop", variant = "outline", paused = false, label, className, style }: AiRobotProps) {
+export const AiRobot = memo(function AiRobot({
+  size = "md", tone = "neutral", identity = "bop", variant = "outline",
+  hoverable = false, active = false, activeTone = tone, paused = false, label, className, style,
+}: AiRobotProps) {
   const safeSize = typeof size === "number" ? (Number.isFinite(size) && size > 0 ? size : SIZES.md) : (SIZES[size] ?? SIZES.md);
   const maskId = useId();
   const isNewRobot = NEW_ROBOTS.includes(identity);
   const isSpecialist = identity === "scout" || identity === "merit";
+  const toneClass = getTrueColorTextClass(active ? activeTone : tone);
+  const activeColors = active ? {
+    "--cj-ai-robot-active-light": `color-mix(in oklab, var(--color-${activeTone}-500) 60%, var(--color-${activeTone}-600))`,
+    "--cj-ai-robot-active-dark": `color-mix(in oklab, var(--color-${activeTone}-400) 60%, var(--color-${activeTone}-300))`,
+  } as CSSProperties : undefined;
+  const hoverClass = hoverable && !active ? `hover:text-${tone}-600 dark:hover:text-${tone}-300` : undefined;
   return (
-    <svg viewBox={isNewRobot || isSpecialist || identity === "maestro" ? "0 0 32 32" : identity === "andy" ? "0 -77.5 1179 1179" : identity === "bit" ? "0 0 15 15" : (identity === "bip" || identity === "hex" || identity === "io" || identity === "spark") ? "0 0 24 24" : "0 0 64 64"} xmlns="http://www.w3.org/2000/svg" className={[getTrueColorTextClass(tone), className].filter(Boolean).join(" ")}
+    <svg viewBox={isNewRobot || isSpecialist || identity === "maestro" || identity === "switch" || identity === "relay" ? "0 0 32 32" : identity === "andy" ? "0 -77.5 1179 1179" : identity === "bit" ? "0 0 15 15" : (identity === "bip" || identity === "hex" || identity === "io" || identity === "spark") ? "0 0 24 24" : "0 0 64 64"} xmlns="http://www.w3.org/2000/svg" className={["cj-ai-robot", toneClass, hoverClass, className].filter(Boolean).join(" ")}
       role={label ? "img" : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : true}
+      data-hoverable={hoverable ? "true" : undefined}
+      data-active={active ? "true" : undefined}
       data-paused={paused ? "true" : undefined}
-      style={{ display: "inline-block", width: safeSize, height: "auto", maxWidth: "100%", verticalAlign: "middle", ...style }}>
+      style={{ display: "inline-block", width: safeSize, height: "auto", maxWidth: "100%", verticalAlign: "middle", ...activeColors, ...style }}>
       <style>{`
+        .cj-ai-robot[data-active="true"] { color: var(--cj-ai-robot-active-light); }
+        .cj-ai-robot[data-active="true"]:where(.dark, .dark *):not(:where([data-color-scheme="light"], [data-color-scheme="light"] *)) {
+          color: var(--cj-ai-robot-active-dark);
+        }
         @keyframes cj-ai-robot-scout-lens { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
         @keyframes cj-ai-robot-merit-check { 0%, 10%, 100% { stroke-dashoffset: 1; } 24%, 86% { stroke-dashoffset: 0; } }
+        @keyframes cj-ai-robot-switch-signal {
+          0% { opacity: 0; transform: translate(0, 0); }
+          3%, 28% { opacity: 1; }
+          12% { transform: translateY(14px); }
+          20% { transform: translate(var(--cj-ai-robot-switch-output), 14px); }
+          25%, 100% { transform: translate(var(--cj-ai-robot-switch-output), 19.25px); }
+          31%, 100% { opacity: 0; }
+        }
+        @keyframes cj-ai-robot-relay-light {
+          0%, 31%, 100% { opacity: .3; transform: scale(.9); }
+          10%, 19% { opacity: 1; transform: scale(1.1); }
+        }
         @keyframes cj-ai-robot-maestro-node { 0%, 100% { opacity: .7; transform: scale(.88); } 50% { opacity: 1; transform: scale(1.12); } }
         @keyframes cj-ai-robot-maestro-branches {
           0%, 100% { transform: rotate(var(--cj-ai-robot-maestro-start-angle)); }
@@ -89,11 +124,22 @@ export const AiRobot = memo(function AiRobot({ size = "md", tone = "neutral", id
         .cj-ai-robot-scan { animation: cj-ai-robot-scan 2.5s ease-in-out infinite; }
         .cj-ai-robot-echo-wave { transform-box: view-box; transform-origin: 16px 4.2px; animation: cj-ai-robot-echo-wave 3s ease-in-out infinite; }
         .cj-ai-robot-maestro-node { transform-box: fill-box; transform-origin: center; animation: cj-ai-robot-maestro-node 2.4s ease-in-out infinite; }
-        .cj-ai-robot-maestro-branches { transform-box: view-box; transform-origin: 16px 3px; animation: cj-ai-robot-maestro-branches 3.6s ease-in-out infinite; }
+        .cj-ai-robot-maestro-branches {
+          transform-box: view-box;
+          transform-origin: 16px 3px;
+          transform: rotate(var(--cj-ai-robot-maestro-start-angle));
+          animation: cj-ai-robot-maestro-branches 3.6s ease-in-out infinite;
+        }
         .cj-ai-robot-maestro-branches[data-side="left"] { --cj-ai-robot-maestro-start-angle: 54.5deg; }
         .cj-ai-robot-maestro-branches[data-side="right"] { --cj-ai-robot-maestro-start-angle: -54.5deg; }
         .cj-ai-robot-scout-lens { transform-box: view-box; transform-origin: 27px 5.5px; animation: cj-ai-robot-scout-lens 3s ease-in-out infinite; }
         .cj-ai-robot-merit-check { stroke-dasharray: 1; animation: cj-ai-robot-merit-check 3.6s ease-in-out infinite both; }
+        .cj-ai-robot-switch-signal { animation: cj-ai-robot-switch-signal 5.4s linear infinite; }
+        [data-paused="true"] .cj-ai-robot-switch-signal { animation: none; }
+        @media (prefers-reduced-motion: reduce) { .cj-ai-robot-switch-signal { animation: none; } }
+        .cj-ai-robot-relay-light { transform-box: fill-box; transform-origin: center; animation: cj-ai-robot-relay-light 3.6s ease-in-out infinite; }
+        [data-paused="true"] .cj-ai-robot-relay-light { animation: none; }
+        @media (prefers-reduced-motion: reduce) { .cj-ai-robot-relay-light { animation: none; } }
         [data-paused="true"] .cj-ai-robot-merit-check { animation: none; }
         @media (prefers-reduced-motion: reduce) { .cj-ai-robot-merit-check { animation: none; } }
         [data-paused="true"] .cj-ai-robot-scout-lens { animation: none; }
@@ -109,7 +155,7 @@ export const AiRobot = memo(function AiRobot({ size = "md", tone = "neutral", id
         [data-paused="true"] .cj-ai-robot-maestro-node, [data-paused="true"] .cj-ai-robot-mochi-ear-left, [data-paused="true"] .cj-ai-robot-mochi-ear-right, [data-paused="true"] .cj-ai-robot-echo-wave, [data-paused="true"] .cj-ai-robot-orbit, [data-paused="true"] .cj-ai-robot-mochi, [data-paused="true"] .cj-ai-robot-scan, [data-paused="true"] .cj-ai-robot-spark-head, [data-paused="true"] .cj-ai-robot-spark-left, [data-paused="true"] .cj-ai-robot-spark-right, [data-paused="true"] .cj-ai-robot-io-mouth, [data-paused="true"] .cj-ai-robot-bit-mouth, [data-paused="true"] .cj-ai-robot-antenna, [data-paused="true"] .cj-ai-robot-wave, [data-paused="true"] .cj-ai-robot-eyes, [data-paused="true"] .cj-ai-robot-bar { animation: none; }
         @media (prefers-reduced-motion: reduce) { .cj-ai-robot-maestro-node, .cj-ai-robot-mochi-ear-left, .cj-ai-robot-mochi-ear-right, .cj-ai-robot-echo-wave, .cj-ai-robot-orbit, .cj-ai-robot-mochi, .cj-ai-robot-scan, .cj-ai-robot-spark-head, .cj-ai-robot-spark-left, .cj-ai-robot-spark-right, .cj-ai-robot-io-mouth, .cj-ai-robot-bit-mouth, .cj-ai-robot-antenna, .cj-ai-robot-wave, .cj-ai-robot-eyes, .cj-ai-robot-bar { animation: none; } }
       `}</style>
-      {isSpecialist ? <Specialists identity={identity as SpecialistIdentity} variant={variant} maskId={maskId} /> : identity === "maestro" ? <Maestro variant={variant} maskId={maskId} /> : isNewRobot ? <NewRobots identity={identity as NewRobotIdentity} variant={variant} maskId={maskId} /> : identity === "spark" ? <Spark variant={variant} maskId={maskId} /> : identity === "andy" ? <Andy variant={variant} maskId={maskId} /> : identity === "io" ? <Io variant={variant} maskId={maskId} /> : identity === "hex" ? <Hex variant={variant} maskId={maskId} /> : identity === "bit" ? <Bit variant={variant} maskId={maskId} /> : identity === "bip" ? <Bip variant={variant} maskId={maskId} /> : <>
+      {identity === "relay" ? <Relay variant={variant} maskId={maskId} /> : identity === "switch" ? <Switch variant={variant} maskId={maskId} /> : isSpecialist ? <Specialists identity={identity as SpecialistIdentity} variant={variant} maskId={maskId} /> : identity === "maestro" ? <Maestro variant={variant} maskId={maskId} /> : isNewRobot ? <NewRobots identity={identity as NewRobotIdentity} variant={variant} maskId={maskId} /> : identity === "spark" ? <Spark variant={variant} maskId={maskId} /> : identity === "andy" ? <Andy variant={variant} maskId={maskId} /> : identity === "io" ? <Io variant={variant} maskId={maskId} /> : identity === "hex" ? <Hex variant={variant} maskId={maskId} /> : identity === "bit" ? <Bit variant={variant} maskId={maskId} /> : identity === "bip" ? <Bip variant={variant} maskId={maskId} /> : <>
       {variant === "solid" && <defs>
         <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
           <rect width="64" height="64" fill="white" />

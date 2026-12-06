@@ -299,6 +299,7 @@ describe("the controls against the component they drive", () => {
       "icon",
       "children",
       "disabled",
+      "trailing",
     ]);
   });
 

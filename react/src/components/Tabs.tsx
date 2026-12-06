@@ -27,6 +27,7 @@ import {
 import IconButton from "./IconButton";
 import ScrollArea from "./ScrollArea";
 import Badge from "./Badge";
+import { ResponsiveTabs } from "./ResponsiveTabs/ResponsiveTabs";
 
 export type TabsVariant =
   | "underline"
@@ -61,7 +62,13 @@ export interface TabItem {
   /** Action beside this tab, e.g. a close button. Rendered outside the tab button. */
   trailingAction?: ReactNode;
   id: string;
+  /** ID of an externally rendered panel, when the panel is owned by the host. */
+  controlsId?: string;
   label: ReactNode;
+  /** Plain text for overflow menus when the label is a React element. */
+  textValue?: string;
+  /** Action offered in the overflow menu when this tab is hidden. */
+  overflowAction?: { label: string; onClick: () => void };
   icon?: string | React.ReactElement;
   description?: ReactNode;
   badge?: string | number;
@@ -73,6 +80,12 @@ export interface TabItem {
 
 export interface TabsProps {
   items: TabItem[];
+  /** Use a measured overflow menu for a horizontal tab strip. @default "scroll" */
+  overflow?: "scroll" | "menu";
+  /** Label for the overflow trigger. @default "More" */
+  overflowLabel?: string;
+  /** Localize the overflow trigger's accessible name. */
+  getOverflowLabel?: (more: string, selected?: string) => string;
   value?: string;
   defaultValue?: string;
   onChange?: (id: string, item: TabItem) => void;
@@ -86,6 +99,8 @@ export interface TabsProps {
   listClassName?: string;
   allowReselect?: boolean;
   panelIdPrefix?: string;
+  /** Prefix for tab element IDs. @default "tab" */
+  tabIdPrefix?: string;
   showDividers?: boolean;
   hideUnderlineContainer?: boolean;
   /** Override the variant's container class (e.g. to customise the underline border color). Takes precedence over hideUnderlineContainer. */
@@ -360,7 +375,7 @@ const buildVariantConfig = (
   }
 };
 
-const Tabs: React.FC<TabsProps> = ({
+export const TabsBase: React.FC<TabsProps> = ({
   items,
   value,
   defaultValue,
@@ -375,6 +390,7 @@ const Tabs: React.FC<TabsProps> = ({
   listClassName,
   allowReselect = false,
   panelIdPrefix = "tab-panel",
+  tabIdPrefix = "tab",
   showDividers = false,
   hideUnderlineContainer = false,
   containerClassName,
@@ -606,9 +622,9 @@ const Tabs: React.FC<TabsProps> = ({
         <button
           type="button"
           role="tab"
-          id={`tab-${item.id}`}
+          id={`${tabIdPrefix}-${item.id}`}
           aria-selected={isActive}
-          aria-controls={item.panel !== undefined ? controlsId : undefined}
+          aria-controls={item.controlsId ?? (item.panel !== undefined ? controlsId : undefined)}
           disabled={isDisabled}
           className={classNames(
             baseClassesForItem,
@@ -839,7 +855,7 @@ const Tabs: React.FC<TabsProps> = ({
             key={controlsId}
             role="tabpanel"
             id={controlsId}
-            aria-labelledby={`tab-${item.id}`}
+            aria-labelledby={`${tabIdPrefix}-${item.id}`}
             hidden={!isActive}
             aria-hidden={!isActive}
             className={classNames(
@@ -870,6 +886,48 @@ const Tabs: React.FC<TabsProps> = ({
       })}
     </div>
   );
+};
+
+TabsBase.displayName = "TabsBase";
+
+function labelText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(labelText).join("");
+  if (React.isValidElement<{ children?: ReactNode }>(node)) return labelText(node.props.children);
+  return "";
+}
+
+/** The menu variant keeps selection outside the changing set of visible tabs. */
+const Tabs: React.FC<TabsProps> = (props) => {
+  const [internal, setInternal] = useState(props.defaultValue ?? props.items[0]?.id);
+  const active = props.value ?? internal;
+  useEffect(() => {
+    if (props.value === undefined && !props.items.some(item => item.id === internal)) setInternal(props.items[0]?.id);
+  }, [props.items, props.value, internal]);
+  if (props.overflow !== "menu" || props.orientation === "vertical") return <TabsBase {...props} defaultValue={internal} onChange={(id, item) => { if (props.value === undefined) setInternal(id); props.onChange?.(id, item); }} />;
+  const items = props.items.map(({ panel: _panel, actions: _actions, ...item }) => ({ ...item, label: item.textValue || labelText(item.label) || item.id, visualLabel: item.label }));
+  return <ResponsiveTabs
+    items={items}
+    value={active ?? ""}
+    moreLabel={props.overflowLabel}
+    getOverflowLabel={props.getOverflowLabel}
+    onChange={(id) => {
+      const item = props.items.find(entry => entry.id === id);
+      if (!item || item.disabled || (!props.allowReselect && id === active)) return;
+      if (props.value === undefined) setInternal(id);
+      props.onChange?.(id, item);
+    }}
+    tabsProps={{ variant: props.variant, size: props.size, color: props.color, hideUnderlineContainer: props.hideUnderlineContainer, allowReselect: props.allowReselect, vibrancy: props.vibrancy, glassOpacity: props.glassOpacity, specularMode: props.specularMode, radius: props.radius }}
+    className={props.className}
+  >
+    {(props.items.find(item => item.id === active)?.actions ?? []).length > 0 && <div className="flex items-center gap-1">
+      {props.items.find(item => item.id === active)?.actions?.map((action, index) => {
+        const tone = action.color ?? (props.actionsColor === "auto" ? undefined : props.actionsColor) ?? props.color ?? "blue";
+        return action.node ? <React.Fragment key={action.id ?? index}>{action.node}</React.Fragment> : action.icon ? <IconButton key={action.id ?? index} icon={action.icon} size={props.size ?? "md"} color={tone} variant="ghost" tooltip={typeof action.label === "string" ? action.label : undefined} aria-label={typeof action.label === "string" ? action.label : `Action ${index + 1}`} aria-pressed={action.active || undefined} className={action.active ? getButtonActiveClasses("ghost", tone) : undefined} onClick={action.onClick ?? (() => undefined)} /> : null;
+      })}
+    </div>}
+    {props.items.map(item => item.panel === undefined ? null : <div key={item.id} hidden={item.id !== active} className={props.panelClassName}>{item.panel}</div>)}
+  </ResponsiveTabs>;
 };
 
 Tabs.displayName = "Tabs";

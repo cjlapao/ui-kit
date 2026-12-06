@@ -572,4 +572,33 @@ export const TREE_ITEM_PROPS: PropRow[] = [
     description:
       "A row that cannot be reached: it fades to half opacity, takes &quot;cursor-not-allowed&quot; and &quot;aria-disabled&quot;, ignores clicks and Enter and Space, and the arrow keys step straight over it. It keeps its chevron, so a disabled branch can still look openable and refuse.",
   },
+  {
+    name: "trailing",
+    type: "TreeTag[]",
+    description:
+      "Small pills drawn right-aligned after the label — the git-panel vocabulary: a &quot;modified&quot; badge, a &quot;+1&quot; / &quot;−1&quot; pair. The truncating label pushes them to the row&rsquo;s edge and they never truncate themselves: when the row runs out of room it is the name that loses letters. Decoration only — the filter never reads them and the row&rsquo;s accessible name stays the bare label.",
+  },
+];
+
+/** The shape of one entry of `trailing`, for the third API table. */
+export const TREE_TAG_PROPS: PropRow[] = [
+  {
+    name: "label",
+    type: "string",
+    description:
+      "The pill&rsquo;s words — &quot;modified&quot;, &quot;+1&quot;, &quot;new&quot;. Short ones read best; a pill never truncates, so a long word decides when the row&rsquo;s name starts losing letters.",
+  },
+  {
+    name: "tone",
+    type: '"green" | "red" | "amber" | "blue" | "neutral"',
+    default: '"neutral"',
+    description:
+      "The pill&rsquo;s colour pair — light background and deepened text, with a dark-mode sibling for each. What each colour means belongs to the page: the kit only says the same tone means the same thing.",
+  },
+  {
+    name: "title",
+    type: "string",
+    description:
+      "Hover tooltip for the pill — the place for the words a two-letter pill cannot hold (&quot;Modified in working tree&quot;).",
+  },
 ];

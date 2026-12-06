@@ -485,6 +485,117 @@ describe("FileTree — path bar", () => {
 
 /* ── frame ───────────────────────────────────────────────────────────────── */
 
+describe("FileTree — locked root", () => {
+  it("stops double-click and Enter from entering a folder", () => {
+    const onCurrentChange = vi.fn();
+    render(
+      <FileTree
+        items={fs}
+        rootLabel="/"
+        ariaLabel="Files"
+        locked
+        onCurrentChange={onCurrentChange}
+      />,
+    );
+    enter("/");
+    const slash = screen.getByRole("treeitem", { name: "/" });
+    slash.focus();
+    fireEvent.keyDown(slash, { key: "Enter" });
+    expect(onCurrentChange).not.toHaveBeenCalled();
+    expect(row("home")).toBeNull(); // still looking at the root's contents
+  });
+
+  it("disables up, quick links and the address bar at once", () => {
+    render(
+      <FileTree
+        items={fs}
+        defaultCurrentId="user"
+        ariaLabel="Files"
+        locked
+        quickLinks={[{ id: "docs", label: "Documents" }]}
+      />,
+    );
+    expect(up()).toBeDisabled(); // would climb out of the locked root
+    expect(chip("Documents")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "user" }));
+    expect(screen.queryByRole("textbox")).toBeNull(); // the name is inert
+  });
+
+  it("keeps the page's onActivate reporting while nothing re-roots", () => {
+    const onActivate = vi.fn();
+    const onCurrentChange = vi.fn();
+    render(
+      <FileTree
+        items={fs}
+        defaultCurrentId="user"
+        ariaLabel="Files"
+        locked
+        onActivate={onActivate}
+        onCurrentChange={onCurrentChange}
+      />,
+    );
+    enter("Documents");
+    expect(onActivate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "docs" }),
+    );
+    expect(onCurrentChange).not.toHaveBeenCalled();
+    expect(row("README.md")).toBeNull();
+  });
+
+  it("follows the page: a controlled currentId still moves the view", () => {
+    const { rerender } = render(
+      <FileTree items={fs} currentId="user" ariaLabel="Files" locked />,
+    );
+    expect(row("Documents")).toBeTruthy();
+    rerender(<FileTree items={fs} currentId="etc" ariaLabel="Files" locked />);
+    // etc has no children — the empty viewport is proof the view moved.
+    expect(screen.getByText("etc")).toBeTruthy();
+    expect(row("Documents")).toBeNull();
+  });
+
+  it("stays browsable inside the locked root: row click still opens", () => {
+    render(
+      <FileTree items={fs} defaultCurrentId="user" ariaLabel="Files" locked />,
+    );
+    fireEvent.click(screen.getByRole("treeitem", { name: "Documents" }));
+    expect(row("README.md")).toBeTruthy();
+  });
+
+  it("is off by default — every gesture works unlocked", () => {
+    render(<FileTree items={fs} defaultCurrentId="user" ariaLabel="Files" />);
+    expect(up()).toBeEnabled();
+  });
+});
+
+describe("FileTree — trailing tags", () => {
+  it("carries trailing pills through the icon decoration onto the row", () => {
+    const items: TreeItem[] = [
+      {
+        id: "qa",
+        label: "qa",
+        children: [
+          {
+            id: "r",
+            label: "review.md",
+            trailing: [
+              { label: "modified" },
+              { label: "+1", tone: "green" },
+              { label: "−1", tone: "red" },
+            ],
+          },
+        ],
+      },
+    ];
+    render(
+      <FileTree items={items} defaultCurrentId="qa" ariaLabel="Files" />,
+    );
+    const rowEl = screen.getByRole("treeitem", { name: "review.md" });
+    expect(rowEl.lastElementChild!.className).toContain("ml-auto");
+    expect(screen.getByText("modified")).toBeTruthy();
+    expect(screen.getByText("+1").className).toContain("bg-green-100");
+  });
+});
+
 describe("FileTree — frame", () => {
   it("fills its parent, pins the header and scrolls the folder", () => {
     const { container } = render(<FileTree items={fs} ariaLabel="Files" />);

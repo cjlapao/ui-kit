@@ -41,7 +41,8 @@ export interface FileTreeProps {
   defaultCurrentId?: string;
   /** Reports every re-root the component makes; null = at the top. */
   onCurrentChange?: (id: string | null) => void;
-  /** Labeled chips right-aligned in the header; clicking re-roots to the node. */
+  /** Labeled chips right-aligned in the header; clicking re-roots to the
+   *  node. Rendered disabled while `locked`. */
   quickLinks?: FileTreeQuickLink[];
   /**
    * The page's own open handler. Present ⇒ it owns double-click/Enter on
@@ -73,6 +74,18 @@ export interface FileTreeProps {
    * is unset, since an explicit boundary names itself.
    */
   rootLabel?: string;
+  /**
+   * Pins the browser to the root the page chose. Every gesture this component
+   * uses to re-root is shut off: double-click/Enter no longer enters a folder
+   * (`onActivate`, when supplied, still fires — only the automatic re-root
+   * dies), `↑` is disabled, quick links render disabled, and the bold header
+   * name no longer opens the address bar. Single-click selection and folder
+   * expand/shut keep working: the tree stays browsable inside the locked
+   * root. The lock follows the page, not the pointer — a controlled
+   * `currentId` change still re-roots.
+   * @default false
+   */
+  locked?: boolean;
   /** Accessible name of the header toolbar. @default "File navigation" */
   headerAriaLabel?: string;
   /** Accessible name of the up button. @default "Go up one level" */
@@ -251,6 +264,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
   fileIcon = "File",
   topId,
   rootLabel,
+  locked = false,
   headerAriaLabel = "File navigation",
   upLabel = "Go up one level",
   pathLabel = "Folder path",
@@ -342,6 +356,11 @@ export const FileTree: React.FC<FileTreeProps> = ({
       : undefined;
 
   const goTo = (next: string | null): void => {
+    // The single choke point every in-component re-root runs through: up
+    // button, activation, quick links and the address bar all call here, so
+    // the lock is decided once. A page-driven controlled `currentId` still
+    // re-roots — it never passes through this function.
+    if (locked) return;
     if (next === effective) return;
     if (currentId === undefined) setInternalCurrent(next);
     onCurrentChange?.(next);
@@ -527,7 +546,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
         <button
           type="button"
           aria-label={upLabel}
-          disabled={atTop}
+          disabled={atTop || locked}
           onClick={handleUp}
           className={classNames(
             "grid shrink-0 place-items-center rounded-md",
@@ -578,11 +597,21 @@ export const FileTree: React.FC<FileTreeProps> = ({
           <button
             type="button"
             title={path}
-            onClick={() => {
-              setDraft(path);
-              setPathInvalid(false);
-              setEditingPath(true);
-            }}
+            // Locked: the address bar opens from here and nowhere else, so
+            // the button gives up the gesture, the invites (no cursor-text,
+            // no hover) and the tab stop — a control that answers nothing
+            // should not ask to be reached.
+            aria-disabled={locked || undefined}
+            tabIndex={locked ? -1 : 0}
+            onClick={
+              locked
+                ? undefined
+                : () => {
+                    setDraft(path);
+                    setPathInvalid(false);
+                    setEditingPath(true);
+                  }
+            }
             className={classNames(
               // grow (not flex-1): the name claims its natural width first and
               // only shares the leftovers — with flex-basis 0 the chips, which
@@ -593,7 +622,10 @@ export const FileTree: React.FC<FileTreeProps> = ({
               // The label lives in its own truncate span: a bare text node in
               // a clipped flex box overflows invisibly next time the icon
               // takes room.
-              "flex min-w-[9ch] grow cursor-text items-center gap-1.5 rounded-md text-left font-semibold text-neutral-700 hover:bg-neutral-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:text-neutral-200 dark:hover:bg-neutral-700/50 dark:focus-visible:ring-neutral-500",
+              "flex min-w-[9ch] grow items-center gap-1.5 rounded-md text-left font-semibold text-neutral-700 dark:text-neutral-200",
+              !locked &&
+                "cursor-text hover:bg-neutral-200/60 dark:hover:bg-neutral-700/50",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500",
               tokens.name,
             )}
           >
@@ -609,9 +641,9 @@ export const FileTree: React.FC<FileTreeProps> = ({
           <button
             key={link.id}
             type="button"
-            disabled={!isReachable(link.id)}
+            disabled={locked || !isReachable(link.id)}
             onClick={() => {
-              if (!isReachable(link.id)) return;
+              if (locked || !isReachable(link.id)) return;
               goTo(link.id);
             }}
             className={classNames(

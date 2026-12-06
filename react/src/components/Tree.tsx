@@ -23,6 +23,29 @@ export type TreeSelectionMode = (typeof TREE_SELECTION_MODES)[number];
 export const TREE_SIZES = ["sm", "md"] as const;
 export type TreeSize = (typeof TREE_SIZES)[number];
 
+export const TREE_TAG_TONES = [
+  "green",
+  "red",
+  "amber",
+  "blue",
+  "neutral",
+] as const;
+export type TreeTagTone = (typeof TREE_TAG_TONES)[number];
+
+/**
+ * A small right-aligned pill on a row — the git-panel vocabulary: a
+ * `modified` badge, a `+1` / `−1` pair. Decoration only: tags never affect
+ * selection, filtering or activation.
+ */
+export interface TreeTag {
+  /** Pill text, e.g. `"modified"`, `"+1"`, `"−1"`. */
+  label: string;
+  /** Pill colour. @default "neutral" */
+  tone?: TreeTagTone;
+  /** Optional tooltip shown on hover. */
+  title?: string;
+}
+
 export interface TreeItem {
   /** Unique key, used for selection, expansion and keyboard navigation. */
   id: string;
@@ -31,6 +54,13 @@ export interface TreeItem {
   icon?: string | ReactElement;
   children?: TreeItem[];
   disabled?: boolean;
+  /**
+   * Pills rendered right-aligned after the label — see {@link TreeTag}. The
+   * truncating label pushes them to the row's edge; they never truncate and
+   * the row's `aria-label` stays the bare label, so tags are decoration a
+   * screen reader does not have to parse.
+   */
+  trailing?: TreeTag[];
 }
 
 export interface TreeProps
@@ -103,6 +133,22 @@ type TreeSizeTokens = {
   basePad: number;
   checkbox: string;
   glyph: string;
+  tag: string;
+};
+
+/**
+ * Tone → classes as literal strings, the way the kit's other tone treatments
+ * are written: the whole class is visible to the build, no dynamic name to
+ * miss.
+ */
+const TAG_TONES: Record<TreeTagTone, string> = {
+  green: "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400",
+  red: "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-400",
+  amber:
+    "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400",
+  blue: "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400",
+  neutral:
+    "bg-neutral-200/70 text-neutral-600 dark:bg-neutral-700/60 dark:text-neutral-300",
 };
 
 const SIZES: Record<TreeSize, TreeSizeTokens> = {
@@ -115,6 +161,7 @@ const SIZES: Record<TreeSize, TreeSizeTokens> = {
     basePad: 4,
     checkbox: "h-3.5 w-3.5 rounded-[3px]",
     glyph: "h-2.5 w-2.5",
+    tag: "rounded px-1.5 py-px text-[10px] leading-[14px]",
   },
   md: {
     row: "h-9 gap-2 pr-2.5 text-sm",
@@ -125,6 +172,7 @@ const SIZES: Record<TreeSize, TreeSizeTokens> = {
     basePad: 8,
     checkbox: "h-4 w-4 rounded",
     glyph: "h-3 w-3",
+    tag: "rounded-md px-2 py-px text-xs leading-[16px]",
   },
 };
 
@@ -675,6 +723,28 @@ export const Tree: React.FC<TreeProps> = ({
             </span>
           )}
           <span className="min-w-0 flex-1 truncate">{node.label}</span>
+          {node.trailing?.length ? (
+            // The label's flex-1 already reserves the slack; ml-auto is the
+            // belt-and-braces that keeps the pills anchored even if a future
+            // row layout shrinks the label's claim. shrink-0 on each pill:
+            // when the row runs out of room it is the name that loses
+            // letters, never the state it reports.
+            <span className="ml-auto flex shrink-0 items-center gap-1">
+              {node.trailing.map((tag, index) => (
+                <span
+                  key={`${tag.label}-${index}`}
+                  title={tag.title}
+                  className={classNames(
+                    "shrink-0 whitespace-nowrap font-medium",
+                    sizeTokens.tag,
+                    TAG_TONES[tag.tone ?? "neutral"],
+                  )}
+                >
+                  {tag.label}
+                </span>
+              ))}
+            </span>
+          ) : null}
         </div>
         {hasChildren && expanded && (
           // Flex, like the tree container itself, so the rows' my-0.5 stays a

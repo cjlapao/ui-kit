@@ -431,4 +431,9 @@ describe("Tabs snippet — controls that only exist for some settings", () => {
     expect(attributes(snippet({ color: "blue" }))).not.toContain("color");
     expect(openingTag(snippet({ color: "emerald" }))).toContain('color="emerald"');
   });
+
+  it("prints the responsive menu setting without the preview-only width", () => {
+    expect(openingTag(snippet({ overflow: "menu", previewWidth: 240 }))).toContain('overflow="menu"');
+    expect(openingTag(snippet({ overflow: "menu", previewWidth: 240 }))).not.toContain("previewWidth");
+  });
 });

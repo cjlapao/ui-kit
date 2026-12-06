@@ -98,6 +98,30 @@ export const tabsConfig: PlaygroundConfig = {
   fields: [
     // ── The bar ──────────────────────────────────────────────────────────────
     {
+      id: "overflow",
+      label: "Overflow behavior",
+      group: "bar",
+      kind: "choice",
+      prop: "overflow",
+      default: "scroll",
+      options: [{ label: "Scroll", value: "scroll" }, { label: "Responsive menu", value: "menu" }],
+      control: "segments",
+      when: (state) => str(state, "orientation", "horizontal") === "horizontal",
+    },
+    {
+      id: "previewWidth",
+      label: "Preview width (px)",
+      group: "bar",
+      kind: "number",
+      prop: null,
+      default: 380,
+      min: 160,
+      max: 1000,
+      step: 20,
+      when: (state) => str(state, "overflow", "scroll") === "menu" && str(state, "orientation", "horizontal") === "horizontal",
+      emit: () => null,
+    },
+    {
       id: "variant",
       label: "Variant",
       group: "bar",

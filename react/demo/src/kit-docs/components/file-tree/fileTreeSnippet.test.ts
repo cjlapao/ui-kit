@@ -156,6 +156,22 @@ describe("each control prints its prop and only its prop", () => {
     expect(snippet()).not.toContain("QUICK_LINKS");
   });
 
+  it("the lock prints locked only while on", () => {
+    expect(tagOf()).not.toContain("locked");
+    expect(tagOf({ locked: true })).toContain("locked");
+  });
+
+  it("the pills ride the data — ITEMS grows a trailing field, no attribute appears", () => {
+    // Off, nothing wears a pill and the printed rows say so.
+    expect(snippet()).not.toContain("trailing");
+    const code = snippet({ gitTags: true });
+    expect(code).toContain("trailing:");
+    expect(code).toContain("modified");
+    expect(code).toContain('tone: "green"');
+    // The pills are data, not a prop: no gitTags attribute is ever printed.
+    expect(attributesOf({ gitTags: true })).not.toContain("gitTags");
+  });
+
   it("the header names print once moved, and never at the component's own words", () => {
     expect(tagOf()).not.toContain("headerAriaLabel");
     expect(tagOf()).not.toContain("upLabel");
@@ -419,8 +435,9 @@ describe("the stage is written from the same knobs", () => {
     expect(stageCode).toContain("data.quickLinks");
     // So is the file-type map — one resolution, snippet and pixels alike.
     expect(stageCode).toContain("data.fileIconsMap");
-    // The file system is the same resolution the printed ITEMS is built from.
-    expect(stageCode).toContain("itemsOf(datasetNameOf(state))");
+    // The file system is the same resolution the printed ITEMS is built from —
+    // dataset and pills alike.
+    expect(stageCode).toContain("fileSystemOf(state)");
     // And nothing the playground does may control the browse position or the folds.
     expect(stageCode).not.toContain("currentId={");
     expect(stageCode).not.toContain("expandedIds={");

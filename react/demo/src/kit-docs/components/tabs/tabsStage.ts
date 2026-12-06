@@ -79,6 +79,9 @@ export const actionsNote = (state: PlaygroundState): string => {
     return `Actions live on the first tab, so the selected tab shows none.`;
   }
   if (mode === "none") return `No contextual actions — the bar spends its whole width on tabs.`;
+  if (str(state, "overflow", "scroll") === "menu" && str(state, "orientation", "horizontal") === "horizontal") {
+    return `The selected tab's contextual actions appear below the responsive strip.`;
+  }
   if (mode === "node") {
     return `One contextual action, handed over as a node: the kit renders it verbatim and ignores icon and onClick.`;
   }

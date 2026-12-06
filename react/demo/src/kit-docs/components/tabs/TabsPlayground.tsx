@@ -85,13 +85,14 @@ const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
     <div className={`${STAGE_CLASS} w-full`}>
       <div
         className="w-full"
-        style={{ height: vertical ? (hasPanels ? 420 : 260) : hasPanels ? 300 : 160 }}
+        style={{ height: vertical ? (hasPanels ? 420 : 260) : hasPanels ? 300 : 160, width: !vertical && state.overflow === "menu" ? Number(state.previewWidth ?? 380) : undefined, maxWidth: "100%" }}
       >
         <Tabs
           key={`${str(state, "mode")}:${opening}:${items
             .map((item) => `${item.id}${item.disabled ? "!" : ""}`)
             .join(",")}`}
           items={items}
+          overflow={state.overflow === "menu" && !vertical ? "menu" : "scroll"}
           value={controlled ? shownId : undefined}
           // Uncontrolled, the bar seeds its own index — and the tab it seeds at
           // is exactly the one the picker names (:392-394). Controlled, the

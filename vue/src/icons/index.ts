@@ -218,6 +218,7 @@ export * from "./components/Sorting";
 export * from "./components/Stamp";
 export * from "./components/Star";
 export * from "./components/Stop";
+export * from "./components/StopSolid";
 export * from "./components/Success";
 export * from "./components/Sun";
 export * from "./components/Suspend";

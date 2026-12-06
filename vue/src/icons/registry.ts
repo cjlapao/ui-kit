@@ -218,6 +218,7 @@ import { Sorting } from "./components/Sorting";
 import { Stamp } from "./components/Stamp";
 import { Star } from "./components/Star";
 import { Stop } from "./components/Stop";
+import { StopSolid } from "./components/StopSolid";
 import { Success } from "./components/Success";
 import { Sun } from "./components/Sun";
 import { Suspend } from "./components/Suspend";
@@ -473,6 +474,7 @@ export type IconName =
   | "Stamp"
   | "Star"
   | "Stop"
+  | "StopSolid"
   | "Success"
   | "Sun"
   | "Suspend"
@@ -726,6 +728,7 @@ export const iconRegistry: Record<IconName, VueComponent> = {
   Stamp: Stamp,
   Star: Star,
   Stop: Stop,
+  StopSolid: StopSolid,
   Success: Success,
   Sun: Sun,
   Suspend: Suspend,

@@ -27,6 +27,23 @@ describe("AiRobot", () => {
     expect(robot.getAttribute("class")).toContain("text-rose-500");
   });
 
+  it("applies an active tone override only while active", () => {
+    const { rerender } = render(<AiRobot tone="teal" activeTone="rose" hoverable label="Assistant" />);
+    const robot = screen.getByRole("img", { name: "Assistant" });
+    expect(robot.classList.contains("text-teal-500")).toBe(true);
+    expect(robot.classList.contains("hover:text-teal-600")).toBe(true);
+    expect(robot.classList.contains("dark:hover:text-teal-300")).toBe(true);
+
+    rerender(<AiRobot tone="teal" activeTone="rose" hoverable active label="Assistant" />);
+    expect(robot.style.getPropertyValue("--cj-ai-robot-active-light")).toBe("color-mix(in oklab, var(--color-rose-500) 60%, var(--color-rose-600))");
+    expect(robot.style.getPropertyValue("--cj-ai-robot-active-dark")).toBe("color-mix(in oklab, var(--color-rose-400) 60%, var(--color-rose-300))");
+    expect([...robot.classList].some((name) => name.includes("hover:"))).toBe(false);
+
+    rerender(<AiRobot tone="teal" active label="Assistant" />);
+    expect(robot.style.getPropertyValue("--cj-ai-robot-active-light")).toContain("--color-teal-500");
+    expect(robot.style.getPropertyValue("--cj-ai-robot-active-dark")).toContain("--color-teal-400");
+  });
+
   it("renders independently masked solid robots with animated cutouts and the selected tone", () => {
     const { container } = render(<><AiRobot variant="solid" tone="blue" /><AiRobot variant="solid" tone="rose" paused /></>);
     const robots = container.querySelectorAll("svg");
@@ -243,6 +260,27 @@ describe("AiRobot", () => {
     const masks = container.querySelectorAll("mask");
     expect(masks).toHaveLength(2);
     expect(masks[0].id).not.toBe(masks[1].id);
+  });
+
+  it.each(["outline", "solid"] as const)("renders Switch's three routes in %s style", (variant) => {
+    render(<AiRobot identity="switch" variant={variant} tone="violet" label="Switch" paused />);
+    const robot = screen.getByRole("img", { name: "Switch" });
+    expect(robot.getAttribute("viewBox")).toBe("0 0 32 32");
+    expect(robot.classList.contains("text-violet-500")).toBe(true);
+    expect(robot.querySelectorAll(".cj-ai-robot-switch-signal")).toHaveLength(3);
+    expect(robot.querySelector(".cj-ai-robot-eyes")).toBeTruthy();
+    expect(Boolean(robot.querySelector("mask"))).toBe(variant === "solid");
+    expect(robot.getAttribute("data-paused")).toBe("true");
+  });
+
+  it.each(["outline", "solid"] as const)("renders Relay's central light and staggered side ports in %s style", (variant) => {
+    render(<AiRobot identity="relay" variant={variant} label="Relay" />);
+    const robot = screen.getByRole("img", { name: "Relay" });
+    expect(robot.getAttribute("viewBox")).toBe("0 0 32 32");
+    const lights = [...robot.querySelectorAll<SVGElement>(".cj-ai-robot-relay-light")];
+    expect(lights.map((light) => light.tagName)).toEqual(["circle", "rect", "rect"]);
+    expect(lights.map((light) => light.style.animationDelay)).toEqual(["", "-2.4s", "-1.2s"]);
+    expect(Boolean(robot.querySelector("mask"))).toBe(variant === "solid");
   });
 
   it.each(["scout", "merit"] as const)("renders %s in both styles with its animated role symbol", (identity) => {

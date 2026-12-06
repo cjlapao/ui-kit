@@ -10,9 +10,9 @@ import {
 import {
   boundaryOf,
   CAPTION_ATTR,
-  datasetNameOf,
+  fileSystemOf,
   fileIconsSampleOnOf,
-  itemsOf,
+  gitTagsOnOf,
   quickLinksOnOf,
   ROOT_ATTR,
   STAGE_CLASS,
@@ -36,7 +36,7 @@ const Browser = ({ state, data }: PlaygroundPreviewProps) => {
   const [current, setCurrent] = useState<string | null>(null);
 
   const props: FileTreeProps = {
-    items: itemsOf(datasetNameOf(state)),
+    items: fileSystemOf(state),
     ...plainProps(state),
     ...(boundaryOf(state) === "none"
       ? {}
@@ -79,15 +79,19 @@ const Browser = ({ state, data }: PlaygroundPreviewProps) => {
     }
     parts.push(
       up && up.disabled
-        ? "↑ is disabled; this is as high as the browser goes"
+        ? state.locked === true
+          ? "↑ is dark because the page pinned this root"
+          : "↑ is disabled; this is as high as the browser goes"
         : "↑ climbs one level",
     );
     if (chips.length > 0) {
       const shut = chips.filter((chip) => (chip as HTMLButtonElement).disabled).length;
       parts.push(
-        shut === 0
-          ? `all ${chips.length} chips can re-root the tree`
-          : `${shut} of ${chips.length} chips name ids the tree cannot reach and render disabled`,
+        state.locked === true
+          ? `all ${chips.length} chips are dark while the root is pinned`
+          : shut === 0
+            ? `all ${chips.length} chips can re-root the tree`
+            : `${shut} of ${chips.length} chips name ids the tree cannot reach and render disabled`,
       );
     }
     caption.textContent = `${parts.join("; ")}.`;
@@ -111,9 +115,9 @@ const Browser = ({ state, data }: PlaygroundPreviewProps) => {
   );
 };
 
-/* A new file system, a new ceiling, new chips or a new icon map is a new browser
- * rather than a live edit: where the reader had browsed to belongs to the data they
- * were handed. */
+/* A new file system, a new ceiling, new chips, a new icon map or new pills is a new
+ * browser rather than a live edit: where the reader had browsed to belongs to the data
+ * they were handed. */
 const Stage = (props: PlaygroundPreviewProps) => (
   <Browser
     key={[
@@ -121,6 +125,7 @@ const Stage = (props: PlaygroundPreviewProps) => (
       props.state.boundary,
       props.state.quickLinks,
       props.state.fileIcons,
+      props.state.gitTags,
     ].join(":")}
     {...props}
   />
@@ -156,6 +161,18 @@ const hintFor = (state: PlaygroundState): ReactNode => {
       </p>
     );
   }
+  if (state.locked === true) {
+    return (
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        The page pins this browser to its root: double-click and Enter no longer
+        enter a folder, ↑ and the chips are dark, and the bold name opens no
+        address bar. A single click still selects and opens folders in place —
+        the tree is browsable, it just never leaves. And the page is not pinned:{" "}
+        <code>onActivate</code> would still report, and a page moving{" "}
+        <code>currentId</code> would still move the browser.
+      </p>
+    );
+  }
   if (quickLinksOnOf(state)) {
     return (
       <p className="text-xs text-neutral-500 dark:text-neutral-400">
@@ -173,6 +190,18 @@ const hintFor = (state: PlaygroundState): ReactNode => {
         Book: a hit in the map is a declaration and overrules even the icon the row
         came with. <b>notes.txt</b> matches nothing, so its data icon stays. Folders
         are never consulted — the map is a file-type layer, not a row restyler.
+      </p>
+    );
+  }
+  if (gitTagsOnOf(state)) {
+    return (
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        Six rows wear <code>TreeItem.trailing</code> pills — <b>home</b> and{" "}
+        <b>etc</b> badge the folder that holds a change, and the file rows spell
+        out the status, the +2 / −1 counts, an untracked marker and a conflict.
+        Right-aligned, coloured by the tag&apos;s tone, tooltip from its title.
+        Decoration only: filter for “modified” and nothing answers, and a
+        row&apos;s accessible name stays the bare label.
       </p>
     );
   }

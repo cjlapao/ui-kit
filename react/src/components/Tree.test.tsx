@@ -430,3 +430,72 @@ describe("Tree — activation and click-to-toggle", () => {
     expect(docs).toHaveAttribute("aria-expanded", "true");
   });
 });
+
+/* ── trailing tags ───────────────────────────────────────────────────────── */
+
+const tagged: TreeItem[] = [
+  {
+    id: "review",
+    label: "qa/review.md",
+    trailing: [
+      { label: "modified", tone: "neutral", title: "Modified in working tree" },
+      { label: "+1", tone: "green" },
+      { label: "−1", tone: "red" },
+    ],
+  },
+  { id: "clean", label: "clean.md" },
+  { id: "untracked", label: "untracked.md", trailing: [{ label: "new" }] },
+];
+
+describe("Tree — trailing tags", () => {
+  it("renders the pills after the label, right-aligned, with tone colours and tooltip", () => {
+    render(<Tree items={tagged} ariaLabel="Files" />);
+    const row = rowLabel("qa/review.md");
+    const group = row.lastElementChild as HTMLElement;
+    expect(group.className).toContain("ml-auto");
+    const pills = Array.from(group.children) as HTMLElement[];
+    expect(pills.map((pill) => pill.textContent)).toEqual([
+      "modified",
+      "+1",
+      "−1",
+    ]);
+    expect(pills[0].className).toContain("bg-neutral-200/70");
+    expect(pills[1].className).toContain("bg-green-100");
+    expect(pills[2].className).toContain("bg-red-100");
+    expect(pills[0].title).toBe("Modified in working tree");
+  });
+
+  it("defaults an untoned tag to neutral", () => {
+    render(<Tree items={tagged} ariaLabel="Files" />);
+    expect(screen.getByText("new").className).toContain("bg-neutral-200/70");
+  });
+
+  it("leaves a row without tags exactly as it was", () => {
+    render(<Tree items={tagged} ariaLabel="Files" />);
+    expect(
+      rowLabel("clean.md").querySelector("[class*='ml-auto']"),
+    ).toBeNull();
+  });
+
+  it("sizes the pills with the row density", () => {
+    const { rerender } = render(<Tree items={tagged} ariaLabel="Files" />);
+    expect(screen.getByText("+1").className).toContain("text-xs");
+    rerender(<Tree items={tagged} ariaLabel="Files" size="sm" />);
+    expect(screen.getByText("+1").className).toContain("text-[10px]");
+  });
+
+  it("tags are decoration: the filter matches labels only, never pills", () => {
+    render(<Tree items={tagged} filter="modified" ariaLabel="Files" />);
+    expect(screen.queryByRole("treeitem")).toBeNull();
+  });
+
+  it("the row keeps its bare label as its accessible name", () => {
+    render(<Tree items={tagged} ariaLabel="Files" />);
+    // rowLabel queries by accessible name: finding the row by label alone
+    // proves the pills did not leak into the name.
+    expect(rowLabel("qa/review.md")).toHaveAttribute(
+      "aria-label",
+      "qa/review.md",
+    );
+  });
+});

@@ -10,6 +10,8 @@ import {
   type PropDoc,
 } from "../../shared/A11ySections";
 import { InspectorPlayground } from "./InspectorPlayground";
+import ResponsiveInspectorTabs from "./examples/ResponsiveInspectorTabs";
+import responsiveInspectorTabsCode from "./examples/ResponsiveInspectorTabs.tsx?raw";
 import OrderDetails from "./examples/OrderDetails";
 import orderDetailsCode from "./examples/OrderDetails.tsx?raw";
 import DockChrome from "./examples/DockChrome";
@@ -290,6 +292,10 @@ export default function InspectorPage() {
       />
 
       <InspectorPlayground />
+
+      <ExampleCard title="Responsive inspector tabs" description="Resize the inspector, change badges and labels, select an overflow view, or collapse and reopen the panel." code={responsiveInspectorTabsCode}>
+        <ResponsiveInspectorTabs />
+      </ExampleCard>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-xs font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">

@@ -908,11 +908,14 @@ export {
   default as Tree,
   TREE_SELECTION_MODES,
   TREE_SIZES,
+  TREE_TAG_TONES,
   collectExpandableIds,
   type TreeProps,
   type TreeItem,
   type TreeSelectionMode,
   type TreeSize,
+  type TreeTag,
+  type TreeTagTone,
 } from "./Tree";
 export {
   default as FileTree,
@@ -989,3 +992,5 @@ export { GridBackground, GRID_BACKGROUND_PATTERNS, type GridBackgroundPattern, t
 
 // DiagramFlow
 export * from "./DiagramFlow";
+
+export { ResponsiveTabs, type ResponsiveTabItem, type ResponsiveTabsProps } from "./ResponsiveTabs";

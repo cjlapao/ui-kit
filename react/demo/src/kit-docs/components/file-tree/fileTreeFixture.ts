@@ -1,4 +1,9 @@
-import type { FileTreeIcon, FileTreeQuickLink, TreeItem } from "@cjlapao/ui-kit";
+import type {
+  FileTreeIcon,
+  FileTreeQuickLink,
+  TreeItem,
+  TreeTag,
+} from "@cjlapao/ui-kit";
 import type { PropDoc } from "../../shared/A11ySections";
 import type { PlaygroundState } from "../../shared/playground/schema";
 
@@ -78,6 +83,37 @@ const LOOSE: TreeItem[] = [{ id: "readme", label: "README.md", icon: "File" }];
 export const DATASET_NAMES = ["full", "loose", "none"] as const;
 export type FileTreeDatasetName = (typeof DATASET_NAMES)[number];
 
+/* The git pills the reader can put on the rows. The field lives on TreeItem, and a
+ *  page builds it from whatever its version control reports — here, hand-written answers
+ *  keyed by row id covering the whole vocabulary: a status badge, the added and removed
+ *  counts, an untracked marker and a conflict warning. home and etc carry a folder badge
+ *  so the top level shows pills the moment the switch is thrown — real git browsers
+ *  bubble a change indicator onto the folder that contains one — and double-clicking in
+ *  reveals the per-file counts. They ride only the full tree: loose and none have no
+ *  working state to report. */
+const GIT_TAGS: Record<string, TreeTag[]> = {
+  home: [{ label: "modified", title: "Contains modified files" }],
+  etc: [{ label: "modified", title: "Contains modified files" }],
+  readme: [
+    { label: "modified", title: "Modified in working tree" },
+    { label: "+2", tone: "green", title: "2 lines added" },
+    { label: "−1", tone: "red", title: "1 line removed" },
+  ],
+  notes: [{ label: "modified", title: "Modified in working tree" }],
+  logo: [{ label: "new", tone: "blue", title: "Untracked file" }],
+  config: [{ label: "conflict", tone: "amber", title: "Unmerged paths" }],
+};
+
+const tagTree = (list: TreeItem[]): TreeItem[] =>
+  list.map((node) => {
+    const decorated = GIT_TAGS[node.id]
+      ? { ...node, trailing: GIT_TAGS[node.id] }
+      : node;
+    return node.children?.length
+      ? { ...decorated, children: tagTree(node.children) }
+      : decorated;
+  });
+
 const DATASETS: Record<FileTreeDatasetName, TreeItem[]> = {
   full: [ROOT],
   loose: LOOSE,
@@ -113,7 +149,13 @@ const indexWalk = (list: TreeItem[], parent: string | null): void => {
 };
 indexWalk([ROOT], null);
 
-export const itemsOf = (dataset: FileTreeDatasetName): TreeItem[] => DATASETS[dataset];
+export const itemsOf = (
+  dataset: FileTreeDatasetName,
+  gitTags = false,
+): TreeItem[] => {
+  const items = DATASETS[dataset];
+  return gitTags ? tagTree(items) : items;
+};
 
 export const labelOf = (id: string): string | undefined => index.get(id)?.node.label;
 
@@ -152,6 +194,16 @@ export const boundaryOf = (state: PlaygroundState): string =>
   String(state.boundary ?? "none");
 
 export const quickLinksOnOf = (state: PlaygroundState): boolean => state.quickLinks === true;
+
+/** Whether the reader put the git pills on the rows. The pills are data, not a prop:
+ *  they ride the same ITEMS the Code view prints, so preview and snippet cannot
+ *  disagree about which rows wear them. */
+export const gitTagsOnOf = (state: PlaygroundState): boolean => state.gitTags === true;
+
+/** The one resolution of the file system the reader is handed: the dataset, plus the
+ *  pills when the reader turned them on. The preview and the Code view both call it. */
+export const fileSystemOf = (state: PlaygroundState): TreeItem[] =>
+  itemsOf(datasetNameOf(state), gitTagsOnOf(state));
 
 /** Which file-type map the reader turned on: none or the "Go & docs" sample. */
 export const fileIconsSampleOnOf = (state: PlaygroundState): boolean =>
@@ -217,14 +269,20 @@ const format = (value: unknown, level: number): string => {
   return `{\n${parts.map((part) => `${pad}  ${part}`).join(",\n")},\n${pad}}`;
 };
 
-export const itemsLiteral = (dataset: FileTreeDatasetName): string =>
-  format(itemsOf(dataset), 0);
+export const itemsLiteral = (
+  dataset: FileTreeDatasetName,
+  gitTags = false,
+): string => format(itemsOf(dataset, gitTags), 0);
 
-export const itemsNote = (dataset: FileTreeDatasetName): string => {
+export const itemsNote = (
+  dataset: FileTreeDatasetName,
+  gitTags = false,
+): string => {
   const { rows, folders } = countsOf(dataset);
+  const pills = gitTags && dataset === "full" ? ", six of them wearing git pills" : "";
   if (rows === 0) return "nothing at all — the browser is left with its header and an empty body";
   if (folders === 0) return `${rows} file${rows === 1 ? "" : "s"} and no folder — there is nothing to enter`;
-  return `${rows} nodes, ${folders} of them folders — / down to logo.png, with etc beside home`;
+  return `${rows} nodes, ${folders} of them folders — / down to logo.png, with etc beside home${pills}`;
 };
 
 /* ──────────────────────────────────────────────────────────────────────────────────
@@ -263,7 +321,7 @@ export const FILE_TREE_PROPS: PropDoc[] = [
     name: "quickLinks",
     type: "FileTreeQuickLink[]",
     description:
-      "Labeled chips on the right of the header; clicking re-roots to that node. An id the data does not have — or one outside the ceiling&rsquo;s subtree — renders the chip disabled rather than broken.",
+      "Labeled chips on the right of the header; clicking re-roots to that node. An id the data does not have — or one outside the ceiling&rsquo;s subtree — renders the chip disabled rather than broken, and &quot;locked&quot; renders every chip disabled.",
   },
   {
     name: "onActivate",
@@ -295,6 +353,13 @@ export const FILE_TREE_PROPS: PropDoc[] = [
     type: "string",
     description:
       "The bold header name at the implicit top — only reachable when &quot;topId&quot; is unset, since an explicit boundary names itself. The same word is the base the header path is built from and the optional leading segment a typed path may start with.",
+  },
+  {
+    name: "locked",
+    type: "boolean",
+    default: "false",
+    description:
+      "Pins the browser to the root the page chose. Every gesture the component itself uses to re-root is shut off at once: double-click and Enter no longer enter a folder (&quot;onActivate&quot;, when supplied, still reports — only the automatic move dies), ↑ renders disabled, quick links render disabled, and the bold name no longer opens the address bar. Single-click selection and folder open/shut keep working, so the tree stays browsable inside the locked root. The lock follows the page, not the pointer: a controlled &quot;currentId&quot; change still re-roots.",
   },
   {
     name: "headerAriaLabel",

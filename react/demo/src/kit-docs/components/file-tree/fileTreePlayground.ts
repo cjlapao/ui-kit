@@ -8,11 +8,12 @@ import type {
 import {
   datasetNameOf,
   drawsNothing,
+  fileSystemOf,
   FILE_ICONS_SAMPLE,
   fileIconsSampleOnOf,
+  gitTagsOnOf,
   itemsLiteral,
   itemsNote,
-  itemsOf,
   QUICK_LINKS,
 } from "./fileTreeFixture";
 
@@ -83,6 +84,14 @@ export const FILE_TREE_FIELDS: PlaygroundField[] = [
     label: "Quick-link chips in the header",
     group: "header",
     prop: null,
+    default: false,
+  },
+  {
+    kind: "toggle",
+    id: "locked",
+    label: "Pin the browser to its chosen root",
+    group: "header",
+    prop: "locked",
     default: false,
   },
   {
@@ -179,6 +188,14 @@ export const FILE_TREE_FIELDS: PlaygroundField[] = [
     default: "blue",
     options: HUES.map((value) => option(value)),
   },
+  {
+    kind: "toggle",
+    id: "gitTags",
+    label: "Git pills on the rows",
+    group: "rows",
+    prop: null,
+    default: false,
+  },
 
   /* --- finding a row, and what the empty says -------------------------------- */
   {
@@ -222,8 +239,9 @@ export const fileTreeConfig: PlaygroundConfig = {
       prop: "items",
       label: "The file system",
       emit: "source",
-      value: (state) => itemsOf(datasetNameOf(state)),
-      source: (state) => itemsLiteral(datasetNameOf(state)),
+      value: (state) => fileSystemOf(state),
+      source: (state) =>
+        itemsLiteral(datasetNameOf(state), gitTagsOnOf(state)),
     },
     {
       id: "quickLinks",
@@ -273,6 +291,7 @@ const PLAIN = [
   byId("filter"),
   byId("ariaLabel"),
   byId("emptyMessage"),
+  byId("locked"),
 ];
 
 export const plainFieldIds = (): string[] => PLAIN.map((field) => field.id);
@@ -312,6 +331,7 @@ export const printedAttributes = (): string[] =>
     "filter",
     "ariaLabel",
     "emptyMessage",
+    "locked",
   ].sort();
 
 /* ──────────────────────────────────────────────────────────────────────────────────
@@ -327,7 +347,7 @@ export const fileTreeCode = ({ state, h }: PlaygroundCodeContext): string => {
     h.const("ITEMS", {
       source: h.source("items"),
       label: "The file system",
-      note: itemsNote(datasetNameOf(state)),
+      note: itemsNote(datasetNameOf(state), gitTagsOnOf(state)),
     }),
   ];
   for (const source of fileTreeConfig.data ?? []) {

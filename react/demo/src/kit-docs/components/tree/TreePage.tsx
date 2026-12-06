@@ -8,7 +8,7 @@ import {
 import { PageHeader } from "../../shared/PageHeader";
 import { ExampleCard } from "../../shared/ExampleCard";
 import { TreePlayground } from "./TreePlayground";
-import { TREE_ITEM_PROPS, TREE_PROPS } from "./treeFixture";
+import { TREE_ITEM_PROPS, TREE_PROPS, TREE_TAG_PROPS } from "./treeFixture";
 import Shape from "./examples/Shape";
 import shapeCode from "./examples/Shape.tsx?raw";
 import Choosing from "./examples/Choosing";
@@ -34,6 +34,7 @@ export default function TreePage() {
 
       <PropsTable props={TREE_PROPS} />
       <PropsTable title="What one entry holds" props={TREE_ITEM_PROPS} />
+      <PropsTable title="What one trailing tag holds" props={TREE_TAG_PROPS} />
 
       <ExampleCard
         title="The list is the shape"

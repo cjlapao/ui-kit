@@ -45,6 +45,18 @@ export const TABS_PROPS: PropDoc[] = [
       "The tabs. The only required prop (:75); each entry’s shape is the table below. An empty array renders the bar with no tabs and no actions — nothing warns.",
   },
   {
+    name: "overflow",
+    type: '"scroll" | "menu"',
+    default: '"scroll"',
+    description: "For horizontal tabs, menu measures the available width and moves lower-priority tabs into a MenuButton. Contextual actions appear below the strip; fullWidth, justify and dividers apply to scroll mode. Use textValue for rich labels and overflowAction for hidden trailing actions.",
+  },
+  {
+    name: "overflowLabel / getOverflowLabel",
+    type: "string / (more: string, selected?: string) => string",
+    default: '"More" / —',
+    description: "Localize the overflow trigger's visible and accessible names.",
+  },
+  {
     name: "value",
     type: "string",
     default: "—",
@@ -228,6 +240,16 @@ export const TAB_ITEM_PROPS: PropDoc[] = [
     default: "required",
     description:
       "The tab’s text, truncated (:634). Nothing sets `aria-label` on a tab, so the accessible name is what the button contains: label, then description, then badge (:633-643).",
+  },
+  {
+    name: "textValue",
+    type: "string",
+    description: "Plain-text label for the overflow menu when label is rich content.",
+  },
+  {
+    name: "overflowAction",
+    type: "{ label: string; onClick: () => void }",
+    description: "An action for a hidden tab, such as closing an open file.",
   },
   {
     name: "icon",

@@ -17,6 +17,10 @@ import TypingPath from "./examples/TypingPath";
 import typingPathCode from "./examples/TypingPath.tsx?raw";
 import Activations from "./examples/Activations";
 import activationsCode from "./examples/Activations.tsx?raw";
+import Locked from "./examples/Locked";
+import lockedCode from "./examples/Locked.tsx?raw";
+import GitStatus from "./examples/GitStatus";
+import gitStatusCode from "./examples/GitStatus.tsx?raw";
 
 export default function FileTreePage() {
   return (
@@ -65,6 +69,24 @@ export default function FileTreePage() {
         filename="Activations.tsx"
       >
         <Activations />
+      </ExampleCard>
+
+      <ExampleCard
+        title="Locking the root"
+        description="With locked the page pins the browser where it chose: double-click and Enter no longer enter a folder, ↑ renders disabled, the quick-link chips render disabled, and the bold name no longer opens the address bar — every move the component could make on its own is dark at once. Browsing stays alive inside the locked root: single click still selects and opens folders in place. The lock answers the pointer, not the page: onActivate still reports activations, and a controlled currentId change would still re-root."
+        code={lockedCode}
+        filename="Locked.tsx"
+      >
+        <Locked />
+      </ExampleCard>
+
+      <ExampleCard
+        title="Git-style row tags"
+        description="TreeItem.trailing carries the git panel&rsquo;s vocabulary: small pills right-aligned after the label — a modified badge, a +1 / −1 pair — each with a tone and an optional tooltip. The truncating label pushes them to the row&rsquo;s edge and they never truncate: when the row runs out of room the name loses letters, not the state. Decoration only — the filter reads labels alone and the row&rsquo;s accessible name stays the bare label. The field belongs to TreeItem, so plain Tree rows wear the same pills."
+        code={gitStatusCode}
+        filename="GitStatus.tsx"
+      >
+        <GitStatus />
       </ExampleCard>
 
       <A11ySection>
