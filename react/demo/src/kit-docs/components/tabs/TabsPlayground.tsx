@@ -15,6 +15,7 @@ import { usePlayground } from "../../shared/playground/state";
 import type { PlaygroundPreviewProps } from "../../shared/playground/schema";
 import { Kbd } from "../../shared/A11ySections";
 import { tabsConfig, tabsCode } from "./tabsPlayground";
+import { overflowMenuOf } from "./tabsOverflowMenu";
 import {
   READOUT_EVENT,
   READOUT_SELECTED,
@@ -93,6 +94,7 @@ const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
             .join(",")}`}
           items={items}
           overflow={state.overflow === "menu" && !vertical ? "menu" : "scroll"}
+          overflowMenuProps={overflowMenuOf(state)}
           value={controlled ? shownId : undefined}
           // Uncontrolled, the bar seeds its own index — and the tab it seeds at
           // is exactly the one the picker names (:392-394). Controlled, the

@@ -436,4 +436,14 @@ describe("Tabs snippet — controls that only exist for some settings", () => {
     expect(openingTag(snippet({ overflow: "menu", previewWidth: 240 }))).toContain('overflow="menu"');
     expect(openingTag(snippet({ overflow: "menu", previewWidth: 240 }))).not.toContain("previewWidth");
   });
+
+  it("prints the customized overflow menu only when the menu is enabled", () => {
+    const code = openingTag(snippet({ overflow: "menu", menuTone: "rose", menuCorner: "none", menuPadding: "lg", menuMaxWidth: 320, washSelected: true }));
+    expect(code).toContain('menuTone: "rose"');
+    expect(code).toContain('menuCorner: "none"');
+    expect(code).toContain('menuPadding: "lg"');
+    expect(code).toContain("menuMaxWidth: 320");
+    expect(code).toContain("washSelected: true");
+    expect(openingTag(snippet({ overflow: "scroll", menuTone: "rose" }))).not.toContain("overflowMenuProps");
+  });
 });

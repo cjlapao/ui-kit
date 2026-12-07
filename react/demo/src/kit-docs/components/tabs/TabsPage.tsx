@@ -57,6 +57,12 @@ export const TABS_PROPS: PropDoc[] = [
     description: "Localize the overflow trigger's visible and accessible names.",
   },
   {
+    name: "overflowMenuProps",
+    type: "TabsOverflowMenuProps",
+    default: "— MenuButton defaults",
+    description: "Configure the overflow popup's variant, tone, corner, padding, glass and transparency, placement, size, and item appearance. The Tabs playground exposes these under Overflow menu.",
+  },
+  {
     name: "value",
     type: "string",
     default: "—",

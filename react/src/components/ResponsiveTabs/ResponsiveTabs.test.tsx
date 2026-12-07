@@ -100,4 +100,18 @@ describe("ResponsiveTabs", () => {
     expect(input).toHaveValue("preserved");
     unmount();
   });
+  it("forwards overflow menu appearance while preserving selection", async () => {
+    setup();
+    render(<Tabs overflow="menu" items={items} overflowMenuProps={{ menuVariant: "tonal", menuTone: "rose", menuCorner: "none", menuPadding: "lg", itemTone: "blue", menuClassName: "custom-overflow-menu" }} />);
+    const triggers = screen.getAllByRole("button", { name: "More" });
+    fireEvent.click(triggers[triggers.length - 1]);
+    const menu = await screen.findByRole("menu");
+    const surface = menu.closest('[data-menu-owner]')?.querySelector('[data-variant="tonal"]');
+    expect(surface).toHaveAttribute("data-variant", "tonal");
+    expect(surface).toHaveAttribute("data-tone", "rose");
+    expect(surface).toHaveClass("custom-overflow-menu", "rounded-none");
+    expect(surface?.querySelector('[data-menu-padding]')).toHaveClass("p-4");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Agents" }));
+    expect(screen.getByRole("button", { name: "More, Agents selected" })).toHaveFocus();
+  });
 });

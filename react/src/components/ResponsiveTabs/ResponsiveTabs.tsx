@@ -1,7 +1,15 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { TabsBase as Tabs, type TabItem, type TabsProps } from "../Tabs";
-import MenuButton from "../MenuButton";
+import MenuButton, { type MenuButtonProps } from "../MenuButton";
 import Badge from "../Badge";
+
+/** Appearance and placement of the overflow popup. */
+export type TabsOverflowMenuProps = Pick<MenuButtonProps,
+  "menuVariant" | "menuTone" | "menuPadding" | "menuCorner" | "menuGlassOpacity" |
+  "menuTransparency" | "menuVibrancy" | "menuSpecularMode" | "menuAlign" |
+  "menuPlacement" | "menuWidth" | "menuMaxWidth" | "menuMaxHeight" |
+  "itemTone" | "itemPadding" | "itemCorner" | "washSelected" | "menuClassName" | "menuStyle"
+>;
 
 /** A tab's text is also used for the overflow trigger and menu typeahead. */
 export interface ResponsiveTabItem extends Omit<TabItem, "label" | "panel" | "actions"> {
@@ -23,12 +31,14 @@ export interface ResponsiveTabsProps {
   moreLabel?: string;
   /** Override the trigger's accessible name for localization. */
   getOverflowLabel?: (more: string, selected?: string) => string;
+  /** Appearance and placement of the overflow menu. */
+  overflowMenuProps?: TabsOverflowMenuProps;
   tabsProps?: Pick<TabsProps, "variant" | "size" | "color" | "hideUnderlineContainer" | "allowReselect" | "vibrancy" | "glassOpacity" | "specularMode" | "radius">;
   className?: string;
 }
 
 /** A measured, priority-ordered tab strip for narrow inspector panels. */
-export function ResponsiveTabs({ items, value, onChange, children, moreLabel = "More", getOverflowLabel, tabsProps, className }: ResponsiveTabsProps) {
+export function ResponsiveTabs({ items, value, onChange, children, moreLabel = "More", getOverflowLabel, overflowMenuProps, tabsProps, className }: ResponsiveTabsProps) {
   const id = useId().replace(/:/g, "");
   const panelId = `${id}-panel`;
   const tabPrefix = `${id}-tab`;
@@ -114,6 +124,7 @@ export function ResponsiveTabs({ items, value, onChange, children, moreLabel = "
     label: item.attention ? <span className="inline-flex items-center gap-1">{item.visualLabel ?? item.label}<Badge dot /></span> : item.visualLabel ?? item.label,
   });
   const control = (label: string, sample = false) => <MenuButton
+    {...(sample ? undefined : overflowMenuProps)}
     id={sample ? undefined : overflowId}
     title={label}
     size={tabsProps?.size ?? "sm"}
@@ -133,10 +144,12 @@ export function ResponsiveTabs({ items, value, onChange, children, moreLabel = "
   // When even the longest menu label is wider than the panel, scale the
   // complete control instead of truncating the selected view's name.
   const menuScale = layout ? Math.min(1, layout.available / layout.menuWidth) : 1;
+  // The underline tab's extra bottom padding and border raise its text by 3px.
+  const menuOffset = (tabsProps?.variant ?? "underline") === "underline" ? "-0.1875rem" : undefined;
   return <div className={className}>
     <div ref={root} className="relative flex min-w-0 items-center">
       {count > 0 && <div style={{ width: layout?.tabWidth, flex: "none" }}><Tabs {...tabsProps} items={visible} value={value} onChange={onChange} tabIdPrefix={tabPrefix} fullWidth={false} /></div>}
-      {hidden.length > 0 && <div style={{ flex: "none", width: layout ? layout.menuWidth * menuScale : undefined }}><div ref={trigger} style={{ width: layout?.menuWidth, transform: `scale(${menuScale})`, transformOrigin: "left center" }}>{control(menuLabel)}</div></div>}
+      {hidden.length > 0 && <div style={{ flex: "none", marginInlineStart: "auto", width: layout ? layout.menuWidth * menuScale : undefined }}><div ref={trigger} style={{ width: layout?.menuWidth, position: "relative", top: menuOffset, transform: `scale(${menuScale})`, transformOrigin: "left center" }}>{control(menuLabel)}</div></div>}
       <div ref={measure} aria-hidden="true" inert className="pointer-events-none invisible absolute left-0 top-0" style={{ width: "max-content", height: 0, overflow: "hidden" }}>
         <Tabs {...tabsProps} items={items.map(asTab)} value={value} tabIdPrefix={`${tabPrefix}-measure`} fullWidth={false} />
         <div className="flex">{[moreLabel, ...items.map(item => item.label)].map((label, index) => <div data-overflow-measure key={index}>{control(label, true)}</div>)}</div>

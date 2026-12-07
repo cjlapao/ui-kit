@@ -1,2 +1,2 @@
 export { ResponsiveTabs } from "./ResponsiveTabs";
-export type { ResponsiveTabItem, ResponsiveTabsProps } from "./ResponsiveTabs";
+export type { ResponsiveTabItem, ResponsiveTabsProps, TabsOverflowMenuProps } from "./ResponsiveTabs";

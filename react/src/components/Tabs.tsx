@@ -28,6 +28,7 @@ import IconButton from "./IconButton";
 import ScrollArea from "./ScrollArea";
 import Badge from "./Badge";
 import { ResponsiveTabs } from "./ResponsiveTabs/ResponsiveTabs";
+import type { TabsOverflowMenuProps } from "./ResponsiveTabs/ResponsiveTabs";
 
 export type TabsVariant =
   | "underline"
@@ -86,6 +87,8 @@ export interface TabsProps {
   overflowLabel?: string;
   /** Localize the overflow trigger's accessible name. */
   getOverflowLabel?: (more: string, selected?: string) => string;
+  /** Appearance and placement of the menu used by overflow="menu". */
+  overflowMenuProps?: TabsOverflowMenuProps;
   value?: string;
   defaultValue?: string;
   onChange?: (id: string, item: TabItem) => void;
@@ -911,6 +914,7 @@ const Tabs: React.FC<TabsProps> = (props) => {
     value={active ?? ""}
     moreLabel={props.overflowLabel}
     getOverflowLabel={props.getOverflowLabel}
+    overflowMenuProps={props.overflowMenuProps}
     onChange={(id) => {
       const item = props.items.find(entry => entry.id === id);
       if (!item || item.disabled || (!props.allowReselect && id === active)) return;

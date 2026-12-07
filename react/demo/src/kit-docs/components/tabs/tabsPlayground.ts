@@ -6,6 +6,7 @@ import type {
   PlaygroundConfig,
   PlaygroundDataSource,
   PlaygroundGroup,
+  PlaygroundField,
 } from "../../shared/playground/schema";
 import {
   glassOpacityOptions,
@@ -16,7 +17,12 @@ import {
   tabsRadiusOptions,
   tabsSizeOptions,
   tabsVariantOptions,
+  surfaceVariantOptions,
+  panelCornerOptions,
+  panelPaddingOptions,
+  trueColorOptions,
 } from "../../shared/options";
+import { overflowMenuOf } from "./tabsOverflowMenu";
 import { FIXTURE_NAMES, TAB_IDS, tabsOf } from "./tabsFixture";
 import {
   ACTIONS_COLOR_OPTIONS,
@@ -73,6 +79,7 @@ const swatches = (value: string, onSelect: (next: string) => void) =>
 
 export const TABS_GROUPS: PlaygroundGroup[] = [
   { id: "bar", title: "The bar", defaultOpen: true },
+  { id: "overflowMenu", title: "Overflow menu", defaultOpen: true },
   { id: "selection", title: "Who owns the selection", defaultOpen: true },
   { id: "content", title: "Tab content" },
   { id: "glass", title: "Glass" },
@@ -90,6 +97,47 @@ export const tabsData: PlaygroundDataSource[] = [
     value: (state) => tabsOf(state),
     source: (state, h) => h.jsx(tabsOf(state), { names: FIXTURE_NAMES }),
   },
+];
+
+const defaultOption = { label: "Menu default", value: "__default" };
+const toneOptions = [defaultOption, { label: "None", value: "none" }, ...trueColorOptions];
+const menuChoices: Array<{ id: string; label: string; options: Array<{ label: string; value: string }> }> = [
+  { id: "menuVariant", label: "Menu variant", options: surfaceVariantOptions },
+  { id: "menuTone", label: "Menu tone", options: toneOptions.slice(1) },
+  { id: "menuCorner", label: "Menu corner", options: panelCornerOptions },
+  { id: "menuPadding", label: "Menu padding", options: panelPaddingOptions },
+  { id: "menuTransparency", label: "Menu transparency", options: ["none", "low", "medium", "high"].map(value => ({ label: value, value })) },
+  { id: "menuGlassOpacity", label: "Glass opacity", options: glassOpacityOptions },
+  { id: "menuVibrancy", label: "Glass vibrancy", options: glassVibrancyOptions },
+  { id: "menuSpecularMode", label: "Specular highlight", options: panelSpecularOptions },
+  { id: "menuPlacement", label: "Menu placement", options: ["bottom", "top", "left", "right"].map(value => ({ label: value, value })) },
+  { id: "menuAlign", label: "Menu alignment", options: ["grow", "start", "end"].map(value => ({ label: value, value })) },
+  { id: "itemTone", label: "Item tone", options: toneOptions.slice(1) },
+  { id: "itemPadding", label: "Item padding", options: panelPaddingOptions },
+  { id: "itemCorner", label: "Item corner", options: panelCornerOptions },
+];
+
+const menuFields: PlaygroundField[] = menuChoices.map(({ id, label, options }, index) => ({
+  id, label, group: "overflowMenu", kind: "choice", default: "__default", control: "select",
+  options: [defaultOption, ...options],
+  when: state => str(state, "overflow", "scroll") === "menu" && str(state, "orientation", "horizontal") === "horizontal",
+  prop: index === 0 ? "overflowMenuProps" : null,
+  emit: index === 0 ? (_value, state, h) => {
+    const menu = overflowMenuOf(state);
+    return menu ? `overflowMenuProps={${h.lit(menu)}}` : null;
+  } : () => null,
+}));
+const menuSizingFields: PlaygroundField[] = [
+  ...[
+    { id: "menuWidth", label: "Minimum menu width (px; 0 = default)" },
+    { id: "menuMaxWidth", label: "Maximum menu width (px; 0 = default)" },
+    { id: "menuMaxHeight", label: "Maximum menu height (px; 0 = default)" },
+  ].map(({ id, label }): PlaygroundField => ({
+    id, label, group: "overflowMenu", kind: "number", default: 0, min: 0, max: 1000, step: 10,
+    prop: null, when: state => str(state, "overflow", "scroll") === "menu" && str(state, "orientation", "horizontal") === "horizontal",
+  })),
+  { id: "washSelected", label: "Highlight selected menu item", group: "overflowMenu", kind: "toggle", default: false, prop: null,
+    when: state => str(state, "overflow", "scroll") === "menu" && str(state, "orientation", "horizontal") === "horizontal" },
 ];
 
 export const tabsConfig: PlaygroundConfig = {
@@ -208,6 +256,9 @@ export const tabsConfig: PlaygroundConfig = {
       // `containerClassName` replaces the variant’s whole container (:543-544).
       when: showsUnderlineContainer,
     },
+
+    ...menuFields,
+    ...menuSizingFields,
 
     // ── Who owns the selection ───────────────────────────────────────────────
     {

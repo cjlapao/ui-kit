@@ -994,4 +994,4 @@ export { GridBackground, GRID_BACKGROUND_PATTERNS, type GridBackgroundPattern, t
 // DiagramFlow
 export * from "./DiagramFlow";
 
-export { ResponsiveTabs, type ResponsiveTabItem, type ResponsiveTabsProps } from "./ResponsiveTabs";
+export { ResponsiveTabs, type ResponsiveTabItem, type ResponsiveTabsProps, type TabsOverflowMenuProps } from "./ResponsiveTabs";
