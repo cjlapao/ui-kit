@@ -1318,14 +1318,17 @@ export type SurfaceHoverTokens = {
   wash: string;
   /** One step further while the pointer is held down. */
   pressed: string;
-  /** Rim ignition. Colour only, plus the width a `ring` rim needs to paint. */
+  /**
+   * Rim ignition. Colour only, plus the width a `ring` rim needs to paint —
+   * and, for a ring, the inset that keeps it: see rule 4 below.
+   */
   rim: string;
 };
 
 /**
  * Hover, pressed and rim steps for a container surface at a tone.
  *
- * Three rules, each learned from a hover nobody could see:
+ * Four rules, each learned from a hover nobody could see:
  *
  * 1. The step is taken from the variant's own fill (`surfaceTintDepth`), never
  *    from a fixed shade. This is what makes `tonal`, `simple`, `glass` and
@@ -1338,6 +1341,14 @@ export type SurfaceHoverTokens = {
  * 3. A ring colour is inert without a ring width — see `SurfaceTriggerTokens`.
  *    `simple` carries `ring-transparent` with no width at all, so the hover
  *    supplies one; a ring is a shadow, so a rim appearing costs no layout.
+ * 4. And that ring is drawn *inside* the edge. A box-shadow paints outside the
+ *    border box, every Panel clips with `overflow-hidden` (Panel.tsx:1310 says
+ *    the same about the focus ring), and a content row is flush with whatever
+ *    scrolls it — an `ActivityFeed` row measured `left: 0, right: 0` against
+ *    its nearest clipping ancestor, so an outside ring lost its only pixel on
+ *    those sides and the pointer's rim appeared on two edges out of four. The
+ *    focus ring and the 2px selection rim (`outline-2 -outline-offset-2`) are
+ *    already inset for this reason; the hover rim was the odd one out.
  *
  * The translucent variants ignite the glass rim grammar the controls already
  * use (`{c}-500` light / `{c}-400` dark, white when untinted) rather than a
@@ -1383,9 +1394,11 @@ export const getSurfaceHoverTokens = (
         ? `hover:border-${color}-400 dark:hover:border-${color}-400/50`
         : `hover:border-${color}-300 dark:hover:border-${color}-500/50`;
     }
+    // `hover:ring-inset` is not decoration: outside the edge, this rim is
+    // clipped away by the ancestor that scrolls the surface (rule 4).
     return tinted
-      ? `hover:ring-1 hover:ring-${color}-300/70 dark:hover:ring-${color}-500/30`
-      : "hover:ring-1 hover:ring-black/10 dark:hover:ring-white/15";
+      ? `hover:ring-1 hover:ring-inset hover:ring-${color}-300/70 dark:hover:ring-${color}-500/30`
+      : "hover:ring-1 hover:ring-inset hover:ring-black/10 dark:hover:ring-white/15";
   })();
 
   return {

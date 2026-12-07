@@ -899,6 +899,36 @@ describe("Panel — hover, pressed and rim", () => {
     expect(glass).toContain("dark:hover:border-blue-400");
   });
 
+  it("draws a ring rim inside the edge, where a flush scroller cannot clip it", () => {
+    // A ring is a box-shadow: outside the border box it is the first thing an
+    // ancestor with `overflow` takes, and a content row is flush with whatever
+    // scrolls it — an `ActivityFeed` row measures `left: 0, right: 0` against
+    // its nearest clipping ancestor, which is how a hover rim came to paint on
+    // two edges out of four. Inset is the same answer the focus ring and the
+    // selection rim already gave (`focus-visible:ring-inset`,
+    // `outline-2 -outline-offset-2`).
+    const tinted = classes(
+      <Panel variant="simple" tone="blue" hoverable>
+        Body
+      </Panel>,
+    );
+    expect(tinted).toContain("hover:ring-1");
+    expect(tinted).toContain("hover:ring-inset");
+    expect(tinted).toContain("hover:ring-blue-300/70");
+    expect(tinted).toContain("dark:hover:ring-blue-500/30");
+
+    // The width and the inset travel together, tinted or not: an untinted card
+    // gets the black/white pair, and it is just as flush as a tinted one.
+    const flat = classes(
+      <Panel variant="simple" tone="none" hoverable>
+        Body
+      </Panel>,
+    );
+    expect(flat).toContain("hover:ring-inset");
+    expect(flat).toContain("hover:ring-black/10");
+    expect(flat).toContain("dark:hover:ring-white/15");
+  });
+
   it("lifts an untinted card with the veil, at a step you can see", () => {
     const { container } = render(
       <Panel hoverable onClick={vi.fn()}>

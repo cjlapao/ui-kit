@@ -716,6 +716,12 @@ src(`@source inline("hover:border-{COLOR}-300");`);
 // here paints nothing, and the hover looks broken for five tones only.
 src(`@source inline("hover:border-{COLOR}-400");`);
 src(`@source inline("hover:ring-{COLOR}-300/70");`);
+// The ring rim is drawn inside the edge — rule 4 of `getSurfaceHoverTokens`:
+// outside, the ancestor that scrolls a surface clips the rim's only pixel (an
+// `ActivityFeed` row sits flush at `left: 0, right: 0`). The class is static,
+// so the scanner finds it in `Theme.ts` when this repo builds, but the kit
+// ships this file to consumers and their scan never sees our template literals.
+src(`@source inline("hover:ring-inset");`);
 src(`@source inline("dark:hover:border-{COLOR}-400");`);
 src(`@source inline("dark:hover:border-{COLOR}-500/50");`);
 // The tinted-depth rim ignition (`Panel variant="tonal"`): a card resting on a

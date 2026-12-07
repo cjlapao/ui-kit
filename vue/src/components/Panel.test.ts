@@ -134,6 +134,10 @@ describe("Panel — hover, pressed and rim", () => {
     expect(cls).toContain("hover:ring-1");
     expect(cls).toContain("hover:ring-blue-300/70");
     expect(cls).not.toContain("hover:border-blue");
+    // Inside the edge, because a ring outside it is the first thing an ancestor
+    // with `overflow` clips — and this kit's rows sit flush inside their
+    // scroller (see `ActivityFeed`'s rows at `left: 0, right: 0`).
+    expect(cls).toContain("hover:ring-inset");
 
     // `glass` is the one variant whose case adds a real `border` here.
     const glass = card({ variant: "glass", tone: "blue", hoverable: true }, false);

@@ -2244,3 +2244,53 @@ the Panel inside as a plain block. Table's toolbar menus are the reference.
   drives the fill (`SidePanel.tsx:338`, code default `none` at `:467` against a JSDoc
   that says `neutral`) while `tone: TrueColor` is only the handle accent. A
   `SurfaceToneControl` belongs on the former.
+
+## A hover rim drawn outside the edge is the first pixel a scroller takes (2026-12-07)
+
+- Reported from Aeon's Changes tab (`theme.ActivityFeed`: `variant`/`tone` `none`,
+  `rowVariant: "simple"`, `rowTone: "neutral"`, `padding: "sm"`, hover and active hue the
+  person hue): the hovered row's rim painted on the top and the right and simply was not
+  there on the left and the bottom. It is not a colour problem — the rim was *drawn* and
+  then clipped. `getSurfaceHoverTokens()` emits its ring rim as `hover:ring-1` with no
+  inset, and a ring is a box-shadow: it paints **outside** the border box. Every Panel
+  clips with `overflow-hidden` (`Panel.tsx:1310` already says this about the focus ring),
+  and a content row is flush with whatever scrolls it — `.qa/panel-row-rim-clip.mjs`
+  measures the feed row's nearest clipping ancestor at `left: 0, right: 0` with
+  `padding: t0 r0 b0 l0`. The Panel body's own scroller carries `pr-1`
+  (`Panel.tsx:1159`), which is the *only* reason a right-hand rim survives in a mount
+  that has no inner scroll wrapper: the rim's completeness was an accident of the
+  scrollbar gutter. Fix in the token, not in the row: `hover:ring-inset` beside the width
+  (`Theme.ts:1387-1390`, rule 4 of the getter's docblock). Padding on the `<li>` was the
+  other candidate and is the wrong altitude — it shifts the rows, needs bottom room for
+  the last row too, and leaves every other Panel in a scroller with the same cut edge.
+  Inset is also what the other two state rims already answer: `focus-visible:ring-2
+  focus-visible:ring-inset` (`Theme.ts:1208`) and the selection rim `outline-2
+  -outline-offset-2` (`Theme.ts:1427`).
+- Two build traps sit between a theme edit and a browser read, and both let a probe lie:
+  1. **`hover:ring-inset` is a static class, so it must be *named*.** Tone-built classes
+     come from `scripts/generate-safelist.mjs` → `common/safelist.css`, which
+     `react/src/styles.css:7` imports. A class no scanned source spells is emitted by
+     nothing, and the class silently does nothing on the element. Add the `@source inline`
+     line to the generator (the file is marked generated), re-run it, and only then
+     rebuild.
+  2. **`react/dist/index.css` is a build artifact, and `react/demo` imports *it***
+     (`react/demo/src/index.css:3` → `../../dist/index.css`), while the JS is aliased to
+     `react/src`. So a `Theme.ts` edit hot-reloads the class *names* into the DOM while
+     the stylesheet behind them stays whatever was last built — tsup's `onSuccess` runs
+     `npx @tailwindcss/cli -i ./src/styles.css -o ./dist/index.css`
+     (`react/tsup.config.ts`), which is also why that file's mtime is the truth. A probe
+     run against a stale `dist` reports a rim that is really the old outer ring: same
+     colour, wrong side of the edge. Rebuild the CSS before believing any rim read.
+  A long-running demo server adds a third: the 5175 server kept serving a stale
+  transformed `common/theme/Theme.ts` even after `touch` — Vite watched `react/src` and
+  not `common/**`. Measure on a fresh server (`npx vite --port 5177` from `react/demo`)
+  and confirm with `curl …/@fs/.../common/theme/Theme.ts | grep -c hover:ring-inset`.
+- What to read in the page. jsdom computes no colours and no geometry, so the honest pair
+  is (a) `getComputedStyle(row)['--tw-ring-shadow']`, which must *start* with `inset` —
+  Tailwind v4 bakes the keyword into the shadow, and `--tw-ring-inset` reads empty even
+  when the rim is inset, so reading that var says nothing; and (b) a clipper walk: for the
+  row, walk `parentElement` while `overflowX/Y === "visible"` is false, and report the
+  per-side gap between the row's rect and the ancestor's rect plus its `padding-*`. A
+  side at `0` with an outside ring is a side that cannot paint. Then screenshot at
+  `deviceScaleFactor: 4` clipped to the row — a 1px rim is invisible at 1x, and the whole
+  bug was 1px.
