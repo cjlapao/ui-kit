@@ -130,6 +130,7 @@ export const AGENT_MAP_FIELDS: PlaygroundField[] = [
       { label: "No projects", value: "empty" },
     ],
   },
+  { id: "singleProject", label: "Show only the first project", group: "fleet", prop: null, kind: "toggle", default: false, emit: (_value, state) => state.singleProject === true && firstProjectId(state) ? `singleProjectId=${JSON.stringify(firstProjectId(state))}` : null },
   {
     // Printed as the `useState` seed the page opens on, never as an attribute: the tag
     // itself is bound to the state variables the stage owns.

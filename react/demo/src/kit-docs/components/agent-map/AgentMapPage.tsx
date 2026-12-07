@@ -38,6 +38,11 @@ export const AgentMapPage: React.FC = () => (
             "Required, and the only thing the card truly needs. A project is `{ id, name, agents }` and an agent is `{ id, name, status, activity, identity? }` — `status` is one of working, attention, blocked, idle or completed, and `activity` is the one-line sentence the orb and the inspector both print (AgentMap.tsx:21-29). Both ids must be unique across the fleet, because selection is keyed by agent id alone.",
         },
         {
+          name: "singleProjectId",
+          type: "string",
+          description: "Show only the matching project, permanently expanded, even in a narrow container. Counts and agent selection are scoped to that project. An unknown ID shows the empty state; expansion controls are ignored while this mode is active.",
+        },
+        {
           name: "projects[].agents[].identity",
           type: "AiRobotIdentity",
           default: '"bop"',

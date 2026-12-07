@@ -116,3 +116,5 @@
   .cj-agent-map__list-agent .cj-agent-map__list-status { grid-column:2; }
 }
 @media (prefers-reduced-motion:reduce) { .cj-agent-map.cj-agent-map,.cj-agent-map__inspector,.cj-agent-map__project { transition:none; } .cj-agent-map__hub--attention::after,.cj-agent-map__attention-ring::after { animation:none; opacity:.4; } }
+
+.cj-agent-map__hub[aria-disabled="true"] { cursor:default; }

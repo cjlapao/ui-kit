@@ -6,6 +6,26 @@ import { layoutProjects, layoutProjectsHorizontally, scatterProjects } from "./l
 const projects: AgentMapProject[] = [{ id: "atlas", name: "Atlas", agents: [{ id: "builder", name: "Builder", activity: "Writing code", status: "working" }, { id: "reviewer", name: "Reviewer", activity: "Waiting for approval", status: "attention" }] }, { id: "orbit", name: "Orbit", agents: [{ id: "done", name: "Tester", activity: "Tests passed", status: "completed" }] }];
 
 describe("AgentMap", () => {
+  it("keeps a single project expanded and selectable at narrow widths", () => {
+    const select = vi.fn();
+    const change = vi.fn();
+    const { container, rerender } = render(<AgentMap projects={projects} singleProjectId="atlas" expandedProjectId={null} narrowBelow={1000} onAgentSelect={select} onExpandedProjectChange={change} />);
+    const hub = screen.getByRole("button", { name: /Atlas, 2 agents/ });
+    expect(hub).toHaveAttribute("aria-expanded", "true");
+    expect(hub).toHaveAttribute("aria-disabled", "true");
+    expect(container.querySelector(".cj-agent-map__project-list")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Orbit, 1 agents/ })).toBeNull();
+    expect(container.querySelector(".cj-agent-map__counts")).toHaveTextContent("1 active · 1 projects · 1 need attention");
+    fireEvent.click(hub);
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Builder, Atlas/ }));
+    expect(select).toHaveBeenCalledWith(projects[0].agents[0], projects[0]);
+    rerender(<AgentMap projects={projects} singleProjectId="missing" />);
+    expect(screen.getByText("No projects to display")).toBeTruthy();
+    rerender(<AgentMap projects={projects} />);
+    expect(screen.getByRole("button", { name: /Orbit, 1 agents/ })).toBeTruthy();
+  });
+
   it('supports a configurable and resizable inspector width', () => {
     const onWidth = vi.fn();
     const { container, rerender } = render(<AgentMap projects={projects} defaultSelectedAgentId="builder" inspectorWidth={520} inspectorStackBelow={0} inspectorResizable onInspectorWidthChange={onWidth} />);

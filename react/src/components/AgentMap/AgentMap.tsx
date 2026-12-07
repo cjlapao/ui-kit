@@ -32,6 +32,8 @@ export interface AgentMapAgent {
 export interface AgentMapProject { id: string; name: string; agents: readonly AgentMapAgent[]; }
 export interface AgentMapProps extends InspectorSizingProps {
   projects: readonly AgentMapProject[];
+  /** Show only this project, permanently expanded, including at narrow widths. An unknown ID shows the empty state. */
+  singleProjectId?: string;
   expandedProjectId?: string | null;
   defaultExpandedProjectId?: string | null;
   onExpandedProjectChange?: (id: string | null) => void;
@@ -173,8 +175,10 @@ const AgentMapSkeleton = ({ projects: count }: { projects: number }) => (
   </div>
 );
 
-export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId = null, onExpandedProjectChange, selectedAgentId, defaultSelectedAgentId = null, onAgentSelect, onSelectionClear, renderAgentDetails, renderInspectorActions, renderInspectorHeaderExtra, inspectorPadding = "auto", ariaLabel = "Agent activity", live = false, scattered = false, grid, panelVariant = "elevated", detailsVariant = "elevated", listVariant = "subtle", panelTone = "none", detailsTone = "none", listTone = "none", raisedSurface = false, gridTone = "auto", glowTone = "blue", emptyProjects, noActiveAgentsMessage, robotVariant = "solid", loading = false, loadingMessage, loaderType = "spinner", loaderProgress, skeletonProjects = 3, inspectorTitle = "Inspector", inspectorWidth = INSPECTOR_WIDTH, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth = INSPECTOR_MIN_MAIN_WIDTH_DEFAULT, inspectorStackBelow, narrowBelow = NARROW_BELOW_DEFAULT, zoomable = true, fullHeight = false, fullWidth = true, className, style }: AgentMapProps) {
+export function AgentMap({ projects: allProjects, singleProjectId, expandedProjectId, defaultExpandedProjectId = null, onExpandedProjectChange, selectedAgentId, defaultSelectedAgentId = null, onAgentSelect, onSelectionClear, renderAgentDetails, renderInspectorActions, renderInspectorHeaderExtra, inspectorPadding = "auto", ariaLabel = "Agent activity", live = false, scattered = false, grid, panelVariant = "elevated", detailsVariant = "elevated", listVariant = "subtle", panelTone = "none", detailsTone = "none", listTone = "none", raisedSurface = false, gridTone = "auto", glowTone = "blue", emptyProjects, noActiveAgentsMessage, robotVariant = "solid", loading = false, loadingMessage, loaderType = "spinner", loaderProgress, skeletonProjects = 3, inspectorTitle = "Inspector", inspectorWidth = INSPECTOR_WIDTH, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth = INSPECTOR_MIN_MAIN_WIDTH_DEFAULT, inspectorStackBelow, narrowBelow = NARROW_BELOW_DEFAULT, zoomable = true, fullHeight = false, fullWidth = true, className, style }: AgentMapProps) {
   const t = useKitT();
+  const singleProject = singleProjectId !== undefined;
+  const projects = useMemo(() => singleProject ? allProjects.filter(project => project.id === singleProjectId) : allProjects, [allProjects, singleProject, singleProjectId]);
   // The lattice follows the panel tone unless the caller pins one; an
   // untinted map keeps the NetworkGraph blue it has always worn.
   const resolvedGridTone = gridTone === "auto" ? (panelTone === "none" ? "blue" : panelTone) : gridTone;
@@ -190,10 +194,10 @@ export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId
   const panelRef = useRef<HTMLElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const orbsViewportRef = useRef<HTMLDivElement>(null);
-  const expanded = expandedProjectId === undefined ? internalExpanded : expandedProjectId;
+  const expanded = singleProject ? singleProjectId : expandedProjectId === undefined ? internalExpanded : expandedProjectId;
   const selected = selectedAgentId === undefined ? internalSelected : selectedAgentId;
   const inspectorResize = useInspectorResize({ inspectorWidth, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange }, INSPECTOR_WIDTH, rootRef);
-  const narrow = width < narrowBelow;
+  const narrow = !singleProject && width < narrowBelow;
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -224,7 +228,7 @@ export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId
     const items = projects.map(p => ({ id: p.id, radius: p.id === expanded && p.agents.length <= MAX_ORBIT_AGENTS ? EXPANDED_RADIUS : COLLAPSED_RADIUS }));
     return scattered && !narrow ? scatterProjects(items, width, graphHeight, 18) : { ...layoutProjectsHorizontally(items, graphHeight, 18, scattered), scale: 1 };
   }, [projects, expanded, graphHeight, scattered, narrow, width]);
-  const canvasWidth = Math.max(width, layout.width, focused ? (scrollLeft + width) / zoom : 0);
+  const canvasWidth = Math.max(width, layout.width, focused && !singleProject ? (scrollLeft + width) / zoom : 0);
   // Zoom is a transform on the canvas, not a re-layout: the ScrollArea keeps
   // ownership of horizontal panning, so zoom just keeps the scroll center stable.
   function zoomTo(next: number) {
@@ -353,7 +357,7 @@ export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId
     return () => el.removeEventListener("wheel", onWheel);
     // zoomBy reads zoomRef, so the listener stays attached across zoom changes.
   }, [zoomable, narrow, loading, showSkeleton, projects.length]);
-  function toggle(project: AgentMapProject) { const next = expanded === project.id ? null : project.id; if (selection) { if (selectedAgentId === undefined) setInternalSelected(null); onSelectionClear?.(); } if (expandedProjectId === undefined) setInternalExpanded(next); onExpandedProjectChange?.(next); }
+  function toggle(project: AgentMapProject) { if (singleProject) return; const next = expanded === project.id ? null : project.id; if (selection) { if (selectedAgentId === undefined) setInternalSelected(null); onSelectionClear?.(); } if (expandedProjectId === undefined) setInternalExpanded(next); onExpandedProjectChange?.(next); }
   function select(agent: AgentMapAgent, project: AgentMapProject) { if (selectedAgentId === undefined) setInternalSelected(agent.id); onAgentSelect?.(agent, project); }
   function agentList(project: AgentMapProject) { return <Panel variant={listVariant} tone={listTone} padding="sm" scrollable={false} flexBody className="cj-agent-map__agent-list"><div className="cj-agent-map__list-heading"><strong>{project.name} agents</strong><span>{project.agents.length} total</span></div><ScrollArea variant="auto" horizontal={false} className="cj-agent-map__list-scroll" aria-label={`${project.name} agents`}><div className="cj-agent-map__list-rows">{project.agents.length === 0 && <p className="cj-agent-map__list-empty">No agents assigned to this project.</p>}{project.agents.map(agent => <button type="button" className="cj-agent-map__list-agent" key={agent.id} data-agent-map-id={agent.id} aria-pressed={selected === agent.id} onClick={() => select(agent, project)}><span className={["cj-agent-map__list-avatar", (agent.status === "attention" || agent.status === "blocked") && "cj-agent-map__attention-ring"].filter(Boolean).join(" ")} style={{ "--agent-color": COLORS[agent.status] } as CSSProperties}><AiRobot identity={agent.identity} size={26} tone={TONES[agent.status]} variant={robotVariant} paused={agent.status !== "working"} /></span><span className="cj-agent-map__list-content"><strong>{agent.name}</strong><small>{agent.activity}</small></span><span className="cj-agent-map__list-status"><i style={{ background: COLORS[agent.status] }} />{LABELS[agent.status]}</span></button>)}</div></ScrollArea></Panel>; }
   const inactiveMessage = noActiveAgentsMessage === undefined ? (agents.length === 0 ? "No agents are assigned to these projects yet." : "No agents are currently working.") : noActiveAgentsMessage;
@@ -371,15 +375,15 @@ export function AgentMap({ projects, expandedProjectId, defaultExpandedProjectId
             const scale = focused ? 0.7 : project.agents.length > 8 ? Math.max(0.72, 8 / project.agents.length) : 1;
             const hubScale = open ? scale : layout.scale;
             const color = blocked ? COLORS.blocked : attention ? COLORS.attention : completed === project.agents.length && completed > 0 ? COLORS.completed : COLORS.working;
-            return <div key={project.id} className={["cj-agent-map__project", focused && !open && "cj-agent-map__project--background", focused && open && "cj-agent-map__project--focused"].filter(Boolean).join(" ")} style={{ left: focused && open ? (scrollLeft + width / 2) / zoom : pos.x, top: focused && open ? graphHeight / 2 : pos.y, ...(open ? {} : { "--overflow-offset": `${58 * layout.scale}px` }) } as CSSProperties} aria-hidden={focused && !open ? true : undefined}>
+            return <div key={project.id} className={["cj-agent-map__project", focused && !open && "cj-agent-map__project--background", focused && open && "cj-agent-map__project--focused"].filter(Boolean).join(" ")} style={{ left: singleProject ? canvasWidth / 2 : focused && open ? (scrollLeft + width / 2) / zoom : pos.x, top: singleProject || (focused && open) ? graphHeight / 2 : pos.y, ...(open ? {} : { "--overflow-offset": `${58 * layout.scale}px` }) } as CSSProperties} aria-hidden={focused && !open ? true : undefined}>
               {orbit && <svg className="cj-agent-map__lines" aria-hidden="true" viewBox="-164 -164 328 328">{project.agents.map((agent, j) => <line key={agent.id} x1="0" y1="0" x2={points[j].x} y2={points[j].y} stroke={COLORS[agent.status]} />)}</svg>}
-              <button type="button" className={["cj-agent-map__hub", (attention || blocked) && "cj-agent-map__hub--attention"].filter(Boolean).join(" ")} style={{ "--agent-color": color, "--hub-scale": hubScale } as CSSProperties} disabled={focused && !open} title={project.name} aria-expanded={open} aria-label={`${project.name}, ${project.agents.length} agents${blocked ? `, ${blocked} blocked` : ""}${attention && !blocked ? `, ${attention} need attention` : ""}`} onClick={() => toggle(project)}><strong>{project.name}</strong><span>{project.agents.length} agents</span></button>
+              <button type="button" className={["cj-agent-map__hub", (attention || blocked) && "cj-agent-map__hub--attention"].filter(Boolean).join(" ")} style={{ "--agent-color": color, "--hub-scale": hubScale } as CSSProperties} disabled={focused && !open} aria-disabled={singleProject || undefined} title={project.name} aria-expanded={open} aria-label={`${project.name}, ${project.agents.length} agents${blocked ? `, ${blocked} blocked` : ""}${attention && !blocked ? `, ${attention} need attention` : ""}`} onClick={() => toggle(project)}><strong>{project.name}</strong><span>{project.agents.length} agents</span></button>
               {!open && <span className="cj-agent-map__overflow">{blocked ? `${blocked} blocked` : attention ? `${attention} need attention` : completed ? `${completed} completed` : "Select to expand"}</span>}
               {orbit && project.agents.map((agent, j) => <button key={agent.id} type="button" className="cj-agent-map__agent" data-agent-map-id={agent.id} style={{ left: points[j].x, top: points[j].y, "--agent-color": COLORS[agent.status], "--agent-scale": scale } as CSSProperties} aria-label={`${agent.name}, ${project.name}, ${LABELS[agent.status]}: ${agent.activity}`} aria-pressed={selected === agent.id} onClick={() => select(agent, project)}><span className={["cj-agent-map__orb", (agent.status === "attention" || agent.status === "blocked") && "cj-agent-map__attention-ring"].filter(Boolean).join(" ")}><AiRobot identity={agent.identity} size={24} tone={TONES[agent.status]} variant={robotVariant} paused={agent.status !== "working"} /></span><strong>{agent.name}</strong><small>{LABELS[agent.status]}</small></button>)}
               {open && !orbit && <span className="cj-agent-map__overflow">See agents below</span>}
             </div>;
           })}
-          {focused && expandedProject && <button type="button" className="cj-agent-map__exit-focus" style={{ left: (scrollLeft + 14) / zoom }} onClick={() => toggle(expandedProject)}>← All projects</button>}
+          {focused && !singleProject && expandedProject && <button type="button" className="cj-agent-map__exit-focus" style={{ left: (scrollLeft + 14) / zoom }} onClick={() => toggle(expandedProject)}>← All projects</button>}
         </div></div></ScrollArea>}
         {zoomable && !narrow && !loading && !showSkeleton && projects.length > 0 && <div className="cj-agent-map__zoom absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white/90 p-1 shadow-sm backdrop-blur dark:border-neutral-700 dark:bg-neutral-900/90" role="group" aria-label="Map zoom controls"><IconButton icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4" /><path d="M15 4h4a1 1 0 0 1 1 1v4" /><path d="M20 15v4a1 1 0 0 1-1 1h-4" /><path d="M9 20H5a1 1 0 0 1-1-1v-4" /></svg>} size="xs" variant="ghost" color="slate" srLabel="Fit map to view" tooltip="Fit map to view" onClick={fitToView} /><IconButton icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>} size="xs" variant="ghost" color="slate" disabled={zoom <= ZOOM_MIN} srLabel="Zoom out" tooltip="Zoom out" onClick={() => zoomBy(0.8)} /><span className="min-w-[3.5ch] px-1 text-center text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400" aria-label="Zoom level">{Math.round(zoom * 100)}%</span><IconButton icon="Add" size="xs" variant="ghost" color="slate" disabled={zoom >= ZOOM_MAX} srLabel="Zoom in" tooltip="Zoom in" onClick={() => zoomBy(1.25)} /></div>}
         {!loading && !narrow && expandedProject && expandedProject.agents.length > MAX_FOCUS_AGENTS && <div className="cj-agent-map__list">{agentList(expandedProject)}</div>}

@@ -156,6 +156,7 @@ const Board = ({ state }: PlaygroundPreviewProps) => {
 
   const props = {
     projects: fleetOf(state) as AgentMapProject[],
+    singleProjectId: state.singleProject === true ? firstProjectId(state) ?? undefined : undefined,
     scattered: scatteredOf(state),
     live: liveOf(state),
     robotVariant: robotVariantOf(state) as AiRobotVariant,

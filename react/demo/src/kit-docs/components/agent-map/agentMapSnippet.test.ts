@@ -219,6 +219,10 @@ const EXAMPLES: Array<[string, string]> = [
 ];
 
 describe("the Agent Map snippet", () => {
+  it("emits the single project chosen by the playground", () => {
+    expect(tagText(snippet({ singleProject: true }))).toContain('singleProjectId="atlas"');
+    expect(tagText(snippet({ singleProject: false }))).not.toContain("singleProjectId");
+  });
   it("asks for the fleet and the two pieces of page state, and nothing else", () => {
     const text = snippet();
     expect(attributesOf(text)).toEqual([
