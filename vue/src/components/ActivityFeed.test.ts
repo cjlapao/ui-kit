@@ -301,6 +301,73 @@ describe("ActivityFeed", () => {
     inheriting.unmount();
   });
 
+  it("lifts every row off a matching ground with rowRaisedSurface", () => {
+    // The reported case: a `none` card on a neutral ground, rows toned in zinc.
+    // A toned `none` row paints only the tone's `subtleBg`, so without the step
+    // it is invisible; with it, every row wears the ladder's own first wash.
+    const lifted = mount(ActivityFeed, {
+      props: { items, variant: "none", tone: "none", rowTone: "zinc", rowRaisedSurface: true },
+      attachTo: document.body,
+    });
+    const rows = lifted.findAll("li > section");
+    expect(rows.length).toBeGreaterThan(1);
+    for (const row of rows) {
+      const wash = row.element.querySelector(":scope > [data-nested-panel-wash]");
+      expect(wash?.className).toContain("bg-black/[0.04]");
+      expect(wash?.className).toContain("dark:bg-white/[0.04]");
+    }
+    lifted.unmount();
+
+    const flat = mount(ActivityFeed, {
+      props: { items, variant: "none", tone: "none", rowTone: "zinc" },
+      attachTo: document.body,
+    });
+    expect(flat.find("li > section [data-nested-panel-wash]").exists()).toBe(false);
+    flat.unmount();
+  });
+
+  it("keeps the card's raisedSurface on the card and off the rows", () => {
+    // This is the wiring that used to couple them: `rowView` handed the rows the
+    // *card's* ask, so a lifted card dragged its rows along and a `none`/`none`
+    // card — where that ask is a no-op — could not lift them at all.
+    const card = mount(ActivityFeed, {
+      props: { items, variant: "tonal", tone: "neutral", raisedSurface: true },
+      attachTo: document.body,
+    });
+    expect(
+      card.element.querySelector(":scope > [data-nested-panel-wash]")?.className,
+    ).toContain("bg-black/[0.04]");
+    expect(card.find("li > section [data-nested-panel-wash]").exists()).toBe(false);
+    card.unmount();
+
+    const lifted = mount(ActivityFeed, {
+      props: { items, variant: "tonal", tone: "neutral", rowRaisedSurface: true },
+      attachTo: document.body,
+    });
+    expect(lifted.element.querySelector(":scope > [data-nested-panel-wash]")).toBeNull();
+    expect(
+      lifted.element.querySelector("li > section > [data-nested-panel-wash]")?.className,
+    ).toContain("bg-black/[0.04]");
+    lifted.unmount();
+  });
+
+  it("names nothing by default, so no row carries a wash", () => {
+    const wrapper = mount(ActivityFeed, { props: { items }, attachTo: document.body });
+    expect(wrapper.find("[data-nested-panel-wash]").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("steps the rows on a tinted rowVariant too — the boolean is not none-specific", () => {
+    const wrapper = mount(ActivityFeed, {
+      props: { items, rowVariant: "tonal", rowRaisedSurface: true },
+      attachTo: document.body,
+    });
+    expect(
+      wrapper.element.querySelector("li > section > [data-nested-panel-wash]")?.className,
+    ).toContain("bg-black/[0.04]");
+    wrapper.unmount();
+  });
+
   it("hands a clickable row to the Panel's card-action API", () => {
     let fired = 0;
     const wrapper = mount(ActivityFeed, {

@@ -2199,3 +2199,48 @@ the Panel inside as a plain block. Table's toolbar menus are the reference.
   orthogonal router starts on the outline while the box keeps driving obstacles. The
   docstring claim "every outline passes through the side midpoints" is a *test*: the
   actor head broke it until the head circle moved to (w/2, r).
+
+## A `none` panel carrying a tone still paints — so the ladder's floor belonged on the force path, not in `TINTED_VARIANTS` (2026-12-07)
+
+- `Panel`'s `none` variant is not "no fill" when a tone is set: `fillClasses` falls
+  through to `palette.subtleBg` (`react/src/components/Panel.tsx:961-966`), the same
+  `bg-{c}-50/80 dark:bg-{c}-500/10` the `subtle` variant wears. So
+  `nestedPanelSurface`'s `TINTED_VARIANTS` — the set that decides who may wear the
+  depth washes — calls a toned `none` untinted while the component paints it as
+  tinted. `ActivityFeed variant="none" tone="none" rowTone="zinc"` inside a
+  `SidePanel surfaceTone="neutral"` is the report this came from: a `zinc-50/80` row
+  on a near-white ground is a ~2% step, and `raisedSurface`, the documented way back,
+  was a no-op because the floor tested `tinted`.
+- The tempting one-line fix — admit `none` to `TINTED_VARIANTS` — is wrong twice over.
+  It makes the *auto* ladder fire, so every nested toned `none` card across ~50 Panel
+  consumers suddenly gains a wash nobody asked for; and it still needs `matches` to
+  exclude it, since that demands `tinted`. The gate lives beside the floor instead
+  (`const paintable = tinted || (variant === "none" && tone !== "none")`, read only by
+  `force && paintable`): an ask can now floor at step 1, the auto rules never see the
+  condition, and an untoned `none` — which paints nothing — stays the documented no-op.
+- Rows and sub-rows had drifted apart without anyone noticing: sub-rows hard-apply
+  `NESTED_PANEL_WASH[1]` (`react/src/components/ActivityFeed.tsx:716-722`) while rows
+  could only *earn* a step by matching their parent. Same card, two elevations, and
+  only one of them findable. `rowRaisedSurface` makes the ask explicit rather than
+  automatic — auto-flooring would have repainted every feed already setting `rowTone`
+  on a `none` card and dimmed its copy 4%.
+- Vue's `rowView` fed the rows from `props.raisedSurface` — the **card's** knob — so
+  lifting the card lifted the rows and vice versa, while React never wired it at all
+  (`ActivityFeed.tsx:1050` hands it to the card Panel only). When a card-level and a
+  row-level prop share a stem, grep which one each renderer actually reads; a
+  "works in React, broken in Vue" report is often a name collision.
+- Three mechanics traps. (1) jsdom cannot show a 4% wash: assert the overlay's
+  classes on `:scope > [data-nested-panel-wash]` instead, and remember `element.className`
+  is a *string* — `?.className.toContain(...)` throws `TypeError: ... is not a
+  function` where you meant `?.classList.contains(...)`. (2) Before inserting a test
+  "after the rowTone test", `grep -n "^  describe("` first: in `ActivityFeed.test.tsx`
+  the row-surface tests live inside `describe("scrollable body (maxHeight)")`, so the
+  new ones got filed there too. (3) In a playground, a helper component defined in the
+  body is a fresh type each render and remounts the preview — feed filters and open
+  disclosures vanish on any keystroke. Return JSX from a function instead
+  (`const shell = (feed: ReactNode) => …`), the pattern `override` and `dotsMenu`
+  already use in that file.
+- `SidePanel` spells its surface knobs apart from `Panel`: `surfaceTone: SurfaceTone`
+  drives the fill (`SidePanel.tsx:338`, code default `none` at `:467` against a JSDoc
+  that says `neutral`) while `tone: TrueColor` is only the handle accent. A
+  `SurfaceToneControl` belongs on the former.

@@ -243,3 +243,27 @@ cells and one sentence on when to reach for it — a toned row on a ground of th
 5. `Learnings.md` gains a dated row for the ladder's `none`-with-tone floor: that the gate
    was `TINTED_VARIANTS`-only, why the fix sits on the force path rather than the shared
    tinted set, and that the rows and their sub-rows were asymmetric by accident.
+
+## Result (2026-12-07)
+
+Both suites are green with the change — `react` 15 851 tests with only the pre-existing
+`accessMatrixPreview`/`dropdownButtonPreview` preview failures (they fail with
+`nestedPanel.ts` reverted to `HEAD` too), `vue` 1 227 passing, `themeSafelist.test.ts` and
+`styles.contract.test.ts` untouched and passing, `eslint` and `vue-tsc` clean.
+
+The browser read ran as `.qa/activity-feed-row-raised-surface-qa.mjs`, which drives the
+playground's Surface group and composites each row's painted colours in Node — Chromium
+reports Tailwind v4's `oklch()`/`color(srgb …)` verbatim, so a 1×1 canvas is what turns
+them into sRGB. The ratio is the row against the ground it rests on:
+
+| Scenario (Host = Side panel, card `none`/`none`, rows `zinc`) | light | dark |
+| --- | --- | --- |
+| Rows as shipped — no ask | 1.035 | 1.101 |
+| **Raised rows** on | **1.128** | **1.229** |
+| Card's *Raised surface* on an untoned `none` card | 1.035 | 1.101 |
+| Card's *Raised surface* on a `tonal`/`zinc` card, rows unasked | 1.11 (card steps, rows do not) | 1.063 |
+
+The first row is the report: a 3.5% step is not a surface, it is a smudge. The screenshots
+land beside the script in `.qa/out/row-raised-{scheme}-{scenario}.png`, and the hosted
+stage is the only place any of this is visible — the un-hosted feed, defaults untouched,
+renders with no overlay anywhere in it.

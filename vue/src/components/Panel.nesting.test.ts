@@ -46,6 +46,23 @@ describe("nested panel surfaces", () => {
     expect(none.element.querySelector("[data-nested-panel-wash]")).toBeNull();
   });
 
+  it("raisedSurface forces the first depth step on a toned `none`, which paints the tone's fill", () => {
+    // `none` with a tone is a tinted surface — Panel hands it `palette.subtleBg` —
+    // so the ask earns the step. An untoned `none` stays the no-op above.
+    const wrapper = mount(Panel, { props: { variant: "none", tone: "zinc", raisedSurface: true } });
+    const wash = wrapper.element.querySelector(":scope > [data-nested-panel-wash]");
+    expect(wash?.className).toContain("bg-black/[0.04]");
+    expect(wash?.className).toContain("dark:bg-white/[0.04]");
+    expect(wash?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("raisedSurface on a toned `none` floors at step 1 — the auto rules exclude it outright", () => {
+    const wrapper = mount(Panel, { props: { variant: "none", tone: "zinc" }, slots: { default: () => h(Panel, { variant: "none", tone: "zinc", raisedSurface: true }) } });
+    const panels = wrapper.element.querySelectorAll("section");
+    expect(wrapper.element.querySelector(":scope > [data-nested-panel-wash]")).toBeNull();
+    expect(panels[0].querySelector(":scope > [data-nested-panel-wash]")?.className).toContain("bg-black/[0.04]");
+  });
+
   it("raisedSurface floors, never lowers — auto-nested cards keep their step", () => {
     const wrapper = mount(Panel, { props: { variant: "tonal", tone: "neutral" }, slots: { default: () => h(Panel, { variant: "tonal", tone: "neutral" }, { default: () => h(Panel, { variant: "tonal", tone: "neutral", raisedSurface: true }) }) } });
     const panels = wrapper.element.querySelectorAll("section");

@@ -7,6 +7,8 @@ export interface NestedPanelSurface {
   eligible: boolean;
 }
 
+// The variants whose fill comes from the tone. A `none` panel carrying a tone
+// paints one too — see `paintable` below, which admits it to the forced floor.
 const TINTED_VARIANTS: readonly SurfaceVariant[] = ["simple", "tonal", "subtle", "glass", "liquid-glass"];
 
 /**
@@ -16,8 +18,10 @@ const TINTED_VARIANTS: readonly SurfaceVariant[] = ["simple", "tonal", "subtle",
  * "give me at least the first depth step even though no parent earned one".
  * It bypasses the ladder's matching rules (parent identity, the
  * `nestedSurface`/`backgroundColor` eligibility) because the caller is
- * explicitly requesting the step — but only inside the tinted set, and never
- * removes a step the auto ladder already earned: the floor is a `max`.
+ * explicitly requesting the step — but only on a surface that paints a fill
+ * from its tone, and never removes a step the auto ladder already earned: the
+ * floor is a `max`. A `none` variant counts as one only when it carries a
+ * tone, which is precisely the case the auto rules can never reach.
  */
 export function nestedPanelSurface(
   parent: NestedPanelSurface | null,
@@ -27,9 +31,16 @@ export function nestedPanelSurface(
   force: boolean = false,
 ): NestedPanelSurface {
   const tinted = TINTED_VARIANTS.includes(variant);
+  // A `none` panel carrying a real tone paints that tone's `subtleBg` — the
+  // same fill `subtle` wears (Panel.tsx:961-966) — so it is a tinted surface as
+  // far as the floor is concerned. It can never *earn* the step, because the
+  // match below demands `tinted` and so excludes it outright: the caller's ask
+  // is the only way in. An untoned `none` paints nothing and stays the
+  // documented no-op. The auto ladder never sees this condition.
+  const paintable = tinted || (variant === "none" && tone !== "none");
   const matches = eligible && tinted && parent?.eligible && parent.variant === variant && parent.tone === tone;
   const depth = matches ? Math.min(parent.depth + 1, 3) : 0;
-  return { variant, tone, eligible, depth: force && tinted ? Math.max(depth, 1) : depth };
+  return { variant, tone, eligible, depth: force && paintable ? Math.max(depth, 1) : depth };
 }
 
 // Static classes keep the treatment visible to Tailwind's scanner.

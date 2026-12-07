@@ -292,6 +292,16 @@ const props = withDefaults(
      */
     rowCorner?: SurfaceCorner;
     /**
+     * The depth step every template row's Panel takes. Forces at least the first
+     * nested-panels step on each row — the fix for a toned row resting on a
+     * surface of the same tint, where `rowVariant="none"` paints only the tone's
+     * `subtleBg` and the row disappears. A floor, never an override. The rows'
+     * own ask — the card's `raisedSurface` stays the card's, and a feed that
+     * names neither renders exactly as it does today.
+     * @default false
+     */
+    rowRaisedSurface?: boolean;
+    /**
      * The corner every sub-row wash wears, through the same corner scale as
      * `rowCorner` — rows rest on its xs step, washes one step up on sm.
      * @default "rounded-sm" — the corner scale's sm step
@@ -335,6 +345,7 @@ const props = withDefaults(
     rowVariant: "none",
     rowTone: undefined,
     rowCorner: "rounded",
+    rowRaisedSurface: false,
     subRowCorner: "rounded-sm",
     subRowPadding: "md",
   },
@@ -487,7 +498,10 @@ function rowView(item: ActivityFeedItem): ActivityFeedRowView {
     variant: props.rowVariant,
     tone: props.rowTone ?? props.tone,
     corner: props.rowCorner,
-    raisedSurface: props.raisedSurface,
+    // The rows' own ask, never the card's: `raisedSurface` lifts the card, and
+    // a card at `none`/`none` — where that ask is already a no-op — must not be
+    // what decides whether its rows are findable.
+    raisedSurface: props.rowRaisedSurface,
     active: item.active,
     pulse: item.attention,
     borderColor: item.attentionTone,

@@ -41,6 +41,27 @@ describe("nested panel surfaces", () => {
     expect(container.querySelector("[data-nested-panel-wash]")).toBeNull();
   });
 
+  it("raisedSurface forces the first depth step on a toned `none`, which paints the tone's fill", () => {
+    // `none` with a tone is a tinted surface — Panel hands it `palette.subtleBg`,
+    // the fill `subtle` wears — so the ask earns the step. An untoned `none`
+    // paints nothing and stays the no-op above: tone is the whole discriminator.
+    const { container } = render(<Panel variant="none" tone="zinc" raisedSurface>Raised</Panel>);
+    const wash = container.querySelector("section > [data-nested-panel-wash]");
+    expect(wash?.className).toContain("bg-black/[0.04]");
+    expect(wash?.className).toContain("dark:bg-white/[0.04]");
+    expect(wash).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("raisedSurface on a toned `none` floors at step 1 — the auto rules exclude it outright", () => {
+    // `matches` demands `tinted`, so a `none` can never earn a step on its own,
+    // not even nested in a matching toned `none` parent. An ask always yields at
+    // least one — and a future widening of the auto ladder cannot drop it.
+    const { container } = render(<Panel variant="none" tone="zinc"><Panel variant="none" tone="zinc" raisedSurface>Leaf</Panel></Panel>);
+    const panels = [...container.querySelectorAll("section")];
+    expect(panels[0].querySelector(":scope > [data-nested-panel-wash]")).toBeNull();
+    expect(panels[1].querySelector(":scope > [data-nested-panel-wash]")?.className).toContain("bg-black/[0.04]");
+  });
+
   it("raisedSurface floors, never lowers — auto-nested cards keep their step", () => {
     const { container } = render(<Panel variant="tonal" tone="neutral"><Panel variant="tonal" tone="neutral"><Panel variant="tonal" tone="neutral" raisedSurface>Leaf</Panel></Panel></Panel>);
     const panels = [...container.querySelectorAll("section")];

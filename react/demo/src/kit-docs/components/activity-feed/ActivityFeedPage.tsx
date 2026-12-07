@@ -129,11 +129,11 @@ export const ActivityFeedPage: React.FC = () => (
             "The card's surface, as every card in the kit takes it. `tone` is more than the surface: untoned entries inherit it for their dots, and the filters, the link and the tail button all wear it — while a neutral card stays quiet.",
         },
         {
-          name: "rowVariant / rowTone / rowCorner",
-          type: "SurfaceVariant / SurfaceTone / SurfaceCorner",
-          default: '"none" / the card&rsquo;s tone / "rounded"',
+          name: "rowVariant / rowTone / rowCorner / rowRaisedSurface",
+          type: "SurfaceVariant / SurfaceTone / SurfaceCorner / boolean",
+          default: '"none" / the card&rsquo;s tone / "rounded" / false',
           description:
-            "The surface every template row's Panel wears — the card's hue by default, so a toned card hovers in its own tone, and the corner scale's xs step.",
+            "The surface every template row's Panel wears — the card's hue by default, so a toned card hovers in its own tone, and the corner scale's xs step. `rowRaisedSurface` gives the rows their own depth step: a row at `none` carrying a tone paints only that tone's `subtleBg`, which a ground of the same tint swallows, and the ask brings the nesting ladder's first wash back — the one a disclosure's sub-rows already wear. The card's `raisedSurface` lifts the card alone.",
         },
         {
           name: "subRowCorner / subRowPadding",

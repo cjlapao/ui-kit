@@ -723,6 +723,75 @@ describe("ActivityFeed", () => {
     });
   });
 
+  describe("row raised surface", () => {
+    it("lifts every row off a matching ground with rowRaisedSurface", () => {
+      // The reported case: a `none` card on a neutral ground, rows toned in zinc.
+      // A toned `none` row paints only the tone's `subtleBg` — `zinc-50/80` on
+      // white — so without the step it is invisible; with it, every row wears the
+      // ladder's own first wash, in both schemes.
+      const lifted = render(
+        <ActivityFeed items={items} variant="none" tone="none" rowTone="zinc" rowRaisedSurface />,
+      );
+      const rows = [...lifted.container.querySelectorAll("li > section")];
+      expect(rows.length).toBeGreaterThan(1);
+      for (const row of rows) {
+        const wash = row.querySelector(":scope > [data-nested-panel-wash]");
+        expect(wash?.className).toContain("bg-black/[0.04]");
+        expect(wash?.className).toContain("dark:bg-white/[0.04]");
+      }
+
+      // The ask is what puts it there — the same feed, prop off, rows flat again.
+      const flat = render(
+        <ActivityFeed items={items} variant="none" tone="none" rowTone="zinc" />,
+      );
+      expect(flat.container.querySelector("li > section [data-nested-panel-wash]")).toBeNull();
+    });
+
+    it("keeps the card's raisedSurface on the card and off the rows", () => {
+      // The two asks are independent, and this is the Vue wiring that used to
+      // couple them: lifting the card must never decide whether its rows read.
+      const { container } = render(
+        <ActivityFeed items={items} variant="tonal" tone="neutral" raisedSurface />,
+      );
+      const card = container.querySelector("section") as HTMLElement;
+      expect(
+        card.querySelector(":scope > [data-nested-panel-wash]")?.className,
+      ).toContain("bg-black/[0.04]");
+      expect(container.querySelector("li > section [data-nested-panel-wash]")).toBeNull();
+
+      const lifted = render(
+        <ActivityFeed items={items} variant="tonal" tone="neutral" rowRaisedSurface />,
+      );
+      const liftedCard = lifted.container.querySelector("section") as HTMLElement;
+      expect(liftedCard.querySelector(":scope > [data-nested-panel-wash]")).toBeNull();
+      expect(
+        lifted.container
+          .querySelector("li > section > [data-nested-panel-wash]")
+          ?.classList.contains("bg-black/[0.04]"),
+      ).toBe(true);
+    });
+
+    it("names nothing by default, so no row carries a wash", () => {
+      // The byte-identical-default proof: a feed that names neither prop renders
+      // the tree it always did — the ladder's overlay appears nowhere.
+      const { container } = render(<ActivityFeed items={items} />);
+      expect(container.querySelector("[data-nested-panel-wash]")).toBeNull();
+    });
+
+    it("steps the rows on a tinted rowVariant too — the boolean is not none-specific", () => {
+      // The variant rule lives in the ladder, not the feed; this only proves the
+      // feed hands the ask to the row Panel whatever variant the rows wear.
+      const { container } = render(
+        <ActivityFeed items={items} rowVariant="tonal" rowRaisedSurface />,
+      );
+      expect(
+        container
+          .querySelector("li > section > [data-nested-panel-wash]")
+          ?.classList.contains("bg-black/[0.04]"),
+      ).toBe(true);
+    });
+  });
+
   describe("full height", () => {
     /**
      * The Panel's own body wrappers, read up from the feed's card column:

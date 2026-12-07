@@ -10,6 +10,7 @@ import {
   Menu,
   Panel,
   Pill,
+  SidePanel,
   type ActivityFeedItem,
   type ActivityFeedLoaderType,
   type ActivityFeedSubItem,
@@ -40,6 +41,15 @@ const CTA_VARIANT_OPTIONS = [
   { value: "outline", label: "Outline" },
   { value: "ghost", label: "Ghost" },
   { value: "link", label: "Link" },
+];
+
+// What the feed rests on. The docs page's own ground is the default; the
+// SidePanel is the host that makes a toned row disappear — its fill is the
+// surface a row has to separate from.
+type Host = "page" | "sidepanel";
+const HOST_OPTIONS = [
+  { value: "page", label: "Docs page" },
+  { value: "sidepanel", label: "Side panel" },
 ];
 
 // Clickable through the row's own `onClick` — the hover wash and cursor are
@@ -227,6 +237,15 @@ export const ActivityFeedPlayground: React.FC = () => {
   // Flip it when the card and its background agree on the same tint and the
   // card stops being findable — this forces the ladder's first step back in.
   const [raisedSurface, setRaisedSurface] = useState(false);
+  // The rows' own ask, independent of the card's: a toned row at
+  // `rowVariant="none"` paints only the tone's `subtleBg` step, which a ground
+  // of its own tint swallows. Turn *Host* to the Side panel, put the card on
+  // `none`/`none`, un-follow the card and pick `zinc` — the rows go invisible,
+  // and this toggle is what brings them back.
+  const [rowRaisedSurface, setRowRaisedSurface] = useState(false);
+  const [host, setHost] = useState<Host>("page");
+  const [hostOpen, setHostOpen] = useState(true);
+  const [hostTone, setHostTone] = useState<SurfaceTone>("neutral");
   // The rows are Panels too — `rowVariant`/`rowTone` play their surface
   // independently of the card's. Tone starts by following the card, the
   // kit's own default.
@@ -330,6 +349,47 @@ export const ActivityFeedPlayground: React.FC = () => {
     }));
   }, [items, customBody, bodyVariant, bodyTone, activeRow, activeTone, attentionRow, attentionTone, subItems, subsExpanded]);
 
+  // The feed resting on a host surface rather than the docs page's own ground.
+  // A function, not a component: defined here, a component would be a fresh
+  // type every render and remount the feed — its filter and disclosure state
+  // gone on any control change. The un-hosted branch is the preview this file
+  // always had, markup and all.
+  const shell = (feed: ReactNode) =>
+    host === "sidepanel" ? (
+      <div className="relative mx-auto h-[440px] w-full max-w-xl overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
+        <p className="p-4 text-sm text-neutral-500 dark:text-neutral-400">
+          The page the inspector slides over — the feed now rests on its fill.
+        </p>
+        {hostOpen ? (
+          <SidePanel
+            isOpen
+            onClose={() => setHostOpen(false)}
+            title="Activity"
+            width={340}
+            surfaceTone={hostTone}
+          >
+            {feed}
+          </SidePanel>
+        ) : (
+          <Button
+            className="absolute right-4 top-4"
+            size="xs"
+            variant="outline"
+            onClick={() => setHostOpen(true)}
+          >
+            Open inspector
+          </Button>
+        )}
+      </div>
+    ) : (
+      <div
+        className="mx-auto w-full max-w-xl"
+        style={fillParent ? { height: 480 } : undefined}
+      >
+        {feed}
+      </div>
+    );
+
   return (
     <PlaygroundPanel
       controls={
@@ -427,6 +487,11 @@ export const ActivityFeedPlayground: React.FC = () => {
                     <SelectControl label="Padding" options={panelPaddingOptions} value={padding}
                       onChange={(v) => setPadding(v as SurfacePadding)} />
                     <ToggleRow label="Raised surface" checked={raisedSurface} onChange={setRaisedSurface} />
+                    <ToggleRow label="Raised rows" checked={rowRaisedSurface} onChange={setRowRaisedSurface} />
+                    <SelectControl label="Host" options={HOST_OPTIONS} value={host} onChange={(v) => setHost(v as Host)} />
+                    {host === "sidepanel" && (
+                      <SurfaceToneControl label="Side panel tone" value={hostTone} onChange={setHostTone} />
+                    )}
                   </>
                 ),
               },
@@ -480,59 +545,66 @@ export const ActivityFeedPlayground: React.FC = () => {
             of buttons instead of the link — the two are one or the other, and
             the zone always wins: with it on, the link steps aside however{" "}
             <strong>link</strong> sits.
+            {" "}<strong>Raised rows</strong> is the rows' own answer to a ground
+            that agrees with them: at Item variant <code>none</code> a toned row
+            paints only the tone's <code>subtleBg</code> step, and a matching
+            background swallows it. Put <strong>Host</strong> on <em>Side
+            panel</em>, card variant and tone on <code>none</code>, Item tone on{" "}
+            <code>zinc</code> — the rows vanish — then ask for the ladder's first
+            step. It is the same wash the sub-rows under a disclosure already
+            wear unconditionally, and only the ask is yours: the depth stays the
+            theme's. <strong>Side panel tone</strong> moves the ground under them,
+            and <strong>Raised surface</strong> lifts the card — the card only,
+            never the rows.
           </p>
         </div>
       }
-      preview={
-        <div
-          className="mx-auto w-full max-w-xl"
-          style={fillParent ? { height: 480 } : undefined}
-        >
-          <ActivityFeed
-            title="Workspace activity"
-            tag={tag ? "live" : ""}
-            items={shownItems}
-            filters={filters ? FILTERS : []}
-            linkLabel={link ? "Full audit log" : ""}
-            actions={
-              headerActions ? (
-                <>
-                  <Button variant="ghost" size="sm" leadingIcon="Refresh" onClick={() => {}}>
-                    Refresh
-                  </Button>
-                  <IconButton icon="DotsVertical" variant="ghost" size="sm" srLabel="Feed actions" />
-                </>
-              ) : undefined
-            }
-            totalCount={98}
-            countLabel={showCount ? countLabel || undefined : false}
-            loading={loading}
-            loaderType={loaderType}
-            loaderProgress={loaderType === "progress" ? 62 : undefined}
-            hasMore={hasMore && items.length < 26}
-            onLoadMore={loadMore}
-            loadMode={loadMode}
-            maxHeight={scroll && !fillParent ? 280 : undefined}
-            fullHeight={fillParent}
-            variant={variant}
-            tone={tone}
-            raisedSurface={raisedSurface}
-            rowVariant={itemVariant}
-            rowTone={itemToneFollowsCard ? undefined : itemTone}
-            rowHoverTone={(rowHoverTone || undefined) as TrueColor | undefined}
-            rowActiveTone={(rowActiveTone || undefined) as TrueColor | undefined}
-            rowCorner={itemCorner}
-            subRowCorner={subCorner}
-            subRowPadding={subPadding}
-            ctaVariant={(ctaVariant || undefined) as ButtonVariant | undefined}
-            loadMoreVariant={(loadMoreVariant || undefined) as ButtonVariant | undefined}
-            filterVariant={(filterVariant || undefined) as SurfaceVariant | undefined}
-            padding={padding}
-            controlsTone={(controlsTone || undefined) as TrueColor | undefined}
-            filterTone={(filterTone || undefined) as TrueColor | undefined}
-          />
-        </div>
-      }
+      preview={shell(
+        <ActivityFeed
+          title="Workspace activity"
+          tag={tag ? "live" : ""}
+          items={shownItems}
+          filters={filters ? FILTERS : []}
+          linkLabel={link ? "Full audit log" : ""}
+          actions={
+            headerActions ? (
+              <>
+                <Button variant="ghost" size="sm" leadingIcon="Refresh" onClick={() => {}}>
+                  Refresh
+                </Button>
+                <IconButton icon="DotsVertical" variant="ghost" size="sm" srLabel="Feed actions" />
+              </>
+            ) : undefined
+          }
+          totalCount={98}
+          countLabel={showCount ? countLabel || undefined : false}
+          loading={loading}
+          loaderType={loaderType}
+          loaderProgress={loaderType === "progress" ? 62 : undefined}
+          hasMore={hasMore && items.length < 26}
+          onLoadMore={loadMore}
+          loadMode={loadMode}
+          maxHeight={scroll && !fillParent ? 280 : undefined}
+          fullHeight={fillParent}
+          variant={variant}
+          tone={tone}
+          raisedSurface={raisedSurface}
+          rowVariant={itemVariant}
+          rowTone={itemToneFollowsCard ? undefined : itemTone}
+          rowRaisedSurface={rowRaisedSurface}
+          rowHoverTone={(rowHoverTone || undefined) as TrueColor | undefined}
+          rowActiveTone={(rowActiveTone || undefined) as TrueColor | undefined}
+          rowCorner={itemCorner}
+          subRowCorner={subCorner}
+          subRowPadding={subPadding}
+          ctaVariant={(ctaVariant || undefined) as ButtonVariant | undefined}
+          loadMoreVariant={(loadMoreVariant || undefined) as ButtonVariant | undefined}
+          filterVariant={(filterVariant || undefined) as SurfaceVariant | undefined}
+          padding={padding}
+          controlsTone={(controlsTone || undefined) as TrueColor | undefined}
+          filterTone={(filterTone || undefined) as TrueColor | undefined}
+        />,
+      )}
     />
   );
 };

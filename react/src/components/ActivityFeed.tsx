@@ -407,6 +407,19 @@ export interface ActivityFeedProps
    */
   rowCorner?: SurfaceCorner;
   /**
+   * The depth step every template row's Panel takes. Forces at least the first
+   * nested-panels step on each row — the fix for a toned row resting on a
+   * surface of the same tint, where `rowVariant="none"` paints only the tone's
+   * `subtleBg` (a `{c}-50/80` step, near-invisible on white) and the row
+   * disappears. A floor, never an override: a row the ladder already placed
+   * deeper keeps its step. The rows' own ask — the card's `raisedSurface`
+   * stays the card's, and a feed that names neither renders exactly as it does
+   * today. Only the step is yours; its depth stays the theme's, the same wash
+   * the sub-rows under a disclosure already wear unconditionally.
+   * @default false
+   */
+  rowRaisedSurface?: boolean;
+  /**
    * The corner every sub-row wash wears, through the same corner scale as
    * `rowCorner` — rows rest on its xs step, washes one step up on sm.
    * @default "rounded-sm" — the corner scale's sm step
@@ -534,6 +547,7 @@ const FeedRow = ({
   rowHoverTone,
   rowActiveTone,
   rowCorner,
+  rowRaisedSurface,
   subRowCorner,
   subRowPadding,
   cardSurfaceTone,
@@ -550,6 +564,8 @@ const FeedRow = ({
   /** The feed's selection hue; `item.activeTone` beats it. */
   rowActiveTone?: TrueColor;
   rowCorner: SurfaceCorner;
+  /** The rows' own depth-step ask, handed to the row Panel's `raisedSurface`. */
+  rowRaisedSurface: boolean;
   /** The corner every sub-row wash wears. */
   subRowCorner: SurfaceCorner;
   /** The padding ladder every sub-row wash rides. */
@@ -613,9 +629,11 @@ const FeedRow = ({
 
   return (
     // The template row is a Panel, not hand-rolled chrome: `rowVariant`
-    // (default `none`), `rowTone` (default: the component's own tone) and
-    // `rowCorner` (default `rounded`, the corner scale's xs step) on `xs`
-    // padding. Hover, focus and activation come from the Panel API rather
+    // (default `none`), `rowTone` (default: the component's own tone),
+    // `rowCorner` (default `rounded`, the corner scale's xs step) and
+    // `rowRaisedSurface` (default `false`, the rows' own ask for the nested
+    // ladder's first step) all land on it, over `xs` padding.
+    // Hover, focus and activation come from the Panel API rather
     // than copied row classes — the toggle, like an `onClick`, is the
     // Panel's guarded card action, and a click that belongs to a nested
     // control — the link, a custom body's buttons — stays that control's.
@@ -629,6 +647,7 @@ const FeedRow = ({
       variant={rowVariant}
       tone={rowTone ?? cardSurfaceTone}
       corner={rowCorner}
+      raisedSurface={rowRaisedSurface}
       padding="xs"
       scrollable={false}
       onClick={item.onClick ?? (hasSubs ? onToggle : undefined)}
@@ -829,6 +848,7 @@ export const ActivityFeed = ({
   rowHoverTone,
   rowActiveTone,
   rowCorner = "rounded",
+  rowRaisedSurface = false,
   subRowCorner = "rounded-sm",
   subRowPadding = "md",
   raisedSurface = false,
@@ -1015,6 +1035,7 @@ export const ActivityFeed = ({
               rowHoverTone={rowHoverTone}
               rowActiveTone={rowActiveTone}
               rowCorner={rowCorner}
+              rowRaisedSurface={rowRaisedSurface}
               subRowCorner={subRowCorner}
               subRowPadding={subRowPadding}
               cardSurfaceTone={surfaceTone}

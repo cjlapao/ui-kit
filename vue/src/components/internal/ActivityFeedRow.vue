@@ -34,7 +34,7 @@ export interface ActivityFeedRowView {
   variant: SurfaceVariant;
   tone: SurfaceTone;
   corner: SurfaceCorner;
-  /** Handed down from the feed's `raisedSurface` — the row is a body Panel. */
+  /** Handed down from the feed's `rowRaisedSurface` — the row is a body Panel. */
   raisedSurface?: boolean;
   active?: boolean;
   pulse?: boolean;
