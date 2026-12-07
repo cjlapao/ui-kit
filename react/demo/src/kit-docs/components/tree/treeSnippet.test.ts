@@ -108,6 +108,7 @@ describe("the element the Code view prints", () => {
     for (const name of [
       "selectionMode",
       "size",
+      "variant",
       "tone",
       "className",
       "filter",
@@ -120,9 +121,15 @@ describe("the element the Code view prints", () => {
   });
 
   it("prints the props the reader moves, in the component's own spelling", () => {
-    const tag = tagOf({ selectionMode: "checkbox", size: "sm", tone: "emerald" });
+    const tag = tagOf({
+      selectionMode: "checkbox",
+      size: "sm",
+      variant: "solid",
+      tone: "emerald",
+    });
     expect(tag).toContain('selectionMode="checkbox"');
     expect(tag).toContain('size="sm"');
+    expect(tag).toContain('variant="solid"');
     expect(tag).toContain('tone="emerald"');
   });
 
@@ -356,8 +363,12 @@ describe("the controls against the component they drive", () => {
   it("keeps the focus ring neutral and the tone for the selection", () => {
     const source = treeSource();
     expect(source).toContain("focus-visible:ring-neutral-400");
-    expect(source).toContain("bg-${tone}-50/80");
-    expect(source).toContain("text-${tone}-800");
+    // The row ladder itself moved into the theme table the whole kit reads —
+    // the component asks for it by tone and variant and writes no hue class
+    // of its own; the checkbox still does, and neither may touch the ring.
+    const theme = read("../../../../../../common/theme/Theme.ts");
+    expect(theme).toContain("bg-${color}-50/80");
+    expect(theme).toContain("text-${color}-800");
     expect(source).toContain("border-${tone}-500");
     expect(source).not.toMatch(/focus-visible:ring-\$\{tone\}/u);
   });

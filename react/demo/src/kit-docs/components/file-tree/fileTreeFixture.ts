@@ -212,6 +212,47 @@ export const fileIconsSampleOnOf = (state: PlaygroundState): boolean =>
 export const selectionModeOf = (state: PlaygroundState): string =>
   String(state.selectionMode ?? "none");
 
+/** Whether rows exist to pick at all: the gate for the seed knob, which has
+ *  nothing to select from an emptied dataset. */
+export const hasRowsOf = (state: PlaygroundState): boolean =>
+  countsOf(datasetNameOf(state)).rows > 0;
+
+/** The rows the seed knob picks from the start, straight out of the dataset:
+ *  one file — the first leaf in walking order — or every file directly under
+ *  the first folder that holds one. Folders are never picked: a browser picks
+ *  files. The preview hands these ids and the snippet prints them from the
+ *  same call, so the two cannot name different rows. */
+export const seedSelectedIds = (
+  dataset: FileTreeDatasetName,
+  mode: string,
+): string[] => {
+  const leaves: string[] = [];
+  const folders: TreeItem[] = [];
+  const walk = (list: TreeItem[]): void => {
+    for (const node of list) {
+      if (node.children?.length) {
+        folders.push(node);
+        walk(node.children);
+      } else {
+        leaves.push(node.id);
+      }
+    }
+  };
+  walk(itemsOf(dataset));
+  if (mode === "one") return leaves.length ? [leaves[0]] : [];
+  if (mode === "branch") {
+    const target = folders.find((folder) =>
+      folder.children?.some((child) => !child.children?.length),
+    );
+    return (
+      target?.children
+        ?.filter((child) => !child.children?.length)
+        .map((child) => child.id) ?? []
+    );
+  }
+  return [];
+};
+
 export const filterOf = (state: PlaygroundState): string => String(state.filter ?? "");
 
 export const rootLabelOf = (state: PlaygroundState): string => String(state.rootLabel ?? "");
@@ -446,6 +487,13 @@ export const FILE_TREE_PROPS: PropDoc[] = [
     default: '"md"',
     description:
       "Row pitch, and the header follows it: the bar and the chips track the row height — h-9 and a 28 px chip at md, h-8 and a 24 px chip at sm.",
+  },
+  {
+    name: "variant",
+    type: "TreeRowVariant",
+    default: '"soft"',
+    description:
+      "How a chosen row wears its tint, handed straight to the inner &quot;Tree&quot;: &quot;soft&quot; is a pale wash of the tone, &quot;solid&quot; a full tone fill in the kit&rsquo;s glyph-fill ink. Unchosen rows answer hover with the same tone either way. The header never does — its buttons stay neutral at any tone or wear.",
   },
   {
     name: "emptyMessage",

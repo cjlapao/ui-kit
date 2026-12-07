@@ -916,6 +916,7 @@ export {
   type TreeSize,
   type TreeTag,
   type TreeTagTone,
+  type TreeRowVariant,
 } from "./Tree";
 export {
   default as FileTree,

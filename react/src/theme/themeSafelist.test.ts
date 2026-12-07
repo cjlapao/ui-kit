@@ -21,6 +21,7 @@ import {
   getStatTileColorClasses,
   getStepperTonePalette,
   getSubItemHoverClasses,
+  getTreeRowTokens,
   getOptionRowWashClasses,
   getOptionSelectedClasses,
   getSurfaceActiveTokens,
@@ -119,6 +120,12 @@ const generatedClasses = (): Set<string> => {
     collect(getSideMenuItemTokens(tone), out);
     // Menu's `washSelected` fill — faded wash + toned copy, per tone.
     collect(getSelectedRowTokens(tone), out);
+    // The Tree/FileTree row ladder — chosen fill and hued hover, per tone
+    // and variant. The whole row surface lives in this one table, so the
+    // whole row surface has to exist in the stylesheet.
+    for (const rowVariant of ["soft", "solid"] as const) {
+      collect(getTreeRowTokens(tone, rowVariant), out);
+    }
     // ActivityFeed sub-row hover — wash and dot lift, per tone.
     collect(getSubItemHoverClasses(tone), out);
     // The popup family's toned row washes — pointer/cursor wash and the

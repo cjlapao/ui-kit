@@ -15,6 +15,9 @@ import {
   itemsLiteral,
   itemsNote,
   QUICK_LINKS,
+  hasRowsOf,
+  seedSelectedIds,
+  selectionModeOf,
 } from "./fileTreeFixture";
 
 /* ──────────────────────────────────────────────────────────────────────────────────
@@ -172,12 +175,41 @@ export const FILE_TREE_FIELDS: PlaygroundField[] = [
   },
   {
     kind: "choice",
+    id: "startSelected",
+    label: "Rows chosen from the start",
+    group: "rows",
+    prop: null,
+    default: "none",
+    when: (state) =>
+      selectionModeOf(state) !== "none" && hasRowsOf(state),
+    options: [
+      option("none"),
+      option("one", "One file"),
+      option("branch", "Every file under one folder"),
+    ],
+    emit: (value, state) => {
+      const ids = seedSelectedIds(datasetNameOf(state), String(value));
+      if (!ids.length) return null;
+      return `defaultSelectedIds={[${ids.map((id) => `"${id}"`).join(", ")}]}`;
+    },
+  },
+  {
+    kind: "choice",
     id: "size",
     label: "Row and header pitch",
     group: "rows",
     prop: "size",
     default: "md",
     options: [option("md", "Comfortable"), option("sm", "Tight")],
+  },
+  {
+    kind: "choice",
+    id: "variant",
+    label: "How a chosen row wears its tint",
+    group: "rows",
+    prop: "variant",
+    default: "soft",
+    options: [option("soft", "Pale wash"), option("solid", "Solid fill")],
   },
   {
     kind: "choice",
@@ -287,6 +319,7 @@ const PLAIN = [
   byId("fileIcon"),
   byId("selectionMode"),
   byId("size"),
+  byId("variant"),
   byId("tone"),
   byId("filter"),
   byId("ariaLabel"),
@@ -327,7 +360,9 @@ export const printedAttributes = (): string[] =>
     "pathLabel",
     "selectionMode",
     "size",
+    "variant",
     "tone",
+    "defaultSelectedIds",
     "filter",
     "ariaLabel",
     "emptyMessage",

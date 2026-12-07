@@ -164,6 +164,18 @@ src(`@source inline("hover:bg-{COLOR}-400");`);
 // carries the right class and paints nothing.
 src(`@source inline("hover:bg-{COLOR}-50");`);
 src(`@source inline("dark:hover:bg-{COLOR}-500/15");`);
+// The Tree/FileTree row hover follows the row's tone: the pale wash of the
+// `soft` variant and the `solid` variant's half-filled preview. Their dark
+// twins already ship — `-500/15` above, `-400/25` below the solid fills.
+src(`@source inline("hover:bg-{COLOR}-100/70");`);
+src(`@source inline("hover:bg-{COLOR}-500/25");`);
+// The `soft` chosen-row dark fill. The rest of the row ladder shares shapes
+// other sections already declare (`bg-{COLOR}-50/80` with InputGroup's box,
+// the solid `-700`/`-400` disc with checkboxes and chips); this one never
+// did — Tree built it inline outside every getter and dark mode picked its
+// rows on CSS emitted only by accident. The getTreeRowTokens walk now owns
+// it.
+src(`@source inline("dark:bg-{COLOR}-500/10");`);
 L("");
 
 // hover:text-{color}-{shade}

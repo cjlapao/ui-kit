@@ -10,10 +10,12 @@ import {
 import {
   boundaryOf,
   CAPTION_ATTR,
+  datasetNameOf,
   fileSystemOf,
   fileIconsSampleOnOf,
   gitTagsOnOf,
   quickLinksOnOf,
+  seedSelectedIds,
   ROOT_ATTR,
   STAGE_CLASS,
 } from "./fileTreeFixture";
@@ -35,12 +37,20 @@ const Browser = ({ state, data }: PlaygroundPreviewProps) => {
   // listens for the component's report to know when to re-read the DOM.
   const [current, setCurrent] = useState<string | null>(null);
 
+  // The seed is a one-shot read by Tree, so it is handed exactly like topId —
+  // an explicit prop, printed by the field's own emit and keyed for remount.
+  const seedIds = seedSelectedIds(
+    datasetNameOf(state),
+    String(state.startSelected ?? "none"),
+  );
+
   const props: FileTreeProps = {
     items: fileSystemOf(state),
     ...plainProps(state),
     ...(boundaryOf(state) === "none"
       ? {}
       : { topId: boundaryOf(state) as string }),
+    ...(seedIds.length ? { defaultSelectedIds: seedIds } : {}),
     ...(quickLinksOnOf(state) && data.quickLinks
       ? { quickLinks: data.quickLinks as FileTreeQuickLink[] }
       : {}),
@@ -126,6 +136,9 @@ const Stage = (props: PlaygroundPreviewProps) => (
       props.state.quickLinks,
       props.state.fileIcons,
       props.state.gitTags,
+      // A new seed is a new browser: defaultSelectedIds is read once, the
+      // same one-shot life the reader would get in their own page.
+      String(props.state.startSelected ?? "none"),
     ].join(":")}
     {...props}
   />
@@ -170,6 +183,29 @@ const hintFor = (state: PlaygroundState): ReactNode => {
         the tree is browsable, it just never leaves. And the page is not pinned:{" "}
         <code>onActivate</code> would still report, and a page moving{" "}
         <code>currentId</code> would still move the browser.
+      </p>
+    );
+  }
+  if (String(state.startSelected ?? "none") !== "none") {
+    return (
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        The page handed these rows already chosen — the fill is the data&apos;s,
+        not a click&apos;s. On the full tree they live under <b>Documents</b>:
+        double-click it and they wear the tint without being touched; switch the
+        tint or the wear and they answer live. A one-shot seed, like{" "}
+        <code>defaultSelectedIds</code> in your own page — change the pick and
+        the browser is reborn.
+      </p>
+    );
+  }
+  if (String(state.variant ?? "soft") === "solid") {
+    return (
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        A chosen row now wears the tint the way the kit&apos;s own glyph does:
+        the fill is the tone, the text its inversion. An unchosen row never
+        commits — hover only previews the fill at a quarter tone. Under
+        checkboxes the box inverts on the filled row, a white disc carrying the
+        tone as ink, so it never vanishes into its own bar.
       </p>
     );
   }

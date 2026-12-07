@@ -10,7 +10,7 @@ import { warnIfMissingName } from "../../../common/a11y/warn";
 import classNames from "classnames";
 
 import { useIconRenderer } from "../contexts/IconContext";
-import type { TrueColor } from "../theme/Theme";
+import { getTreeRowTokens, type TrueColor, type TreeRowVariant } from "../theme/Theme";
 
 export const TREE_SELECTION_MODES = [
   "none",
@@ -22,6 +22,9 @@ export type TreeSelectionMode = (typeof TREE_SELECTION_MODES)[number];
 
 export const TREE_SIZES = ["sm", "md"] as const;
 export type TreeSize = (typeof TREE_SIZES)[number];
+// The row-fill variant rides the shared theme table; the components only
+// speak its name.
+export type { TreeRowVariant };
 
 export const TREE_TAG_TONES = [
   "green",
@@ -93,6 +96,14 @@ export interface TreeProps
   tone?: TrueColor;
   /** @default "md" */
   size?: TreeSize;
+  /**
+   * How a chosen row wears its tone: `soft` is the pale wash, `solid` a
+   * full tone fill carrying the kit's glyph-fill ink. Unchosen rows answer
+   * hover with the same tone — a paler wash under `soft`, a half-filled
+   * preview under `solid`.
+   * @default "soft"
+   */
+  variant?: TreeRowVariant;
   /**
    * Fires when a row is activated: on its double-click, and on Enter over the
    * focused row. Reporting only — the tree decides nothing about what
@@ -225,6 +236,7 @@ export const Tree: React.FC<TreeProps> = ({
   filter,
   tone = "blue",
   size = "md",
+  variant = "soft",
   emptyMessage,
   ariaLabel,
   className,
@@ -525,6 +537,10 @@ export const Tree: React.FC<TreeProps> = ({
   const checkboxResting =
     "border-neutral-300 bg-white dark:border-neutral-600 dark:bg-neutral-900";
   const checkboxGlyph = "text-white dark:text-neutral-950";
+  // The row's whole tone surface — chosen fill and hued hover — from the
+  // shared ladder; `soft` is exactly what this component shipped before the
+  // variant existed, so the default path paints identically.
+  const rowTokens = getTreeRowTokens(tone, variant);
 
   const renderNode = (
     node: TreeItem,
@@ -561,6 +577,17 @@ export const Tree: React.FC<TreeProps> = ({
         : selectedSet.has(node.id);
     const selectedByMode = selectionMode !== "none" && isSelected;
     const rowId = `${uid}-row-${node.id}`;
+    // On a solid-filled row the active checkbox would wear the row's own
+    // fill and vanish into the bar. Flip it there — a white disc (near-black
+    // in dark) carrying the tone as ink, the way native controls invert on a
+    // selected row. Unchosen rows never invert: their box keeps the tone.
+    const solidInvert = variant === "solid" && selectedByMode;
+    const rowCheckboxActive = solidInvert
+      ? "border-white/70 bg-white dark:border-neutral-500 dark:bg-neutral-950"
+      : checkboxActive;
+    const rowCheckboxGlyph = solidInvert
+      ? `text-${tone}-700 dark:text-${tone}-400`
+      : checkboxGlyph;
 
     return (
       <div key={node.id} role="presentation">
@@ -599,8 +626,8 @@ export const Tree: React.FC<TreeProps> = ({
             "my-0.5 flex w-full min-w-0 cursor-default select-none items-center rounded-md transition-colors focus:outline-none",
             sizeTokens.row,
             selectedByMode
-              ? `bg-${tone}-50/80 text-${tone}-800 dark:bg-${tone}-500/10 dark:text-${tone}-300`
-              : "hover:bg-neutral-100/70 dark:hover:bg-neutral-800/50",
+              ? rowTokens.selected
+              : rowTokens.hover,
             "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500",
             isDisabled && "cursor-not-allowed opacity-50",
           )}
@@ -687,7 +714,7 @@ export const Tree: React.FC<TreeProps> = ({
                 "grid shrink-0 place-items-center border transition-colors",
                 sizeTokens.checkbox,
                 checkboxState === "true" || checkboxState === "mixed"
-                  ? checkboxActive
+                  ? rowCheckboxActive
                   : checkboxResting,
               )}
             >
@@ -699,7 +726,10 @@ export const Tree: React.FC<TreeProps> = ({
                   strokeWidth={2.5}
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  className={classNames(sizeTokens.glyph, checkboxGlyph)}
+                  className={classNames(
+                    sizeTokens.glyph,
+                    rowCheckboxGlyph,
+                  )}
                 >
                   {checkboxState === "mixed" ? (
                     <path d="M4 8h8" />

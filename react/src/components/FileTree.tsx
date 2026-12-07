@@ -14,7 +14,13 @@ import { useIconRenderer } from "../contexts/IconContext";
 import type { IconComponent } from "../icons/customRegistry";
 import type { IconSize } from "../types/Icon";
 import type { TrueColor } from "../theme/Theme";
-import { Tree, type TreeItem, type TreeSelectionMode, type TreeSize } from "./Tree";
+import {
+  Tree,
+  type TreeItem,
+  type TreeRowVariant,
+  type TreeSelectionMode,
+  type TreeSize,
+} from "./Tree";
 import { default as CustomIcon } from "./CustomIcon";
 
 export interface FileTreeQuickLink {
@@ -113,6 +119,13 @@ export interface FileTreeProps {
   tone?: TrueColor;
   /** @default "md" */
   size?: TreeSize;
+  /**
+   * How a chosen row wears its tone, forwarded to the inner `Tree`: `soft`
+   * is the pale wash, `solid` a full tone fill. Unchosen rows answer hover
+   * with the same tone either way.
+   * @default "soft"
+   */
+  variant?: TreeRowVariant;
   /** Shown in place of the rows when the current folder has nothing to show. */
   emptyMessage?: ReactNode;
   /** Accessible name of the tree region — `Tree` warns when it is missing. */
@@ -279,6 +292,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
   filter,
   tone = "blue",
   size = "md",
+  variant,
   emptyMessage,
   ariaLabel,
   className,
@@ -695,6 +709,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
           filter={filter}
           tone={tone}
           size={size}
+          variant={variant}
           emptyMessage={emptyMessage}
           ariaLabel={ariaLabel}
           rowClickToggles

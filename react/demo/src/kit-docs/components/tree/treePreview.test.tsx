@@ -464,11 +464,29 @@ describe("choosing rows", () => {
     everywhere(view);
     choose(view, "selectionMode", "single");
     const before = classOf(rowFor(view, "Home.mdx"));
-    expect(before).toContain("hover:bg-neutral-100/70");
+    // An unchosen row already warms to the tone it will be chosen in.
+    expect(before).toContain("hover:bg-blue-100/70");
+    expect(before).toContain("dark:hover:bg-blue-500/15");
     clickRow(view, "Home.mdx");
     const after = classOf(rowFor(view, "Home.mdx"));
     expect(after).toContain("bg-blue-50/80");
-    expect(after).not.toContain("hover:bg-neutral-100/70");
+    expect(after).not.toContain("hover:bg-blue-100/70");
+  });
+
+  it("fills the chosen row solid when the reader moves the wear", () => {
+    const view = open();
+    everywhere(view);
+    choose(view, "selectionMode", "single");
+    choose(view, "variant", "solid");
+    clickRow(view, "Home.mdx");
+    const chosenRow = classOf(rowFor(view, "Home.mdx"));
+    // The glyph-fill recipe: the tone as the bar, the inversion as the ink.
+    expect(chosenRow).toContain("bg-blue-700");
+    expect(chosenRow).toContain("text-white");
+    expect(chosenRow).toContain("dark:bg-blue-400");
+    expect(chosenRow).toContain("dark:text-blue-950");
+    // An unchosen row only previews the fill under the pointer.
+    expect(classOf(rowFor(view, "Pricing.mdx"))).toContain("hover:bg-blue-500/25");
   });
 
   it("chooses the files the page seeded, and starts the tab stop on one of them", () => {

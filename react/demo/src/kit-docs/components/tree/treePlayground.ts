@@ -136,6 +136,15 @@ export const TREE_FIELDS: PlaygroundField[] = [
   },
   {
     kind: "choice",
+    id: "variant",
+    label: "How a chosen row wears its tint",
+    group: "rows",
+    prop: "variant",
+    default: "soft",
+    options: [option("soft", "Pale wash"), option("solid", "Solid fill")],
+  },
+  {
+    kind: "choice",
     id: "tone",
     label: "Tint of a chosen row",
     group: "rows",
@@ -223,6 +232,7 @@ export const fieldIdsOf = (group: string): string[] =>
 const PLAIN = [
   byId("selectionMode"),
   byId("size"),
+  byId("variant"),
   byId("tone"),
   byId("className"),
   byId("filter"),
@@ -255,6 +265,7 @@ export const printedAttributes = (): string[] =>
     "items",
     "selectionMode",
     "size",
+    "variant",
     "tone",
     "className",
     "filter",

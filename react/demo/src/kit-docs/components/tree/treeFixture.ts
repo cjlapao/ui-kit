@@ -521,6 +521,13 @@ export const TREE_PROPS: PropRow[] = [
       "&quot;md&quot; rows are 36 px tall on a 14 px type with 20 px of indent per level; &quot;sm&quot; rows are 32 px on 12 px type with 16 px. The indent is inline padding on the row, so a level is a number of pixels, not a class.",
   },
   {
+    name: "variant",
+    type: "TreeRowVariant",
+    default: "&quot;soft&quot;",
+    description:
+      "How a chosen row wears the tone — and what an unchosen row does under the pointer. &quot;soft&quot; paints the row a pale wash of the tone carrying the tone&rsquo;s deep ink; &quot;solid&quot; fills it at the tone&rsquo;s glyph step with the kit&rsquo;s inverted ink, the way a filled glyph wears its color. Unchosen rows answer hover with the same tone either way: a paler wash under &quot;soft&quot;, a half-tone preview under &quot;solid&quot;. Under &quot;solid&quot; a ticked box flips to a white disc carrying the tone as ink, so it never vanishes into its own bar. The neutral tone keeps its own grey ladder in either wear.",
+  },
+  {
     name: "emptyMessage",
     type: "ReactNode",
     description:

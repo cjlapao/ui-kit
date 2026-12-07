@@ -115,7 +115,7 @@ describe("the Code view opens honest", () => {
 
   it("opens every other control at the component's own default and prints nothing for it", () => {
     const tag = tagOf();
-    for (const prop of ["topId", "quickLinks", "fileIcons", "fileIcon", "headerAriaLabel", "upLabel", "pathLabel", "selectionMode", "size", "tone", "filter", "emptyMessage"]) {
+    for (const prop of ["topId", "quickLinks", "fileIcons", "fileIcon", "headerAriaLabel", "upLabel", "pathLabel", "selectionMode", "size", "variant", "tone", "filter", "emptyMessage", "defaultSelectedIds"]) {
       expect(tag, prop).not.toContain(prop);
     }
   });
@@ -170,6 +170,30 @@ describe("each control prints its prop and only its prop", () => {
     expect(code).toContain('tone: "green"');
     // The pills are data, not a prop: no gitTags attribute is ever printed.
     expect(attributesOf({ gitTags: true })).not.toContain("gitTags");
+  });
+
+  it("the wear prints only when the reader moves it off the pale wash", () => {
+    expect(tagOf()).not.toContain("variant");
+    expect(tagOf({ variant: "solid" })).toContain(`variant="solid"`);
+  });
+
+  it("the seed prints defaultSelectedIds only once choosing is on and a pick exists", () => {
+    // Choosing off, the control is not even on screen — and nothing prints.
+    expect(tagOf({ startSelected: "one" })).not.toContain("defaultSelectedIds");
+    // Choosing on with nothing picked keeps the attribute out.
+    expect(tagOf({ selectionMode: "single" })).not.toContain("defaultSelectedIds");
+    // One file: the first leaf in the tree.
+    expect(tagOf({ selectionMode: "single", startSelected: "one" })).toContain(
+      'defaultSelectedIds={["readme"]}',
+    );
+    // The whole folder: its files only — folder ids never get chosen.
+    expect(tagOf({ selectionMode: "multiple", startSelected: "branch" })).toContain(
+      'defaultSelectedIds={["readme", "notes"]}',
+    );
+    // An emptied file system has nothing to pick, so even a pick prints nothing.
+    expect(
+      tagOf({ dataset: "none", selectionMode: "single", startSelected: "one" }),
+    ).not.toContain("defaultSelectedIds");
   });
 
   it("the header names print once moved, and never at the component's own words", () => {

@@ -609,3 +609,29 @@ describe("FileTree — frame", () => {
     expect(body.className).toContain("min-h-0");
   });
 });
+
+describe("FileTree — row variant", () => {
+  it("forwards the variant to the rows it hands the Tree", () => {
+    render(
+      <FileTree
+        items={fs}
+        rootLabel="/"
+        topId="root"
+        ariaLabel="Files"
+        selectionMode="single"
+        defaultSelectedIds={["etc"]}
+        variant="solid"
+      />,
+    );
+    // The decoration pass rebuilds row objects but never touches class names:
+    // the solid fill reaches the row intact.
+    const chosen = row("etc")!;
+    expect(chosen.className).toContain("bg-blue-700");
+    expect(chosen.className).toContain("text-white");
+    expect(chosen.className).toContain("dark:bg-blue-400");
+    expect(chosen.className).toContain("dark:text-blue-950");
+    // An unchosen sibling gets the solid hover preview, not the grey default.
+    expect(row("home")!.className).toContain("hover:bg-blue-500/25");
+    expect(row("home")!.className).toContain("dark:hover:bg-blue-400/25");
+  });
+});

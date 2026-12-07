@@ -499,3 +499,99 @@ describe("Tree — trailing tags", () => {
     );
   });
 });
+
+/* ------------------------------------------------------------------------- *
+ * Row variant: the chosen row's fill and the unchosen row's hover come from
+ * the shared theme ladder — soft is the historic path and must not move a
+ * pixel, solid borrows the kit's glyph-fill recipe, and hover follows tone.
+ * ------------------------------------------------------------------------- */
+describe("Tree — row variant", () => {
+  const classesOf = (label: string) => rowLabel(label).className;
+
+  const selectedProps = {
+    selectionMode: "single" as const,
+    defaultExpandedIds: ["docs"],
+    defaultSelectedIds: ["report"],
+  };
+
+  it("keeps the wash and toned copy on the chosen row by default", () => {
+    render(<Tree items={items} ariaLabel="Files" {...selectedProps} />);
+    const cls = classesOf("Report.pdf");
+    expect(cls).toContain("bg-blue-50/80");
+    expect(cls).toContain("text-blue-800");
+    expect(cls).toContain("dark:bg-blue-500/10");
+    expect(cls).toContain("dark:text-blue-300");
+    // An unchosen row warms to the tone under the pointer, not to grey.
+    const idle = classesOf("Music");
+    expect(idle).toContain("hover:bg-blue-100/70");
+    expect(idle).toContain("dark:hover:bg-blue-500/15");
+  });
+
+  it("fills the chosen row with the glyph-fill recipe under solid", () => {
+    render(
+      <Tree items={items} ariaLabel="Files" variant="solid" {...selectedProps} />,
+    );
+    const cls = classesOf("Report.pdf");
+    expect(cls).toContain("bg-blue-700");
+    expect(cls).toContain("text-white");
+    expect(cls).toContain("dark:bg-blue-400");
+    expect(cls).toContain("dark:text-blue-950");
+    // Hover previews the fill instead of committing to it.
+    const idle = classesOf("Music");
+    expect(idle).toContain("hover:bg-blue-500/25");
+    expect(idle).toContain("dark:hover:bg-blue-400/25");
+  });
+
+  it("keeps a neutral panel grey on hover — the no-op path", () => {
+    render(
+      <Tree items={items} ariaLabel="Files" tone="neutral" {...selectedProps} />,
+    );
+    const idle = classesOf("Music");
+    expect(idle).toContain("hover:bg-neutral-100/70");
+    expect(idle).toContain("dark:hover:bg-neutral-800/50");
+    expect(classesOf("Report.pdf")).toContain("bg-neutral-50/80");
+  });
+
+  it("turns the checkbox white against a solid fill, the tone as ink", () => {
+    const checkboxIn = (label: string) =>
+      rowLabel(label).querySelector(
+        "span[class*='place-items-center']",
+      ) as HTMLElement;
+    render(
+      <Tree
+        items={items}
+        ariaLabel="Files"
+        selectionMode="checkbox"
+        variant="solid"
+        defaultExpandedIds={["docs"]}
+        defaultSelectedIds={["report"]}
+      />,
+    );
+    // Checked on a solid row: a white disc the tone prints on, not the row's
+    // own fill wearing itself.
+    const box = checkboxIn("Report.pdf");
+    expect(box.className).toContain("border-white/70");
+    expect(box.className).toContain("bg-white");
+    expect(box.querySelector("svg")?.getAttribute("class")).toContain(
+      "text-blue-700",
+    );
+    // Unchecked stays the resting outline — nothing to invert.
+    expect(checkboxIn("Music").className).toContain("border-neutral-300");
+  });
+
+  it("keeps the tone-filled box on a soft row", () => {
+    render(
+      <Tree
+        items={items}
+        ariaLabel="Files"
+        selectionMode="checkbox"
+        defaultExpandedIds={["docs"]}
+        defaultSelectedIds={["report"]}
+      />,
+    );
+    const box = rowLabel("Report.pdf").querySelector(
+      "span[class*='place-items-center']",
+    ) as HTMLElement;
+    expect(box.className).toContain("bg-blue-700");
+  });
+});

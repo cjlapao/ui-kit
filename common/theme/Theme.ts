@@ -2252,6 +2252,71 @@ export const getSelectedRowTokens = (color: TrueColor): SelectedRowTokens =>
   selectedRowTokens[color] ?? selectedRowTokens.blue;
 
 /**
+ * How a `Tree`/`FileTree` row wears its tone.
+ *
+ * `soft` is the kit's faded wash — the pairing `Tree` shipped from its first
+ * row; `solid` is the active-row look, a full tone fill carrying the
+ * glyph-fill ink (`{c}-700`/`{c}-400` disc, white ink light, `{c}-950` ink
+ * dark), the recipe that keeps copy legible on yellow and lime where the dot
+ * step (500/400) is not.
+ */
+export type TreeRowVariant = "soft" | "solid";
+
+export interface TreeRowTokens {
+  /** Classes for the chosen row — they replace the hover classes entirely. */
+  selected: string;
+  /** Classes for an unselected row at hover. */
+  hover: string;
+}
+
+/**
+ * The row ladder per tone and variant. Hover follows tone: an unselected row
+ * warms to the panel's colour before it is ever chosen — a pale `{c}-100/70`
+ * wash under `soft`, a half-filled `{c}-500/25` preview under `solid` that
+ * previews what a click will confirm.
+ *
+ * Template-literal classes, generated from `TRUE_COLORS` for the reason every
+ * table here is generated: shapes must be declared in
+ * `scripts/generate-safelist.mjs` (`bg-{COLOR}-50/80`, `bg-{COLOR}-700`,
+ * `text-white`, `dark:bg-{COLOR}-400`, `dark:text-{COLOR}-950`, the two
+ * `hover:bg-{COLOR}` families with their `dark:` twins) and
+ * `themeSafelist.test.ts` walks this table to keep the declaration honest.
+ */
+const treeRowTokens: Record<TreeRowVariant, Record<TrueColor, TreeRowTokens>> =
+  {
+    soft: Object.fromEntries(
+      TRUE_COLORS.map((color) => [
+        color,
+        {
+          selected: `bg-${color}-50/80 text-${color}-800 dark:bg-${color}-500/10 dark:text-${color}-300`,
+          hover: `hover:bg-${color}-100/70 dark:hover:bg-${color}-500/15`,
+        },
+      ]),
+    ) as Record<TrueColor, TreeRowTokens>,
+    solid: Object.fromEntries(
+      TRUE_COLORS.map((color) => [
+        color,
+        {
+          selected: `bg-${color}-700 text-white dark:bg-${color}-400 dark:text-${color}-950`,
+          hover: `hover:bg-${color}-500/25 dark:hover:bg-${color}-400/25`,
+        },
+      ]),
+    ) as Record<TrueColor, TreeRowTokens>,
+  };
+
+// A neutral panel must stay the browser-neutral panel: today's rows hover on
+// `neutral-100/70` and the generated hue step would tint what nobody tinted.
+treeRowTokens.soft.neutral = {
+  ...treeRowTokens.soft.neutral,
+  hover: "hover:bg-neutral-100/70 dark:hover:bg-neutral-800/50",
+};
+
+export const getTreeRowTokens = (
+  tone: TrueColor,
+  variant: TreeRowVariant,
+): TreeRowTokens => treeRowTokens[variant][tone] ?? treeRowTokens[variant].blue;
+
+/**
  * Resting copy for an idle `SideMenu` row, per surface context.
  *
  * A see-through surface composites over unknown content, so the light end of
