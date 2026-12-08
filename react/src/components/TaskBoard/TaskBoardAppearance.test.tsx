@@ -129,3 +129,50 @@ describe("TaskBoard board tone", () => {
     fireEvent(window, new PointerEvent("pointerup", { clientX: 60, clientY: 60 }));
   });
 });
+
+describe("TaskBoard cardTone — the default tone for untoned cards", () => {
+  const field = sampleTaskBoard.fieldOps();
+  const emerald = getTaskBoardCardToneTokens("emerald");
+  const violet = getTaskBoardBoardToneTokens("violet");
+  const violetOwn = getTaskBoardCardToneTokens("violet");
+  const laneHeader = (id: string) => document.querySelector(`[data-lane-column-header="${id}"]`) as HTMLElement;
+
+  it("paints untoned cards with exactly the rung of its own tone", () => {
+    const view = render(<TaskBoard cards={roadmap.cards} columns={roadmap.columns} cardTone="emerald" />);
+    expect(hasAll(cardShell("r3"), emerald.solid)).toBe(true);
+    expect(cardShell("r3").classList.contains("ring-1")).toBe(true);
+    const painted = cardShell("r3").className;
+    view.unmount();
+    // Class-for-class what a board of self-toned cards wears.
+    const own: TaskBoardCard[] = roadmap.cards.map((c) => ({ ...c, tone: "emerald" }));
+    render(<TaskBoard cards={own} columns={roadmap.columns} />);
+    expect(cardShell("r3").className).toBe(painted);
+  });
+
+  it("none keeps untoned cards plain on a toned board — and the chrome stays tinted", () => {
+    render(
+      <TaskBoard cards={field.cards} columns={field.columns} lanes={field.lanes} layout="lanes" tone="violet" cardTone="none" />,
+    );
+    expect(cardShell("f1").classList.contains("bg-white")).toBe(true);
+    expect(hasAll(cardShell("f1"), violet.cardSolid)).toBe(false);
+    // Cards opted out; the lanes never did — chrome still follows the board.
+    expect(hasAll(laneHeader("intake"), violet.chromeSolid)).toBe(true);
+  });
+
+  it("a card's own tone still beats cardTone", () => {
+    const mixed: TaskBoardCard[] = roadmap.cards.map((c) => (c.id === "r2" ? { ...c, tone: "rose" } : c));
+    render(<TaskBoard cards={mixed} columns={roadmap.columns} cardTone="emerald" />);
+    expect(hasAll(cardShell("r2"), getTaskBoardCardToneTokens("rose").solid)).toBe(true);
+    expect(hasAll(cardShell("r1"), emerald.solid)).toBe(true);
+  });
+
+  it("the drag clone wears the override too", () => {
+    render(<TaskBoard cards={roadmap.cards} columns={roadmap.columns} cardTone="violet" onCardsChange={() => {}} />);
+    fireEvent.pointerDown(cardEl("r3"), { clientX: 10, clientY: 10, button: 0 });
+    fireEvent(window, new PointerEvent("pointermove", { clientX: 60, clientY: 60 }));
+    const clone = document.querySelector("[data-taskboard-clone]")!;
+    expect(hasAll(clone, violetOwn.solid)).toBe(true);
+    expect(clone.classList.contains("shadow-2xl")).toBe(true);
+    fireEvent(window, new PointerEvent("pointerup", { clientX: 60, clientY: 60 }));
+  });
+});

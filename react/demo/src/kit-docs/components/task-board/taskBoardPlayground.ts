@@ -232,6 +232,7 @@ export function printedAttributes(): string[] {
     "color",
     "variant",
     "tone",
+    "cardTone",
     "corner",
     "columnCorner",
     "padding",
@@ -296,6 +297,9 @@ export function taskBoardAttributes(state: PlaygroundState): string[] {
   if (!plain) {
     const tone = text(state, "tone", "none");
     if (tone !== "none") attributes.push(`tone=${lit(tone)}`);
+    // `inherited` is the prop being absent — the board decides, nothing prints.
+    const cardToneChoice = text(state, "cardTone", "inherited");
+    if (cardToneChoice !== "inherited") attributes.push(`cardTone=${lit(cardToneChoice)}`);
     const corner = text(state, "corner", "rounded-md");
     if (corner !== "rounded-md") attributes.push(`corner=${lit(corner)}`);
     const padding = text(state, "padding", "none");
@@ -646,6 +650,18 @@ export const TASKBOARD_FIELDS: PlaygroundField[] = [
     docDefault: "none",
     prop: null,
     options: TONES,
+    control: "select",
+    when: (state) => text(state, "variant", "elevated") !== "plain",
+  },
+  {
+    id: "cardTone",
+    label: "Default card tone",
+    group: "surface",
+    kind: "choice",
+    default: "inherited",
+    docDefault: "inherited",
+    prop: "cardTone",
+    options: [option("inherited"), ...TONES],
     control: "select",
     when: (state) => text(state, "variant", "elevated") !== "plain",
   },

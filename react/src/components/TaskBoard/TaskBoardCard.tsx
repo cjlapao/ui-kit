@@ -18,7 +18,6 @@
 import React from "react";
 import classNames from "classnames";
 import {
-  getTaskBoardCardToneTokens,
   getTaskBoardChipTokens,
   getTaskBoardSelectionTokens,
   getTaskBoardPeerTokens,
@@ -41,7 +40,7 @@ import {
 import { Calendar } from "../../icons/components/Calendar";
 import { CheckCircle } from "../../icons/components/CheckCircle";
 import { Details } from "../../icons/components/Details";
-import { useTaskBoard, type TaskBoardCardState } from "./context";
+import { resolveTaskBoardCardTone, useTaskBoard, type TaskBoardCardState } from "./context";
 import type { TaskBoardCardAction } from "./context";
 
 export interface TaskBoardCardProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -312,15 +311,11 @@ export const TaskBoardCardBody: React.FC<{ card: Card }> = ({ card }) => {
 export const TaskBoardCard = React.forwardRef<HTMLDivElement, TaskBoardCardProps>(
   ({ card, column, lane, index, state, className, onClick, onContextMenu, onKeyDown, ...rest }, ref) => {
     const ctx = useTaskBoard();
-    const { renderCard, onCardOpen, onCardContextMenu, cardActions, cardSurface, boardTint, size, color } = ctx;
+    const { renderCard, onCardOpen, onCardContextMenu, cardActions, cardSurface, boardTint, cardTone, size, color } = ctx;
     const selection = getTaskBoardSelectionTokens(color);
-    const tone = card.tone
-      ? getTaskBoardCardToneTokens(card.tone)
-      : boardTint
-        ? // No tone of its own, on a toned board: the board's hue, one step
-          // lighter than the board's fill. Same shape, same composition.
-          { solid: boardTint.cardSolid, glass: boardTint.cardGlass }
-        : null;
+    // Own tone, the board's default tone for untoned cards, or the inherited
+    // board hue one step lighter — one chain, shared with the clones.
+    const tone = resolveTaskBoardCardTone(card.tone, cardTone, boardTint);
     const heldTone = state.held ? (state.held.color ?? peerColor(state.held.id)) : null;
     const held = heldTone ? getTaskBoardPeerTokens(heldTone) : null;
     const actions = cardActions?.(card);

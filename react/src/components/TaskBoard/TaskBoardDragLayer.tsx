@@ -9,12 +9,11 @@ import React from "react";
 import { createPortal } from "react-dom";
 import classNames from "classnames";
 import {
-  getTaskBoardCardToneTokens,
   getTaskBoardSelectionTokens,
   type TaskBoardCard as Card,
 } from "../../../../common/taskboard";
 import { TaskBoardCardBody } from "./TaskBoardCard";
-import { useTaskBoard } from "./context";
+import { resolveTaskBoardCardTone, useTaskBoard } from "./context";
 import type { TaskBoardDragState } from "./useTaskBoardDrag";
 
 const OPAQUE_CARD = "bg-white shadow-2xl ring-1 ring-black/5 dark:bg-neutral-900 dark:ring-white/10";
@@ -23,19 +22,17 @@ const OPAQUE_CARD = "bg-white shadow-2xl ring-1 ring-black/5 dark:bg-neutral-900
 const cloneRung = (rung: string) => classNames("shadow-2xl ring-1", rung);
 
 export const TaskBoardDragLayer: React.FC<{ drag: TaskBoardDragState | null; card?: Card }> = ({ drag, card }) => {
-  const { renderCard, size, color, boardTint } = useTaskBoard();
+  const { renderCard, size, color, boardTint, cardTone } = useTaskBoard();
   if (!drag || drag.keyboard || !card || typeof document === "undefined") return null;
+  // Same chain as the card itself — the clone cannot disagree with it.
+  const tone = resolveTaskBoardCardTone(card.tone, cardTone, boardTint);
   return createPortal(
     <div
       data-taskboard-clone
       aria-hidden="true"
       className={classNames(
         "pointer-events-none fixed top-0 left-0 z-[1000] rotate-1 rounded-lg motion-reduce:rotate-0",
-        card.tone
-          ? classNames("shadow-2xl ring-1", getTaskBoardCardToneTokens(card.tone).solid)
-          : boardTint
-            ? cloneRung(boardTint.cardSolid)
-            : OPAQUE_CARD,
+        tone ? cloneRung(tone.solid) : OPAQUE_CARD,
         getTaskBoardSelectionTokens(color).clone,
         size.cardPad,
         !drag.valid && drag.to && "cursor-not-allowed opacity-80",

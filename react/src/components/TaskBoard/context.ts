@@ -5,16 +5,18 @@
 
 import type React from "react";
 import { createContext, useContext, type ReactNode } from "react";
-import type {
-  TaskBoardBoardToneTokens,
-  TaskBoardCard,
-  TaskBoardCardLayout,
-  TaskBoardColumn,
-  TaskBoardPriority,
-  TaskBoardUser,
-  TrueColor,
+import {
+  getTaskBoardCardToneTokens,
+  type TaskBoardBoardToneTokens,
+  type TaskBoardCardToneTokens,
+  type TaskBoardCard,
+  type TaskBoardCardLayout,
+  type TaskBoardColumn,
+  type TaskBoardPriority,
+  type TaskBoardUser,
+  type TrueColor,
 } from "../../../../common/taskboard";
-import type { ControlSize, SurfaceTextTokens } from "../../theme/Theme";
+import type { ControlSize, SurfaceTextTokens, SurfaceTone } from "../../theme/Theme";
 import type { TaskBoardText } from "./labels";
 
 export interface TaskBoardCardState {
@@ -139,6 +141,11 @@ export interface TaskBoardContextValue {
    *  one step deeper. Absent at `tone="none"`, where the neutral surfaces
    *  above are the whole paint. */
   boardTint?: TaskBoardBoardToneTokens;
+  /**
+   * The tone an untoned card wears — see `TaskBoardProps.cardTone`.
+   * `undefined` follows the board tint, `"none"` stays plain.
+   */
+  cardTone?: SurfaceTone;
   /** Live state of a card (drag / hold / selection / pending). */
   cardState: (card: TaskBoardCard) => TaskBoardCardState;
   /** Extra props for a card element — pointer and keyboard wiring. */
@@ -160,4 +167,24 @@ export function useTaskBoard(): TaskBoardContextValue {
   const ctx = useContext(TaskBoardContext);
   if (!ctx) throw new Error("TaskBoard parts must render inside <TaskBoard>");
   return ctx;
+}
+
+/**
+ * What a card shell wears: its own tone first, then the board's default tone
+ * for untoned cards (`cardTone`), then the inherited board tint one step
+ * lighter, then nothing — `null` means the caller keeps its own neutral
+ * surface. One chain, shared by the card, the drag clone and the column
+ * clone, so a clone can never disagree with the card it mirrors.
+ */
+export function resolveTaskBoardCardTone(
+  tone: TrueColor | undefined,
+  cardTone: SurfaceTone | undefined,
+  boardTint: TaskBoardBoardToneTokens | undefined,
+): TaskBoardCardToneTokens | null {
+  if (tone) return getTaskBoardCardToneTokens(tone);
+  if (cardTone === undefined) {
+    return boardTint ? { solid: boardTint.cardSolid, glass: boardTint.cardGlass } : null;
+  }
+  if (cardTone === "none") return null;
+  return getTaskBoardCardToneTokens(cardTone);
 }

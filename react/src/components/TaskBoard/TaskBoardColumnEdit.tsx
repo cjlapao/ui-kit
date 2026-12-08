@@ -7,7 +7,6 @@ import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import classNames from "classnames";
 import {
-  getTaskBoardCardToneTokens,
   getTaskBoardColumnTokens,
   getTaskBoardSelectionTokens,
   type TaskBoardCard as TaskBoardCardModel,
@@ -16,7 +15,7 @@ import {
 import { getSurfaceTriggerTokens } from "../../theme/Theme";
 import { Add } from "../../icons/components/Add";
 import { Drag } from "../../icons/components/Drag";
-import { useTaskBoard } from "./context";
+import { resolveTaskBoardCardTone, useTaskBoard } from "./context";
 import { TaskBoardCardBody } from "./TaskBoardCard";
 import type { TaskBoardColumnDragState } from "./useTaskBoardColumnDrag";
 
@@ -127,7 +126,7 @@ export const TaskBoardColumnClone: React.FC<{
   cards: TaskBoardCardModel[];
   count: number;
 }> = ({ drag, column, cards, count }) => {
-  const { color, surface, size, cardSurface, boardTint, columnCornerClass, renderCard } = useTaskBoard();
+  const { color, surface, size, cardSurface, boardTint, cardTone, columnCornerClass, renderCard } = useTaskBoard();
   if (!drag || drag.keyboard || !column || typeof document === "undefined") return null;
   const tone = column.color ?? color;
   return createPortal(
@@ -153,17 +152,16 @@ export const TaskBoardColumnClone: React.FC<{
       </div>
       {!column.collapsed && (
         <div className={classNames("flex min-h-0 flex-col px-2 pb-2", size.gap)}>
-          {cards.map((card) => (
+          {cards.map((card) => {
+            // The same paint chain the real card runs — the clone mirrors it.
+            const tone = resolveTaskBoardCardTone(card.tone, cardTone, boardTint);
+            return (
             <div
               key={card.id}
               className={classNames(
                 "rounded-lg",
                 size.cardPad,
-                card.tone
-                  ? classNames("shadow-sm ring-1", getTaskBoardCardToneTokens(card.tone).solid)
-                  : boardTint
-                    ? classNames("shadow-sm ring-1", boardTint.cardSolid)
-                    : cardSurface,
+                tone ? classNames("shadow-sm ring-1", tone.solid) : cardSurface,
               )}
             >
               {renderCard ? (
@@ -172,7 +170,8 @@ export const TaskBoardColumnClone: React.FC<{
                 <TaskBoardCardBody card={card} />
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>,

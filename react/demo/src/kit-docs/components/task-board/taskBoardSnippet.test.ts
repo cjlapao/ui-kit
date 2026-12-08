@@ -438,6 +438,10 @@ describe("the attributes the tag carries", () => {
     expect(snippet({ actionsAlign: "end" })).toContain('cardActionsAlign="end"');
     expect(snippet()).not.toContain("cardActionsAlign");
     expect(snippet({ cardActions: false, actionsAlign: "end" })).not.toContain("cardActionsAlign");
+    // The default card tone prints only when it stops inheriting.
+    expect(snippet({ cardTone: "emerald" })).toContain('cardTone="emerald"');
+    expect(snippet({ cardTone: "none" })).toContain('cardTone="none"');
+    expect(snippet()).not.toContain("cardTone");
     expect(attributesOf({ beforeMove: true })).toContain("onBeforeMove");
     expect(attributesOf({ noAdd: true })).toContain("canAddCard");
     expect(attributesOf()).not.toContain("canAddCard");

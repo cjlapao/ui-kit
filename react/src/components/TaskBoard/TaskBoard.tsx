@@ -198,6 +198,14 @@ export interface TaskBoardProps {
   /** @default "elevated" */
   variant?: TaskBoardVariant;
   tone?: SurfaceTone;
+  /**
+   * The tone untoned cards wear — the default for every card that does not
+   * set its own `tone`. A colour dresses them in exactly the rung they would
+   * wear if that tone were their own; `"none"` keeps them plain even on a
+   * toned board; omitted lets them follow the board's `tone`, one step
+   * lighter. The lanes' chrome keeps following `tone` either way.
+   */
+  cardTone?: SurfaceTone;
   /** The board container's radius. @default "rounded-md" */
   corner?: TaskBoardCorner;
   /** Radius of the column wells — the same container scale as `corner`. @default "rounded-md" */
@@ -275,6 +283,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
     emptyState,
     color = "blue",
     tone,
+    cardTone,
     size = "md",
     columnWidth = "auto",
     labels,
@@ -416,6 +425,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
       // the light rung, lane chrome the deep one. tone="none" → undefined,
       // which leaves every neutral surface class above exactly as it is.
       boardTint: tone && tone !== "none" ? getTaskBoardBoardToneTokens(tone) : undefined,
+      cardTone,
       cardState: (card) => ({
         held: heldPeer(card.id),
         notice: notice?.cardId === card.id ? notice.text : undefined,
@@ -431,7 +441,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
           ? { bucket: bucketKey(drag.to.column, drag.to.lane), index: drag.to.index, valid: false }
           : null,
     }),
-    [text, surface, tone, color, sizeTokens, resolvedColumnWidth, size, cardLayout, subtaskMaxVisible, priorities, locale, isEditable, renderCard, onCardOpen, cardActions, cardActionsAlign, onCardContextMenu, onAddCard, wellSurface, columnCornerClass, columnEditing, columnDrag.gripProps, columnDrag.drag, editColumn, columns, maxItems, selected, drag, pending, cardHandlers, keyboardProps, keyboard.tabStop, heldPeer, notice],
+    [text, surface, tone, cardTone, color, sizeTokens, resolvedColumnWidth, size, cardLayout, subtaskMaxVisible, priorities, locale, isEditable, renderCard, onCardOpen, cardActions, cardActionsAlign, onCardContextMenu, onAddCard, wellSurface, columnCornerClass, columnEditing, columnDrag.gripProps, columnDrag.drag, editColumn, columns, maxItems, selected, drag, pending, cardHandlers, keyboardProps, keyboard.tabStop, heldPeer, notice],
   );
 
   // Buckets and counts follow the live preview, so WIP readouts move with the card.

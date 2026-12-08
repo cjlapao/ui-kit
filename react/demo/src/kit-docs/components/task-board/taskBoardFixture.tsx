@@ -450,6 +450,12 @@ export const TASKBOARD_PROPS: PropDoc[] = [
       "`none` plus every `TrueColor`. Panel chrome only; ignored by `variant=\"plain\"`.",
   },
   {
+    name: "cardTone",
+    type: "SurfaceTone",
+    description:
+      "The tone untoned cards wear. A colour paints them with the exact rung a card carries as its own `tone`; `none` keeps them plain even on a toned board; omit it and they follow the board's `tone`, one step lighter. The lanes' chrome follows `tone` either way.",
+  },
+  {
     name: "corner / padding / glassOpacity / vibrancy / specularMode / raisedSurface",
     type: "Panel chrome",
     default: 'corner "rounded-md" · padding "none" · raisedSurface false',

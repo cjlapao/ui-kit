@@ -129,7 +129,7 @@ export default function TaskBoardPage() {
         </ExampleCard>
         <ExampleCard
           title="Card tones and corners"
-          description="`tone` on a card tints its surface, so every card can carry its own colour — status, type, owner. It survives glass (a translucent tint) and the drag clone. The board's own `tone` is the parent: cards with no tone of their own lift one step lighter than the board's fill in the same hue, and the lanes' fixed column and sticky headers step a shade deeper; with no board tone, every untoned surface stays the plain neutral it has always been. `columnCorner` rounds the column wells on the same container scale as the board's `corner`; both default to md."
+          description="`tone` on a card tints its surface, so every card can carry its own colour — status, type, owner. It survives glass (a translucent tint) and the drag clone. The board's own `tone` is the parent: cards with no tone of their own lift one step lighter than the board's fill in the same hue, and the lanes' fixed column and sticky headers step a shade deeper; with no board tone, every untoned surface stays the plain neutral it has always been. `cardTone` overrides what that parent gives — set it to a colour and untoned cards wear it as their own default tone, set it to `none` and they stay plain even on a toned board. `columnCorner` rounds the column wells on the same container scale as the board's `corner`; both default to md."
           code={cardTonesCode}
           filename="CardTones.tsx"
         >

@@ -237,6 +237,10 @@ function Stage({ state }: PlaygroundPreviewProps) {
     color: text(state, "color", "blue"),
     variant: text(state, "variant", "elevated"),
     tone: text(state, "tone", "none"),
+    cardTone:
+      text(state, "cardTone", "inherited") === "inherited"
+        ? undefined
+        : (text(state, "cardTone", "inherited") as TaskBoardProps["cardTone"]),
     corner: text(state, "corner", "rounded-md"),
     columnCorner: text(state, "columnCorner", "rounded-md"),
     padding: text(state, "padding", "none"),

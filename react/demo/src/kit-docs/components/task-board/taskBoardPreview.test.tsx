@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { getTaskBoardBoardToneTokens } from "../../../../../../common/taskboard";
+import { getTaskBoardBoardToneTokens, getTaskBoardCardToneTokens } from "../../../../../../common/taskboard";
 import { hasCitation } from "../../../../scripts/label-citations.mjs";
 import TaskBoardPlayground from "./TaskBoardPlayground";
 import {
@@ -754,6 +754,7 @@ describe("the card actions row", () => {
 
 describe("the board tone the cards inherit", () => {
   const violet = getTaskBoardBoardToneTokens("violet");
+  const emerald = getTaskBoardCardToneTokens("emerald");
   const shellOf = (view: ReturnType<typeof render>, id: string): HTMLElement => {
     const node = cardOf(view, id).closest(SELECTORS.cardShell);
     if (!node) throw new Error(`no shell for ${id}`);
@@ -791,6 +792,21 @@ describe("the board tone the cards inherit", () => {
     // The card above the chrome takes the light step, never the deep one.
     expect(hasAll(shellOf(view, "f1"), violet.cardSolid)).toBe(true);
     expect(classOf(shellOf(view, "f1"))).not.toContain("bg-violet-200/70");
+  });
+
+  it("overrides the inherited rung with a default card tone", async () => {
+    const view = open();
+    await settle();
+    await chooseTo(view, "tone", "violet");
+    expect(hasAll(shellOf(view, "r1"), violet.cardSolid)).toBe(true);
+    // The override paints the own-tone rung, not the inherited light step.
+    await chooseTo(view, "cardTone", "emerald");
+    expect(hasAll(shellOf(view, "r1"), emerald.solid)).toBe(true);
+    expect(classOf(shellOf(view, "r1"))).not.toContain("bg-violet-50");
+    // And `none` opts the cards out while the board stays toned.
+    await chooseTo(view, "cardTone", "none");
+    expect(classOf(shellOf(view, "r1"))).toContain("bg-white");
+    expect(classOf(shellOf(view, "r1"))).not.toContain("bg-violet-50");
   });
 });
 
