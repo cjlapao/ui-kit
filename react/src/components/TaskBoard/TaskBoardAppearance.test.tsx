@@ -1,12 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
 import { getSurfaceCornerClass, SURFACE_CORNERS } from "../../theme/Theme";
-import { getTaskBoardCardToneTokens } from "../../../../common/taskboard";
+import { getTaskBoardBoardToneTokens, getTaskBoardCardToneTokens } from "../../../../common/taskboard";
 import { TaskBoard, sampleTaskBoard, type TaskBoardCard } from "./index";
 
 const roadmap = sampleTaskBoard.roadmap();
 const column = (id: string) => document.querySelector(`[data-column-id="${id}"]`) as HTMLElement;
 const cardEl = (id: string) => document.querySelector(`[data-card-id="${id}"]`) as HTMLElement;
+// The card's surface lives on the shell: the [data-card-id] element is the
+// role="button" body, and the actions row hangs beside it, inside the shell.
+const cardShell = (id: string) => cardEl(id).closest("[data-card-shell]") as HTMLElement;
 const hasAll = (el: Element, classes: string) => classes.split(" ").every((c) => el.classList.contains(c));
 
 describe("TaskBoard corners", () => {
@@ -41,20 +44,20 @@ describe("TaskBoard card tone", () => {
   it("a card's tone tints its surface, each card its own colour", () => {
     render(<TaskBoard cards={toned} columns={roadmap.columns} />);
     expect(cardEl("r1").getAttribute("data-tone")).toBe("rose");
-    expect(hasAll(cardEl("r1"), getTaskBoardCardToneTokens("rose").solid)).toBe(true);
-    expect(hasAll(cardEl("r2"), getTaskBoardCardToneTokens("emerald").solid)).toBe(true);
+    expect(hasAll(cardShell("r1"), getTaskBoardCardToneTokens("rose").solid)).toBe(true);
+    expect(hasAll(cardShell("r2"), getTaskBoardCardToneTokens("emerald").solid)).toBe(true);
   });
 
   it("an untoned card keeps the neutral surface", () => {
     render(<TaskBoard cards={toned} columns={roadmap.columns} />);
     expect(cardEl("r3").hasAttribute("data-tone")).toBe(false);
-    expect(cardEl("r3").classList.contains("bg-white")).toBe(true);
+    expect(cardShell("r3").classList.contains("bg-white")).toBe(true);
   });
 
   it("on a translucent board a toned card uses the glass tint", () => {
     render(<TaskBoard cards={toned} columns={roadmap.columns} variant="glass" />);
-    expect(hasAll(cardEl("r1"), getTaskBoardCardToneTokens("rose").glass)).toBe(true);
-    expect(cardEl("r1").classList.contains("bg-white")).toBe(false);
+    expect(hasAll(cardShell("r1"), getTaskBoardCardToneTokens("rose").glass)).toBe(true);
+    expect(cardShell("r1").classList.contains("bg-white")).toBe(false);
   });
 
   it("the drag clone keeps the card's tone", () => {
@@ -63,6 +66,66 @@ describe("TaskBoard card tone", () => {
     fireEvent(window, new PointerEvent("pointermove", { clientX: 60, clientY: 60 }));
     const clone = document.querySelector("[data-taskboard-clone]")!;
     expect(hasAll(clone, getTaskBoardCardToneTokens("rose").solid)).toBe(true);
+    fireEvent(window, new PointerEvent("pointerup", { clientX: 60, clientY: 60 }));
+  });
+});
+
+describe("TaskBoard board tone", () => {
+  const field = sampleTaskBoard.fieldOps();
+  const blue = getTaskBoardBoardToneTokens("blue");
+  const violet = getTaskBoardBoardToneTokens("violet");
+  const laneHeader = (id: string) => document.querySelector(`[data-lane-column-header="${id}"]`) as HTMLElement;
+  const laneLabelCell = () => {
+    const stickies = Array.from(document.querySelectorAll("[data-lane-grid] .sticky.left-0"));
+    return stickies.find((el) => !el.classList.contains("top-0")) as HTMLElement;
+  };
+
+  it("an untoned card follows the board's tone, one step lighter", () => {
+    render(<TaskBoard cards={roadmap.cards} columns={roadmap.columns} tone="blue" />);
+    expect(hasAll(cardShell("r3"), blue.cardSolid)).toBe(true);
+    expect(cardShell("r3").classList.contains("bg-white")).toBe(false);
+    // The rung brings its own ring; the shell keeps the card's composition.
+    expect(cardShell("r3").classList.contains("ring-1")).toBe(true);
+  });
+
+  it("a card's own tone still beats the board's", () => {
+    const mixed: TaskBoardCard[] = roadmap.cards.map((c) => (c.id === "r2" ? { ...c, tone: "emerald" } : c));
+    render(<TaskBoard cards={mixed} columns={roadmap.columns} tone="blue" />);
+    expect(hasAll(cardShell("r2"), getTaskBoardCardToneTokens("emerald").solid)).toBe(true);
+    expect(hasAll(cardShell("r1"), blue.cardSolid)).toBe(true);
+  });
+
+  it("lanes darken their fixed column and headers instead", () => {
+    render(<TaskBoard cards={field.cards} columns={field.columns} lanes={field.lanes} layout="lanes" tone="violet" />);
+    expect(hasAll(laneHeader("intake"), violet.chromeSolid)).toBe(true);
+    expect(hasAll(laneLabelCell(), violet.chromeSolid)).toBe(true);
+    expect(laneLabelCell().classList.contains(violet.cardSolid.split(" ")[0])).toBe(false);
+    expect(hasAll(cardShell("f1"), violet.cardSolid)).toBe(true);
+    expect(cardShell("f1").classList.contains("bg-violet-200/70")).toBe(false);
+  });
+
+  it("a translucent board takes the glass rungs, blur included", () => {
+    render(<TaskBoard cards={field.cards} columns={field.columns} lanes={field.lanes} layout="lanes" tone="violet" variant="glass" />);
+    expect(hasAll(cardShell("f1"), violet.cardGlass)).toBe(true);
+    expect(cardShell("f1").classList.contains("backdrop-blur-md")).toBe(true);
+    expect(hasAll(laneLabelCell(), violet.chromeGlass)).toBe(true);
+    expect(laneLabelCell().classList.contains("backdrop-blur-md")).toBe(true);
+  });
+
+  it("tone=none keeps every surface exactly the neutral it was", () => {
+    render(<TaskBoard cards={roadmap.cards} columns={roadmap.columns} />);
+    expect(cardShell("r3").classList.contains("bg-white")).toBe(true);
+    render(<TaskBoard cards={field.cards} columns={field.columns} lanes={field.lanes} layout="lanes" />);
+    expect(laneHeader("intake").classList.contains("bg-white")).toBe(true);
+  });
+
+  it("the drag clone of an untoned card lifts with the board", () => {
+    render(<TaskBoard cards={roadmap.cards} columns={roadmap.columns} tone="blue" onCardsChange={() => {}} />);
+    fireEvent.pointerDown(cardEl("r3"), { clientX: 10, clientY: 10, button: 0 });
+    fireEvent(window, new PointerEvent("pointermove", { clientX: 60, clientY: 60 }));
+    const clone = document.querySelector("[data-taskboard-clone]")!;
+    expect(hasAll(clone, blue.cardSolid)).toBe(true);
+    expect(clone.classList.contains("bg-white")).toBe(false);
     fireEvent(window, new PointerEvent("pointerup", { clientX: 60, clientY: 60 }));
   });
 });

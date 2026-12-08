@@ -46,6 +46,42 @@ export function getTaskBoardCardToneTokens(c: TrueColor): TaskBoardCardToneToken
   };
 }
 
+export interface TaskBoardBoardToneTokens {
+  /** An untoned card on a solid board of this hue, one step lighter than the
+   *  board's fill — the hue twin of the nested-panel depth step. Opaque in
+   *  both schemes, so the drag clone (portaled over anything) can use it. */
+  cardSolid: string;
+  /** The same step on a translucent (glass) board. */
+  cardGlass: string;
+  /** Lane chrome — the fixed lane column and the sticky headers — one step
+   *  deeper than the board's fill, opaque enough that cards scrolling beneath
+   *  don't bleed through. */
+  chromeSolid: string;
+  chromeGlass: string;
+}
+
+/**
+ * The board's own tone, handed to everything that has no tone of its own.
+ *
+ * An untoned card is not a neutral slab on a tinted board: it takes the
+ * board's hue one step lighter, so a violet board lifts its cards into
+ * violet too. Lanes' fixed column and header row take the same hue one step
+ * *deeper* — the chrome is ground, the cards are above it. `tone="none"`
+ * never calls this; its surfaces stay the plain neutral classes.
+ *
+ * Static classes, so Tailwind's scanner sees every rung.
+ */
+export function getTaskBoardBoardToneTokens(c: TrueColor): TaskBoardBoardToneTokens {
+  return {
+    // Rings deliberately reuse the rungs the own-tone card wears — the
+    // safelist already pays for them; only the fills step.
+    cardSolid: `bg-${c}-50 ring-${c}-200 dark:bg-${c}-900 dark:ring-${c}-500/30`,
+    cardGlass: `bg-${c}-100/50 ring-${c}-300/50 dark:bg-${c}-500/10 dark:ring-${c}-400/30`,
+    chromeSolid: `bg-${c}-200/70 dark:bg-${c}-950`,
+    chromeGlass: `bg-${c}-200/40 dark:bg-${c}-950/70`,
+  };
+}
+
 export interface TaskBoardPeerTokens {
   /** Ring on a card a peer is holding. */
   ring: string;

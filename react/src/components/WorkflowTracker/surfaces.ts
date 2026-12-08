@@ -78,3 +78,51 @@ export const getRowHighlight = (
   translucent
     ? `bg-${accent}-50/50 dark:bg-${accent}-500/15`
     : `bg-${accent}-50 dark:bg-white/5`;
+
+/** `"auto"` means the accent; any other TrueColor is taken at its word. */
+export const resolveRowHue = (
+  value: TrueColor | "auto",
+  accent: TrueColor,
+): TrueColor => (value === "auto" ? accent : value);
+
+/**
+ * The pointer rung for an expanded step row — background only, and asked for
+ * only on a row that can actually be clicked.
+ *
+ * A see-through card takes the alpha rung for the reason every surface in this
+ * file does: an opaque tint over a glass fill reads as a hole punched in the
+ * glass. The rung itself is Tree's `soft` hover, hue and all.
+ *
+ * `neutral` is the deliberate exception. A `bg-neutral-50` wash on a white card
+ * is invisible — the same lesson Tree recorded when its generated hue step
+ * tinted rows nobody had tinted — so a neutral panel gets the kit's
+ * long-standing neutral tile.
+ */
+export const getRowHover = (hue: TrueColor, translucent: boolean): string =>
+  hue === "neutral"
+    ? "hover:bg-neutral-100 dark:hover:bg-white/5"
+    : translucent
+      ? `hover:bg-${hue}-100/70 dark:hover:bg-${hue}-500/15`
+      : `hover:bg-${hue}-50 dark:hover:bg-${hue}-500/15`;
+
+/**
+ * Copy for the title of the active step.
+ *
+ * Selection is a state of the data, so it rides on the word that names the
+ * step — bold, and in the hue — while the row behind it stays free for the
+ * pointer. A panel-wide wash would put a second claim on the list the size of
+ * the list itself, and a `failed` step opened for inspection would arrive
+ * wearing its status twice over.
+ *
+ * The pair is Tree's `soft` selected copy, the kit's tested recipe for
+ * hue-bearing words at 14px: `{c}-800` on a white card, `{c}-300` on a dark
+ * one. Both stay legible over the hover rung, which is the only background an
+ * active row now ever wears.
+ *
+ * `neutral` is not a tint, so the title keeps its resting copy there and the
+ * bold weight carries the selection alone.
+ */
+export const getActiveTitleTint = (hue: TrueColor): string =>
+  hue === "neutral"
+    ? "text-neutral-900 dark:text-white"
+    : `text-${hue}-800 dark:text-${hue}-300`;

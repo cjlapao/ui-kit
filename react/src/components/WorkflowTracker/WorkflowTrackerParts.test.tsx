@@ -80,6 +80,28 @@ const longRunData: WorkflowData = {
   ],
 };
 
+/**
+ * A step's expanded row element — the `<button>` when the list selects, the
+ * plain `<div>` when it only describes. `items-start` is the row's own and the
+ * wash's host; collapsed rows centre instead.
+ */
+const rowOf = (container: HTMLElement, label: string): HTMLElement => {
+  const row = Array.from(container.querySelectorAll<HTMLElement>("li [class*='items-start']")).find(
+    (node) => (node.textContent ?? "").includes(label),
+  );
+  if (!row) throw new Error(`no expanded row for ${label}`);
+  return row;
+};
+
+/** The title element of a step's expanded row — what the active tint rides on. */
+const titleOf = (container: HTMLElement, label: string): HTMLElement => {
+  const title = Array.from(rowOf(container, label).querySelectorAll("span")).find(
+    (node) => (node.textContent ?? "").trim() === label,
+  );
+  if (!title) throw new Error(`no title for ${label}`);
+  return title;
+};
+
 describe("WorkflowTrackerRail — standalone", () => {
   it.each([false, true])("locks future and individually disabled stages when collapsed=%s", (collapsed) => {
     const onStepSelect = vi.fn();
@@ -202,6 +224,102 @@ describe("WorkflowTrackerRail — standalone", () => {
     expect(
       screen.getByRole("progressbar", { name: "Completion" }),
     ).toHaveAttribute("aria-valuenow", "100");
+  });
+
+  const allDone: WorkflowData = {
+    title: "Done",
+    steps: [
+      { id: "a", label: "Alpha", status: "done" },
+      { id: "b", label: "Beta", status: "done" },
+    ],
+  };
+
+  it("greens the collapsed % pill on a finished run, whatever the accent is", () => {
+    render(
+      <WorkflowTrackerRail collapsible collapsed data={allDone} accentColor="violet" />,
+    );
+
+    expect(screen.getByRole("progressbar", { name: "Progress" })).toHaveClass(
+      "bg-emerald-100",
+      "text-emerald-700",
+      "dark:bg-emerald-900",
+      "dark:text-emerald-200",
+    );
+  });
+
+  it("keeps the collapsed pill on the accent at 100% with autoProgressTone off", () => {
+    render(
+      <WorkflowTrackerRail
+        collapsible
+        collapsed
+        data={allDone}
+        accentColor="violet"
+        autoProgressTone={false}
+      />,
+    );
+
+    const pill = screen.getByRole("progressbar", { name: "Progress" });
+    expect(pill).toHaveClass("bg-violet-100");
+    expect(pill.className).not.toContain("emerald");
+  });
+
+  it("washes a standalone row and tints its active title in the accent", () => {
+    const { container } = render(
+      <WorkflowTrackerRail data={gateData} onStepSelect={vi.fn()} />,
+    );
+
+    expect(rowOf(container, "Publish").className).toContain("hover:bg-blue-50");
+    expect(titleOf(container, "Approval gate").className).toContain("text-blue-800");
+  });
+
+  it("paints the standalone rail's rows exactly as the composite does", () => {
+    const rail = render(
+      <WorkflowTrackerRail
+        data={gateData}
+        onStepSelect={vi.fn()}
+        stepHoverColor="teal"
+        stepActiveColor="violet"
+      />,
+    );
+    const composite = render(
+      <WorkflowTracker
+        data={gateData}
+        onStepSelect={vi.fn()}
+        stepHoverColor="teal"
+        stepActiveColor="violet"
+      />,
+    );
+
+    // Same part, same props: the two must not drift apart in a card the page
+    // assembles itself — neither the row's wash nor the title's tint.
+    expect(rowOf(rail.container, "Publish").className).toBe(
+      rowOf(composite.container, "Publish").className,
+    );
+    expect(titleOf(rail.container, "Approval gate").className).toBe(
+      titleOf(composite.container, "Approval gate").className,
+    );
+    expect(rowOf(rail.container, "Publish").className).toContain("hover:bg-teal-50");
+    expect(titleOf(rail.container, "Approval gate").className).toContain("text-violet-800");
+  });
+
+  it("stays on the accent when a finished run waived a step — 50% is not 100%", () => {
+    render(
+      <WorkflowTrackerRail
+        collapsible
+        collapsed
+        data={{
+          title: "One waived",
+          steps: [
+            { id: "a", label: "Alpha", status: "done" },
+            { id: "b", label: "Beta", status: "skipped" },
+          ],
+        }}
+      />,
+    );
+
+    const pill = screen.getByRole("progressbar", { name: "Progress" });
+    expect(pill).toHaveAttribute("aria-valuenow", "50");
+    expect(pill.className).not.toContain("emerald");
   });
 
   it("offers consumer popover content only on collapsed steps", () => {

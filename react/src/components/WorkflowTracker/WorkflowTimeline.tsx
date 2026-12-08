@@ -25,7 +25,9 @@ import {
   type WorkflowPalette,
 } from "./statusTokens";
 import type { WorkflowSurfaceTokens } from "./surfaces";
-import type { WorkflowTallies } from "./derive";
+import { getActiveTitleTint, getRowHover, resolveRowHue } from "./surfaces";
+import type { TrueColor } from "../../theme/Theme";
+import { getProgressTone, type WorkflowTallies } from "./derive";
 import type {
   WorkflowCustomStatusMap,
   WorkflowStatus,
@@ -403,6 +405,12 @@ export interface WorkflowTimelineProps {
   progress: number;
   tallies: WorkflowTallies;
   showLegend: boolean;
+  /** Green the completion readout once every step is done. @default true */
+  autoProgressTone?: boolean;
+  /** Wash behind a clickable expanded row under the pointer. `"auto"` follows the accent. @default "auto" */
+  stepHoverColor?: TrueColor | "auto";
+  /** Hue of the active step's title. `"auto"` follows the accent. @default "auto" */
+  stepActiveColor?: TrueColor | "auto";
   loading: boolean;
   loadingRows: number;
   emptyState?: React.ReactNode;
@@ -440,6 +448,9 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
   progress,
   tallies,
   showLegend,
+  autoProgressTone = true,
+  stepHoverColor = "auto",
+  stepActiveColor = "auto",
   loading,
   loadingRows,
   emptyState,
@@ -463,6 +474,21 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
     { count: tallies.remaining, label: labels.remaining },
   ].filter((entry) => entry.count > 0);
 
+  // One derivation for both readings of the same number, so the collapsed pill
+  // and the expanded bar can never disagree across a collapse.
+  const progressTone = getProgressTone(progress, palette.accent, autoProgressTone);
+
+  // The two interaction hues, each derived once for the whole list: the wash a
+  // clickable row takes under the pointer, and the copy the active step's title
+  // wears. `"auto"` follows the accent; an override names the hue.
+  const hoverWash = getRowHover(
+    resolveRowHue(stepHoverColor, palette.accent),
+    surfaces.translucent,
+  );
+  const activeTitle = getActiveTitleTint(
+    resolveRowHue(stepActiveColor, palette.accent),
+  );
+
   return (
     <div
       className={classNames("flex flex-col", fillHeight && "min-h-0 flex-1")}
@@ -482,7 +508,7 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
             aria-valuemax={100}
             aria-valuenow={progress}
             aria-valuetext={`${progress}%`}
-            className={`rounded px-1 py-0.5 text-[10px] font-semibold tabular-nums bg-${palette.accent}-100 text-${palette.accent}-700 dark:bg-${palette.accent}-900 dark:text-${palette.accent}-200`}
+            className={`rounded px-1 py-0.5 text-[10px] font-semibold tabular-nums bg-${progressTone}-100 text-${progressTone}-700 dark:bg-${progressTone}-900 dark:text-${progressTone}-200`}
           >
             {progress}%
           </span>
@@ -513,7 +539,7 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
             )}
             value={progress}
             size="xs"
-            color={palette.accent}
+            color={progressTone}
             motion="none"
           />
           {tallyEntries.length > 0 && (
@@ -618,9 +644,13 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
                       <span
                         className={classNames(
                           "text-sm",
+                          // Selection is a state of the data, so the step's own
+                          // word carries it: bold, and in `stepActiveColor`. The
+                          // row stays free for the pointer's wash alone.
+                          isActive ? "font-semibold" : "font-medium",
                           isActive
-                            ? "font-semibold text-neutral-900 dark:text-white"
-                            : "font-medium text-neutral-700 dark:text-neutral-200",
+                            ? activeTitle
+                            : "text-neutral-700 dark:text-neutral-200",
                         )}
                       >
                         {step.label}
@@ -663,7 +693,8 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
                     collapsed ? "focus-visible:ring-inset" : "focus-visible:ring-offset-2",
                     collapsed
                       ? "h-9 w-9 items-center justify-center rounded-xl"
-                      : "w-full items-start gap-3 rounded-sm",
+                      : "w-full -mx-2 -my-1 items-start gap-3 rounded-lg px-2 py-1 transition-colors",
+                    !collapsed && !disabled && hoverWash,
                     collapsed && !disabled && "transition-colors hover:bg-neutral-100 dark:hover:bg-white/5",
                     disabled && "pointer-events-none cursor-default",
                   )}
@@ -680,7 +711,11 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
                     collapsed && "focus-visible:ring-inset",
                     collapsed
                       ? "h-9 w-9 items-center justify-center rounded-xl"
-                      : "w-full items-start gap-3 rounded-sm",
+                      : "w-full -mx-2 -my-1 items-start gap-3 rounded-lg px-2 py-1 transition-colors",
+                    // A row that selects nothing must not invite the pointer, so
+                    // it wears no wash at all — the active step's title is tinted
+                    // either way, because that is a state of the data rather than
+                    // an affordance.
                     collapsed && !disabled && "transition-colors hover:bg-neutral-100 dark:hover:bg-white/5",
                     disabled && "pointer-events-none cursor-default",
                   )}

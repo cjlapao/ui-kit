@@ -6,6 +6,13 @@
  * `compact` (title with the assignee beside it, then priority, points, first
  * tag and sub task dots — the dispatch reference). `renderCard` replaces the
  * body of either.
+ *
+ * The card renders as a shell around the `role="button"` body: the shell
+ * carries the surface and the state paint, the body carries the interaction
+ * wiring. `cardActions` adds a row of buttons below the body, inside the
+ * shell — siblings of the button, never descendants, so an action click
+ * cannot open the card, arm a drag or change selection, and the board's
+ * roving tab stop decides which card's buttons are tabbable.
  */
 
 import React from "react";
@@ -25,10 +32,13 @@ import {
 import { getSurfaceTriggerTokens } from "../../theme/Theme";
 import AvatarGroup from "../AvatarGroup";
 import DotStepper from "../DotStepper";
+import Button from "../Button";
+import IconButton from "../IconButton";
 import { Calendar } from "../../icons/components/Calendar";
 import { CheckCircle } from "../../icons/components/CheckCircle";
 import { Details } from "../../icons/components/Details";
 import { useTaskBoard, type TaskBoardCardState } from "./context";
+import type { TaskBoardCardAction } from "./context";
 
 export interface TaskBoardCardProps extends React.HTMLAttributes<HTMLDivElement> {
   card: Card;
@@ -80,6 +90,74 @@ const Avatars: React.FC<{ users?: TaskBoardUser[] }> = ({ users }) => {
 /** Dot density for the board's control size — dots stay under the text line. */
 const subtaskDotSize = (controlSize: string): "xs" | "sm" | "md" =>
   controlSize === "xs" || controlSize === "sm" ? "xs" : controlSize === "xl" ? "md" : "sm";
+
+/** Action-button size for the board's control size — never louder than the meta row. */
+const actionButtonSize = (controlSize: string): "xs" | "sm" =>
+  controlSize === "lg" || controlSize === "xl" ? "sm" : "xs";
+
+/**
+ * A card's actions, as a row of buttons the board owns. Siblings of the
+ * `role="button"` body, never descendants: an action click cannot open the
+ * card, arm a drag or change selection, and Space on a focused button
+ * activates the button, not a grab. Tab stops follow the board's roving one —
+ * only the tabbable card's buttons take part in the tab order. While the
+ * board owns the card (dragging, grabbed, pending, held) every action yields.
+ */
+const CardActions: React.FC<{
+  card: Card;
+  state: TaskBoardCardState;
+  actions: TaskBoardCardAction[];
+}> = ({ card, state, actions }) => {
+  const { tabStop, controlSize } = useTaskBoard();
+  const size = actionButtonSize(controlSize);
+  const busy = state.dragging || Boolean(state.grabbed) || state.pending || Boolean(state.held);
+  const tabIndex = card.id === tabStop ? 0 : -1;
+  return (
+    <div
+      data-card-actions
+      className="flex items-center gap-1 border-t border-black/5 px-1.5 pb-1 pt-1 dark:border-white/10"
+    >
+      {actions.map((action) => {
+        const disabled = busy || Boolean(action.disabled);
+        // The guard repeats what `disabled` enforces in a browser — jsdom
+        // dispatches clicks on disabled buttons, and a board should never
+        // fire an action nobody can enable.
+        const fire = () => {
+          if (disabled) return;
+          action.onSelect?.(card);
+        };
+        return action.icon ? (
+          <IconButton
+            key={action.id}
+            data-card-action={action.id}
+            icon={action.icon}
+            size={size}
+            variant="ghost"
+            color={action.danger ? "red" : undefined}
+            srLabel={action.label}
+            tooltip={action.label}
+            disabled={disabled}
+            tabIndex={tabIndex}
+            onClick={fire}
+          />
+        ) : (
+          <Button
+            key={action.id}
+            data-card-action={action.id}
+            size={size}
+            variant="ghost"
+            color={action.danger ? "red" : undefined}
+            disabled={disabled}
+            tabIndex={tabIndex}
+            onClick={fire}
+          >
+            {action.label}
+          </Button>
+        );
+      })}
+    </div>
+  );
+};
 
 /**
  * Sub tasks as a read-only DotStepper row plus a GitHub-style `done/total`
@@ -209,37 +287,27 @@ export const TaskBoardCardBody: React.FC<{ card: Card }> = ({ card }) => {
 export const TaskBoardCard = React.forwardRef<HTMLDivElement, TaskBoardCardProps>(
   ({ card, column, lane, index, state, className, onClick, onContextMenu, onKeyDown, ...rest }, ref) => {
     const ctx = useTaskBoard();
-    const { renderCard, onCardOpen, onCardContextMenu, cardSurface, size, color } = ctx;
+    const { renderCard, onCardOpen, onCardContextMenu, cardActions, cardSurface, boardTint, size, color } = ctx;
     const selection = getTaskBoardSelectionTokens(color);
-    const tone = card.tone ? getTaskBoardCardToneTokens(card.tone) : null;
+    const tone = card.tone
+      ? getTaskBoardCardToneTokens(card.tone)
+      : boardTint
+        ? // No tone of its own, on a toned board: the board's hue, one step
+          // lighter than the board's fill. Same shape, same composition.
+          { solid: boardTint.cardSolid, glass: boardTint.cardGlass }
+        : null;
     const heldTone = state.held ? (state.held.color ?? peerColor(state.held.id)) : null;
     const held = heldTone ? getTaskBoardPeerTokens(heldTone) : null;
+    const actions = cardActions?.(card);
     return (
       <div
         ref={ref}
-        data-card-id={card.id}
-        data-card-layout={ctx.cardLayout}
-        data-card-index={index}
-        data-tone={card.tone}
-        data-selected={state.selected || undefined}
-        data-dragging={state.dragging || undefined}
-        data-grabbed={state.grabbed || undefined}
-        data-pending={state.pending || undefined}
-        data-held-by={state.held?.id}
-        aria-disabled={state.held ? true : undefined}
-        title={state.held ? ctx.text("held", { name: state.held.name }) : undefined}
-        aria-busy={state.pending || undefined}
-        role="button"
-        tabIndex={0}
-        aria-roledescription="card"
-        aria-label={card.title}
+        data-card-shell
         className={classNames(
-          "relative cursor-pointer rounded-lg outline-none transition-shadow",
-          getSurfaceTriggerTokens(color).focusRing,
+          "relative rounded-lg transition-shadow",
           tone
             ? classNames("shadow-sm ring-1", ctx.surface.translucent ? classNames("backdrop-blur-md", tone.glass) : tone.solid)
             : cardSurface,
-          size.cardPad,
           state.selected && selection.ring,
           state.grabbed && selection.clone,
           state.pending && "animate-pulse motion-reduce:animate-none",
@@ -247,28 +315,53 @@ export const TaskBoardCard = React.forwardRef<HTMLDivElement, TaskBoardCardProps
           // prospective slot while the clone follows the pointer.
           state.dragging &&
             "opacity-40 shadow-none outline-2 -outline-offset-2 outline-dashed outline-black/25 dark:outline-white/30",
-          ctx.editable && !card.locked && "touch-manipulation",
           // A teammate is moving this card: dimmed, ringed in their colour.
           held && classNames("cursor-not-allowed opacity-60 ring-2", held.ring),
           className,
         )}
-        {...rest}
-        onClick={(e) => {
-          onClick?.(e);
-          if (!e.defaultPrevented) onCardOpen?.(card);
-        }}
-        onKeyDown={(e) => {
-          onKeyDown?.(e);
-          if (!e.defaultPrevented && e.key === "Enter") onCardOpen?.(card);
-        }}
-        onContextMenu={(e) => {
-          onContextMenu?.(e);
-          if (!onCardContextMenu || e.defaultPrevented) return;
-          e.preventDefault();
-          onCardContextMenu({ card, column, lane, index, x: e.clientX, y: e.clientY, event: e });
-        }}
       >
-        {renderCard ? renderCard(card, state) : <TaskBoardCardBody card={card} />}
+        <div
+          data-card-id={card.id}
+          data-card-layout={ctx.cardLayout}
+          data-card-index={index}
+          data-tone={card.tone}
+          data-selected={state.selected || undefined}
+          data-dragging={state.dragging || undefined}
+          data-grabbed={state.grabbed || undefined}
+          data-pending={state.pending || undefined}
+          data-held-by={state.held?.id}
+          aria-disabled={state.held ? true : undefined}
+          title={state.held ? ctx.text("held", { name: state.held.name }) : undefined}
+          aria-busy={state.pending || undefined}
+          role="button"
+          tabIndex={0}
+          aria-roledescription="card"
+          aria-label={card.title}
+          className={classNames(
+            "cursor-pointer rounded-lg outline-none",
+            getSurfaceTriggerTokens(color).focusRing,
+            size.cardPad,
+            ctx.editable && !card.locked && "touch-manipulation",
+          )}
+          {...rest}
+          onClick={(e) => {
+            onClick?.(e);
+            if (!e.defaultPrevented) onCardOpen?.(card);
+          }}
+          onKeyDown={(e) => {
+            onKeyDown?.(e);
+            if (!e.defaultPrevented && e.key === "Enter") onCardOpen?.(card);
+          }}
+          onContextMenu={(e) => {
+            onContextMenu?.(e);
+            if (!onCardContextMenu || e.defaultPrevented) return;
+            e.preventDefault();
+            onCardContextMenu({ card, column, lane, index, x: e.clientX, y: e.clientY, event: e });
+          }}
+        >
+          {renderCard ? renderCard(card, state) : <TaskBoardCardBody card={card} />}
+        </div>
+        {actions && actions.length > 0 && <CardActions card={card} state={state} actions={actions} />}
         {state.held && heldTone && (
           <>
             <span className="sr-only">{ctx.text("held", { name: state.held.name })}</span>

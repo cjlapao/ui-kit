@@ -127,7 +127,7 @@ export const TaskBoardColumnClone: React.FC<{
   cards: TaskBoardCardModel[];
   count: number;
 }> = ({ drag, column, cards, count }) => {
-  const { color, surface, size, cardSurface, columnCornerClass, renderCard } = useTaskBoard();
+  const { color, surface, size, cardSurface, boardTint, columnCornerClass, renderCard } = useTaskBoard();
   if (!drag || drag.keyboard || !column || typeof document === "undefined") return null;
   const tone = column.color ?? color;
   return createPortal(
@@ -159,7 +159,11 @@ export const TaskBoardColumnClone: React.FC<{
               className={classNames(
                 "rounded-lg",
                 size.cardPad,
-                card.tone ? classNames("shadow-sm ring-1", getTaskBoardCardToneTokens(card.tone).solid) : cardSurface,
+                card.tone
+                  ? classNames("shadow-sm ring-1", getTaskBoardCardToneTokens(card.tone).solid)
+                  : boardTint
+                    ? classNames("shadow-sm ring-1", boardTint.cardSolid)
+                    : cardSurface,
               )}
             >
               {renderCard ? (

@@ -520,6 +520,17 @@ src(`@source inline("dark:peer-focus-visible:ring-{COLOR}-400");`);
 // a translucent alpha (600/35 in dark), for checked *and* indeterminate.
 src(`@source inline("peer-indeterminate:bg-{COLOR}-500/{20,40}");`);
 src(`@source inline("dark:peer-indeterminate:bg-{COLOR}-600/{15,35}");`);
+// Radio's tone-following hover rim. Guarded with `:not(:checked):not(:disabled)`
+// so it can never out-sort `peer-checked` (which it does unguarded: peer-hover
+// emits after peer-checked at equal specificity) or fight `peer-disabled`.
+// See getRadioControlTokens in common/theme/Theme.ts.
+src(`@source inline("peer-[:not(:checked):not(:disabled):hover]:border-{COLOR}-500");`);
+src(`@source inline("dark:peer-[:not(:checked):not(:disabled):hover]:border-{COLOR}-400");`);
+// Radio's rest wash on glass — the fieldFillFor glass step; the ghost step
+// (`bg-{COLOR}-200`, `dark:bg-{COLOR}-500/15`) and the dark glass wash
+// (`dark:bg-{COLOR}-500/10`) are already emitted by the field recipes above.
+// See getRadioRestTintTokens in common/theme/Theme.ts.
+src(`@source inline("bg-{COLOR}-100/45");`);
 // The glyph colour `dark:text-{COLOR}-950` is already emitted above, for
 // Alert's solid variant.
 L("");
@@ -684,6 +695,13 @@ src(`@source inline("bg-{COLOR}-100/60");`);
 src(`@source inline("ring-{COLOR}-300/50");`);
 src(`@source inline("dark:bg-{COLOR}-500/15");`);
 src(`@source inline("dark:ring-{COLOR}-400/30");`);
+// Board tone (getTaskBoardBoardToneTokens): the lifted card rung reuses the
+// rings above — `bg-{COLOR}-50`, `dark:bg-{COLOR}-900`, `bg-{COLOR}-100/50`
+// and `dark:bg-{COLOR}-500/10` are already emitted elsewhere — but the deep
+// chrome fills of the lanes grid need their own steps.
+src(`@source inline("bg-{COLOR}-200/70");`);
+src(`@source inline("bg-{COLOR}-200/40");`);
+src(`@source inline("dark:bg-{COLOR}-950/70");`);
 L("");
 
 // ── Container surface hover — getSurfaceHoverTokens() in Theme.ts ─

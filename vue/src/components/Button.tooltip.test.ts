@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { mount } from "@vue/test-utils";
+import { mount, type VueWrapper } from "@vue/test-utils";
 import Button from "./Button.vue";
 
 // No TooltipWrapper mock in this file — it exists to prove the real delay path
@@ -11,12 +11,17 @@ vi.mock("../contexts/IconContext", () => ({
   useIconRenderer: () => () => null,
 }));
 
-const mountButton = (props: Record<string, unknown> = {}) =>
-  mount(Button, {
+const mounts: VueWrapper[] = [];
+
+const mountButton = (props: Record<string, unknown> = {}) => {
+  const w = mount(Button, {
     props: { tooltip: "Ship it", ...props },
     slots: { default: "Go" },
     attachTo: document.body,
   });
+  mounts.push(w);
+  return w;
+};
 
 const hover = async (w: ReturnType<typeof mountButton>) => {
   await w.find("button").trigger("mouseenter");
@@ -24,6 +29,17 @@ const hover = async (w: ReturnType<typeof mountButton>) => {
 
 describe("Button — tooltip timing", () => {
   afterEach(() => {
+    // The dismissal net lives on `window`; a component orphaned by the body
+    // clear would keep answering it and crash the renderer patching a
+    // container that is gone.
+    while (mounts.length) {
+      const w = mounts.pop()!;
+      try {
+        w.unmount();
+      } catch {
+        /* already destroyed */
+      }
+    }
     vi.useRealTimers();
     document.body.innerHTML = "";
   });
@@ -99,6 +115,39 @@ describe("Button — tooltip timing", () => {
       .element.getAttributeNames()
       .map((name) => name.toLowerCase());
     expect(names.filter((name) => name.includes("tooltip"))).toEqual([]);
+    w.unmount();
+  });
+
+  // The `data-menu-open` guard the React kit has had from the start and this
+  // file's `tooltipDisabled` tests cannot cover — callers who never pass a
+  // `disabled` prop at all (a plain `Tooltip` around a Menu trigger, say).
+  // `Menu` stamps the marker on its trigger; the tip has to read it.
+  it("pulls a visible tip down when the trigger's menu opens under it", async () => {
+    vi.useFakeTimers();
+    const w = mountButton();
+    await hover(w);
+    await vi.advanceTimersByTimeAsync(1000);
+    await w.vm.$nextTick();
+    expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+    w.find("button").element.setAttribute("data-menu-open", "");
+    // The dismissal rides a MutationObserver — a microtask, not a timer.
+    await vi.advanceTimersByTimeAsync(0);
+    await w.vm.$nextTick();
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    w.unmount();
+  });
+
+  it("never lands a tip whose delay expires while the menu is opening", async () => {
+    // The pointer sits still on the trigger the whole time: the marker only
+    // appears after the tip was scheduled, so the timer-fire re-check is the
+    // only thing standing between the tip and the popup rows.
+    vi.useFakeTimers();
+    const w = mountButton({ tooltipDelay: 100 });
+    await hover(w);
+    w.find("button").element.setAttribute("data-menu-open", "");
+    await vi.advanceTimersByTimeAsync(150);
+    await w.vm.$nextTick();
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
     w.unmount();
   });
 });

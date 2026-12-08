@@ -357,6 +357,22 @@ describe("the Agent Map stage", () => {
     expect(report(view, LATTICE_REPORT)).toContain("its marks are painted in the “rose” hue");
   });
 
+  it("turns the background glow off and restores it", async () => {
+    const view = open();
+    const buttons = Array.from(control(view, "glowTone").querySelectorAll("button"));
+    const none = buttons.find(button => button.textContent === "None — no glow")!;
+    const defaults = buttons.find(button => button.textContent === "Default — kit blue")!;
+    fireEvent.click(none);
+    await settle();
+    expect(none).toHaveAttribute("aria-pressed", "true");
+    expect(defaults).toHaveAttribute("aria-pressed", "false");
+    expect(report(view, LATTICE_REPORT)).toContain("the halo behind the card is off");
+    expect(card(view).querySelector<HTMLElement>(".cj-agent-map__viewport")?.style.background).toBe("none");
+    fireEvent.click(defaults);
+    await settle();
+    expect(report(view, LATTICE_REPORT)).toContain("the halo behind the card is blue");
+  });
+
   it("removes the whole lattice with one switch", async () => {
     const view = open();
     await settle();

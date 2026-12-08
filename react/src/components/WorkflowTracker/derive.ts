@@ -1,4 +1,5 @@
 import { isBuiltInStatus, normalizeStatus } from "./statusTokens";
+import type { TrueColor } from "../../theme/Theme";
 import type { WorkflowCustomStatusMap, WorkflowStep, WorkflowSubStep } from "./types";
 
 export interface WorkflowTallies {
@@ -30,6 +31,30 @@ export const computeProgress = (steps: WorkflowStep[]): number => {
   ).length;
   return Math.round((done / steps.length) * 100);
 };
+
+/**
+ * The hue a finished run wears. `emerald` is the kit's success green — the same
+ * one `DotStepper` and `CondensedStepper` default their `doneColor` to — so a
+ * completed tracker agrees with the stepper sitting beside it.
+ */
+export const PROGRESS_COMPLETE_TONE: TrueColor = "emerald";
+
+/**
+ * The hue of the completion readout: the success green once every step is
+ * `done`, the accent at every stage before that — or at every stage, with
+ * `autoTone` off. One helper because the expanded bar and the collapsed `%`
+ * pill are two renderings of a single reading; deriving it here is what keeps
+ * them from disagreeing while the rail collapses.
+ *
+ * `skipped` never counts toward `progress`, so a run with a waived step sits
+ * below 100 and keeps the accent. The colour agrees with the number printed
+ * beside it: 86% never reads as finished.
+ */
+export const getProgressTone = (
+  progress: number,
+  accent: TrueColor,
+  autoTone = true,
+): TrueColor => (autoTone && progress >= 100 ? PROGRESS_COMPLETE_TONE : accent);
 
 /** `blocked`, `attention`, `failed` and any `customStatuses` entry all count as flagged; everything else remains. */
 export const computeTallies = (

@@ -247,5 +247,5 @@ export function useTaskBoardKeyboard(o: UseTaskBoardKeyboardOptions) {
     [tabStop, selection, setSelection, viewBuckets, drag, cards, columns, lanes, o, announceSlot, announce, text, columnTitle, focusStep],
   );
 
-  return { cardProps, message, selection, announce };
+  return { cardProps, message, selection, announce, tabStop };
 }

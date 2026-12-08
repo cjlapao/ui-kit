@@ -2294,3 +2294,61 @@ the Panel inside as a plain block. Table's toolbar menus are the reference.
   side at `0` with an outside ring is a side that cannot paint. Then screenshot at
   `deviceScaleFactor: 4` clipped to the row — a 1px rim is invisible at 1x, and the whole
   bug was 1px.
+
+## A tooltip dismissed only by the trigger's own handlers strands the moment the window is no longer there (2026-12-07)
+
+The stuck-tooltip report (alt-tab away with a tip open, come back, the tip
+outlives everything) was structural, not a race: dismissal rested on the four
+handlers cloned onto the trigger (`mouseenter/mouseleave/focus/blur`), and the
+browser stops delivering precisely those. An inactive window receives no mouse
+events, so `mouseleave` never fires; and alt-tab blurs the *window*, not the
+element — the trigger stays `document.activeElement`, so no `blur` either.
+Handlers on the trigger can never dismiss what happened outside the trigger.
+
+The fix is a dismissal net (React/Vue shared in
+`common/tooltip/dismissal.ts`): open-claims are two independent booleans
+(`hover`, `focus` — a mouse leaving must not pull down a keyboard-held tip),
+and while any claim or a pending reveal is alive, window-level capture
+listeners watch blur, `visibilitychange`, Escape, any `pointerdown`, pointer
+geometry against the anchor's **live** `getBoundingClientRect` (stale-rect
+re-place was its own stranding), and the anchor's `isConnected`/disabled
+state. `pointer-moved-away` ends only the hover claim; every other reason
+collapses fully. A tap never opens a tip: a tap is `pointerdown`→`pointerup`
+then a synthesised mouse sequence, so `pointerdown(pointerType: touch)`
+stamps a timestamp and the hover handler discounts `mouseenter` for 700 ms
+(the same guard kills touch's synthetic enter); a click's follow-up `focus`
+must not re-arm what the same click just dismissed — 500 ms press guard.
+
+GOTCHAS, each one cost a test run:
+
+- **Epoch-zero timestamps.** `performance.now()` starts at 0 on a fresh page
+  (and under fake timers), so a press/touch "last seen" ref initialised to
+  `0` makes every hover in the page's first 700 ms look like a tap's
+  synthetic enter. Guard-timestamp refs init to `-Infinity`, never `0`.
+- **Window-level listeners turn leaked mounts into crashes.** The Vue suite
+  clears `document.body.innerHTML` in `afterEach`; a component never
+  unmounted then has its Teleport anchor yanked out from under it, and the
+  net's window listeners stay attached — the *next* test's `blur`/`keydown`
+  fires `hide()` on the orphan and the renderer dies on `insertBefore` of
+  null. Any component that listens on `window` demands an unmount-everything
+  `afterEach` (track every `mount()`, unmount in `afterEach`, tolerate
+  double-unmount).
+- **`vi.mock`-style `mockReturnValue(rect)` pins the first object.** A
+  scroll test that reassigns its `rect` and re-measures needs
+  `mockImplementation(() => rect)`, or the live-rect fix under test never
+  actually sees the new rect.
+- **Kit docs quote component sources verbatim.**
+  `truncatedTextFixture.tsx` excerpt groups and `badgeIconPreview.test.tsx`
+  (`/onFocus:\s*show/`) pin literal lines of `TooltipWrapper.tsx`; renaming
+  handlers means updating the quotes in the same commit, and the page's
+  i18n check bans the literal `…` character anywhere in the wrapper file.
+- **jsdom delivers window/document capture listeners for bubble-dispatched
+  events** — `window.dispatchEvent(new Event("blur"))` inside `act()` is a
+  faithful alt-tab repro; the failure mode is in the component, not the
+  dispatch.
+
+Both kits gained the `data-menu-open` MutationObserver guard (Vue had none —
+the React-only parity gap the same audit caught), pending-reveal re-checks
+(`disabled`/open-menu at timer fire, not just at arm), and mirror suites of
+the net: React 63 + Vue 23 tooltip tests green; specs in
+`docs/superpowers/specs/2026-12-07-tooltip-dismissal-net-design.md`.

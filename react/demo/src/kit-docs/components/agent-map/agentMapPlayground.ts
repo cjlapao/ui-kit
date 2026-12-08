@@ -371,7 +371,22 @@ export const AGENT_MAP_FIELDS: PlaygroundField[] = [
     when: faded,
   },
   hueField("gridTone", "Lattice hue", "lattice", "gridTone", "Auto — the card's tone", lattice),
-  hueField("glowTone", "Halo hue", "lattice", "glowTone", "None — kit blue"),
+  {
+    id: "glowTone", label: "Halo hue", group: "lattice", kind: "custom", default: "",
+    emit: (value) => value ? `glowTone=${JSON.stringify(value)}` : null,
+    render: ({ state, set }) => createElement("div", { className: "space-y-3" },
+      createElement("button", {
+        type: "button", "aria-pressed": state.glowTone === "none", onClick: () => set("glowTone", "none"),
+        className: `rounded-md border px-3 py-1 text-xs ${state.glowTone === "none" ? "border-neutral-500 bg-neutral-100 dark:bg-neutral-800" : "border-neutral-300 dark:border-neutral-700"}`,
+      }, "None — no glow"),
+      createElement(HueSwatches, {
+        value: state.glowTone && state.glowTone !== "none" ? state.glowTone as TrueColor : undefined,
+        autoLabel: "Default — kit blue",
+        autoSelected: !state.glowTone,
+        onSelect: (tone?: TrueColor) => set("glowTone", tone ?? ""),
+      }),
+    ),
+  },
 
   // ── The states that stand in for the map ─────────────────────────────────────────────
   { id: "loading", label: "Loading", group: "states", kind: "toggle", default: false },

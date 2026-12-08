@@ -128,6 +128,8 @@ export const DETAILS: Record<string, string> = {
     "The rate limiter is deployed but the retry storm is still feeding itself. Waiting on the client team to disable their backoff override.",
   "single:import":
     "The importer runs in 500-row batches and checkpoints after each one, so a failed run resumes where it stopped.",
+  "complete:go_live":
+    "Every gate closed inside the three-day target; the subprocessor list was the last thing to land. Nothing is outstanding on this vendor.",
 };
 
 /** Wrap the stored prose the way the examples do: the tracker frames, the node lays out. */
@@ -180,8 +182,24 @@ const IMPORT_SUBSTEPS: WorkflowSubStep[] = [
   subStep("enrich", "Enrich with geo data", "not_started"),
 ];
 
-/** The five workflows the playground can put on screen. */
-export type WorkflowId = "onboarding" | "release" | "incident" | "single" | "empty";
+/** Every sub-step of a closed questionnaire — accepted, each with its duration. */
+const CLOSED_SUBSTEPS: WorkflowSubStep[] = [
+  subStep("data_handling", "Data handling policy", "done", { badge: "Accepted", duration: "5m" }),
+  subStep("pentest", "Penetration test report", "done", { badge: "Accepted", duration: "8m" }),
+  subStep("soc2", "SOC 2 Type II evidence", "done", { badge: "Accepted", duration: "11m" }),
+  subStep("subprocessors", "Subprocessor list", "done", { badge: "Accepted", duration: "1d" }),
+  subStep("incident_plan", "Incident response plan", "done", { badge: "Accepted", duration: "22m" }),
+  subStep("continuity", "Business continuity plan", "done", { badge: "Accepted", duration: "19m" }),
+];
+
+/** The six workflows the playground can put on screen. */
+export type WorkflowId =
+  | "onboarding"
+  | "release"
+  | "incident"
+  | "complete"
+  | "single"
+  | "empty";
 
 const RAW_WORKFLOWS: Record<WorkflowId, RawWorkflow> = {
   onboarding: {
@@ -307,6 +325,39 @@ const RAW_WORKFLOWS: Record<WorkflowId, RawWorkflow> = {
       { id: "postmortem", label: "Postmortem", status: "not_started" },
     ],
   },
+  complete: {
+    eyebrow: "VENDOR ONBOARDING - REQ-3980",
+    title: "Meridian Freight SA",
+    live: false,
+    activeStepId: "go_live",
+    steps: [
+      { id: "intake", label: "Request submitted", status: "done", meta: "1m" },
+      { id: "sanctions", label: "Sanctions screening", status: "done", meta: "3m" },
+      {
+        id: "questionnaire",
+        label: "Security questionnaire",
+        status: "done",
+        meta: "2d - 6 of 6 sub-steps",
+        subSteps: CLOSED_SUBSTEPS,
+      },
+      { id: "insurance", label: "Insurance certificates", status: "done", meta: "1d 4h" },
+      { id: "banking", label: "Banking details", status: "done", meta: "6m" },
+      {
+        id: "go_live",
+        label: "Go-live",
+        status: "done",
+        badge: "Complete",
+        meta: "40m - the vendor is live",
+        elapsed: "2d 4h",
+        description:
+          "The whole run closed: this is the state the completion bar turns green in, whatever hue the steps are drawn with.",
+        owner: "Onboarding desk",
+        startedAt: "Mon 09:12",
+        sla: "Closed inside the 3-day target",
+        details: DETAILS["complete:go_live"],
+      },
+    ],
+  },
   single: {
     eyebrow: "IMPORT JOB - 41",
     title: "Contact import",
@@ -339,6 +390,7 @@ export const WORKFLOW_LABELS: Record<WorkflowId, string> = {
   onboarding: "Vendor onboarding - a live pipeline with a blocked step and an attention flag",
   release: "Release pipeline - a failed suite and a custom shipping status",
   incident: "Incident response - mitigation needs attention, comms is blocked",
+  complete: "Every step closed - the completion bar greens itself, whatever the accent is",
   single: "One long-running step with sub-steps",
   empty: "No steps yet - the built-in placeholder",
 };
@@ -665,6 +717,27 @@ export const WORKFLOW_TRACKER_PROPS: PropDoc[] = [
     default: '"blue"',
     description:
       "Tone for `done`, `in_progress` and `running`, the progress bar, the running sub-step row, the selection marker and the default tint of every quick action. One of the kit's hue names, never a hex value - the classes are composed from it (`bg-${accent}-500`), so a value outside `TrueColor` paints nothing.",
+  },
+  {
+    name: "autoProgressTone",
+    type: "boolean",
+    default: "true",
+    description:
+      "Once every step is `done`, the completion readout leaves the accent for the kit's success green (`emerald`) - the expanded bar and the collapsed `%` pill together, and nothing else: the nodes, the running spinner, the selection marker and the quick actions all keep wearing `accentColor`. Switch it off and both readouts follow the accent at every stage. A run carrying a `skipped` step never reaches 100%, so it stays on the accent - the colour agrees with the number printed beside it.",
+  },
+  {
+    name: "stepHoverColor",
+    type: 'TrueColor | "auto"',
+    default: '"auto"',
+    description:
+      "Wash behind an expanded step row while the pointer is over it - the active step's row among them. `\"auto\"` follows `accentColor` - the hue is composed into the classes (`hover:bg-${stepHoverColor}-50`), so a name outside `TrueColor` paints nothing. A row with nothing to select - no `onStepSelect` - or one locked by `disableFutureSteps` takes no wash: paint invites the pointer, and a row that answers no click must not. `neutral` is not a tint, so it falls back to the kit's neutral tile.",
+  },
+  {
+    name: "stepActiveColor",
+    type: 'TrueColor | "auto"',
+    default: '"auto"',
+    description:
+      "Hue of the active step's title - the one the data names and the details card is showing. Selection rides on the word that names the step: bold and tinted (`text-${stepActiveColor}-800` light, `-300` dark), while the row behind it is left to `stepHoverColor` alone, so the active row answers the pointer like any other. `\"auto\"` follows `accentColor`; `neutral` is not a tint, so the title keeps its resting copy and bold marks the row alone.",
   },
   { name: "attentionColor", type: "TrueColor", default: '"rose"', description: "Tone for `attention`." },
   { name: "blockedColor", type: "TrueColor", default: '"amber"', description: "Tone for `blocked`." },

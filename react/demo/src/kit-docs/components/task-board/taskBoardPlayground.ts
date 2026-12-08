@@ -241,6 +241,7 @@ export function printedAttributes(): string[] {
     "autoCollapseEmpty",
     "maxItems",
     "canAddCard",
+    "cardActions",
     "loading",
     "loaderType",
     "error",
@@ -326,6 +327,7 @@ export function taskBoardAttributes(state: PlaygroundState): string[] {
   if (isOn(state, "addCard")) handlers.push("onAddCard={handleAddCard}");
   if (isOn(state, "openable")) handlers.push("onCardOpen={handleOpen}");
   if (isOn(state, "contextMenu")) handlers.push("onCardContextMenu={handleMenu}");
+  if (isOn(state, "cardActions")) handlers.push("cardActions={cardActionsFor}");
   if (isOn(state, "beforeMove")) handlers.push("onBeforeMove={guard}");
   if (isOn(state, "collapsible")) handlers.push("onColumnsChange={setColumns}");
   if (laneView && isOn(state, "collapsible")) handlers.push("onLanesChange={setLanes}");
@@ -356,6 +358,14 @@ function handlerDecls(state: PlaygroundState): string[] {
     decls.push(
       "  const handleMenu = ({ card, x, y }: TaskBoardContextMenuPayload) =>",
       '    log(`onCardContextMenu → ${card.id} @ ${Math.round(x)},${Math.round(y)}`);',
+    );
+  }
+  if (isOn(state, "cardActions")) {
+    decls.push(
+      "  const cardActionsFor = (card: TaskBoardCard): TaskBoardCardAction[] => [",
+      '    { id: "duplicate", label: "Duplicate", icon: "Clone", onSelect: () => log(`cardAction → ${card.id} / duplicate`) },',
+      '    { id: "archive", label: "Archive", icon: "Archive", danger: true, onSelect: () => log(`cardAction → ${card.id} / archive`) },',
+      "  ];",
     );
   }
   if (isOn(state, "beforeMove")) {
@@ -390,6 +400,7 @@ export function taskBoardCode(context: PlaygroundCodeContext): string {
     isOn(state, "addCard") ||
     isOn(state, "openable") ||
     isOn(state, "contextMenu") ||
+    isOn(state, "cardActions") ||
     isOn(state, "error");
   const wantsHistory = isOn(state, "collapsible") || isOn(state, "showHeader");
   const wantsHooks = wantsHistory || wantsLog || isOn(state, "error");
@@ -401,10 +412,16 @@ export function taskBoardCode(context: PlaygroundCodeContext): string {
   if (isOn(state, "showHeader")) names.push("IconButton", "Pill", "ViewGrid");
   if (language !== "en") names.push("I18nProvider");
   const types: string[] = [];
-  if (wantsHooks || isOn(state, "openable") || isOn(state, "emptyBoard")) {
+  if (
+    wantsHooks ||
+    isOn(state, "openable") ||
+    isOn(state, "emptyBoard") ||
+    isOn(state, "cardActions")
+  ) {
     types.push("TaskBoardCard");
   }
   if (isOn(state, "contextMenu")) types.push("TaskBoardContextMenuPayload");
+  if (isOn(state, "cardActions")) types.push("TaskBoardCardAction");
   if (needsMove) types.push("TaskBoardMove");
   if (wantsHooks) types.push("TaskBoardColumn");
   if (laneView) types.push("TaskBoardLane");
@@ -758,6 +775,15 @@ export const TASKBOARD_FIELDS: PlaygroundField[] = [
     kind: "toggle",
     default: false,
     docDefault: false,
+    prop: null,
+  },
+  {
+    id: "cardActions",
+    label: "Actions on the cards",
+    group: "behaviour",
+    kind: "toggle",
+    default: true,
+    docDefault: true,
     prop: null,
   },
   {

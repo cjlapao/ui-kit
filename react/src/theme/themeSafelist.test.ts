@@ -10,11 +10,17 @@ import {
   getButtonOpenClasses,
   getAppDividerToneTokens,
   getInputVariantTokens,
+  getCheckboxControlTokens,
+  getCheckboxGlassCheckedTokens,
   getCollapsibleHelpToneTokens,
   getMultiToggleColorTokens,
   getMultiToggleVariantTokens,
   getPanelToneStyles,
   getPillColorClasses,
+  getRadioControlTokens,
+  getRadioGlassDotTokens,
+  getRadioHoverTokens,
+  getRadioRestTintTokens,
   getSidebarSurfaceTokens,
   getSideMenuItemTokens,
   getSelectedRowTokens,
@@ -35,6 +41,11 @@ import {
   getTabsColorTokens,
   type SidebarVariant,
 } from "./Theme";
+
+import {
+  getActiveTitleTint,
+  getRowHover,
+} from "../components/WorkflowTracker/surfaces";
 
 /**
  * The theme builds its per-tone classes with template literals
@@ -126,12 +137,35 @@ const generatedClasses = (): Set<string> => {
     for (const rowVariant of ["soft", "solid"] as const) {
       collect(getTreeRowTokens(tone, rowVariant), out);
     }
+    // The WorkflowTracker's expanded step row — the pointer's wash per hue and
+    // per card (opaque / see-through), and the copy the active step's title
+    // wears. All three are built by template literal in `surfaces.ts`, so a hue
+    // the generator has never heard of would leave a selected step with a bold
+    // word in the wrong colour and a row painting nothing under the pointer.
+    collect(getRowHover(tone, false), out);
+    collect(getRowHover(tone, true), out);
+    collect(getActiveTitleTint(tone), out);
     // ActivityFeed sub-row hover — wash and dot lift, per tone.
     collect(getSubItemHoverClasses(tone), out);
     // The popup family's toned row washes — pointer/cursor wash and the
     // selected triple, per tone (`optionHoverTone` / `optionSelectedTone`).
     collect(getOptionRowWashClasses(tone), out);
     collect(getOptionSelectedClasses(tone), out);
+    // The control family — Checkbox's box and Radio's circle are drawn from
+    // getter-built template literals: the checked fill and ring border, the
+    // dot, the glass tint and the focus ring. A shape the generator never
+    // emitted leaves the checked box painting nothing but its border.
+    collect(getCheckboxControlTokens(tone), out);
+    collect(getCheckboxGlassCheckedTokens(tone), out);
+    collect(getRadioControlTokens(tone), out);
+    collect(getRadioGlassDotTokens(tone), out);
+    // The hover rim and the rest wash — the pointer's rung and the identity
+    // fill glass/ghost carry while unselected. The glass wash's `bg-{c}-100/45`
+    // step is new to the generator; the ghost steps ride the field recipes.
+    collect(getRadioHoverTokens(tone), out);
+    for (const variant of INPUT_VARIANTS) {
+      collect(getRadioRestTintTokens(variant, tone), out);
+    }
     // The paint an open popup's trigger keeps on — every variant's hover rung
     // rewritten to `aria-expanded:`. Derived, not hand-written, which is
     // precisely why it needs walking here: retune one hover token and the new

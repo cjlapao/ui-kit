@@ -210,6 +210,9 @@ export const WorkflowTrackerRail: React.FC<WorkflowTrackerRailProps> = ({
   loading = false,
   loadingRows = 6,
   showLegend = true,
+  autoProgressTone = true,
+  stepHoverColor = "auto",
+  stepActiveColor = "auto",
   emptyState,
   labels: labelOverrides,
   cardClassName,
@@ -430,6 +433,9 @@ export const WorkflowTrackerRail: React.FC<WorkflowTrackerRailProps> = ({
           progress={progress}
           tallies={tallies}
           showLegend={showLegend && !loading}
+          autoProgressTone={autoProgressTone}
+          stepHoverColor={stepHoverColor}
+          stepActiveColor={stepActiveColor}
           loading={loading}
           loadingRows={loadingRows}
           emptyState={emptyState}

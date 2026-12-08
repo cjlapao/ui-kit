@@ -510,34 +510,41 @@ export const DEFAULTS_EXCERPTS = excerpt(METER_FILE, [
 export const CLONE_EXCERPTS = excerpt(WRAPPER_FILE, [
   "  const child = React.cloneElement(children, {",
   '    "aria-describedby": visible && text ? tooltipId : undefined,',
-  "    onMouseEnter: show,",
-  "    onMouseLeave: hide,",
-  "    onFocus: show,",
-  "    onBlur: hide,",
+  "    onMouseEnter: handleMouseEnter,",
+  "    onMouseLeave: handleMouseLeave,",
+  "    onFocus: handleFocus,",
+  "    onBlur: handleBlur,",
+  "    onPointerDown: handlePointerDown,",
   "  });",
 ]);
 
 export const SHOW_EXCERPTS = excerpt(WRAPPER_FILE, [
-  "      if (text && !disabled && !anchorsOpenSurface(anchor)) {",
-  "        anchorElRef.current = anchor;",
-  "        triggerRectRef.current = anchor.getBoundingClientRect();",
+  "      if (!text || disabled) return;",
+  "      if (anchorsOpenSurface(anchor)) return;",
+  "      anchorElRef.current = anchor;",
+  "      triggerRectRef.current = anchor.getBoundingClientRect();",
+  "      if (timerRef.current === null && !visibleRef.current) {",
   "        setPlacement(null);",
   "        timerRef.current = setTimeout(() => {",
   "          timerRef.current = null;",
-  "          if (disabledRef.current || anchorsOpenSurface(anchor)) return;",
+  "          visibleRef.current = true;",
   "          setVisible(true);",
   "        }, delay);",
   "      }",
-  '      if (e.type === "focus") {',
-  "        children.props.onFocus?.(e as React.FocusEvent<Element>);",
+  "      syncNet();",
 ]);
 
 export const HIDE_EXCERPTS = excerpt(WRAPPER_FILE, [
-  "  const hide = useCallback(",
-  "    (e?: React.MouseEvent | React.FocusEvent) => {",
-  "      dismiss();",
-  '      if (e?.type === "blur") {',
-  "        children.props.onBlur?.(e as React.FocusEvent<Element>);",
+  "  const collapse = useCallback(() => {",
+  "    if (timerRef.current) {",
+  "      clearTimeout(timerRef.current);",
+  "      timerRef.current = null;",
+  "    }",
+  "    visibleRef.current = false;",
+  "    setVisible(false);",
+  "    setPlacement(null);",
+  "    syncNet();",
+  "  }, [syncNet]);",
 ]);
 
 export const TIPBOX_EXCERPTS = excerpt(WRAPPER_FILE, [

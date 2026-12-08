@@ -82,6 +82,32 @@ export interface WorkflowTrackerStyleProps {
   customStatuses?: WorkflowCustomStatusMap;
   /** Tone for `skipped` / `not_started` and all muted chrome. @default "neutral" */
   mutedColor?: TrueColor;
+  /**
+   * Paint the completion readout in the kit's success green (`emerald`) once
+   * every step is `done` — the expanded `Progress` bar and the collapsed `%`
+   * pill together, and nothing else. Off, both follow `accentColor` at every
+   * stage. A run with a `skipped` step never reaches 100, so it stays accent.
+   * @default true
+   */
+  autoProgressTone?: boolean;
+  /**
+   * Wash behind an expanded step row while the pointer is over it — every row
+   * that can be clicked, the active one among them. A row that only describes
+   * the pipeline — no `onStepSelect` — takes no wash at all, and a locked one
+   * takes none either. `"auto"` follows `accentColor`; any TrueColor overrides
+   * the hue. A `neutral` hue falls back to the kit's neutral tile.
+   * @default "auto"
+   */
+  stepHoverColor?: TrueColor | "auto";
+  /**
+   * Hue the active step's title is tinted with — the one the data names and
+   * the details card is showing. The row is deliberately left out of it:
+   * `stepHoverColor` paints the row, and selection belongs to the word that
+   * names the step. `"auto"` follows `accentColor`; `neutral` keeps the
+   * resting copy, so bold alone marks the row.
+   * @default "auto"
+   */
+  stepActiveColor?: TrueColor | "auto";
   /** Surface treatment of the cards. @default "outlined" */
   variant?: PanelVariant;
   /** Tone the cards are tinted with (tinted/translucent variants only). @default "neutral" */

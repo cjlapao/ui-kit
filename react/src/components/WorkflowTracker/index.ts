@@ -21,6 +21,9 @@ export {
   getSurfaceTokens,
   getRowHighlight,
   isTranslucentVariant,
+  getRowHover,
+  getActiveTitleTint,
+  resolveRowHue,
   type WorkflowSurfaceTokens,
 } from "./surfaces";
 export {
@@ -39,6 +42,8 @@ export {
   getAttentionSteps,
   getSkippedSteps,
   resolveActiveStep,
+  getProgressTone,
+  PROGRESS_COMPLETE_TONE,
   type WorkflowTallies,
   type WorkflowSubSummary,
 } from "./derive";

@@ -9,6 +9,7 @@ import {
   ViewGrid,
   createTaskBoardHistory,
   type TaskBoardCard,
+  type TaskBoardCardAction,
   type TaskBoardColumn,
   type TaskBoardLane,
   type TaskBoardMove,
@@ -105,6 +106,9 @@ const hintFor = (state: PlaygroundState): string => {
   }
   if (isOn(state, "rules")) {
     return "Refusals are the engine's, not the app's: a bucket that will not take the card turns red and never previews it, because the move rules said so.";
+  }
+  if (!isOn(state, "cardActions")) {
+    return "The actions row is the board's render, not the card's: you hand it the list, it owns the placement, the suppression and the tab rule — buttons sit beside the card button, never inside it.";
   }
   return STAGE_HINT;
 };
@@ -299,6 +303,23 @@ function Stage({ state }: PlaygroundPreviewProps) {
     onCardContextMenu: isOn(state, "contextMenu")
       ? ({ card, x, y }: { card: TaskBoardCard; x: number; y: number }) =>
           write.current(`onCardContextMenu → ${card.id} @ ${Math.round(x)},${Math.round(y)}`)
+      : undefined,
+    cardActions: isOn(state, "cardActions")
+      ? (card: TaskBoardCard): TaskBoardCardAction[] => [
+          {
+            id: "duplicate",
+            label: "Duplicate",
+            icon: "Clone",
+            onSelect: () => write.current(`cardAction → ${card.id} / duplicate`),
+          },
+          {
+            id: "archive",
+            label: "Archive",
+            icon: "Archive",
+            danger: true,
+            onSelect: () => write.current(`cardAction → ${card.id} / archive`),
+          },
+        ]
       : undefined,
     onAddCard: isOn(state, "addCard")
       ? ({ column, lane }: { column: string; lane: string | null }) =>

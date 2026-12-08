@@ -18,6 +18,11 @@ import {
   getTooltipVariantTokens,
   type TooltipVariant,
 } from "../../../common/tooltip/tokens";
+import { anchorsOpenSurface } from "../../../common/tooltip/surface";
+import {
+  createTooltipDismissal,
+  type TooltipDismissal,
+} from "../../../common/tooltip/dismissal";
 
 export interface TooltipWrapperProps {
   /** Tooltip text. When omitted no tooltip is shown but the child is rendered unchanged. */
@@ -53,15 +58,20 @@ export interface TooltipWrapperProps {
 }
 
 /**
- * Does this anchor belong to a surface that is currently open? `Menu` stamps
- * `data-menu-open` on its trigger, so a tip anchored to that element — or to a
- * wrapper the author put around it, which is exactly what the standalone
- * `Tooltip` does — can tell that the space under it now belongs to a popup.
- * Checked by query rather than by prop so the rule holds for whoever anchored
- * the tip, not only for the callers that remembered to pass `disabled`.
+ * How long a `mouseenter` is discounted after a touch press. A tap emits
+ * `pointerdown` then `pointerup` and then — some engines ~300 ms later, after a
+ * press-and-hold or double-tap window — synthesises a full mouse sequence.
+ * Tooltips are a pointer/keyboard affordance: a tap activates, it never
+ * opens a tip.
  */
-const anchorsOpenSurface = (el: Element | null): boolean =>
-  !!el && ( !!el.closest("[data-menu-open]") || !!el.querySelector("[data-menu-open]") );
+const TOUCH_IGNORE_MS = 700;
+/**
+ * How long a `focus` is discounted after a press. A click focuses what it
+ * pressed; that press just dismissed the tip through the net, so letting the
+ * focus re-arm it would instantly re-open a tip under a pointer that has not
+ * moved since.
+ */
+const PRESS_IGNORE_MS = 500;
 
 /**
  * Attaches a styled tooltip to any child element without adding any wrapper
@@ -74,6 +84,15 @@ const anchorsOpenSurface = (el: Element | null): boolean =>
  * the preferred one has no room, falls back to a perpendicular side when
  * neither fits, clamps the box inside the viewport, and slides the caret so it
  * still points at the trigger after clamping.
+ *
+ * Dismissal does not rest on the trigger's `mouseleave`/`blur` alone — those
+ * are precisely the events the browser stops delivering (an alt-tab fires
+ * neither: no mouse events reach an inactive window, and the trigger stays the
+ * focused element while only the *window* blurs). While the tip is pending or
+ * visible, the shared `createTooltipDismissal` net watches window blur, tab
+ * hidden, Escape, any `pointerdown`, the pointer's geometry against the live
+ * anchor rect, and the anchor's own connected/disabled state — see
+ * `common/tooltip/dismissal.ts`.
  *
  * The component always renders a Fragment so that switching `text` between
  * undefined and a string value never causes the child element to unmount —
@@ -94,11 +113,25 @@ const TooltipWrapper: React.FC<TooltipWrapperProps> = ({
   const tooltipRef = useRef<HTMLDivElement>(null);
   const triggerRectRef = useRef<DOMRect | null>(null);
   // The element the tip hangs off, kept as an element (the rect is only its
-  // geometry) so the open-surface check can run again after the delay.
+  // geometry) so the open-surface check can run again after the delay — and so
+  // the net can check connected/disabled state and live geometry per event.
   const anchorElRef = useRef<Element | null>(null);
   // Read from the pending-reveal timer, which outlives the render that
   // scheduled it and would otherwise hold a stale `disabled`.
   const disabledRef = useRef(disabled);
+  // The two ways in, tracked apart: a mouse leaving a button must not dismiss
+  // a tooltip that keyboard focus legitimately owns, and vice versa.
+  const hoverRef = useRef(false);
+  const focusRef = useRef(false);
+  // Timestamps behind TOUCH_IGNORE_MS / PRESS_IGNORE_MS below. `-Infinity`,
+  // not 0: `performance.now()` starts at 0 on a fresh page (and under fake
+  // timers), so a 0 initialisation would discount every hover in the first
+  // 700 ms of the page's life as a tap's synthetic mouse sequence.
+  const pressAtRef = useRef(-Infinity);
+  const touchAtRef = useRef(-Infinity);
+  // Ref mirror of `visible` so the imperative net-sync can read it between
+  // renders without a stale closure.
+  const visibleRef = useRef(false);
 
   const [visible, setVisible] = useState(false);
   const [colorScheme, setColorScheme] = useState<string | null>(null);
@@ -107,24 +140,117 @@ const TooltipWrapper: React.FC<TooltipWrapperProps> = ({
   // at the wrong place near a viewport edge.
   const [placement, setPlacement] = useState<TooltipPlacement | null>(null);
 
+  const netRef = useRef<TooltipDismissal | null>(null);
+
+  /** Attach the net while anything keeps the tip in flight; drop it otherwise. */
+  const syncNet = useCallback(() => {
+    const net = netRef.current;
+    if (!net) return;
+    if (
+      timerRef.current !== null ||
+      hoverRef.current ||
+      focusRef.current ||
+      visibleRef.current
+    ) {
+      net.attach();
+    } else {
+      net.detach();
+    }
+  }, []);
+
+  /** End a visible or pending tip without touching the child's handlers. */
+  const collapse = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    visibleRef.current = false;
+    setVisible(false);
+    setPlacement(null);
+    syncNet();
+  }, [syncNet]);
+
+  const clearHover = useCallback(() => {
+    hoverRef.current = false;
+    if (!focusRef.current) collapse();
+    else syncNet();
+  }, [collapse, syncNet]);
+
+  const clearFocus = useCallback(() => {
+    focusRef.current = false;
+    if (!hoverRef.current) collapse();
+    else syncNet();
+  }, [collapse, syncNet]);
+
+  if (!netRef.current) {
+    netRef.current = createTooltipDismissal({
+      getAnchor: () => anchorElRef.current,
+      isPointerOwned: () => hoverRef.current,
+      onDismiss: (reason) => {
+        // A pointer that wandered off the trigger ends only the hover claim;
+        // a keyboard-held tip stays up. Every other reason is total.
+        if (reason === "pointer-moved-away") clearHover();
+        else collapse();
+      },
+    });
+  }
+
+  const arm = useCallback(
+    (anchor: Element) => {
+      // No text → no tooltip; a suppressed one behaves the same. Either way
+      // the child's own handlers still run.
+      if (!text || disabled) return;
+      if (anchorsOpenSurface(anchor)) return;
+      anchorElRef.current = anchor;
+      triggerRectRef.current = anchor.getBoundingClientRect();
+      setColorScheme(
+        anchor
+          .closest("[data-color-scheme]")
+          ?.getAttribute("data-color-scheme") ?? null,
+      );
+      if (timerRef.current === null && !visibleRef.current) {
+        setPlacement(null);
+        timerRef.current = setTimeout(() => {
+          timerRef.current = null;
+          // Ask again at the end of the wait, not just at the start: during
+          // that second the caller may have suppressed the tip or the menu
+          // this trigger owns may have opened, and a tip scheduled before
+          // either would otherwise land on top of the rows.
+          if (disabledRef.current || anchorsOpenSurface(anchorElRef.current)) {
+            syncNet();
+            return;
+          }
+          visibleRef.current = true;
+          setVisible(true);
+        }, delay);
+      }
+      syncNet();
+    },
+    [text, delay, disabled, syncNet],
+  );
+
   useEffect(() => {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
+      netRef.current?.detach();
     };
   }, []);
 
   // Hide immediately when text is removed while tooltip is showing.
   useEffect(() => {
-    if (!text && visible) {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      setVisible(false);
-      setPlacement(null);
-    }
-  }, [text, visible]);
+    if (!text && visible) collapse();
+  }, [text, visible, collapse]);
 
   const measure = useCallback(() => {
     const el = tooltipRef.current;
-    const trigger = triggerRectRef.current;
+    // Live rect, not the show-time snapshot: the page can scroll or reflow
+    // under an open tip, and re-placing from a stale rect is just a more
+    // sophisticated way of getting stranded.
+    const anchor = anchorElRef.current;
+    const trigger =
+      anchor && anchor.isConnected
+        ? anchor.getBoundingClientRect()
+        : triggerRectRef.current;
     if (!el || !trigger) return;
     const box = el.getBoundingClientRect();
     const bounds = boundary?.getBoundingClientRect();
@@ -176,61 +302,62 @@ const TooltipWrapper: React.FC<TooltipWrapperProps> = ({
     };
   }, [visible, measure]);
 
-  const show = useCallback(
-    (e: React.MouseEvent | React.FocusEvent) => {
-      // No text → no tooltip; a suppressed one behaves the same. Either way
-      // the child's own handlers still run.
-      const anchor = e.currentTarget as Element;
-      if (text && !disabled && !anchorsOpenSurface(anchor)) {
-        setColorScheme(
-          (e.currentTarget as Element)
-            .closest("[data-color-scheme]")
-            ?.getAttribute("data-color-scheme") ?? null,
-        );
-        anchorElRef.current = anchor;
-        triggerRectRef.current = anchor.getBoundingClientRect();
-        setPlacement(null);
-        timerRef.current = setTimeout(() => {
-          timerRef.current = null;
-          // Ask again at the end of the wait, not just at the start: during
-          // that second the caller may have suppressed the tip or the menu
-          // this trigger owns may have opened, and a tip scheduled before
-          // either would otherwise land on top of the rows.
-          if (disabledRef.current || anchorsOpenSurface(anchor)) return;
-          setVisible(true);
-        }, delay);
+  const handleMouseEnter = useCallback(
+    (e: React.MouseEvent<Element>) => {
+      // A tap synthesises this after its pointer sequence; touch never opens a
+      // tip (the tap's `pointerdown` already hit the net, so any earlier tip is
+      // gone — this only blocks the synthetic revival).
+      if (performance.now() - touchAtRef.current >= TOUCH_IGNORE_MS) {
+        hoverRef.current = true;
+        arm(e.currentTarget);
       }
-      if (e.type === "focus") {
-        children.props.onFocus?.(e as React.FocusEvent<Element>);
-      } else {
-        children.props.onMouseEnter?.(e as React.MouseEvent<Element>);
-      }
+      children.props.onMouseEnter?.(e);
     },
-    [text, delay, disabled, children.props],
+    [arm, children.props],
   );
 
-  // End a visible or pending tip without touching the child's handlers — the
-  // two paths that dismiss on their own (suppressed by the caller, or the
-  // surface the anchor owns just opened) have no pointer event behind them.
-  const dismiss = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    setVisible(false);
-    setPlacement(null);
-  }, []);
-
-  const hide = useCallback(
-    (e?: React.MouseEvent | React.FocusEvent) => {
-      dismiss();
-      if (e?.type === "blur") {
-        children.props.onBlur?.(e as React.FocusEvent<Element>);
-      } else if (e) {
-        children.props.onMouseLeave?.(e as React.MouseEvent<Element>);
-      }
+  const handleMouseLeave = useCallback(
+    (e: React.MouseEvent<Element>) => {
+      clearHover();
+      children.props.onMouseLeave?.(e);
     },
-    [dismiss, children.props],
+    [clearHover, children.props],
+  );
+
+  // Focus as well as hover: a tooltip that only answers to a pointer is
+  // invisible to anyone driving the page from the keyboard. The child still
+  // has to be focusable for this to fire — give it `tabIndex={0}` when it is
+  // not natively so.
+  const handleFocus = useCallback(
+    (e: React.FocusEvent<Element>) => {
+      if (performance.now() - pressAtRef.current >= PRESS_IGNORE_MS) {
+        focusRef.current = true;
+        arm(e.currentTarget);
+      }
+      children.props.onFocus?.(e);
+    },
+    [arm, children.props],
+  );
+
+  const handleBlur = useCallback(
+    (e: React.FocusEvent<Element>) => {
+      clearFocus();
+      children.props.onBlur?.(e);
+    },
+    [clearFocus, children.props],
+  );
+
+  // Records, rather than dismisses — the net's window-level capture listener
+  // owns dismissal; this only stamps when and with what the press happened,
+  // which the touch and click-focus guards above read.
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<Element>) => {
+      const now = performance.now();
+      pressAtRef.current = now;
+      if (e.pointerType === "touch") touchAtRef.current = now;
+      children.props.onPointerDown?.(e);
+    },
+    [children.props],
   );
 
   useEffect(() => {
@@ -240,8 +367,8 @@ const TooltipWrapper: React.FC<TooltipWrapperProps> = ({
   // Suppressed mid-flight (the menu this trigger owns just opened): cancel any
   // pending show and pull a visible tip down at once.
   useEffect(() => {
-    if (disabled) dismiss();
-  }, [disabled, dismiss]);
+    if (disabled) collapse();
+  }, [disabled, collapse]);
 
   // The same rule for callers who never passed `disabled` — a `<Tooltip>`
   // wrapped around a Menu trigger, say, has no idea the menu exists. Watch the
@@ -253,11 +380,11 @@ const TooltipWrapper: React.FC<TooltipWrapperProps> = ({
     const anchor = anchorElRef.current;
     if (!anchor) return;
     if (anchorsOpenSurface(anchor)) {
-      dismiss();
+      collapse();
       return;
     }
     const observer = new MutationObserver(() => {
-      if (anchorsOpenSurface(anchor)) dismiss();
+      if (anchorsOpenSurface(anchor)) collapse();
     });
     observer.observe(anchor, {
       attributes: true,
@@ -265,22 +392,19 @@ const TooltipWrapper: React.FC<TooltipWrapperProps> = ({
       subtree: true,
     });
     return () => observer.disconnect();
-  }, [visible, dismiss]);
+  }, [visible, collapse]);
 
-  // Focus as well as hover: a tooltip that only answers to a pointer is
-  // invisible to anyone driving the page from the keyboard. The child still
-  // has to be focusable for this to fire — give it `tabIndex={0}` when it is
-  // not natively so.
   const tooltipId = React.useId();
   const child = React.cloneElement(children, {
     // The WAI pattern for tooltips: the relationship is declared only while
     // the tooltip exists — a permanent `aria-describedby` to an absent id is
     // a dangling reference most readers skip silently.
     "aria-describedby": visible && text ? tooltipId : undefined,
-    onMouseEnter: show,
-    onMouseLeave: hide,
-    onFocus: show,
-    onBlur: hide,
+    onMouseEnter: handleMouseEnter,
+    onMouseLeave: handleMouseLeave,
+    onFocus: handleFocus,
+    onBlur: handleBlur,
+    onPointerDown: handlePointerDown,
   });
 
   const side = placement?.side ?? position;

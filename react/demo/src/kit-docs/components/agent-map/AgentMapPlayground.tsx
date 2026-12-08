@@ -180,7 +180,7 @@ const Board = ({ state }: PlaygroundPreviewProps) => {
     raisedSurface: raisedSurfaceOf(state),
     grid,
     gridTone: (gridToneOf(state) || undefined) as TrueColor | undefined,
-    glowTone: (glowToneOf(state) || undefined) as TrueColor | undefined,
+    glowTone: (glowToneOf(state) || undefined) as TrueColor | "none" | undefined,
     loading: loadingOf(state),
     loaderType: loaderTypeOf(state) as AgentMapLoaderType,
     loaderProgress: progressOf(state),
@@ -305,7 +305,7 @@ const Board = ({ state }: PlaygroundPreviewProps) => {
       );
     }
     const glow = hueOfVar(viewport, "--cj-agent-map-glow-color");
-    latticeParts.push(`the halo behind the card is ${glow ?? "the kit's blue"}`);
+    latticeParts.push(viewport?.classList.contains("cj-agent-map__viewport--no-glow") ? "the halo behind the card is off" : `the halo behind the card is ${glow ?? "the kit's blue"}`);
     writeReport(latticeRef, `${latticeParts.join("; ")}.`);
 
     // The map itself: hubs, orbs, the list, the pill and whatever stands in for it.

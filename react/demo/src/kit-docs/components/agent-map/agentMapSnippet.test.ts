@@ -342,6 +342,7 @@ describe("the Agent Map snippet", () => {
     expect(tagText(snippet())).not.toContain("glowTone");
     expect(tagText(snippet({ gridTone: "emerald" }))).toContain('gridTone="emerald"');
     expect(tagText(snippet({ glowTone: "violet" }))).toContain('glowTone="violet"');
+    expect(tagText(snippet({ glowTone: "none" }))).toContain('glowTone="none"');
     // A card tint is a prop of its own, and an untinted card says nothing.
     expect(tagText(snippet())).not.toContain("panelTone");
     expect(tagText(snippet({ panelTone: "rose" }))).toContain('panelTone="rose"');

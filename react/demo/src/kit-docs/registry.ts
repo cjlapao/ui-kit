@@ -269,6 +269,15 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/checkbox/CheckboxPage")),
   },
   {
+    slug: "radio",
+    name: "Radio",
+    description:
+      "Single-choice options — RadioGroup supplies the shared name, the selection and the arrow keys.",
+    icon: "Circle",
+    category: "Basics",
+    Page: lazy(() => import("./components/radio/RadioPage")),
+  },
+  {
     slug: "custom-icon",
     name: "Custom Icon",
     description:

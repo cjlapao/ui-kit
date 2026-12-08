@@ -3543,6 +3543,105 @@ export const getCheckboxControlTokens = (
   glyph: `text-white dark:text-${color}-950`,
 });
 
+/**
+ * The resting chrome of a radio circle: the same six surfaces as the checkbox
+ * box and the fields beside it, aliased rather than copied so a change to the
+ * shared scale reaches both controls at once. Radius is deliberately absent
+ * from these tokens — a circle takes `rounded-full` from the *size* scale, and
+ * a radius here would be a same-specificity fight with it.
+ */
+export const getRadioVariantTokens = getCheckboxVariantTokens;
+
+export interface RadioControlTokens {
+  /** Border colour of the ring once checked. */
+  checked: string;
+  /** Fill of the centre dot once checked. */
+  dot: string;
+  /** Focus ring, driven off the sibling input's focus. */
+  ring: string;
+}
+
+/**
+ * The checked family — border, dot and focus ring — in one hue. These are
+ * the *state*, so they move together when `activeColor` pins them somewhere
+ * other than the accent. Checked steps match Checkbox's: `-700` light /
+ * `-400` dark. The dot is a filled graphic that carries meaning, and a
+ * mid-tone disc on a white circle measures under the 3:1 WCAG asks of one —
+ * the same arithmetic that moved `getCheckboxControlTokens` off the native
+ * `-600` accent.
+ */
+export const getRadioControlTokens = (color: TrueColor): RadioControlTokens => ({
+  checked: [
+    `peer-checked:border-${color}-700`,
+    `dark:peer-checked:border-${color}-400`,
+  ].join(" "),
+  dot: [`peer-checked:bg-${color}-700`, `dark:peer-checked:bg-${color}-400`].join(
+    " ",
+  ),
+  ring: `peer-focus-visible:ring-${color}-500 dark:peer-focus-visible:ring-${color}-400`,
+});
+
+/**
+ * The hover rim, its own getter since `hoverColor` may name a different hue
+ * than the checked state — it is the pointer's rung, not the selection's.
+ *
+ * The step is the kit's standing hover-rim pair (`-500` light / `-400` dark
+ * — ActivityFeed's sub-row dot lift and the Panel trigger's rim both hover to
+ * it), and it is guarded with `:not(:checked):not(:disabled)` rather than
+ * written as a plain `peer-hover:` for a measured reason: in the built
+ * stylesheet `peer-hover` rules emit *after* `peer-checked` (offsets 663880 vs
+ * 615892 in a v4.3.3 build) at equal specificity, so a plain `peer-hover`
+ * border would lighten a checked circle's `-700` ring to `-500` the moment
+ * the cursor crossed it, and `peer-disabled` would be fighting it too. The
+ * guard makes both fights impossible instead of winning them by ordering.
+ */
+export const getRadioHoverTokens = (color: TrueColor): string =>
+  [
+    `peer-[:not(:checked):not(:disabled):hover]:border-${color}-500`,
+    `dark:peer-[:not(:checked):not(:disabled):hover]:border-${color}-400`,
+  ].join(" ");
+
+/**
+ * The rest wash for `glass` and `ghost`: the two quiet surfaces take the
+ * accent into their *fill* while unselected, the way `fieldFillFor` lets a
+ * glass field asked for rose stay sheer rose. The wash replaces the variant
+ * fill wholesale — the frost machinery (blur, saturate, shadow) rides along,
+ * because only the `bg-*` pair was untinted.
+ *
+ * Light `ghost` takes the solid `-200` (a small area needs the full step, the
+ * lesson recorded on the ghost checkbox token); dark takes a translucent
+ * `-500/15`, the fields' dark wash idiom. `neutral` stays achromatic — a
+ * neutral tone asked for a grey radio, not a grey-washed one — and the other
+ * variants return `""`: an opaque rest tint would compete with the checked
+ * fill, which is exactly why the opaque rest is white.
+ *
+ * No checked/disabled guard is needed: the wash is a plain `bg-*` at
+ * specificity (0,1,0) and every state fill is a `peer-*` rule at (0,2,0)+,
+ * so the states win structurally, not by emission order.
+ */
+export const getRadioRestTintTokens = (
+  variant: InputVariant,
+  color: TrueColor,
+): string => {
+  if (color === "neutral") return "";
+  return variant === "glass"
+    ? `bg-${color}-100/45 backdrop-blur-md backdrop-saturate-[1.2] shadow-sm dark:bg-${color}-500/10`
+    : variant === "ghost"
+      ? `bg-${color}-200 dark:bg-${color}-500/15`
+      : "";
+};
+
+/**
+ * The dot for the `glass` variant, on Toggle's glass on-state step: the full
+ * `-500` / `-400` tone, opaque, so the selected mark survives being seen
+ * *through*. The frost border stays as-is — unlike the opaque variants, glass
+ * keeps its chrome edge in the on-state and lets the dot alone carry the tone.
+ */
+export const getRadioGlassDotTokens = (color: TrueColor): string =>
+  [`peer-checked:bg-${color}-500`, `dark:peer-checked:bg-${color}-400`].join(
+    " ",
+  );
+
 export const getSpinnerColorTokens = (
   color: TrueColor,
 ): [string, string, string, string] =>

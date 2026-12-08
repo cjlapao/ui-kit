@@ -115,17 +115,17 @@ side-menu registry and checks every claim in its two panels against the chart so
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **145 pages** in the side menu, **122 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 121 on the engine · 19 legacy `PlaygroundPanel` · 1 inline · 4 without one.
-- Standard sections: API 129 · Screen reader 122 · Keyboard 121 · i18n 121.
+- **146 pages** in the side menu, **123 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 122 on the engine · 19 legacy `PlaygroundPanel` · 1 inline · 4 without one.
+- Standard sections: API 130 · Screen reader 123 · Keyboard 122 · i18n 122.
 - Honest controls: 0 pages still wear a source citation as a control's label · 36 pages print a default the props do not document.
-- Tests: 122 pages have one · examples missing on 8 pages.
+- Tests: 123 pages have one · examples missing on 8 pages.
 
 ### Layout — 24/25 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
-| ☐ | [Inspector](inspector/InspectorPage.tsx) | `inspector` | 🟢 engine | 21 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 3 | — |
+| ☐ | [Inspector](inspector/InspectorPage.tsx) | `inspector` | 🟢 engine | 21 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 4 | — |
 | ✅ | [Page Body Layout](page-body-layout/PageBodyLayoutPage.tsx) | `page-body-layout` | 🟢 engine | 17 fields | ✅ | ✅ | ✅ | ✅ | 0 | `pageBodyLayoutSnippet.test.ts` |
 | ✅ | [Side Menu](side-menu/SideMenuPage.tsx) | `side-menu` | 🟢 engine | 38 fields · ⚠ 1 default | ✅ | ✅ | ⬜ | ✅ | 18 | `sideMenuSnippet.test.ts` |
 | ✅ | [Breadcrumb](breadcrumb/BreadcrumbPage.tsx) | `breadcrumb` | 🟢 engine | 6 fields | ✅ | ✅ | ✅ | ✅ | 6 | `breadcrumbSnippet.test.ts` |
@@ -151,13 +151,14 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Split View](split-view/SplitViewPage.tsx) | `split-view` | 🟢 engine | 34 fields | ✅ | ✅ | ✅ | ✅ | 4 | `splitViewPreview.test.tsx` `splitViewSnippet.test.ts` |
 | ✅ | [Info Row](info-row/InfoRowPage.tsx) | `info-row` | 🟢 engine | 42 fields | ✅ | ✅ | ✅ | ✅ | 8 | `infoRowPreview.test.tsx` `infoRowSnippet.test.ts` |
 
-### Basics — 12/12 done
+### Basics — 13/13 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
 | ✅ | [Button](button/ButtonPage.tsx) | `button` | 🟢 engine | 31 fields | ✅ | ✅ | ✅ | ✅ | 6 | `buttonPreview.test.tsx` `buttonSnippet.test.ts` |
 | ✅ | [Toggle](toggle/TogglePage.tsx) | `toggle` | 🟢 engine | 23 fields | ✅ | ✅ | ✅ | ✅ | 6 | `togglePreview.test.tsx` `toggleSnippet.test.ts` |
 | ✅ | [Checkbox](checkbox/CheckboxPage.tsx) | `checkbox` | 🟢 engine | 19 fields | ✅ | ✅ | ✅ | ✅ | 6 | `checkboxPreview.test.tsx` `checkboxSnippet.test.ts` |
+| ✅ | [Radio](radio/RadioPage.tsx) | `radio` | 🟢 engine | 18 fields | ✅ | ✅ | ✅ | ✅ | 6 | `radioPreview.test.tsx` `radioSnippet.test.ts` |
 | ✅ | [Custom Icon](custom-icon/CustomIconPage.tsx) | `custom-icon` | 🟢 engine | 13 fields | ✅ | ✅ | ✅ | ✅ | 5 | `customIconPreview.test.tsx` `customIconSnippet.test.ts` |
 | ✅ | [Icon Registry](icons/IconsPage.tsx) | `icons` | 🟢 engine | 8 fields | ✅ | ✅ | ✅ | ✅ | 0 | `iconsRegistryPreview.test.tsx` `iconsRegistrySnippet.test.ts` |
 | ✅ | [Dynamic Image](dynamic-img/DynamicImgPage.tsx) | `dynamic-img` | 🟢 engine | 11 fields | ✅ | ✅ | ✅ | ✅ | 4 | `dynamicImgPreview.test.tsx` `dynamicImgSnippet.test.ts` |
@@ -165,7 +166,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Dropdown Button](dropdown-button/DropdownButtonPage.tsx) | `dropdown-button` | 🟢 engine | 21 fields | ✅ | ✅ | ✅ | ✅ | 4 | `dropdownButtonPreview.test.tsx` `dropdownButtonSnippet.test.ts` |
 | ✅ | [Icon Button](icon-button/IconButtonPage.tsx) | `icon-button` | 🟢 engine | 28 fields | ✅ | ✅ | ✅ | ✅ | 6 | `iconButtonPreview.test.tsx` `iconButtonSnippet.test.ts` |
 | ✅ | [Expandable Button](expandable-button/ExpandableButtonPage.tsx) | `expandable-button` | 🟢 engine | 40 fields | ✅ | ✅ | ✅ | ✅ | 8 | `expandableButtonPreview.test.tsx` `expandableButtonSnippet.test.ts` |
-| ✅ | [Tabs](tabs/TabsPage.tsx) | `tabs` | 🟢 engine | 31 fields | ✅ | ✅ | ✅ | ✅ | 7 | `tabsPreview.test.tsx` `tabsSnippet.test.ts` |
+| ✅ | [Tabs](tabs/TabsPage.tsx) | `tabs` | 🟢 engine | 36 fields | ✅ | ✅ | ✅ | ✅ | 7 | `tabsPreview.test.tsx` `tabsSnippet.test.ts` |
 | ✅ | [User Avatar](user-avatar/UserAvatarPage.tsx) | `user-avatar` | 🟢 engine | 15 fields | ✅ | ✅ | ✅ | ✅ | 4 | `userAvatarPreview.test.tsx` `userAvatarSnippet.test.ts` |
 
 ### Forms — 27/27 done
@@ -204,16 +205,16 @@ side-menu registry and checks every claim in its two panels against the chart so
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
-| ✅ | [Agent Map](agent-map/AgentMapPage.tsx) | `agent-map` | 🟢 engine | 40 fields | ✅ | ✅ | ✅ | ✅ | 5 | `agentMapPreview.test.tsx` `agentMapSnippet.test.ts` |
+| ✅ | [Agent Map](agent-map/AgentMapPage.tsx) | `agent-map` | 🟢 engine | 42 fields | ✅ | ✅ | ✅ | ✅ | 5 | `agentMapPreview.test.tsx` `agentMapSnippet.test.ts` |
 | ✅ | [Knowledge Explorer](knowledge-explorer/KnowledgeExplorerPage.tsx) | `knowledge-explorer` | 🟢 engine | 43 fields | ✅ | ✅ | ✅ | ✅ | 5 | `knowledgeExplorerPreview.test.tsx` `knowledgeExplorerSnippet.test.ts` |
 | ✅ | [Table](table/TablePage.tsx) | `table` | 🟢 engine | 53 fields · ⚠ 6 default | ✅ | ✅ | ✅ | ✅ | 6 | `tablePreview.test.tsx` `tableSnippet.test.ts` |
 | ✅ | [Access Matrix](access-matrix/AccessMatrixPage.tsx) | `access-matrix` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 6 | `accessMatrixPreview.test.tsx` `accessMatrixSnippet.test.ts` |
-| ✅ | [Tree](tree/TreePage.tsx) | `tree` | 🟢 engine | 12 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 6 | `treePreview.test.tsx` `treeSnippet.test.ts` |
-| ✅ | [File Tree](file-tree/FileTreePage.tsx) | `file-tree` | 🟢 engine | 15 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 4 | `fileTreeSnippet.test.ts` |
+| ✅ | [Tree](tree/TreePage.tsx) | `tree` | 🟢 engine | 13 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 6 | `treePreview.test.tsx` `treeSnippet.test.ts` |
+| ✅ | [File Tree](file-tree/FileTreePage.tsx) | `file-tree` | 🟢 engine | 19 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 6 | `fileTreeSnippet.test.ts` |
 | ✅ | [Organization Chart](org-chart/OrgChartPage.tsx) | `organization-chart` | 🟢 engine | 13 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 6 | `orgChartPreview.test.tsx` `orgChartSnippet.test.ts` |
 | ✅ | [Timeline Panel](timeline-panel/TimelinePanelPage.tsx) | `timeline-panel` | 🟢 engine | 30 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 6 | `timelinePanelPreview.test.tsx` `timelinePanelSnippet.test.ts` |
 | ✅ | [Terminal](terminal/TerminalPage.tsx) | `terminal` | 🟢 engine | 29 fields | ✅ | ✅ | ✅ | ✅ | 6 | `terminalPreview.test.tsx` `terminalSnippet.test.ts` |
-| ✅ | [Workflow Tracker](workflow-tracker/WorkflowTrackerPage.tsx) | `workflow-tracker` | 🟢 engine | 38 fields | ✅ | ✅ | ✅ | ✅ | 8 | `workflowTrackerPreview.test.tsx` `workflowTrackerSnippet.test.ts` |
+| ✅ | [Workflow Tracker](workflow-tracker/WorkflowTrackerPage.tsx) | `workflow-tracker` | 🟢 engine | 41 fields | ✅ | ✅ | ✅ | ✅ | 8 | `workflowTrackerPreview.test.tsx` `workflowTrackerSnippet.test.ts` |
 | ✅ | [Gantt Chart](gantt/GanttPage.tsx) | `gantt` | 🟢 engine | 36 fields | ✅ | ✅ | ✅ | ✅ | 6 | `ganttPreview.test.tsx` `ganttSnippet.test.ts` |
 | ✅ | [Task Board](task-board/TaskBoardPage.tsx) | `task-board` | 🟢 engine | 32 fields | ✅ | ✅ | ✅ | ✅ | 9 | `taskBoardPreview.test.tsx` `taskBoardSnippet.test.ts` |
 | ✅ | [Color Swatches](color-swatches/ColorSwatchesPage.tsx) | `color-swatches` | 🟢 engine | 12 fields | ✅ | ✅ | ✅ | ✅ | 5 | `colorSwatchesPreview.test.tsx` `colorSwatchesSnippet.test.ts` |
@@ -228,7 +229,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Stack Carousel](stack-carousel/StackCarouselPage.tsx) | `stack-carousel` | 🟢 engine | 34 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 7 | `stackCarouselPreview.test.tsx` `stackCarouselSnippet.test.ts` |
 | ✅ | [Trace Graph](trace-graph/TraceGraphPage.tsx) | `trace-graph` | 🟢 engine | 43 fields | ✅ | ✅ | ✅ | ✅ | 7 | `traceGraphPreview.test.tsx` `traceGraphSnippet.test.ts` |
 | ✅ | [Stat Card](stat-card/StatCardPage.tsx) | `stat-card` | 🟢 engine | 46 fields | ✅ | ✅ | ✅ | ✅ | 17 | `statCardPreview.test.tsx` `statCardSnippet.test.ts` |
-| ☐ | [Diagram Flow](diagram-flow/DiagramFlowPage.tsx) | `diagram-flow` | 🟠 inline | — | ✅ | ✅ | ✅ | ✅ | 8 | — |
+| ☐ | [Diagram Flow](diagram-flow/DiagramFlowPage.tsx) | `diagram-flow` | 🟠 inline | — | ✅ | ✅ | ✅ | ✅ | 9 | — |
 | ✅ | [Connection Flow](connection-flow/ConnectionFlowPage.tsx) | `connection-flow` | 🟢 engine | 36 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 20 | `connectionFlowPreview.test.tsx` `connectionFlowSnippet.test.ts` |
 | ✅ | [Metric Bar](metric-bar/MetricBarPage.tsx) | `metric-bar` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 8 | `metricBarPreview.test.tsx` `metricBarSnippet.test.ts` |
 | ✅ | [Multi Progress Bar](multi-progress-bar/MultiProgressBarPage.tsx) | `multi-progress-bar` | 🟢 engine | 30 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 7 | `multiProgressBarPreview.test.tsx` `multiProgressBarSnippet.test.ts` |
@@ -264,7 +265,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
-| ☐ | [AI Robot](ai-robot/AiRobotPage.tsx) | `ai-robot` | 🟡 panel | — | ✅ | ✅ | ⬜ | ⬜ | 1 | — |
+| ☐ | [AI Robot](ai-robot/AiRobotPage.tsx) | `ai-robot` | 🟡 panel | — | ✅ | ✅ | ⬜ | ⬜ | 2 | — |
 | ✅ | [AI Orb](ai-orb/AiOrbPage.tsx) | `ai-orb` | 🟢 engine | 10 fields | ✅ | ✅ | ✅ | ✅ | 3 | `aiOrbPreview.test.tsx` `aiOrbSnippet.test.ts` |
 | ✅ | [Action Panel](action-panel/ActionPanelPage.tsx) | `action-panel` | 🟢 engine | 22 fields · ⚠ 4 default | ✅ | ✅ | ✅ | ✅ | 0 | `actionPanelPreview.test.tsx` `actionPanelSnippet.test.ts` |
 | ✅ | [Alert](alert/AlertPage.tsx) | `alert` | 🟢 engine | 21 fields | ✅ | ✅ | ✅ | ✅ | 5 | `alertPreview.test.tsx` `alertSnippet.test.ts` |

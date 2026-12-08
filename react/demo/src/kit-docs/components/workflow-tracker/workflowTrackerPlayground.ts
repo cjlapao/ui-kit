@@ -111,6 +111,16 @@ const CORNERS = [
 
 const PADDINGS = ["none", "xs", "sm", "md", "lg", "xl"];
 
+/**
+ * The two interaction hues. Left alone, each follows `accentColor`; naming a
+ * hue is the override, and `neutral` is not a tint — the tile untinted and the
+ * title left in its resting copy.
+ */
+const ROW_HUE_OPTIONS = [
+  option("auto", "Auto (follows the accent)"),
+  ...HUES.map((hue) => option(hue)),
+];
+
 /* ── Gates ─────────────────────────────────────────────────────────────────────── */
 
 export const presetOf = (state: PlaygroundState): WorkflowId =>
@@ -340,7 +350,7 @@ export const WORKFLOW_FIELDS: PlaygroundField[] = [
   {
     kind: "choice",
     id: "accentColor",
-    label: "The hue for progress and for steps moving",
+    label: "The hue for steps moving and the bar until every step is done",
     group: "palette",
     prop: "accentColor",
     docDefault: "blue",
@@ -386,6 +396,42 @@ export const WORKFLOW_FIELDS: PlaygroundField[] = [
     docDefault: "neutral",
     default: "neutral",
     options: HUES.map((hue) => option(hue)),
+  },
+  {
+    kind: "toggle",
+    id: "autoProgressTone",
+    label: "Green the completion bar once every step is done",
+    group: "palette",
+    prop: "autoProgressTone",
+    docDefault: true,
+    default: true,
+    // Only a run that can reach 100 % has the flip to show, so the knob hides
+    // on the five presets that cannot rather than sitting there doing nothing.
+    when: (state) => presetOf(state) === "complete",
+  },
+  {
+    kind: "choice",
+    id: "stepHoverColor",
+    label: "The hue behind the row under the pointer",
+    group: "palette",
+    prop: "stepHoverColor",
+    docDefault: "auto",
+    default: "auto",
+    options: ROW_HUE_OPTIONS,
+    // An empty workflow has no rows to wash, and the collapsed rail draws its
+    // steps as discs — the wash belongs to the expanded row alone.
+    when: hasSteps,
+  },
+  {
+    kind: "choice",
+    id: "stepActiveColor",
+    label: "The hue of the active step's title",
+    group: "palette",
+    prop: "stepActiveColor",
+    docDefault: "auto",
+    default: "auto",
+    options: ROW_HUE_OPTIONS,
+    when: hasSteps,
   },
 
   /* The cards */
@@ -650,6 +696,9 @@ const PLAIN = [
   byId("blockedColor"),
   byId("failedColor"),
   byId("mutedColor"),
+  byId("autoProgressTone"),
+  byId("stepHoverColor"),
+  byId("stepActiveColor"),
   byId("variant"),
   byId("cardTone"),
   byId("corner"),
@@ -692,6 +741,7 @@ export const printedAttributes = (): string[] =>
   [
     "accentColor",
     "attentionColor",
+    "autoProgressTone",
     "blockedColor",
     "cardTone",
     "corner",
@@ -719,6 +769,8 @@ export const printedAttributes = (): string[] =>
     "showHeader",
     "showLegend",
     "specularMode",
+    "stepActiveColor",
+    "stepHoverColor",
     "stickyRail",
     "subStepLoadMode",
     "subStepOrder",
@@ -1023,7 +1075,7 @@ export const workflowConfig: PlaygroundConfig = {
     { id: "interaction", title: "Who can click what", defaultOpen: true },
     { id: "substeps", title: "The sub-steps" },
     { id: "statuses", title: "Statuses beyond the eight" },
-    { id: "palette", title: "The five hues everything is drawn from" },
+    { id: "palette", title: "The hues everything is drawn from" },
     { id: "cards", title: "The cards they sit on" },
     { id: "layout", title: "The two columns" },
     { id: "states", title: "Loading and empty" },

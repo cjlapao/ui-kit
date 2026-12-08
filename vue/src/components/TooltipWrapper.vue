@@ -51,6 +51,16 @@ export interface TooltipWrapperProps {
  * neither fits, clamps the box inside the viewport, and slides the caret so it
  * still points at the trigger after clamping.
  *
+ * Dismissal does not rest on the trigger's `mouseleave`/`blur` alone — those
+ * are precisely the events the browser stops delivering (an alt-tab fires
+ * neither: no mouse events reach an inactive window, and the trigger stays the
+ * focused element while only the *window* blurs). While the tip is pending or
+ * visible, the shared `createTooltipDismissal` net watches window blur, tab
+ * hidden, Escape, any `pointerdown`, the pointer's geometry against the live
+ * anchor rect, and the anchor's own connected/disabled state — see
+ * `common/tooltip/dismissal.ts`. Same semantics as the React kit, one module
+ * behind both.
+ *
  * The slot content is cloned rather than wrapped, so switching `text` between
  * undefined and a string never unmounts the child — important when the child
  * holds a ref (e.g. for truncation detection).
@@ -76,6 +86,8 @@ import {
   TOOLTIP_ARROW_EDGE,
   getTooltipVariantTokens,
 } from "../../../common/tooltip/tokens";
+import { anchorsOpenSurface } from "../../../common/tooltip/surface";
+import { createTooltipDismissal } from "../../../common/tooltip/dismissal";
 
 defineOptions({ name: "TooltipWrapper", inheritAttrs: false });
 
@@ -88,6 +100,20 @@ const props = withDefaults(defineProps<TooltipWrapperProps>(), {
   disabled: false,
 });
 
+/**
+ * How long a `mouseenter` is discounted after a touch press (a tap's
+ * synthesised mouse sequence arrives up to ~300 ms after `pointerup`).
+ * Tooltips are a pointer/keyboard affordance: a tap activates, never opens.
+ */
+const TOUCH_IGNORE_MS = 700;
+/**
+ * How long a `focus` is discounted after a press. A click focuses what it
+ * pressed; that press just dismissed the tip through the net, so letting the
+ * focus re-arm it would instantly re-open a tip under a pointer that has not
+ * moved since.
+ */
+const PRESS_IGNORE_MS = 500;
+
 const slots = useSlots();
 
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -97,10 +123,108 @@ const visible = ref(false);
 // hidden" signal — otherwise there is a one-frame flash at the wrong place
 // near a viewport edge.
 const placement = ref<TooltipPlacement | null>(null);
+// The element the tip hangs off, kept live (the rect is only its geometry) so
+// the net and the scroll re-measure can re-read where it actually is.
+let anchorEl: Element | null = null;
 let triggerRect: DOMRect | null = null;
+// The two ways in, tracked apart: a mouse leaving a control must not dismiss
+// a tooltip that keyboard focus legitimately owns, and vice versa.
+const hover = ref(false);
+const focus = ref(false);
+// Timestamps behind TOUCH_IGNORE_MS / PRESS_IGNORE_MS below. `-Infinity`,
+// not 0: `performance.now()` starts at 0 on a fresh page (and under fake
+// timers), so a 0 initialisation would discount every hover in the first
+// 700 ms of the page's life as a tap's synthetic mouse sequence.
+let pressAt = -Infinity;
+let touchAt = -Infinity;
+let menuObserver: MutationObserver | null = null;
+
+// The two paths that dismiss on their own (suppressed by the caller, or the
+// surface the anchor owns just opened) have no pointer event behind them; the
+// watcher below calls hide() for those.
+const net = createTooltipDismissal({
+  getAnchor: () => anchorEl,
+  isPointerOwned: () => hover.value,
+  onDismiss: (reason) => {
+    // A pointer that wandered off the trigger ends only the hover claim;
+    // a keyboard-held tip stays up. Every other reason is total.
+    if (reason === "pointer-moved-away") clearHover();
+    else hide();
+  },
+});
+
+/** Attach the net while anything keeps the tip in flight; drop it otherwise. */
+const syncNet = () => {
+  if (timer !== null || hover.value || focus.value || visible.value) {
+    net.attach();
+  } else {
+    net.detach();
+  }
+};
+
+const hide = () => {
+  if (timer) {
+    clearTimeout(timer);
+    timer = null;
+  }
+  visible.value = false;
+  placement.value = null;
+  stopMenuObserver();
+  syncNet();
+};
+
+const clearHover = () => {
+  hover.value = false;
+  if (!focus.value) hide();
+  else syncNet();
+};
+
+const clearFocus = () => {
+  focus.value = false;
+  if (!hover.value) hide();
+  else syncNet();
+};
+
+const arm = (anchor: Element) => {
+  // No text → no tooltip; the child's own handlers are preserved by
+  // cloneVNode's prop merging, so they still fire. `disabled` blocks the tip
+  // outright, so a trigger whose own surface (an open Menu popup) occupies the
+  // space under it never gets covered by a floating box.
+  if (!props.text || props.disabled) return;
+  if (anchorsOpenSurface(anchor)) return;
+  anchorEl = anchor;
+  triggerRect = anchor.getBoundingClientRect();
+  if (timer !== null || visible.value) {
+    syncNet();
+    return;
+  }
+  placement.value = null;
+  timer = setTimeout(() => {
+    timer = null;
+    // Ask again at the end of the wait, not just at the start: during that
+    // second the caller may have suppressed the tip or the menu this trigger
+    // owns may have opened (React has re-checked both here from the start;
+    // Vue checked neither, which is how a tip landed on top of popup rows).
+    if (props.disabled || anchorsOpenSurface(anchorEl)) {
+      syncNet();
+      return;
+    }
+    visible.value = true;
+  }, props.delay);
+  syncNet();
+};
+
+const stopMenuObserver = () => {
+  if (menuObserver) {
+    menuObserver.disconnect();
+    menuObserver = null;
+  }
+};
 
 onUnmounted(() => {
   if (timer) clearTimeout(timer);
+  net.detach();
+  stopMenuObserver();
 });
 
 // Hide immediately when the text is removed, or when suppression flips on,
@@ -116,11 +240,18 @@ watch(
 
 const measure = () => {
   const el = tooltipRef.value;
-  if (!el || !triggerRect) return;
+  // Live rect, not the show-time snapshot: the page can scroll or reflow
+  // under an open tip, and re-placing from a stale rect is just a more
+  // sophisticated way of getting stranded.
+  const rect =
+    anchorEl && anchorEl.isConnected
+      ? anchorEl.getBoundingClientRect()
+      : triggerRect;
+  if (!el || !rect) return;
   const box = el.getBoundingClientRect();
   const bounds = props.boundary?.getBoundingClientRect();
   placement.value = resolveTooltipPlacement({
-    trigger: triggerRect,
+    trigger: rect,
     tooltip: { width: box.width, height: box.height },
     viewport: { width: window.innerWidth, height: window.innerHeight },
     boundary: bounds
@@ -149,7 +280,10 @@ watch(
 );
 
 // Re-place while open: the page can scroll or resize under an open tooltip,
-// which used to leave it stranded at a stale position.
+// which used to leave it stranded at a stale position. While open, also watch
+// the marker the Menu writes on its trigger (React has done this from the
+// start; Vue never got it) instead of hoping for a mouseleave that never
+// comes, because the cursor did stay on the trigger.
 let frame = 0;
 const schedule = () => {
   if (frame) cancelAnimationFrame(frame);
@@ -163,11 +297,29 @@ watch(visible, (open) => {
   if (open) {
     window.addEventListener("resize", schedule);
     window.addEventListener("scroll", schedule, true);
+    const anchor = anchorEl;
+    if (anchor && anchorsOpenSurface(anchor)) {
+      hide();
+      return;
+    }
+    stopMenuObserver();
+    if (anchor) {
+      menuObserver = new MutationObserver(() => {
+        if (anchorsOpenSurface(anchor)) hide();
+      });
+      menuObserver.observe(anchor, {
+        attributes: true,
+        attributeFilter: ["data-menu-open"],
+        subtree: true,
+      });
+    }
   } else {
     if (frame) cancelAnimationFrame(frame);
     window.removeEventListener("resize", schedule);
     window.removeEventListener("scroll", schedule, true);
+    stopMenuObserver();
   }
+  syncNet();
 });
 
 onUnmounted(() => {
@@ -176,26 +328,38 @@ onUnmounted(() => {
   window.removeEventListener("scroll", schedule, true);
 });
 
-const show = (e: MouseEvent | FocusEvent) => {
-  // No text → no tooltip; the child's own handlers are preserved by
-  // cloneVNode's prop merging, so they still fire. `disabled` blocks the tip
-  // outright, so a trigger whose own surface (an open Menu popup) occupies the
-  // space under it never gets covered by a floating box.
-  if (!props.text || props.disabled) return;
-  triggerRect = (e.currentTarget as Element).getBoundingClientRect();
-  placement.value = null;
-  timer = setTimeout(() => {
-    visible.value = true;
-  }, props.delay);
+const onMouseEnter = (e: MouseEvent) => {
+  // A tap synthesises this after its pointer sequence; touch never opens a
+  // tip (the tap's `pointerdown` already hit the net, so any earlier tip is
+  // gone — this only blocks the synthetic revival).
+  if (performance.now() - touchAt >= TOUCH_IGNORE_MS) {
+    hover.value = true;
+    arm(e.currentTarget as Element);
+  }
 };
 
-const hide = () => {
-  if (timer) {
-    clearTimeout(timer);
-    timer = null;
+const onMouseLeave = () => {
+  clearHover();
+};
+
+const onFocusIn = (e: FocusEvent) => {
+  if (performance.now() - pressAt >= PRESS_IGNORE_MS) {
+    focus.value = true;
+    arm(e.currentTarget as Element);
   }
-  visible.value = false;
-  placement.value = null;
+};
+
+const onBlurOut = () => {
+  clearFocus();
+};
+
+// Records, rather than dismisses — the net's window-level capture listener
+// owns dismissal; this only stamps when and with what the press happened,
+// which the touch and click-focus guards above read.
+const onPointerDown = (e: PointerEvent) => {
+  const now = performance.now();
+  pressAt = now;
+  if (e.pointerType === "touch") touchAt = now;
 };
 
 const side = computed(() => placement.value?.side ?? props.position);
@@ -242,7 +406,8 @@ const caretClass = computed(() =>
 );
 
 // Clone the slot content with the handlers attached so no wrapper element is
-// added to the DOM (mirrors React.cloneElement).
+// added to the DOM (mirrors React.cloneElement). cloneVNode merges props, so
+// the child's own handlers on these events run alongside ours.
 //
 // Focus as well as hover: a tooltip that only answers to a pointer is invisible
 // to anyone driving the page from the keyboard. The trigger still has to be
@@ -252,10 +417,11 @@ const renderTrigger = (): VNodeChild => {
   return nodes.map((node) =>
     isVNode(node) && typeof node.type !== "symbol"
       ? cloneVNode(node, {
-          onMouseenter: show,
-          onMouseleave: hide,
-          onFocus: show,
-          onBlur: hide,
+          onMouseenter: onMouseEnter,
+          onMouseleave: onMouseLeave,
+          onFocus: onFocusIn,
+          onBlur: onBlurOut,
+          onPointerdown: onPointerDown,
         })
       : node,
   );

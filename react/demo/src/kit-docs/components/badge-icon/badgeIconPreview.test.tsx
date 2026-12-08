@@ -444,7 +444,7 @@ describe("focus", () => {
   });
 
   it("does have a focus path for the tooltip, in the wrapper that wires it", () => {
-    expect(TOOLTIP_SOURCE).toMatch(/onFocus:\s*show/);
+    expect(TOOLTIP_SOURCE).toMatch(/onFocus:\s*handleFocus/);
     expect(TOOLTIP_SOURCE).not.toMatch(/onKeyDown/);
   });
 });

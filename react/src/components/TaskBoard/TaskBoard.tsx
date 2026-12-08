@@ -29,6 +29,7 @@ import {
   bucketCards,
   bucketKey,
   columnCount,
+  getTaskBoardBoardToneTokens,
   type TaskBoardCard,
   type TaskBoardCardLayout,
   type TaskBoardColumn,
@@ -69,6 +70,7 @@ import { useTaskBoardText } from "./labels";
 import {
   TASKBOARD_SIZES,
   TaskBoardContext,
+  type TaskBoardCardAction,
   type TaskBoardCardState,
   type TaskBoardContextMenuPayload,
   type TaskBoardContextValue,
@@ -79,6 +81,9 @@ export type TaskBoardVariant = PlainSurfaceVariant;
 export type TaskBoardCorner = PanelCorner;
 export type TaskBoardPadding = PanelPadding;
 export type TaskBoardColumnWidth = number | string;
+
+/** One button in a card's actions row — see `TaskBoardProps.cardActions`. */
+export type { TaskBoardCardAction } from "./context";
 
 export interface TaskBoardProps {
   /** The cards (controlled). Order inside a column × lane is array order. */
@@ -136,6 +141,16 @@ export interface TaskBoardProps {
 
   /** Click or Enter on a card — open your editor. */
   onCardOpen?: (card: TaskBoardCard) => void;
+  /**
+   * The card's bottom action row. The board renders every action the same
+   * way — one place, one look, and the shell handles the rest: an action
+   * click never opens the card, arms a drag or changes selection. The buttons
+   * are the board's one tab stop exception: they are tabbable while their
+   * card holds the board's roving tab stop. `undefined` or an empty list for
+   * a card → no row. Called during render; keep it cheap and free of side
+   * effects.
+   */
+  cardActions?: (card: TaskBoardCard) => TaskBoardCardAction[] | undefined;
   /** Right-click or the Menu key — render your menu at x / y. */
   onCardContextMenu?: (payload: TaskBoardContextMenuPayload) => void;
   /** Shows a column's "+ Add card" button when set. */
@@ -230,6 +245,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
     autoCollapseEmpty = false,
     maxItems,
     onCardOpen,
+    cardActions,
     onCardContextMenu,
     onAddCard,
     canAddCard,
@@ -248,6 +264,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
     onRetry,
     emptyState,
     color = "blue",
+    tone,
     size = "md",
     columnWidth = "auto",
     labels,
@@ -369,9 +386,11 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
       editable: isEditable,
       renderCard,
       onCardOpen,
+      cardActions,
       onCardContextMenu,
       onAddCard,
       canAddCard,
+      tabStop: keyboard.tabStop,
       cardSurface: surface.translucent ? GLASS_CARD : SOLID_CARD,
       wellSurface,
       columnCornerClass,
@@ -382,6 +401,10 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
       boardMaxItems: maxItems,
       subtaskMaxVisible,
       stickySurface: surface.translucent ? GLASS_STICKY : SOLID_STICKY,
+      // The board's hue, for surfaces that carry none: an untoned card takes
+      // the light rung, lane chrome the deep one. tone="none" → undefined,
+      // which leaves every neutral surface class above exactly as it is.
+      boardTint: tone && tone !== "none" ? getTaskBoardBoardToneTokens(tone) : undefined,
       cardState: (card) => ({
         held: heldPeer(card.id),
         notice: notice?.cardId === card.id ? notice.text : undefined,
@@ -397,7 +420,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
           ? { bucket: bucketKey(drag.to.column, drag.to.lane), index: drag.to.index, valid: false }
           : null,
     }),
-    [text, surface, color, sizeTokens, resolvedColumnWidth, size, cardLayout, subtaskMaxVisible, priorities, locale, isEditable, renderCard, onCardOpen, onCardContextMenu, onAddCard, wellSurface, columnCornerClass, columnEditing, columnDrag.gripProps, columnDrag.drag, editColumn, columns, maxItems, selected, drag, pending, cardHandlers, keyboardProps, heldPeer, notice],
+    [text, surface, tone, color, sizeTokens, resolvedColumnWidth, size, cardLayout, subtaskMaxVisible, priorities, locale, isEditable, renderCard, onCardOpen, cardActions, onCardContextMenu, onAddCard, wellSurface, columnCornerClass, columnEditing, columnDrag.gripProps, columnDrag.drag, editColumn, columns, maxItems, selected, drag, pending, cardHandlers, keyboardProps, keyboard.tabStop, heldPeer, notice],
   );
 
   // Buckets and counts follow the live preview, so WIP readouts move with the card.

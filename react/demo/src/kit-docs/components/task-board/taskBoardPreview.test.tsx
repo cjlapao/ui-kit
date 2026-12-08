@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { getTaskBoardBoardToneTokens } from "../../../../../../common/taskboard";
 import { hasCitation } from "../../../../scripts/label-citations.mjs";
 import TaskBoardPlayground from "./TaskBoardPlayground";
 import {
@@ -644,6 +645,129 @@ describe("what a reader may do", () => {
 });
 
 /* --------------------------------------- while the board is still arriving */
+
+describe("the card actions row", () => {
+  const shellOf = (view: ReturnType<typeof render>, id: string): HTMLElement => {
+    const node = cardOf(view, id).closest<HTMLElement>(SELECTORS.cardShell);
+    if (!node) throw new Error(`no shell around ${id}`);
+    return node;
+  };
+  const rowOf = (view: ReturnType<typeof render>, id: string): HTMLElement => {
+    const node = shellOf(view, id).querySelector<HTMLElement>(SELECTORS.cardActions);
+    if (!node) throw new Error(`no actions row on ${id}`);
+    return node;
+  };
+  const buttonOf = (
+    view: ReturnType<typeof render>,
+    id: string,
+    action: string,
+  ): HTMLElement => {
+    const node = rowOf(view, id).querySelector<HTMLElement>(`[data-card-action="${action}"]`);
+    if (!node) throw new Error(`no ${action} button on ${id}`);
+    return node;
+  };
+
+  it("hangs one row per card, beside the card button and never inside it", async () => {
+    const view = open();
+    await settle();
+    const body = cardOf(view, "r1");
+    const row = rowOf(view, "r1");
+    expect(body.contains(row)).toBe(false);
+    expect(row.parentElement).toBe(shellOf(view, "r1"));
+    // The knobs print two actions per card; both are real buttons.
+    expect(buttonOf(view, "r1", "duplicate").tagName).toBe("BUTTON");
+    expect(buttonOf(view, "r1", "archive").getAttribute("aria-label")).toBe("Archive");
+  });
+
+  it("fires the action and nothing else on the card", async () => {
+    const view = open();
+    await settle();
+    fireEvent.click(buttonOf(view, "r1", "duplicate"));
+    await settle();
+    expect(logLines(view).some((line) => line.includes("cardAction → r1 / duplicate"))).toBe(true);
+    // The row sits beside the card button, so the body's handlers never see it.
+    expect(logLines(view).some((line) => line.includes("onCardOpen"))).toBe(false);
+    expect(cardOf(view, "r1").hasAttribute("data-selected")).toBe(false);
+  });
+
+  it("does not let Space grab the card a button is pressed on", async () => {
+    const view = open();
+    await settle();
+    const button = buttonOf(view, "r1", "archive");
+    button.focus();
+    fireEvent.keyDown(button, { key: " " });
+    await settle();
+    expect(root(view).querySelector(SELECTORS.grabbed)).toBe(null);
+    expect(liveText(view)).toBe("");
+    fireEvent.click(button);
+    await settle();
+    expect(logLines(view).some((line) => line.includes("cardAction → r1 / archive"))).toBe(true);
+  });
+
+  it("lets Tab reach only the tabbed card's buttons", async () => {
+    const view = open();
+    await settle();
+    // The board arrives with the first card holding the roving tab stop.
+    expect(buttonOf(view, "r1", "duplicate").tabIndex).toBe(0);
+    expect(buttonOf(view, "r5", "duplicate").tabIndex).toBe(-1);
+    cardOf(view, "r5").focus();
+    await settle();
+    expect(buttonOf(view, "r5", "duplicate").tabIndex).toBe(0);
+    expect(buttonOf(view, "r1", "duplicate").tabIndex).toBe(-1);
+  });
+
+  it("takes the whole row away when the knob is flipped", async () => {
+    const view = open();
+    await settle();
+    expect(root(view).querySelectorAll(SELECTORS.cardActions).length).toBeGreaterThan(0);
+    await flipTo(view, "cardActions");
+    expect(root(view).querySelector(SELECTORS.cardActions)).toBe(null);
+    // The cards themselves are untouched by the switch.
+    expect(cardOf(view, "r1")).toBeTruthy();
+  });
+});
+
+describe("the board tone the cards inherit", () => {
+  const violet = getTaskBoardBoardToneTokens("violet");
+  const shellOf = (view: ReturnType<typeof render>, id: string): HTMLElement => {
+    const node = cardOf(view, id).closest(SELECTORS.cardShell);
+    if (!node) throw new Error(`no shell for ${id}`);
+    return node as HTMLElement;
+  };
+  const hasAll = (node: Element, classes: string): boolean =>
+    classes.split(" ").every((each) => node.classList.contains(each));
+
+  it("lifts untoned cards into the board's hue, and back out again", async () => {
+    const view = open();
+    await settle();
+    expect(classOf(shellOf(view, "r1"))).toContain("bg-white");
+    await chooseTo(view, "tone", "violet");
+    expect(hasAll(shellOf(view, "r1"), violet.cardSolid)).toBe(true);
+    expect(classOf(shellOf(view, "r1"))).not.toContain("bg-white");
+    await chooseTo(view, "tone", "none");
+    expect(classOf(shellOf(view, "r1"))).toContain("bg-white");
+    expect(classOf(shellOf(view, "r1"))).not.toContain("bg-violet-50");
+  });
+
+  it("darkens the lane chrome while lifting its cards", async () => {
+    const view = open();
+    await settle();
+    await chooseTo(view, "layout", "lanes");
+    await settle();
+    await chooseTo(view, "tone", "violet");
+    const headers = nodesIn(root(view), SELECTORS.laneColumnHeader);
+    expect(headers.length).toBeGreaterThan(0);
+    for (const header of headers) expect(hasAll(header, violet.chromeSolid)).toBe(true);
+    const labels = nodesIn(root(view), `${SELECTORS.laneGrid} .sticky.left-0`).filter(
+      (node) => !node.classList.contains("top-0"),
+    );
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) expect(hasAll(label, violet.chromeSolid)).toBe(true);
+    // The card above the chrome takes the light step, never the deep one.
+    expect(hasAll(shellOf(view, "f1"), violet.cardSolid)).toBe(true);
+    expect(classOf(shellOf(view, "f1"))).not.toContain("bg-violet-200/70");
+  });
+});
 
 describe("while the board is still arriving", () => {
   it("draws a skeleton shaped like the board and marks it busy", async () => {

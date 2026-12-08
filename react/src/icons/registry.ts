@@ -116,6 +116,7 @@ import { History } from "./components/History";
 import { Home } from "./components/Home";
 import { Host } from "./components/Host";
 import { Idea } from "./components/Idea";
+import { Ideate } from "./components/Ideate";
 import { Image } from "./components/Image";
 import { Info } from "./components/Info";
 import { Install } from "./components/Install";
@@ -198,6 +199,8 @@ import { RobotSolid } from "./components/RobotSolid";
 import { Rocket } from "./components/Rocket";
 import { Role } from "./components/Role";
 import { Roles } from "./components/Roles";
+import { RouteSign } from "./components/RouteSign";
+import { Routing } from "./components/Routing";
 import { Run } from "./components/Run";
 import { Save } from "./components/Save";
 import { Scale } from "./components/Scale";
@@ -372,6 +375,7 @@ export type IconName =
   | "Home"
   | "Host"
   | "Idea"
+  | "Ideate"
   | "Image"
   | "Info"
   | "Install"
@@ -454,6 +458,8 @@ export type IconName =
   | "Rocket"
   | "Role"
   | "Roles"
+  | "RouteSign"
+  | "Routing"
   | "Run"
   | "Save"
   | "Scale"
@@ -629,6 +635,7 @@ export const iconRegistry: Record<
   Home: Home,
   Host: Host,
   Idea: Idea,
+  Ideate: Ideate,
   Image: Image,
   Info: Info,
   Install: Install,
@@ -711,6 +718,8 @@ export const iconRegistry: Record<
   Rocket: Rocket,
   Role: Role,
   Roles: Roles,
+  RouteSign: RouteSign,
+  Routing: Routing,
   Run: Run,
   Save: Save,
   Scale: Scale,

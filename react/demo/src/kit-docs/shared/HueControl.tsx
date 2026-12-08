@@ -17,20 +17,22 @@ export function HueSwatches({
   value,
   onSelect,
   autoLabel = "Auto — the card's own hue",
+  autoSelected,
 }: {
   value?: TrueColor;
   onSelect: (value?: TrueColor) => void;
   /** Names what auto means for this prop, since it differs between them. */
   autoLabel?: string;
+  autoSelected?: boolean;
 }) {
   return (
     <div className="space-y-3">
       <button
         type="button"
-        aria-pressed={value === undefined}
+        aria-pressed={autoSelected ?? value === undefined}
         onClick={() => onSelect(undefined)}
         className={`rounded-md border px-3 py-1 text-xs ${
-          value === undefined
+          (autoSelected ?? value === undefined)
             ? "border-neutral-500 bg-neutral-100 dark:bg-neutral-800"
             : "border-neutral-300 dark:border-neutral-700"
         }`}

@@ -158,6 +158,19 @@ const rowButtons = (view: ReturnType<typeof render>): HTMLButtonElement[] =>
 const activeRow = (view: ReturnType<typeof render>): HTMLElement | null =>
   root(view).querySelector<HTMLElement>(SELECTORS.activeStep);
 
+/**
+ * The step's title span inside a row — the element the active tint rides on.
+ * The status node and the badge are spans too, but only the title carries the
+ * body size.
+ */
+const titleOf = (row: Element): HTMLElement => {
+  const title = Array.from(row.querySelectorAll("span")).find((node) =>
+    node.className.includes("text-sm"),
+  );
+  if (!title) throw new Error("the row has no title");
+  return title as HTMLElement;
+};
+
 /* What the fixture says the answer should be, computed rather than remembered. */
 
 const doneCountOf = (id: WorkflowId): number =>
@@ -322,7 +335,7 @@ describe("the rail as it arrives", () => {
 /* ---------------------------------------------------------------------- presets */
 
 describe("the presets", () => {
-  for (const preset of ["onboarding", "release", "incident", "single"] as WorkflowId[]) {
+  for (const preset of ["onboarding", "release", "incident", "complete", "single"] as WorkflowId[]) {
     it(`draws the ${preset} workflow the fixture wrote`, async () => {
       const view = open();
       await chooseTo(view, "workflow", preset);
@@ -358,6 +371,70 @@ describe("the presets", () => {
     const view = open();
     await chooseTo(view, "workflow", "empty");
     expect(report(view, DETAILS_REPORT)).toContain("no details card");
+  });
+
+  it("greens the completion bar on the finished run, and hands it back on request", async () => {
+    const view = open();
+    await chooseTo(view, "workflow", "complete");
+    const bar = root(view).querySelector('[role="progressbar"]');
+    if (!bar) throw new Error("the finished run has no progress bar");
+    expect(bar.getAttribute("aria-valuenow")).toBe("100");
+    const fill = bar.querySelector("div");
+    if (!fill) throw new Error("the bar has no fill");
+    expect(fill.className).toContain("bg-emerald-500");
+    // The steps themselves keep wearing the accent the reader picked.
+    expect(root(view).innerHTML).toContain("bg-blue-500");
+
+    // The knob only exists on the one preset that can reach 100 %.
+    expect(onStage(view, "autoProgressTone")).toBe(true);
+    flip(view, "autoProgressTone");
+    await settle();
+    expect(fill.className).toContain("bg-blue-500");
+    expect(fill.className).not.toContain("emerald");
+  });
+
+  it("offers the completion-hue knob on no other preset", async () => {
+    const view = open();
+    expect(onStage(view, "autoProgressTone")).toBe(false);
+  });
+
+  it("tints the rows in the accent until the reader names a hue of their own", async () => {
+    const view = open();
+    expect(onStage(view, "stepHoverColor")).toBe(true);
+    expect(onStage(view, "stepActiveColor")).toBe(true);
+
+    const active = activeRow(view);
+    if (!active) throw new Error("no row is active");
+    const activeButton = active.querySelector("button");
+    if (!activeButton) throw new Error("the active row is not a button");
+    // The hue lands on the step's own word; the wash behind it belongs to the
+    // pointer and sits on the row element, not on the `li` that carries the
+    // connector — the `li` stays transparent so the line is never cut.
+    expect(titleOf(activeButton).className).toContain("text-blue-800");
+    expect(activeButton.className).toContain("hover:bg-blue-50");
+    const other = rowButtons(view).find((button) => !active.contains(button));
+    if (!other) throw new Error("the rail has no inactive row");
+    expect(other.className).toContain("hover:bg-blue-50");
+    expect(titleOf(other).className).not.toContain("text-blue-800");
+
+    await chooseTo(view, "stepActiveColor", "violet");
+    const repainted = activeRow(view)?.querySelector("button");
+    if (!repainted) throw new Error("the active row is not a button");
+    expect(titleOf(repainted).className).toContain("text-violet-800");
+    expect(titleOf(repainted).className).not.toContain("text-blue-800");
+
+    await chooseTo(view, "stepHoverColor", "teal");
+    const unselected = rowButtons(view).find(
+      (button) => !activeRow(view)?.contains(button),
+    );
+    expect(unselected?.className).toContain("hover:bg-teal-50");
+  });
+
+  it("hides the two row knobs where there is no row to paint", async () => {
+    const view = open();
+    await chooseTo(view, "workflow", "empty");
+    expect(onStage(view, "stepHoverColor")).toBe(false);
+    expect(onStage(view, "stepActiveColor")).toBe(false);
   });
 });
 

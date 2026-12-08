@@ -29,6 +29,7 @@ import cardTonesCode from "./examples/CardTones.tsx?raw";
 import LiveCollaboration from "./examples/LiveCollaboration";
 import liveCollaborationCode from "./examples/LiveCollaboration.tsx?raw";
 import {
+  TASKBOARD_ACTION_PROPS,
   TASKBOARD_CARD_KEYS,
   TASKBOARD_CARD_PROPS,
   TASKBOARD_COLUMN_PROPS,
@@ -79,6 +80,7 @@ export default function TaskBoardPage() {
       <PropsTable title="What one column holds" props={TASKBOARD_COLUMN_PROPS} />
       <PropsTable title="What one lane holds" props={TASKBOARD_LANE_PROPS} />
       <PropsTable title="What one sub task holds" props={TASKBOARD_SUBTASK_PROPS} />
+      <PropsTable title="What one card action holds" props={TASKBOARD_ACTION_PROPS} />
       <PropsTable title="What labels can replace" props={TASKBOARD_LABEL_PROPS} />
 
       <section className="flex flex-col gap-5">
@@ -127,7 +129,7 @@ export default function TaskBoardPage() {
         </ExampleCard>
         <ExampleCard
           title="Card tones and corners"
-          description="`tone` on a card tints its surface, so every card can carry its own colour — status, type, owner. It survives glass (a translucent tint) and the drag clone. `columnCorner` rounds the column wells on the same container scale as the board's `corner`; both default to md."
+          description="`tone` on a card tints its surface, so every card can carry its own colour — status, type, owner. It survives glass (a translucent tint) and the drag clone. The board's own `tone` is the parent: cards with no tone of their own lift one step lighter than the board's fill in the same hue, and the lanes' fixed column and sticky headers step a shade deeper; with no board tone, every untoned surface stays the plain neutral it has always been. `columnCorner` rounds the column wells on the same container scale as the board's `corner`; both default to md."
           code={cardTonesCode}
           filename="CardTones.tsx"
         >
@@ -176,8 +178,10 @@ export default function TaskBoardPage() {
           <p>
             Sub task dots are read-only: each is a <C>role="img"</C> named "
             {"{title}, step i of n, {status}"}" inside a <C>role="group"</C> named by <C>kit.taskboard.subtasks</C>{" "}
-            ("2 of 7 subtasks"), never a button — so a card stays one tab stop and a click on a dot still opens the
-            card.
+            ("2 of 7 subtasks"), never a button — so a click on a dot still opens the card. The only controls that
+            can sit within a card's outline are the <C>cardActions</C> buttons: they render <C>beside</C> the
+            <C>role="button"</C> body, never inside it, and they join the tab order only while their card holds the
+            board's roving tab stop.
           </p>
           <p>
             What is left out is as deliberate as what is in: selection is a <C>data-selected</C> attribute and a
@@ -216,7 +220,8 @@ export default function TaskBoardPage() {
             keyboard but never cleared by one. There is no <Kbd>Home</Kbd> or <Kbd>End</Kbd> to jump to the first
             or last card and no <Kbd>PageUp</Kbd>/<Kbd>PageDown</Kbd> — the arrows step a single card at a time.
             Adding a card or a column, by contrast, is ordinary focus work: both are real buttons, so{" "}
-            <Kbd>Tab</Kbd> and <Kbd>Enter</Kbd> reach them.
+            <Kbd>Tab</Kbd> and <Kbd>Enter</Kbd> reach them — the same is true of a card's action buttons, one card
+            at a time.
           </p>
           <KeyboardSupportTable bindings={[TASKBOARD_NO_MORE_KEYS]} />
         </A11yTopic>

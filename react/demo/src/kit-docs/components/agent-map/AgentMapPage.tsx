@@ -111,10 +111,10 @@ export const AgentMapPage: React.FC = () => (
         },
         {
           name: "glowTone",
-          type: "TrueColor",
+          type: 'TrueColor | "none"',
           default: '"blue"',
           description:
-            "The halo the card throws behind itself, written as `--cj-agent-map-glow-color` (AgentMap.tsx:61, 334). A violet card can keep a blue lattice, and the other way round.",
+            'The halo the card throws behind itself; `"none"` removes it entirely. Otherwise the hue is written as `--cj-agent-map-glow-color` (AgentMap.tsx:61, 334). A violet card can keep a blue lattice, and the other way round.',
         },
         {
           name: "panelVariant / detailsVariant / listVariant",

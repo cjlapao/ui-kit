@@ -18,7 +18,7 @@ export type {
   TaskBoardPadding,
   TaskBoardColumnWidth,
 } from "./TaskBoard";
-export type { TaskBoardCardState, TaskBoardContextMenuPayload } from "./context";
+export type { TaskBoardCardState, TaskBoardCardAction, TaskBoardContextMenuPayload } from "./context";
 
 export {
   sampleTaskBoard,

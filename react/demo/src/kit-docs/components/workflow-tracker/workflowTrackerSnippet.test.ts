@@ -182,6 +182,9 @@ describe("the snippet as it arrives", () => {
       "showLegend",
       "accentColor",
       "attentionColor",
+      "autoProgressTone",
+      "stepHoverColor",
+      "stepActiveColor",
       "blockedColor",
       "failedColor",
       "mutedColor",
@@ -390,6 +393,9 @@ describe("the defaults the playground claims", () => {
       'blockedColor = "amber"',
       'failedColor = "red"',
       'mutedColor = "neutral"',
+      "autoProgressTone = true",
+      'stepHoverColor = "auto"',
+      'stepActiveColor = "auto"',
     ]) {
       expect(composite, literal).toContain(literal);
     }

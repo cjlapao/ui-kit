@@ -266,7 +266,15 @@ describe("AgentMap", () => {
     expect(viewport.style.getPropertyValue("--cj-agent-map-glow-color")).toBe("var(--color-rose-500)");
     const grid = viewport.querySelector('[aria-hidden="true"]') as HTMLElement;
     expect(grid.style.backgroundImage).toContain("--cj-agent-map-grid-color");
+    rerender(<AgentMap projects={projects} glowTone="none" />);
+    expect(viewport).toHaveClass("cj-agent-map__viewport--no-glow");
+    expect(viewport.style.background).toBe("none");
+    expect(viewport.style.getPropertyValue("--cj-agent-map-glow-color")).toBe("");
+    rerender(<AgentMap projects={[]} glowTone="none" />);
+    expect(screen.getByText("No projects to display")).toBeTruthy();
     rerender(<AgentMap projects={projects} gridTone="blue" glowTone="rose" grid={{ lineColor: "red" }} />);
+    expect(viewport).not.toHaveClass("cj-agent-map__viewport--no-glow");
+    expect(viewport.style.background).toBe("");
     expect((viewport.querySelector('[aria-hidden="true"]') as HTMLElement).style.backgroundImage).toContain("red");
   });
   it("follows the panel tone with gridTone=auto and pins with an explicit color", () => {

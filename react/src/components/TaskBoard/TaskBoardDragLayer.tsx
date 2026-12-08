@@ -18,9 +18,12 @@ import { useTaskBoard } from "./context";
 import type { TaskBoardDragState } from "./useTaskBoardDrag";
 
 const OPAQUE_CARD = "bg-white shadow-2xl ring-1 ring-black/5 dark:bg-neutral-900 dark:ring-white/10";
+/** The board's lifted card rung carries its own ring, like a toned card's;
+ *  the clone keeps the heavier shadow, since it floats over the board. */
+const cloneRung = (rung: string) => classNames("shadow-2xl ring-1", rung);
 
 export const TaskBoardDragLayer: React.FC<{ drag: TaskBoardDragState | null; card?: Card }> = ({ drag, card }) => {
-  const { renderCard, size, color } = useTaskBoard();
+  const { renderCard, size, color, boardTint } = useTaskBoard();
   if (!drag || drag.keyboard || !card || typeof document === "undefined") return null;
   return createPortal(
     <div
@@ -28,7 +31,11 @@ export const TaskBoardDragLayer: React.FC<{ drag: TaskBoardDragState | null; car
       aria-hidden="true"
       className={classNames(
         "pointer-events-none fixed top-0 left-0 z-[1000] rotate-1 rounded-lg motion-reduce:rotate-0",
-        card.tone ? classNames("shadow-2xl ring-1", getTaskBoardCardToneTokens(card.tone).solid) : OPAQUE_CARD,
+        card.tone
+          ? classNames("shadow-2xl ring-1", getTaskBoardCardToneTokens(card.tone).solid)
+          : boardTint
+            ? cloneRung(boardTint.cardSolid)
+            : OPAQUE_CARD,
         getTaskBoardSelectionTokens(color).clone,
         size.cardPad,
         !drag.valid && drag.to && "cursor-not-allowed opacity-80",

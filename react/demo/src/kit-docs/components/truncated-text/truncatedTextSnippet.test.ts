@@ -210,8 +210,8 @@ describe("the quoted lines are verbatim", { timeout: 30000 }, () => {
     expect(componentFile).toContain("const observer = new ResizeObserver(check);");
     expect(componentFile).toContain("tabIndex={truncated ? 0 : undefined}");
     expect(wrapperFile).toContain('"aria-describedby": visible && text ? tooltipId : undefined,');
-    expect(wrapperFile).toContain("onMouseEnter: show,");
-    expect(wrapperFile).toContain("onFocus: show,");
+    expect(wrapperFile).toContain("onMouseEnter: handleMouseEnter,");
+    expect(wrapperFile).toContain("onFocus: handleFocus,");
     expect(componentFile).toContain("if (noWrapper) return inner;");
   });
 });

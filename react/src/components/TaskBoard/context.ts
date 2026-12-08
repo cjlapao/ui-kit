@@ -6,6 +6,7 @@
 import type React from "react";
 import { createContext, useContext, type ReactNode } from "react";
 import type {
+  TaskBoardBoardToneTokens,
   TaskBoardCard,
   TaskBoardCardLayout,
   TaskBoardColumn,
@@ -42,6 +43,28 @@ export interface TaskBoardContextMenuPayload {
   event: React.MouseEvent | React.KeyboardEvent;
 }
 
+/**
+ * One button in a card's actions row — rendered by the board itself at the
+ * bottom of the card, never by the app. Because the row is a sibling of the
+ * card's `role="button"` body, an action click cannot open the card, arm a
+ * drag or change selection, and a focused button's Space activates the
+ * button, not a grab.
+ */
+export interface TaskBoardCardAction {
+  /** Stable id — how your handler tells the actions apart. */
+  id: string;
+  /** Tooltip and accessible name of the button. */
+  label: string;
+  /** Registry icon name or your own element. Omitted → a compact text button. */
+  icon?: string | React.ReactElement;
+  /** Refuses clicks, stays visible. @default false */
+  disabled?: boolean;
+  /** Paints the button in the danger colour — archive/delete style. @default false */
+  danger?: boolean;
+  /** The tap. Fires with the card; the click never reaches the card shell. */
+  onSelect?: (card: TaskBoardCard) => void;
+}
+
 /** Per-size geometry — column width and the card's padding/type steps. */
 export interface TaskBoardSizeTokens {
   columnWidth: number;
@@ -74,6 +97,10 @@ export interface TaskBoardContextValue {
   editable: boolean;
   renderCard?: (card: TaskBoardCard, state: TaskBoardCardState) => ReactNode;
   onCardOpen?: (card: TaskBoardCard) => void;
+  /** The card's bottom action row — rendered by the card shell, never the app. */
+  cardActions?: (card: TaskBoardCard) => TaskBoardCardAction[] | undefined;
+  /** The one tabbable card id — the actions row gates its buttons on it. */
+  tabStop?: string | null;
   onCardContextMenu?: (payload: TaskBoardContextMenuPayload) => void;
   onAddCard?: (target: { column: string; lane: string | null }) => void;
   /** Filter the Add card button per column / column × lane cell; absent = allow. */
@@ -100,6 +127,11 @@ export interface TaskBoardContextValue {
   subtaskMaxVisible: number;
   /** Opaque-enough fill for sticky headers that cards scroll under. */
   stickySurface: string;
+  /** The board's own tone, for surfaces that carry none of their own — an
+   *  untoned card lifts one step lighter than the board's fill, lane chrome
+   *  one step deeper. Absent at `tone="none"`, where the neutral surfaces
+   *  above are the whole paint. */
+  boardTint?: TaskBoardBoardToneTokens;
   /** Live state of a card (drag / hold / selection / pending). */
   cardState: (card: TaskBoardCard) => TaskBoardCardState;
   /** Extra props for a card element — pointer and keyboard wiring. */

@@ -32,6 +32,7 @@ import {
   HARD_CODED_COPY,
   INERT_LABEL_KEYS,
   LIVE_LABEL_KEYS,
+  TASKBOARD_ACTION_PROPS,
   TASKBOARD_CARD_KEYS,
   TASKBOARD_CARD_PROPS,
   TASKBOARD_COLUMN_PROPS,
@@ -160,6 +161,8 @@ const MATRIX: Partial<PlaygroundState>[] = [
   { emptyBoard: true, layout: "lanes" },
   { autoCollapseEmpty: true },
   { beforeMove: true, contextMenu: true, noAdd: true },
+  { cardActions: false },
+  { cardActions: false, openable: false, addCard: false },
   { customLabels: true },
   { language: "de" },
   { language: "fr", customLabels: true },
@@ -180,6 +183,8 @@ const keyboardSource = (): string =>
 const columnDragSource = (): string =>
   read("../../../../../../react/src/components/TaskBoard/useTaskBoardColumnDrag.ts");
 const typesSource = (): string => read("../../../../../../common/taskboard/types.ts");
+const contextSource = (): string =>
+  read("../../../../../../react/src/components/TaskBoard/context.ts");
 const sampleSource = (): string => read("../../../../../../common/taskboard/sample.ts");
 
 /** The keys one exported interface declares, read out of the file that owns it. */
@@ -349,7 +354,7 @@ describe("what the Code view prints", () => {
         .replace(/"(?:[^"\\]|\\.)*"/g, '""')
         .replace(/`(?:[^`\\]|\\.)*`/g, "``");
       const declared = new Set(declaredIn(settings));
-      for (const name of ["log", "history", "undo", "retry", "guard", "handleMenu", "handleOpen", "handleAddCard", "setUndoCount", "setFailed", "lanes", "columns", "cards"]) {
+      for (const name of ["log", "history", "undo", "retry", "guard", "handleMenu", "handleOpen", "handleAddCard", "cardActionsFor", "setUndoCount", "setFailed", "lanes", "columns", "cards"]) {
         // `retry: "Try again"` is a property key, not a use of a `retry` binding.
         const used = new RegExp(`[^A-Za-z0-9_.]${name}\\b( *[^:])`).test(code);
         if (!used) continue;
@@ -424,6 +429,11 @@ describe("the attributes the tag carries", () => {
     expect(attributesOf()).toContain("onAddCard");
     expect(attributesOf()).not.toContain("onCardContextMenu");
     expect(attributesOf({ contextMenu: true })).toContain("onCardContextMenu");
+    // Actions are on by default: the knob's job is to take them away.
+    expect(attributesOf()).toContain("cardActions");
+    expect(attributesOf({ cardActions: false })).not.toContain("cardActions");
+    expect(snippet()).toContain("const cardActionsFor = (card: TaskBoardCard)");
+    expect(snippet({ cardActions: false })).not.toContain("cardActionsFor");
     expect(attributesOf({ beforeMove: true })).toContain("onBeforeMove");
     expect(attributesOf({ noAdd: true })).toContain("canAddCard");
     expect(attributesOf()).not.toContain("canAddCard");
@@ -493,6 +503,16 @@ describe("the API tables", () => {
         for (const name of row.name.split(/[/.·]/).map((part) => part.trim())) {
           expect(declared.has(name), `${iface}.${name}`).toBe(true);
         }
+      }
+    }
+  });
+
+  it("documents the card action shape out of the file that owns it", () => {
+    const declared = new Set(declaredKeys(contextSource(), "TaskBoardCardAction"));
+    expect(TASKBOARD_ACTION_PROPS.length).toBeGreaterThan(3);
+    for (const row of TASKBOARD_ACTION_PROPS) {
+      for (const name of row.name.split(/[/.·]/).map((part) => part.trim())) {
+        expect(declared.has(name), `TaskBoardCardAction.${name}`).toBe(true);
       }
     }
   });

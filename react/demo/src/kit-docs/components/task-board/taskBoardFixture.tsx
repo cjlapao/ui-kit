@@ -67,6 +67,8 @@ export const SELECTORS = {
   dropInvalid: '[data-drop="invalid"]',
   card: "[data-card-id]",
   cardBody: "[data-column-body]",
+  cardShell: "[data-card-shell]",
+  cardActions: "[data-card-actions]",
   grabbed: "[data-grabbed]",
   cardOf: (id: string) => `[data-card-id="${id}"]`,
   cardAvatars: "[data-card-avatars]",
@@ -364,6 +366,12 @@ export const TASKBOARD_PROPS: PropDoc[] = [
       "A click or Enter on a card. Suppressed after a pointer drag, so the drag's end does not also open the editor.",
   },
   {
+    name: "cardActions",
+    type: "(card: TaskBoardCard) => TaskBoardCardAction[] | undefined",
+    description:
+      "The card's bottom action row, rendered by the board: one row of buttons per card, all styled the same. The row sits beside the card button, never inside it, so an action click cannot open the card, arm a drag or change selection; the buttons join the tab order only while their card holds the roving tab stop. `undefined` or an empty list for a card renders no row.",
+  },
+  {
     name: "onCardContextMenu",
     type: "(payload: TaskBoardContextMenuPayload) => void",
     description:
@@ -539,6 +547,19 @@ export const TASKBOARD_SUBTASK_PROPS: PropDoc[] = [
   { name: "title", type: "string", description: "Names the dot: `{title}, step i of n, {status}`." },
   { name: "done", type: "boolean", description: "Drives the status when `status` is not given." },
   { name: "status", type: "TaskBoardSubtaskStatus", description: "`done` · `active` · `pending` · `error`; overrides the inference." },
+];
+
+/**
+ * One card action, as `cardActions` returns them. Read from the interface's
+ * own file, the same way the four data shapes are read from theirs.
+ */
+export const TASKBOARD_ACTION_PROPS: PropDoc[] = [
+  { name: "id", type: "string", description: "Stable key of the button, printed as `data-card-action`." },
+  { name: "label", type: "string", description: "The text of a text button; the accessible name of an icon button." },
+  { name: "icon", type: "string | ReactElement", description: "With it the button is an icon button: a kit icon name or your own element, still named by `label`." },
+  { name: "disabled", type: "boolean", description: "Adds to the board's own suppression: a grabbed, held, pending or dragged card disables every action on it anyway." },
+  { name: "danger", type: "boolean", description: "The button in the red family — the kit's `color=\"red\"`, not a custom class." },
+  { name: "onSelect", type: "(card: TaskBoardCard) => void", description: "The button's click. It never also fires `onCardOpen` or a selection change: the row sits beside the card button, not inside it." },
 ];
 
 /**

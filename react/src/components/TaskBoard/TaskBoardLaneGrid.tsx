@@ -55,7 +55,16 @@ export const TaskBoardLaneGrid: React.FC<TaskBoardLaneGridProps> = ({
   onToggleColumn,
   onAddColumn,
 }) => {
-  const { surface, text, color, columnWidth, stickySurface, draggingColumnId, boardMaxItems } = useTaskBoard();
+  const { surface, text, color, columnWidth, stickySurface, boardTint, draggingColumnId, boardMaxItems } = useTaskBoard();
+  // Chrome is ground, cards are above it: on a toned board the fixed column
+  // and sticky headers take the board's hue one step deeper than its fill —
+  // opaque in dark, so scrolled cards don't bleed through — and keep the
+  // blur the neutral glass sticky surface brings.
+  const stickyPaint = boardTint
+    ? surface.translucent
+      ? classNames("backdrop-blur-md", boardTint.chromeGlass)
+      : boardTint.chromeSolid
+    : stickySurface;
   // Columns at their cap: no Add card in any of their lane cells.
   const fullColumns = new Set(columns.filter((c) => columnAtMax(cards, c, boardMaxItems)).map((c) => c.id));
   const trigger = getSurfaceTriggerTokens(color);
@@ -93,7 +102,7 @@ export const TaskBoardLaneGrid: React.FC<TaskBoardLaneGridProps> = ({
         style={{ gridTemplateColumns: template }}
       >
         {/* Header row — sticky top; the corner cell is sticky on both axes. */}
-        <div className={classNames("sticky top-0 left-0 z-30", stickySurface, cellBorder)} />
+        <div className={classNames("sticky top-0 left-0 z-30", stickyPaint, cellBorder)} />
         {columns.map((col, index) => {
           const count = columnCount(cards, col.id);
           const wip = wipState(count, col.wipLimit);
@@ -107,7 +116,7 @@ export const TaskBoardLaneGrid: React.FC<TaskBoardLaneGridProps> = ({
               data-wip={wip}
               className={classNames(
                 "sticky top-0 z-20 flex items-center gap-2 overflow-hidden px-3 py-2.5",
-                stickySurface,
+                stickyPaint,
                 cellBorder,
                 draggingColumnId === col.id && "opacity-50 outline-2 -outline-offset-2 outline-dashed outline-black/25 dark:outline-white/30",
               )}
@@ -136,7 +145,7 @@ export const TaskBoardLaneGrid: React.FC<TaskBoardLaneGridProps> = ({
           );
         })}
         {onAddColumn && (
-          <div className={classNames("sticky top-0 z-20", stickySurface, cellBorder)}>
+          <div className={classNames("sticky top-0 z-20", stickyPaint, cellBorder)}>
             <TaskBoardAddColumn variant="header" onAdd={onAddColumn} />
           </div>
         )}
@@ -187,14 +196,19 @@ const TaskBoardLaneRow: React.FC<TaskBoardLaneRowProps> = ({
   trailingCell,
   fullColumns,
 }) => {
-  const { surface, text, color, stickySurface, onAddCard, canAddCard, dropTarget } = useTaskBoard();
+  const { surface, text, color, stickySurface, boardTint, onAddCard, canAddCard, dropTarget } = useTaskBoard();
+  const stickyPaint = boardTint
+    ? surface.translucent
+      ? classNames("backdrop-blur-md", boardTint.chromeGlass)
+      : boardTint.chromeSolid
+    : stickySurface;
   const refusedBucket = dropTarget && !dropTarget.valid ? dropTarget.bucket : null;
   const trigger = getSurfaceTriggerTokens(color);
   const open = !lane.collapsed;
   const bodyMounted = usePresence(open);
   return (
     <div data-lane-id={lane.id} data-collapsed={lane.collapsed ? "true" : undefined} className="contents">
-      <div className={classNames("sticky left-0 z-10 flex items-start gap-2 px-3 py-3", stickySurface, cellBorder)}>
+      <div className={classNames("sticky left-0 z-10 flex items-start gap-2 px-3 py-3", stickyPaint, cellBorder)}>
         {caret}
         <span className={classNames("min-w-0 flex-1 truncate pt-0.5 text-sm font-semibold", surface.heading)}>
           {lane.title}
