@@ -555,8 +555,8 @@ export const TASKBOARD_SUBTASK_PROPS: PropDoc[] = [
  */
 export const TASKBOARD_ACTION_PROPS: PropDoc[] = [
   { name: "id", type: "string", description: "Stable key of the button, printed as `data-card-action`." },
-  { name: "label", type: "string", description: "The text of a text button; the accessible name of an icon button." },
-  { name: "icon", type: "string | ReactElement", description: "With it the button is an icon button: a kit icon name or your own element, still named by `label`." },
+  { name: "label", type: "string", description: "The text that springs out of an icon action, the caption of a text one — and always the button's accessible name." },
+  { name: "icon", type: "string | ReactElement", description: "With it the button is the kit's ExpandableButton: quiet at rest, the label springs out on hover or focus while the row holds its width. A kit icon name or your own element; omitted → a compact text button." },
   { name: "disabled", type: "boolean", description: "Adds to the board's own suppression: a grabbed, held, pending or dragged card disables every action on it anyway." },
   { name: "danger", type: "boolean", description: "The button in the red family — the kit's `color=\"red\"`, not a custom class." },
   { name: "onSelect", type: "(card: TaskBoardCard) => void", description: "The button's click. It never also fires `onCardOpen` or a selection change: the row sits beside the card button, not inside it." },

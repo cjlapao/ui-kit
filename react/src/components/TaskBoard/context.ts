@@ -53,9 +53,14 @@ export interface TaskBoardContextMenuPayload {
 export interface TaskBoardCardAction {
   /** Stable id — how your handler tells the actions apart. */
   id: string;
-  /** Tooltip and accessible name of the button. */
+  /** The text that springs out of the icon button; the caption of the text one. Always the accessible name. */
   label: string;
-  /** Registry icon name or your own element. Omitted → a compact text button. */
+  /**
+   * Registry icon name or your own element. With it the button is the kit's
+   * `ExpandableButton`: quiet at rest, the label springs out on hover or
+   * focus, and the row holds its width while it does. Omitted → a compact
+   * text button.
+   */
   icon?: string | React.ReactElement;
   /** Refuses clicks, stays visible. @default false */
   disabled?: boolean;

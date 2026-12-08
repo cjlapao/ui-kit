@@ -33,7 +33,11 @@ import { getSurfaceTriggerTokens } from "../../theme/Theme";
 import AvatarGroup from "../AvatarGroup";
 import DotStepper from "../DotStepper";
 import Button from "../Button";
-import IconButton from "../IconButton";
+import ExpandableButton from "../ExpandableButton";
+import {
+  ActionsReserveProvider,
+  useActionsReserve,
+} from "../internal/ActionsReserve";
 import { Calendar } from "../../icons/components/Calendar";
 import { CheckCircle } from "../../icons/components/CheckCircle";
 import { Details } from "../../icons/components/Details";
@@ -96,7 +100,11 @@ const actionButtonSize = (controlSize: string): "xs" | "sm" =>
   controlSize === "lg" || controlSize === "xl" ? "sm" : "xs";
 
 /**
- * A card's actions, as a row of buttons the board owns. Siblings of the
+ * A card's actions, as a row of buttons the board owns. An action with an
+ * `icon` is the kit's `ExpandableButton` — quiet at rest, its label springs
+ * out on hover or focus — and the row reserves the widest single reveal up
+ * front (`ActionsReserve`), so a reveal never resizes the row or the card.
+ * An action without an icon is a plain text button. Siblings of the
  * `role="button"` body, never descendants: an action click cannot open the
  * card, arm a drag or change selection, and Space on a focused button
  * activates the button, not a grab. Tab stops follow the board's roving one —
@@ -112,49 +120,63 @@ const CardActions: React.FC<{
   const size = actionButtonSize(controlSize);
   const busy = state.dragging || Boolean(state.grabbed) || state.pending || Boolean(state.held);
   const tabIndex = card.id === tabStop ? 0 : -1;
+  // Pin the row at its resting width plus the widest single reveal: the card
+  // never learns that an action is being hovered.
+  const { api, style, rowRef } = useActionsReserve(true);
   return (
     <div
+      ref={(node) => {
+        rowRef.current = node;
+      }}
       data-card-actions
+      data-actions-width="stable"
+      style={style}
       className="flex items-center gap-1 border-t border-black/5 px-1.5 pb-1 pt-1 dark:border-white/10"
     >
-      {actions.map((action) => {
-        const disabled = busy || Boolean(action.disabled);
-        // The guard repeats what `disabled` enforces in a browser — jsdom
-        // dispatches clicks on disabled buttons, and a board should never
-        // fire an action nobody can enable.
-        const fire = () => {
-          if (disabled) return;
-          action.onSelect?.(card);
-        };
-        return action.icon ? (
-          <IconButton
-            key={action.id}
-            data-card-action={action.id}
-            icon={action.icon}
-            size={size}
-            variant="ghost"
-            color={action.danger ? "red" : undefined}
-            srLabel={action.label}
-            tooltip={action.label}
-            disabled={disabled}
-            tabIndex={tabIndex}
-            onClick={fire}
-          />
-        ) : (
-          <Button
-            key={action.id}
-            data-card-action={action.id}
-            size={size}
-            variant="ghost"
-            color={action.danger ? "red" : undefined}
-            disabled={disabled}
-            tabIndex={tabIndex}
-            onClick={fire}
-          >
-            {action.label}
-          </Button>
-        );
-      })}
+      <ActionsReserveProvider api={api}>
+        {actions.map((action) => {
+          const disabled = busy || Boolean(action.disabled);
+          // The guard repeats what `disabled` enforces in a browser — jsdom
+          // dispatches clicks on disabled buttons, and a board should never
+          // fire an action nobody can enable.
+          const fire = () => {
+            if (disabled) return;
+            action.onSelect?.(card);
+          };
+          return action.icon ? (
+            <ExpandableButton
+              key={action.id}
+              data-card-action={action.id}
+              icon={action.icon}
+              label={action.label}
+              srLabel={action.label}
+              // The component would otherwise compose a native title from the
+              // label; the reveal is the feedback here, not a tooltip.
+              title=""
+              size={size}
+              variant="ghost"
+              rounded="md"
+              color={action.danger ? "red" : undefined}
+              disabled={disabled}
+              tabIndex={tabIndex}
+              onClick={fire}
+            />
+          ) : (
+            <Button
+              key={action.id}
+              data-card-action={action.id}
+              size={size}
+              variant="ghost"
+              color={action.danger ? "red" : undefined}
+              disabled={disabled}
+              tabIndex={tabIndex}
+              onClick={fire}
+            >
+              {action.label}
+            </Button>
+          );
+        })}
+      </ActionsReserveProvider>
     </div>
   );
 };

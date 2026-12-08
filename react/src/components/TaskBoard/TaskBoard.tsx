@@ -149,6 +149,10 @@ export interface TaskBoardProps {
    * card holds the board's roving tab stop. `undefined` or an empty list for
    * a card → no row. Called during render; keep it cheap and free of side
    * effects.
+   *
+   * Icon actions are the kit's `ExpandableButton`s: quiet at rest, the label
+   * springs out on hover or focus, and the row is pinned against the reveal —
+   * the card never resizes under the pointer.
    */
   cardActions?: (card: TaskBoardCard) => TaskBoardCardAction[] | undefined;
   /** Right-click or the Menu key — render your menu at x / y. */

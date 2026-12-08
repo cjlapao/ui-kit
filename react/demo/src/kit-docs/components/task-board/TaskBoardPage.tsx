@@ -182,6 +182,9 @@ export default function TaskBoardPage() {
             can sit within a card's outline are the <C>cardActions</C> buttons: they render <C>beside</C> the
             <C>role="button"</C> body, never inside it, and they join the tab order only while their card holds the
             board's roving tab stop.
+            {" "}An action with an <C>icon</C> is the kit's <C>ExpandableButton</C>: quiet at rest, its label springs
+            out on hover or focus, and the row prices its widest reveal up front so nothing under the pointer ever
+            moves.
           </p>
           <p>
             What is left out is as deliberate as what is in: selection is a <C>data-selected</C> attribute and a

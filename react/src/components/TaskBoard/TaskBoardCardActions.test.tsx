@@ -47,7 +47,7 @@ describe("TaskBoard — cardActions", () => {
     expect(action("r1", "archive").textContent).toBe("Archive");
   });
 
-  it("an icon action is an icon button named and tipped by the label; danger paints red", () => {
+  it("an icon action is the kit's ExpandableButton — quiet, named and labelled by the label; danger paints red", () => {
     renderBoard({
       cardActions: () => [
         { id: "clone", label: "Duplicate", icon: "Clone" },
@@ -56,13 +56,35 @@ describe("TaskBoard — cardActions", () => {
     });
     const dup = action("r1", "clone");
     const archive = action("r1", "archive");
+    expect(dup.tagName).toBe("BUTTON");
+    // The quiet row paint the old IconButton wore: the kit's ghost default,
+    // not the component's own louder defaults.
+    expect(dup.getAttribute("data-variant")).toBe("ghost");
+    expect(dup.getAttribute("data-color")).toBe("blue");
+    expect(archive.getAttribute("data-color")).toBe("red");
     expect(dup.querySelector("svg")).toBeTruthy();
     expect(dup.getAttribute("aria-label")).toBe("Duplicate");
-    // The styled tooltip replaces the native title, so the name lives in aria-label alone.
-    expect(dup.getAttribute("title")).toBeNull();
-    // The danger button carries the red family; the plain one carries no red.
-    expect(archive.className).toMatch(/red/);
-    expect(dup.className).not.toMatch(/red/);
+    // The styled tooltip is gone — the reveal is the affordance — and the
+    // component's synthesized native title is suppressed so it cannot pop up
+    // seconds later repeating the label that just sprang out.
+    expect(dup.getAttribute("title") ?? "").toBe("");
+    // The label is real text in the DOM (the collapsed track and the pinned
+    // measuring pair), so the reveal has something to spring out.
+    expect(dup.textContent).toContain("Duplicate");
+  });
+
+  it("the row pins its width so a reveal never resizes the card", () => {
+    renderBoard({
+      cardActions: () => [
+        { id: "clone", label: "Duplicate", icon: "Clone" },
+        { id: "x", label: "X" },
+      ],
+    });
+    const r = row("r1") as HTMLElement;
+    expect(r.getAttribute("data-actions-width")).toBe("stable");
+    // The reserve hook's pinned box: the pool of resting width plus widest
+    // single reveal, applied to the row itself.
+    expect(r.getAttribute("style") ?? "").toContain("--ca-pool");
   });
 
   it("disabled actions stay visible and refuse the click", () => {

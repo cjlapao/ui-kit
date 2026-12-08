@@ -716,6 +716,21 @@ describe("the card actions row", () => {
     expect(buttonOf(view, "r1", "duplicate").tabIndex).toBe(-1);
   });
 
+  it("springs the label from a quiet icon at rest, on a row that holds its width", async () => {
+    const view = open();
+    await settle();
+    // The knob's two actions are icon actions: ExpandableButtons wearing the
+    // row's quiet ghost, label already in the DOM waiting for the reveal.
+    const dup = buttonOf(view, "r1", "duplicate");
+    expect(dup.getAttribute("data-variant")).toBe("ghost");
+    expect(dup.getAttribute("data-color")).toBe("blue");
+    expect(dup.textContent).toContain("Duplicate");
+    expect(buttonOf(view, "r1", "archive").getAttribute("data-color")).toBe("red");
+    // Pinned at resting width plus the widest single reveal — no jitter when
+    // the pointer arrives.
+    expect(rowOf(view, "r1").getAttribute("data-actions-width")).toBe("stable");
+  });
+
   it("takes the whole row away when the knob is flipped", async () => {
     const view = open();
     await settle();
