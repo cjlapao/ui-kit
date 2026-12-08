@@ -434,6 +434,10 @@ describe("the attributes the tag carries", () => {
     expect(attributesOf({ cardActions: false })).not.toContain("cardActions");
     expect(snippet()).toContain("const cardActionsFor = (card: TaskBoardCard)");
     expect(snippet({ cardActions: false })).not.toContain("cardActionsFor");
+    // The align knob prints only when the row exists and hugs the far edge.
+    expect(snippet({ actionsAlign: "end" })).toContain('cardActionsAlign="end"');
+    expect(snippet()).not.toContain("cardActionsAlign");
+    expect(snippet({ cardActions: false, actionsAlign: "end" })).not.toContain("cardActionsAlign");
     expect(attributesOf({ beforeMove: true })).toContain("onBeforeMove");
     expect(attributesOf({ noAdd: true })).toContain("canAddCard");
     expect(attributesOf()).not.toContain("canAddCard");

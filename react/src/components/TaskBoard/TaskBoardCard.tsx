@@ -116,7 +116,7 @@ const CardActions: React.FC<{
   state: TaskBoardCardState;
   actions: TaskBoardCardAction[];
 }> = ({ card, state, actions }) => {
-  const { tabStop, controlSize } = useTaskBoard();
+  const { tabStop, controlSize, cardActionsAlign } = useTaskBoard();
   const size = actionButtonSize(controlSize);
   const busy = state.dragging || Boolean(state.grabbed) || state.pending || Boolean(state.held);
   const tabIndex = card.id === tabStop ? 0 : -1;
@@ -131,7 +131,10 @@ const CardActions: React.FC<{
       data-card-actions
       data-actions-width="stable"
       style={style}
-      className="flex items-center gap-1 border-t border-black/5 px-1.5 pb-1 pt-1 dark:border-white/10"
+      className={classNames(
+        "flex items-center gap-1 border-t border-black/5 px-1.5 pb-1 pt-1 dark:border-white/10",
+        cardActionsAlign === "end" && "justify-end",
+      )}
     >
       <ActionsReserveProvider api={api}>
         {actions.map((action) => {

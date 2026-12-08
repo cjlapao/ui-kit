@@ -104,6 +104,8 @@ export interface TaskBoardContextValue {
   onCardOpen?: (card: TaskBoardCard) => void;
   /** The card's bottom action row — rendered by the card shell, never the app. */
   cardActions?: (card: TaskBoardCard) => TaskBoardCardAction[] | undefined;
+  /** Which reading edge the actions row hugs; "end" adds `justify-end`. */
+  cardActionsAlign?: "start" | "end";
   /** The one tabbable card id — the actions row gates its buttons on it. */
   tabStop?: string | null;
   onCardContextMenu?: (payload: TaskBoardContextMenuPayload) => void;

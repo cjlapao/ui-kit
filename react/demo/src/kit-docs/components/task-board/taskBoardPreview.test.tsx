@@ -731,6 +731,16 @@ describe("the card actions row", () => {
     expect(rowOf(view, "r1").getAttribute("data-actions-width")).toBe("stable");
   });
 
+  it("hugs the row to the reading end when the knob says so", async () => {
+    const view = open();
+    await settle();
+    expect(rowOf(view, "r1").classList.contains("justify-end")).toBe(false);
+    await chooseTo(view, "actionsAlign", "end");
+    expect(rowOf(view, "r1").classList.contains("justify-end")).toBe(true);
+    await chooseTo(view, "actionsAlign", "start");
+    expect(rowOf(view, "r1").classList.contains("justify-end")).toBe(false);
+  });
+
   it("takes the whole row away when the knob is flipped", async () => {
     const view = open();
     await settle();

@@ -185,6 +185,7 @@ export default function TaskBoardPage() {
             {" "}An action with an <C>icon</C> is the kit's <C>ExpandableButton</C>: quiet at rest, its label springs
             out on hover or focus, and the row prices its widest reveal up front so nothing under the pointer ever
             moves.
+            <C>cardActionsAlign</C> decides which reading edge that row hugs.
           </p>
           <p>
             What is left out is as deliberate as what is in: selection is a <C>data-selected</C> attribute and a

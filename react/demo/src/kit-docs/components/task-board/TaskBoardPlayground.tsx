@@ -321,6 +321,10 @@ function Stage({ state }: PlaygroundPreviewProps) {
           },
         ]
       : undefined,
+    cardActionsAlign:
+      isOn(state, "cardActions") && text(state, "actionsAlign", "start") === "end"
+        ? "end"
+        : undefined,
     onAddCard: isOn(state, "addCard")
       ? ({ column, lane }: { column: string; lane: string | null }) =>
           write.current(`onAddCard → ${column}${lane ? ` / ${lane}` : ""}`)

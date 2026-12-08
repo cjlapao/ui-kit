@@ -155,6 +155,11 @@ export interface TaskBoardProps {
    * the card never resizes under the pointer.
    */
   cardActions?: (card: TaskBoardCard) => TaskBoardCardAction[] | undefined;
+  /**
+   * Which reading edge the actions row hugs. `"end"` mirrors under `dir="rtl"`
+   * — it is the reading end, not the physical right. @default "start"
+   */
+  cardActionsAlign?: "start" | "end";
   /** Right-click or the Menu key — render your menu at x / y. */
   onCardContextMenu?: (payload: TaskBoardContextMenuPayload) => void;
   /** Shows a column's "+ Add card" button when set. */
@@ -250,6 +255,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
     maxItems,
     onCardOpen,
     cardActions,
+    cardActionsAlign = "start",
     onCardContextMenu,
     onAddCard,
     canAddCard,
@@ -391,6 +397,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
       renderCard,
       onCardOpen,
       cardActions,
+      cardActionsAlign,
       onCardContextMenu,
       onAddCard,
       canAddCard,
@@ -424,7 +431,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
           ? { bucket: bucketKey(drag.to.column, drag.to.lane), index: drag.to.index, valid: false }
           : null,
     }),
-    [text, surface, tone, color, sizeTokens, resolvedColumnWidth, size, cardLayout, subtaskMaxVisible, priorities, locale, isEditable, renderCard, onCardOpen, cardActions, onCardContextMenu, onAddCard, wellSurface, columnCornerClass, columnEditing, columnDrag.gripProps, columnDrag.drag, editColumn, columns, maxItems, selected, drag, pending, cardHandlers, keyboardProps, keyboard.tabStop, heldPeer, notice],
+    [text, surface, tone, color, sizeTokens, resolvedColumnWidth, size, cardLayout, subtaskMaxVisible, priorities, locale, isEditable, renderCard, onCardOpen, cardActions, cardActionsAlign, onCardContextMenu, onAddCard, wellSurface, columnCornerClass, columnEditing, columnDrag.gripProps, columnDrag.drag, editColumn, columns, maxItems, selected, drag, pending, cardHandlers, keyboardProps, keyboard.tabStop, heldPeer, notice],
   );
 
   // Buckets and counts follow the live preview, so WIP readouts move with the card.

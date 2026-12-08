@@ -369,7 +369,13 @@ export const TASKBOARD_PROPS: PropDoc[] = [
     name: "cardActions",
     type: "(card: TaskBoardCard) => TaskBoardCardAction[] | undefined",
     description:
-      "The card's bottom action row, rendered by the board: one row of buttons per card, all styled the same. The row sits beside the card button, never inside it, so an action click cannot open the card, arm a drag or change selection; the buttons join the tab order only while their card holds the roving tab stop. `undefined` or an empty list for a card renders no row.",
+      "The card's bottom action row, rendered by the board: one row of buttons per card, all styled the same — icon actions are the kit's ExpandableButton, quiet at rest with the label springing out on hover or focus. The row sits beside the card button, never inside it, so an action click cannot open the card, arm a drag or change selection; the buttons join the tab order only while their card holds the roving tab stop. `undefined` or an empty list for a card renders no row.",
+  },
+  {
+    name: "cardActionsAlign",
+    type: `"start" | "end"`,
+    description:
+      "Which reading edge the actions row hugs; `\"end\"` mirrors under `dir=\"rtl\"` because it names the reading end, not the physical right. The row holds its width either way — the widest possible label reveal is priced in before anything hovers. Default `start`.",
   },
   {
     name: "onCardContextMenu",

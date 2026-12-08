@@ -73,6 +73,21 @@ describe("TaskBoard — cardActions", () => {
     expect(dup.textContent).toContain("Duplicate");
   });
 
+  it("the default row carries no justify class", () => {
+    renderBoard({ cardActions: () => [{ id: "x", label: "X" }] });
+    // Byte-identical to the row's own class string — nothing hugs any side.
+    expect(row("r1")!.className).not.toMatch(/justify-/);
+  });
+
+  it("cardActionsAlign=\"end\" hugs every row to the reading end", () => {
+    renderBoard({ cardActions: () => [{ id: "x", label: "X" }], cardActionsAlign: "end" });
+    const rows = document.querySelectorAll("[data-card-actions]");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      expect(r.classList.contains("justify-end")).toBe(true);
+    }
+  });
+
   it("the row pins its width so a reveal never resizes the card", () => {
     renderBoard({
       cardActions: () => [

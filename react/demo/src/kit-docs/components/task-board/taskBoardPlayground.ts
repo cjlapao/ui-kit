@@ -242,6 +242,7 @@ export function printedAttributes(): string[] {
     "maxItems",
     "canAddCard",
     "cardActions",
+    "cardActionsAlign",
     "loading",
     "loaderType",
     "error",
@@ -328,6 +329,9 @@ export function taskBoardAttributes(state: PlaygroundState): string[] {
   if (isOn(state, "openable")) handlers.push("onCardOpen={handleOpen}");
   if (isOn(state, "contextMenu")) handlers.push("onCardContextMenu={handleMenu}");
   if (isOn(state, "cardActions")) handlers.push("cardActions={cardActionsFor}");
+  if (isOn(state, "cardActions") && text(state, "actionsAlign", "start") !== "start") {
+    attributes.push(`cardActionsAlign=${lit(text(state, "actionsAlign", "start"))}`);
+  }
   if (isOn(state, "beforeMove")) handlers.push("onBeforeMove={guard}");
   if (isOn(state, "collapsible")) handlers.push("onColumnsChange={setColumns}");
   if (laneView && isOn(state, "collapsible")) handlers.push("onLanesChange={setLanes}");
@@ -785,6 +789,18 @@ export const TASKBOARD_FIELDS: PlaygroundField[] = [
     default: true,
     docDefault: true,
     prop: null,
+  },
+  {
+    id: "actionsAlign",
+    label: "Actions align",
+    group: "behaviour",
+    kind: "choice",
+    default: "start",
+    docDefault: "start",
+    prop: "cardActionsAlign",
+    options: [option("start"), option("end")],
+    control: "select",
+    when: (state) => isOn(state, "cardActions"),
   },
   {
     id: "beforeMove",
