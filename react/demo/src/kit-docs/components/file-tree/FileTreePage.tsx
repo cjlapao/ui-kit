@@ -21,6 +21,8 @@ import Locked from "./examples/Locked";
 import lockedCode from "./examples/Locked.tsx?raw";
 import GitStatus from "./examples/GitStatus";
 import gitStatusCode from "./examples/GitStatus.tsx?raw";
+import BelowTags from "./examples/BelowTags";
+import belowTagsCode from "./examples/BelowTags.tsx?raw";
 
 export default function FileTreePage() {
   return (
@@ -87,6 +89,15 @@ export default function FileTreePage() {
         filename="GitStatus.tsx"
       >
         <GitStatus />
+      </ExampleCard>
+
+      <ExampleCard
+        title="Tags on a second row"
+        description="Where the pills wear is tagPlacement&rsquo;s to say, and the list answers once. &quot;below&quot; hands the whole first line to the name and gives those same TreeItem.trailing tags a line of their own under it — the setting for a narrow browser whose rows carry a status and an owner, where two pills were costing every filename its readable half. The second line never wraps and a pill never truncates: an over-long set becomes a sideways scroll, and the fade at an edge is the cue that more waits there. A row with no tags stays one line high, so a list with nothing to report keeps its old pitch."
+        code={belowTagsCode}
+        filename="BelowTags.tsx"
+      >
+        <BelowTags />
       </ExampleCard>
 
       <A11ySection>

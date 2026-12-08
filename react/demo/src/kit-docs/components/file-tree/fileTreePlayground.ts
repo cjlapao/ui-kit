@@ -212,6 +212,22 @@ export const FILE_TREE_FIELDS: PlaygroundField[] = [
     options: [option("soft", "Pale wash"), option("solid", "Solid fill")],
   },
   {
+    // Placement is only a question once there are pills to place: over rows
+    // with no `trailing` the attribute would print and change nothing, so the
+    // control waits for the pills to be on.
+    kind: "choice",
+    id: "tagPlacement",
+    label: "Where the pills wear",
+    group: "rows",
+    prop: "tagPlacement",
+    default: "trailing",
+    when: gitTagsOnOf,
+    options: [
+      option("trailing", "Beside the name"),
+      option("below", "Under the name"),
+    ],
+  },
+  {
     kind: "choice",
     id: "tone",
     label: "Tint of a chosen row",
@@ -320,6 +336,7 @@ const PLAIN = [
   byId("selectionMode"),
   byId("size"),
   byId("variant"),
+  byId("tagPlacement"),
   byId("tone"),
   byId("filter"),
   byId("ariaLabel"),
@@ -361,6 +378,7 @@ export const printedAttributes = (): string[] =>
     "selectionMode",
     "size",
     "variant",
+    "tagPlacement",
     "tone",
     "defaultSelectedIds",
     "filter",

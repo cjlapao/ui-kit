@@ -596,6 +596,54 @@ describe("FileTree — trailing tags", () => {
   });
 });
 
+describe("FileTree — tag placement", () => {
+  const items: TreeItem[] = [
+    {
+      id: "qa",
+      label: "qa",
+      children: [
+        {
+          id: "r",
+          label: "review.md",
+          trailing: [
+            { label: "pending", tone: "amber" },
+            { label: "agent:brainstormer" },
+          ],
+        },
+      ],
+    },
+  ];
+
+  it("hands the placement to the rows through the icon decoration", () => {
+    render(
+      <FileTree
+        items={items}
+        defaultCurrentId="qa"
+        tagPlacement="below"
+        ariaLabel="Files"
+      />,
+    );
+    const row = screen.getByRole("treeitem", { name: "review.md" });
+    const strip = row.querySelector<HTMLElement>("[data-slot='tree-tag-strip']");
+    expect(strip).toBeTruthy();
+    expect(strip!.className).toContain("overflow-x-auto");
+    expect(row.className).toContain("items-start");
+    // The tones survive the trip through FileTree's own icon pass.
+    expect(screen.getByText("pending").className).toContain("bg-amber-100");
+    // And the row is still named by its label alone.
+    expect(row).toHaveAttribute("aria-label", "review.md");
+  });
+
+  it("keeps the browser on one line per row by default", () => {
+    render(<FileTree items={items} defaultCurrentId="qa" ariaLabel="Files" />);
+    expect(
+      screen
+        .getByRole("treeitem", { name: "review.md" })
+        .querySelector("[data-slot='tree-tag-strip']"),
+    ).toBeNull();
+  });
+});
+
 describe("FileTree — frame", () => {
   it("fills its parent, pins the header and scrolls the folder", () => {
     const { container } = render(<FileTree items={fs} ariaLabel="Files" />);

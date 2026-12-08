@@ -2352,3 +2352,45 @@ the React-only parity gap the same audit caught), pending-reveal re-checks
 (`disabled`/open-menu at timer fire, not just at arm), and mirror suites of
 the net: React 63 + Vue 23 tooltip tests green; specs in
 `docs/superpowers/specs/2026-12-07-tooltip-dismissal-net-design.md`.
+
+
+## A layout switch must *replace* the property it flips — `classNames` cannot settle a same-property pair (2026-12-08)
+
+- `classNames(row, "items-start")` does **not** beat `row`'s `items-center`.
+  Both classes ship, and the winner is whichever appears later in the generated
+  stylesheet — not the leftmost argument. A density/layout switch therefore has
+  to be two *complete* token sets that never overlap on one property: `row`
+  carries `items-center h-9 gap-2 …`, `rowStacked` carries
+  `items-start py-1.5 gap-2 …`, and the row's own base literal had
+  `items-center` **removed** so the pair can never both be emitted. Same trap
+  for the chevron's box: `h-6 w-6` vs `h-5 w-6`.
+- The whole `TreeSizeTokens` object is the place to write both sets, as literal
+  strings. Tailwind scans source, so `rowStacked`/`firstLine`/`tagRow` are
+  complete class literals beside their one-line siblings — a template-composed
+  class name would be invisible to the build and silently unstyled.
+- Gate the branch on "does this row actually stack" (`tagPlacement === "below"
+  && node.trailing?.length`), not on the prop alone: an untagged row keeps
+  `h-9 items-center`, so a list with nothing to report keeps its old pitch and
+  the 43 pre-existing `Tree` tests passed untouched.
+- **`src/styles.contract.test.ts` scans comments too.** A doc comment reading
+  `/** The name → pill-strip gap. */` is a `pill-`-prefixed token under
+  `CONTRACT_PREFIXES`, and the guard demands a `.pill-strip` rule in the
+  `styles.css` closure — prose fails the build. Same bug sits in a
+  `WorkflowTracker/surfaces.ts` comment today (`panel-wide`, from `aaf4b494`).
+  Avoid a hyphenated word that opens with `fb-`, `pill-`, `panel-` or
+  `startup-stage-` anywhere in `react/src`, comments included.
+- **jsdom drops a CSS declaration it cannot parse**, so an unparseable inline
+  style is untestable: `mask-image: linear-gradient(to right, #000 0, #000
+  calc(100% - 0.75rem), transparent 100%)` comes back as `""`. Write each edge
+  fade as its own gradient running *in from* the edge it hides —
+  `linear-gradient(to left, transparent 0, #000 0.75rem)` — which needs no
+  `calc()` (a gradient holds its last stop's colour past the final stop) and
+  intersects the two of them with `mask-composite: intersect` rather than
+  adding them, where a union would hide nothing. jsdom keeps `maskImage` but
+  silently drops the `WebkitMaskImage` twin: assert the unprefixed one.
+
+Both rows wear the same `TreeItem.trailing` data either way — placement is a
+layout decision, not a data one, which is why `tagPlacement` lives on `Tree`
+and `FileTree` forwards it; spec and plan in
+`docs/superpowers/specs/2026-12-08-filetree-below-tags-design.md` and
+`docs/superpowers/plans/2026-12-08-filetree-below-tags.md`.

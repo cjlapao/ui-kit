@@ -20,6 +20,7 @@ import {
   type TreeRowVariant,
   type TreeSelectionMode,
   type TreeSize,
+  type TreeTagPlacement,
 } from "./Tree";
 import { default as CustomIcon } from "./CustomIcon";
 
@@ -126,6 +127,17 @@ export interface FileTreeProps {
    * @default "soft"
    */
   variant?: TreeRowVariant;
+  /**
+   * Where each row's `TreeItem.trailing` pills wear: `"trailing"` is the
+   * one-line row with the pills right-aligned after the name; `"below"` gives
+   * the name the whole first line and puts the same pills on a second line
+   * under it, in a strip that scrolls horizontally instead of wrapping — the
+   * setting for a narrow browser whose rows carry a status *and* an owner,
+   * where two pills were costing every filename its readable half. Rows with
+   * no tags are untouched either way.
+   * @default "trailing"
+   */
+  tagPlacement?: TreeTagPlacement;
   /** Shown in place of the rows when the current folder has nothing to show. */
   emptyMessage?: ReactNode;
   /** Accessible name of the tree region — `Tree` warns when it is missing. */
@@ -293,6 +305,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
   tone = "blue",
   size = "md",
   variant,
+  tagPlacement,
   emptyMessage,
   ariaLabel,
   className,
@@ -710,6 +723,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
           tone={tone}
           size={size}
           variant={variant}
+          tagPlacement={tagPlacement}
           emptyMessage={emptyMessage}
           ariaLabel={ariaLabel}
           rowClickToggles

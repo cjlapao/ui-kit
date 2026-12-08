@@ -929,6 +929,7 @@ export {
   TREE_SELECTION_MODES,
   TREE_SIZES,
   TREE_TAG_TONES,
+  TREE_TAG_PLACEMENTS,
   collectExpandableIds,
   type TreeProps,
   type TreeItem,
@@ -936,6 +937,7 @@ export {
   type TreeSize,
   type TreeTag,
   type TreeTagTone,
+  type TreeTagPlacement,
   type TreeRowVariant,
 } from "./Tree";
 export {

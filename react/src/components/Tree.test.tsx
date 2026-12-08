@@ -501,6 +501,188 @@ describe("Tree — trailing tags", () => {
 });
 
 /* ------------------------------------------------------------------------- *
+ * Tag placement: "below" hands the name the whole first line and gives the
+ * pills a scrolling line of their own. The default path is the historic one
+ * and must not move — the suite above is its warranty, and the untagged row
+ * below is the other half of that promise.
+ * ------------------------------------------------------------------------- */
+describe("Tree — tag placement", () => {
+  const stripOf = (label: string) =>
+    rowLabel(label).querySelector<HTMLElement>("[data-slot='tree-tag-strip']");
+
+  // A folder that carries pills of its own, so there is a chevron to measure.
+  const withBranch: TreeItem[] = [
+    {
+      id: "src",
+      label: "src",
+      icon: "Folder",
+      trailing: [{ label: "modified", tone: "amber" }],
+      children: [{ id: "a", label: "a.ts" }],
+    },
+    ...tagged,
+  ];
+
+  const metrics = (
+    el: HTMLElement,
+    { scrollWidth, clientWidth }: { scrollWidth: number; clientWidth: number },
+  ) => {
+    Object.defineProperty(el, "scrollWidth", {
+      configurable: true,
+      value: scrollWidth,
+    });
+    Object.defineProperty(el, "clientWidth", {
+      configurable: true,
+      value: clientWidth,
+    });
+  };
+
+  const setScrollLeft = (el: HTMLElement, value: number) => {
+    Object.defineProperty(el, "scrollLeft", {
+      configurable: true,
+      writable: true,
+      value,
+    });
+  };
+
+  it("puts the pills on a second line that scrolls instead of squeezing the name", () => {
+    render(<Tree items={tagged} tagPlacement="below" ariaLabel="Files" />);
+    const strip = stripOf("qa/review.md") as HTMLElement;
+    expect(strip).toBeTruthy();
+    expect(strip.className).toContain("overflow-x-auto");
+    // The kit's own bar-hiding trio, borrowed from ScrollArea's viewport.
+    expect(strip.className).toContain("[scrollbar-width:none]");
+    expect(strip.className).toContain("[-ms-overflow-style:none]");
+    expect(strip.className).toContain("[&::-webkit-scrollbar]:hidden");
+    const pills = Array.from(strip.children) as HTMLElement[];
+    expect(pills.map((pill) => pill.textContent)).toEqual([
+      "modified",
+      "+1",
+      "−1",
+    ]);
+    expect(pills[0].className).toContain("bg-neutral-200/70");
+    expect(pills[1].className).toContain("bg-green-100");
+    expect(pills[2].className).toContain("bg-red-100");
+    expect(pills[0].title).toBe("Modified in working tree");
+  });
+
+  it("hangs the strip under the name, beside it and not above it", () => {
+    render(<Tree items={tagged} tagPlacement="below" ariaLabel="Files" />);
+    const row = rowLabel("qa/review.md");
+    const strip = stripOf("qa/review.md") as HTMLElement;
+    const column = strip.parentElement as HTMLElement;
+    expect(column.className).toContain("flex-col");
+    expect(column.className).toContain("flex-1");
+    // The name owns the first line of that column, the strip the second.
+    expect(column.firstElementChild?.textContent).toBe("qa/review.md");
+    expect(column.firstElementChild?.className).toContain("truncate");
+    expect(column.lastElementChild).toBe(strip);
+    // Nothing is left on the name's line to crowd it: no ml-auto group.
+    expect(row.querySelector("[class*='ml-auto']")).toBeNull();
+  });
+
+  it("pins the leading controls to the name line, not to the row", () => {
+    render(
+      <Tree items={withBranch} tagPlacement="below" defaultExpandedIds={["src"]} ariaLabel="Files" />,
+    );
+    const row = rowLabel("src");
+    expect(row.className).toContain("items-start");
+    expect(row.className).toContain("py-1.5");
+    // No fixed pitch survives the second line.
+    expect(row.className).not.toContain("h-9");
+    // The chevron keeps its width and answers to the name's 20px line box.
+    expect(chevronOf(row).className).toContain("h-5 w-6");
+    expect(chevronOf(row).className).not.toContain("h-6 w-6");
+    // So does the file icon.
+    expect(row.querySelector("span.flex.shrink-0.h-5")).toBeTruthy();
+  });
+
+  it("leaves an untagged row on its old pitch", () => {
+    render(<Tree items={tagged} tagPlacement="below" ariaLabel="Files" />);
+    const row = rowLabel("clean.md");
+    expect(row.className).toContain("h-9");
+    expect(row.className).toContain("items-center");
+    expect(row.className).not.toContain("items-start");
+    expect(stripOf("clean.md")).toBeNull();
+  });
+
+  it("sizes the stacked row with the density", () => {
+    render(
+      <Tree
+        items={withBranch}
+        tagPlacement="below"
+        size="sm"
+        defaultExpandedIds={["src"]}
+        ariaLabel="Files"
+      />,
+    );
+    const row = rowLabel("src");
+    expect(row.className).toContain("py-1");
+    expect(row.className).not.toContain("h-8");
+    expect(chevronOf(row).className).toContain("h-4 w-5");
+    expect(chevronOf(row).className).not.toContain("h-5 w-5");
+    const file = rowLabel("qa/review.md");
+    expect(file.className).toContain("py-1");
+    expect(stripOf("qa/review.md")?.className).toContain("mt-0.5");
+    expect(screen.getByText("+1").className).toContain("text-[10px]");
+  });
+
+  it("at md the strip sits one step below the name", () => {
+    render(<Tree items={tagged} tagPlacement="below" ariaLabel="Files" />);
+    expect(stripOf("qa/review.md")?.className).toContain("mt-1");
+  });
+
+  it("keeps the trailing layout by default", () => {
+    render(<Tree items={tagged} ariaLabel="Files" />);
+    expect(stripOf("qa/review.md")).toBeNull();
+    expect(rowLabel("qa/review.md").lastElementChild?.className).toContain(
+      "ml-auto",
+    );
+  });
+
+  it("the strip stays decoration in both placements: the filter reads labels alone", () => {
+    render(
+      <Tree items={tagged} tagPlacement="below" filter="modified" ariaLabel="Files" />,
+    );
+    expect(screen.queryByRole("treeitem")).toBeNull();
+  });
+
+  it("fades only the edge with content behind it", () => {
+    render(<Tree items={tagged} tagPlacement="below" ariaLabel="Files" />);
+    const strip = stripOf("qa/review.md") as HTMLElement;
+    // Nothing measured, so nothing overflowing: an honest strip that does not
+    // pretend to scroll.
+    expect(strip.getAttribute("style")).toBeNull();
+
+    metrics(strip, { scrollWidth: 400, clientWidth: 200 });
+    setScrollLeft(strip, 0);
+    fireEvent.scroll(strip);
+    const faded = strip.style.maskImage as string;
+    // More to the right: the fade runs in from the right edge, and only there.
+    expect(faded).toContain("linear-gradient(to left, transparent 0");
+    expect(faded).not.toContain("to right");
+
+    setScrollLeft(strip, 200);
+    fireEvent.scroll(strip);
+    const scrolled = strip.style.maskImage as string;
+    expect(scrolled).toContain("linear-gradient(to right, transparent 0");
+    expect(scrolled).not.toContain("to left");
+
+    // Scrolled back out, and the far edge fades again.
+    setScrollLeft(strip, 0);
+    fireEvent.scroll(strip);
+    expect(strip.style.maskImage).toContain("to left");
+
+    // Both edges hide something: two gradients, intersected rather than added.
+    setScrollLeft(strip, 100);
+    fireEvent.scroll(strip);
+    expect(
+      (strip.style.maskImage.match(/linear-gradient/g) ?? []).length,
+    ).toBe(2);
+    expect(strip.style.maskComposite).toBe("intersect");
+  });
+});
+
+/* ------------------------------------------------------------------------- *
  * Row variant: the chosen row's fill and the unchosen row's hover come from
  * the shared theme ladder — soft is the historic path and must not move a
  * pixel, solid borrows the kit's glyph-fill recipe, and hover follows tone.

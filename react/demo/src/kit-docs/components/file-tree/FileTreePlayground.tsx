@@ -230,12 +230,26 @@ const hintFor = (state: PlaygroundState): ReactNode => {
     );
   }
   if (gitTagsOnOf(state)) {
+    const below = String(state.tagPlacement ?? "trailing") === "below";
     return (
       <p className="text-xs text-neutral-500 dark:text-neutral-400">
         Six rows wear <code>TreeItem.trailing</code> pills — <b>home</b> and{" "}
         <b>etc</b> badge the folder that holds a change, and the file rows spell
-        out the status, the +2 / −1 counts, an untracked marker and a conflict.
-        Right-aligned, coloured by the tag&apos;s tone, tooltip from its title.
+        out the status, the +2 / −1 counts, an untracked marker and a conflict.{" "}
+        {below ? (
+          <>
+            Under the name, on a line of their own: the label gets the whole
+            first line back, and a set too wide for the row scrolls sideways
+            instead of eating it — the fade at an edge is the cue that more is
+            waiting there.
+          </>
+        ) : (
+          <>
+            Right-aligned on the name&rsquo;s line, coloured by the
+            tag&apos;s tone, tooltip from its title; when the row runs out of
+            room it is the name that loses letters.
+          </>
+        )}{" "}
         Decoration only: filter for “modified” and nothing answers, and a
         row&apos;s accessible name stays the bare label.
       </p>

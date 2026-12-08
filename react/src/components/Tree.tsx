@@ -1,4 +1,6 @@
 import React, {
+  useCallback,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -34,6 +36,18 @@ export const TREE_TAG_TONES = [
   "neutral",
 ] as const;
 export type TreeTagTone = (typeof TREE_TAG_TONES)[number];
+
+/**
+ * Where a row's {@link TreeTag} pills wear. `trailing` is the git-panel row:
+ * the pills share the label's line, and the truncating name gives up its
+ * letters first. `below` gives the name the whole first line and puts the
+ * same pills on a line of their own underneath, in a strip that scrolls
+ * sideways rather than wrapping or truncating — what a row carrying a status
+ * *and* an owner in a narrow drawer needs, because two pills have no business
+ * costing a filename its readable half.
+ */
+export const TREE_TAG_PLACEMENTS = ["trailing", "below"] as const;
+export type TreeTagPlacement = (typeof TREE_TAG_PLACEMENTS)[number];
 
 /**
  * A small right-aligned pill on a row — the git-panel vocabulary: a
@@ -105,6 +119,16 @@ export interface TreeProps
    */
   variant?: TreeRowVariant;
   /**
+   * Where `TreeItem.trailing` wears: `"trailing"` is today — the pill group
+   * right-aligned after the label on the row's one line; `"below"` gives the
+   * label the whole first line and puts those same pills on a second line
+   * under it, in a strip that scrolls horizontally instead of wrapping. A row
+   * with no tags renders identically either way, and a list decides once:
+   * rows disagreeing about where their state lives do not read as one list.
+   * @default "trailing"
+   */
+  tagPlacement?: TreeTagPlacement;
+  /**
    * Fires when a row is activated: on its double-click, and on Enter over the
    * focused row. Reporting only — the tree decides nothing about what
    * activation means. With {@link rowClickToggles} it forms the row gestures
@@ -136,15 +160,33 @@ interface FlatNode {
 }
 
 type TreeSizeTokens = {
+  /** The single-line row: the fixed pitch, everything centred on it. */
   row: string;
+  /** The two-line row: no fixed height — the two lines and `py-*` decide it —
+   *  and top-aligned, which is what lets the leading controls be pinned to
+   *  the name's line. An `align-items` pair with `row`, so exactly one of the
+   *  two is ever emitted: which of two same-property utilities wins is settled
+   *  by Tailwind's stylesheet order, not by the order they are written in. */
+  rowStacked: string;
   chevronBox: string;
+  /** The same width, the name's line for a height. */
+  chevronBoxStacked: string;
   chevronIcon: "xs" | "sm";
   iconSize: "xs" | "sm";
   indent: number;
   basePad: number;
   checkbox: string;
+  /** The box keeps its own size — it *is* a drawn border, so unlike the icon
+   *  span it cannot be stretched to the line — and is nudged down by half the
+   *  difference instead: (20 − 16) / 2 at `md`, (16 − 14) / 2 at `sm`. */
+  checkboxStacked: string;
   glyph: string;
   tag: string;
+  /** The name's own line box — `text-xs` is 16px, `text-sm` is 20px — so
+   *  whatever wears it centres on the label rather than on the row. */
+  firstLine: string;
+  /** The gap between the name's line and the line the tags wear. */
+  tagRow: string;
 };
 
 /**
@@ -164,27 +206,160 @@ const TAG_TONES: Record<TreeTagTone, string> = {
 
 const SIZES: Record<TreeSize, TreeSizeTokens> = {
   sm: {
-    row: "h-8 gap-1.5 pr-2 text-xs",
+    row: "items-center h-8 gap-1.5 pr-2 text-xs",
+    rowStacked: "items-start py-1 gap-1.5 pr-2 text-xs",
     chevronBox: "h-5 w-5",
+    chevronBoxStacked: "h-4 w-5",
     chevronIcon: "xs",
     iconSize: "xs",
     indent: 16,
     basePad: 4,
     checkbox: "h-3.5 w-3.5 rounded-[3px]",
+    checkboxStacked: "mt-px h-3.5 w-3.5 rounded-[3px]",
     glyph: "h-2.5 w-2.5",
     tag: "rounded px-1.5 py-px text-[10px] leading-[14px]",
+    firstLine: "h-4",
+    tagRow: "mt-0.5",
   },
   md: {
-    row: "h-9 gap-2 pr-2.5 text-sm",
+    row: "items-center h-9 gap-2 pr-2.5 text-sm",
+    rowStacked: "items-start py-1.5 gap-2 pr-2.5 text-sm",
     chevronBox: "h-6 w-6",
+    chevronBoxStacked: "h-5 w-6",
     chevronIcon: "sm",
     iconSize: "sm",
     indent: 20,
     basePad: 8,
     checkbox: "h-4 w-4 rounded",
+    checkboxStacked: "mt-0.5 h-4 w-4 rounded",
     glyph: "h-3 w-3",
     tag: "rounded-md px-2 py-px text-xs leading-[16px]",
+    firstLine: "h-5",
+    tagRow: "mt-1",
   },
+};
+
+/**
+ * The bar is hidden with `ScrollArea`'s own string, so the row pays no height
+ * for the possibility of scrolling and nobody re-derives the recipe.
+ */
+const TAG_STRIP =
+  "flex min-w-0 items-center gap-1 overflow-x-auto " +
+  "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden";
+
+/**
+ * `ScrollArea`'s panel fade is 24px. An `md` pill is 18px tall, so a quarter
+ * of that fade is already a quarter of the pill: the strip fades sooner.
+ */
+const TAG_FADE_PX = 12;
+const TAG_FADE = `${TAG_FADE_PX / 16}rem`;
+
+/**
+ * The second line of a stacked row: one unwrappable line of pills that scrolls
+ * sideways. The pills keep `shrink-0 whitespace-nowrap`, so an over-long set
+ * becomes a scroll — never a second pill row, and never a clipped word. That
+ * is the point of stacking: these pills are the reason the name was losing
+ * letters, so they do not get to take any more of it.
+ *
+ * Its only state is which edge has content behind it, and the fade is drawn on
+ * that edge alone — a strip whose pills all fit is not dressed up as
+ * scrollable.
+ *
+ * A component rather than markup inside `renderNode` because measuring needs
+ * hooks and `renderNode` is a plain function called in a loop.
+ *
+ * Pointer and wheel only. No tab stop: the tree's roving tabindex owns the
+ * keyboard, and a focusable strip in every row would fork arrow navigation
+ * into a maze. No wheel translation either — turning a vertical wheel into a
+ * horizontal scroll would steal the tree's own scrolling whenever the pointer
+ * happened to rest on a pill.
+ */
+const TagStrip: React.FC<{
+  tags: TreeTag[];
+  tagClass: string;
+  tagRow: string;
+}> = ({ tags, tagClass, tagRow }) => {
+  const stripRef = useRef<HTMLSpanElement | null>(null);
+  const [edges, setEdges] = useState({ start: true, end: true });
+
+  const measure = useCallback((): void => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const max = strip.scrollWidth - strip.clientWidth;
+    // Nothing overflowing is the same answer as scrolled to either end: no
+    // fade anywhere. The 1px slack is for sub-pixel layouts, where the two
+    // measurements never agree exactly.
+    const next = {
+      start: strip.scrollLeft <= 0,
+      end: max <= 1 || strip.scrollLeft >= max - 1,
+    };
+    setEdges((prev) =>
+      prev.start === next.start && prev.end === next.end ? prev : next,
+    );
+  }, []);
+
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    // The panel resizes under the rows, and a strip that has just been given
+    // room back has to learn it: the fade is a claim about the content, so it
+    // follows the content.
+    const observer = new ResizeObserver(measure);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [measure, tags]);
+
+  // Each fade is its own gradient running *in from* the edge that hides
+  // something — transparent at the edge, solid a fade's width in, and solid
+  // thereafter because a gradient holds its last stop's colour. Two of them
+  // have to intersect (union would hide nothing), which is why this is a list
+  // and not one string: the same two-axis recipe `ScrollArea`'s viewport uses.
+  const fades: string[] = [];
+  if (!edges.start) {
+    fades.push(`linear-gradient(to right, transparent 0, #000 ${TAG_FADE})`);
+  }
+  if (!edges.end) {
+    fades.push(`linear-gradient(to left, transparent 0, #000 ${TAG_FADE})`);
+  }
+
+  return (
+    <span
+      ref={stripRef}
+      data-slot="tree-tag-strip"
+      onScroll={measure}
+      className={classNames(TAG_STRIP, tagRow)}
+      style={
+        fades.length === 0
+          ? undefined
+          : {
+              maskImage: fades.join(", "),
+              WebkitMaskImage: fades.join(", "),
+              ...(fades.length > 1
+                ? {
+                    maskComposite: "intersect",
+                    WebkitMaskComposite: "source-in",
+                  }
+                : null),
+            }
+      }
+    >
+      {tags.map((tag, index) => (
+        <span
+          key={`${tag.label}-${index}`}
+          title={tag.title}
+          className={classNames(
+            "shrink-0 whitespace-nowrap font-medium",
+            tagClass,
+            TAG_TONES[tag.tone ?? "neutral"],
+          )}
+        >
+          {tag.label}
+        </span>
+      ))}
+    </span>
+  );
 };
 
 /**
@@ -237,6 +412,7 @@ export const Tree: React.FC<TreeProps> = ({
   tone = "blue",
   size = "md",
   variant = "soft",
+  tagPlacement = "trailing",
   emptyMessage,
   ariaLabel,
   className,
@@ -552,6 +728,10 @@ export const Tree: React.FC<TreeProps> = ({
     const hasChildren = kids.length > 0;
     const expanded = isExpandedForRender(node);
     const isDisabled = Boolean(node.disabled);
+    // The layout switch, per row: `"below"` only means anything to a row that
+    // actually carries pills, and an untagged row keeps the single-line pitch
+    // it has always had — a list with nothing to report must not grow.
+    const stacked = tagPlacement === "below" && Boolean(node.trailing?.length);
     // A branch reads as fully checked once every child (transitively) is —
     // the same derived state PrimeVue shows, so checking the leaves checks
     // the parent visually without the parent key ever entering the value.
@@ -623,8 +803,12 @@ export const Tree: React.FC<TreeProps> = ({
             // and a browser that answers that gesture by painting the label
             // selected turns the next click into a drag-clear instead of a
             // fold — the row answers, the text never does.
-            "my-0.5 flex w-full min-w-0 cursor-default select-none items-center rounded-md transition-colors focus:outline-none",
-            sizeTokens.row,
+            // The alignment lives in the size token, not here: `items-center`
+            // and `items-start` are one property and must never both be
+            // emitted, and which of them wins is settled by Tailwind's
+            // stylesheet order rather than by the order written here.
+            "my-0.5 flex w-full min-w-0 cursor-default select-none rounded-md transition-colors focus:outline-none",
+            stacked ? sizeTokens.rowStacked : sizeTokens.row,
             selectedByMode
               ? rowTokens.selected
               : rowTokens.hover,
@@ -686,7 +870,7 @@ export const Tree: React.FC<TreeProps> = ({
                 // affordance; this button is aria-hidden and unreachable by
                 // keyboard, so there is nothing for the ring to serve.
                 "grid shrink-0 place-items-center rounded text-neutral-400 outline-none transition-colors hover:bg-neutral-200/60 hover:text-neutral-600 dark:text-neutral-500 dark:hover:bg-neutral-700/50 dark:hover:text-neutral-300",
-                sizeTokens.chevronBox,
+                stacked ? sizeTokens.chevronBoxStacked : sizeTokens.chevronBox,
               )}
             >
               {/* Flex, not a bare inline span: an inline-level box would put
@@ -704,7 +888,10 @@ export const Tree: React.FC<TreeProps> = ({
           ) : (
             <span
               aria-hidden="true"
-              className={classNames("shrink-0", sizeTokens.chevronBox)}
+              className={classNames(
+                "shrink-0",
+                stacked ? sizeTokens.chevronBoxStacked : sizeTokens.chevronBox,
+              )}
             />
           )}
           {selectionMode === "checkbox" && (
@@ -712,7 +899,7 @@ export const Tree: React.FC<TreeProps> = ({
               aria-hidden="true"
               className={classNames(
                 "grid shrink-0 place-items-center border transition-colors",
-                sizeTokens.checkbox,
+                stacked ? sizeTokens.checkboxStacked : sizeTokens.checkbox,
                 checkboxState === "true" || checkboxState === "mixed"
                   ? rowCheckboxActive
                   : checkboxResting,
@@ -744,6 +931,10 @@ export const Tree: React.FC<TreeProps> = ({
             <span
               className={classNames(
                 "flex shrink-0 items-center",
+                // The icon answers to the name, not to the row: given the
+                // name's line box, it centres on the label instead of drifting
+                // to the seam between the two lines.
+                stacked && sizeTokens.firstLine,
                 selectedByMode
                   ? `text-${tone}-600 dark:text-${tone}-400`
                   : "text-neutral-500 dark:text-neutral-400",
@@ -752,8 +943,23 @@ export const Tree: React.FC<TreeProps> = ({
               {renderIcon(node.icon, sizeTokens.iconSize)}
             </span>
           )}
-          <span className="min-w-0 flex-1 truncate">{node.label}</span>
-          {node.trailing?.length ? (
+          {stacked ? (
+            // The two-line row. The column inherits the row's `paddingLeft`,
+            // so the strip starts under the name at every depth rather than
+            // under the chevron — the disclosure belongs to the item, not to
+            // its tags.
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate">{node.label}</span>
+              <TagStrip
+                tags={node.trailing ?? []}
+                tagClass={sizeTokens.tag}
+                tagRow={sizeTokens.tagRow}
+              />
+            </span>
+          ) : (
+            <span className="min-w-0 flex-1 truncate">{node.label}</span>
+          )}
+          {!stacked && node.trailing?.length ? (
             // The label's flex-1 already reserves the slack; ml-auto is the
             // belt-and-braces that keeps the pills anchored even if a future
             // row layout shrinks the label's claim. shrink-0 on each pill:

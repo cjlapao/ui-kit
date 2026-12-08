@@ -496,6 +496,13 @@ export const FILE_TREE_PROPS: PropDoc[] = [
       "How a chosen row wears its tint, handed straight to the inner &quot;Tree&quot;: &quot;soft&quot; is a pale wash of the tone, &quot;solid&quot; a full tone fill in the kit&rsquo;s glyph-fill ink. Unchosen rows answer hover with the same tone either way. The header never does — its buttons stay neutral at any tone or wear.",
   },
   {
+    name: "tagPlacement",
+    type: "TreeTagPlacement",
+    default: '"trailing"',
+    description:
+      "Where the rows&rsquo; pills wear. &quot;trailing&quot; keeps them on the name&rsquo;s line, right-aligned, so the truncating label gives up its letters first; &quot;below&quot; hands the name the whole first line and puts the same pills on a second line under it, in a strip that scrolls sideways instead of wrapping — the setting for a narrow browser whose rows carry a status and an owner. A row with no tags is one line either way, and the tones, the tooltips and the decoration contract belong to the tags, not to the placement.",
+  },
+  {
     name: "emptyMessage",
     type: "ReactNode",
     description:

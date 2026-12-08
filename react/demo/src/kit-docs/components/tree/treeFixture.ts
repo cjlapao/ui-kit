@@ -528,6 +528,13 @@ export const TREE_PROPS: PropRow[] = [
       "How a chosen row wears the tone — and what an unchosen row does under the pointer. &quot;soft&quot; paints the row a pale wash of the tone carrying the tone&rsquo;s deep ink; &quot;solid&quot; fills it at the tone&rsquo;s glyph step with the kit&rsquo;s inverted ink, the way a filled glyph wears its color. Unchosen rows answer hover with the same tone either way: a paler wash under &quot;soft&quot;, a half-tone preview under &quot;solid&quot;. Under &quot;solid&quot; a ticked box flips to a white disc carrying the tone as ink, so it never vanishes into its own bar. The neutral tone keeps its own grey ladder in either wear.",
   },
   {
+    name: "tagPlacement",
+    type: "TreeTagPlacement",
+    default: "&quot;trailing&quot;",
+    description:
+      "Where a row&rsquo;s &quot;trailing&quot; pills wear, decided once for the whole tree. &quot;trailing&quot; keeps them on the name&rsquo;s line, right-aligned, so the truncating label gives up its letters first; &quot;below&quot; hands the name the whole first line and puts the same pills on a second line under it, in a strip that scrolls sideways instead of wrapping — no tab stop, no wheel hijack, and a fade only on the edge with content behind it. A row with no tags is one line high either way.",
+  },
+  {
     name: "emptyMessage",
     type: "ReactNode",
     description:
@@ -583,7 +590,7 @@ export const TREE_ITEM_PROPS: PropRow[] = [
     name: "trailing",
     type: "TreeTag[]",
     description:
-      "Small pills drawn right-aligned after the label — the git-panel vocabulary: a &quot;modified&quot; badge, a &quot;+1&quot; / &quot;−1&quot; pair. The truncating label pushes them to the row&rsquo;s edge and they never truncate themselves: when the row runs out of room it is the name that loses letters. Decoration only — the filter never reads them and the row&rsquo;s accessible name stays the bare label.",
+      "The pills a row wears — the git-panel vocabulary: a &quot;modified&quot; badge, a &quot;+1&quot; / &quot;−1&quot; pair. Where they wear is the tree&rsquo;s &quot;tagPlacement&quot; to say: right-aligned on the name&rsquo;s line by default, where the truncating label pushes them to the row&rsquo;s edge and a row that runs out of room loses name letters, not state letters; or on a second line under the name, where the name keeps the whole first line and the pills scroll sideways. Either way they are decoration — the filter never reads them and the row&rsquo;s accessible name stays the bare label.",
   },
 ];
 
