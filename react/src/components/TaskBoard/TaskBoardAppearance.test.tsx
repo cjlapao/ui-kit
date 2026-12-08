@@ -176,3 +176,27 @@ describe("TaskBoard cardTone — the default tone for untoned cards", () => {
     fireEvent(window, new PointerEvent("pointerup", { clientX: 60, clientY: 60 }));
   });
 });
+
+describe("TaskBoard dark surfaces", () => {
+  it("the neutral card sits above its well, lit by warm neutrals", () => {
+    render(<TaskBoard cards={roadmap.cards} columns={roadmap.columns} />);
+    const shell = cardShell("r3");
+    // Above the panel, not on it: 800, never the panel's own 900.
+    expect(shell.classList.contains("dark:bg-neutral-800")).toBe(true);
+    expect(shell.classList.contains("dark:bg-neutral-900")).toBe(false);
+    expect(shell.classList.contains("dark:ring-neutral-100/10")).toBe(true);
+    // Light mode did not move with it.
+    expect(shell.classList.contains("bg-white")).toBe(true);
+    expect(shell.classList.contains("ring-black/5")).toBe(true);
+  });
+
+  it("the drag clone lifts with the card", () => {
+    render(<TaskBoard cards={roadmap.cards} columns={roadmap.columns} onCardsChange={() => {}} />);
+    fireEvent.pointerDown(cardEl("r3"), { clientX: 10, clientY: 10, button: 0 });
+    fireEvent(window, new PointerEvent("pointermove", { clientX: 60, clientY: 60 }));
+    const clone = document.querySelector("[data-taskboard-clone]")!;
+    expect(clone.classList.contains("dark:bg-neutral-800")).toBe(true);
+    expect(clone.classList.contains("dark:ring-neutral-100/10")).toBe(true);
+    fireEvent(window, new PointerEvent("pointerup", { clientX: 60, clientY: 60 }));
+  });
+});

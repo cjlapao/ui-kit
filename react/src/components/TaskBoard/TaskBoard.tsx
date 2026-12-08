@@ -233,10 +233,13 @@ export interface TaskBoardProps {
 
 /** How long the "Ben has this" note stays on a card after a lost grab race. */
 const NOTICE_MS = 2000;
-const SOLID_CARD = "bg-white shadow-sm ring-1 ring-black/5 dark:bg-neutral-900 dark:ring-white/10";
-const GLASS_CARD = "bg-white/70 shadow-sm ring-1 ring-white/60 backdrop-blur-md dark:bg-white/10 dark:ring-white/10";
-const SOLID_WELL = "bg-black/[0.03] dark:bg-white/[0.04]";
-const GLASS_WELL = "bg-white/25 dark:bg-white/5";
+// Dark mode stacks upward: the well is a faint wash above the panel, the
+// card a step above the well — never below it. Washes come from the neutral
+// family, not literal white, so they read warm against the grey stack.
+const SOLID_CARD = "bg-white shadow-sm ring-1 ring-black/5 dark:bg-neutral-800 dark:ring-neutral-100/10";
+const GLASS_CARD = "bg-white/70 shadow-sm ring-1 ring-white/60 backdrop-blur-md dark:bg-neutral-100/10 dark:ring-neutral-100/10";
+const SOLID_WELL = "bg-black/[0.03] dark:bg-neutral-100/[0.04]";
+const GLASS_WELL = "bg-white/25 dark:bg-neutral-100/5";
 const SOLID_STICKY = "bg-white dark:bg-neutral-900";
 const GLASS_STICKY = "bg-white/80 backdrop-blur-md dark:bg-neutral-900/70";
 

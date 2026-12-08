@@ -131,7 +131,7 @@ const CardActions: React.FC<{
       data-actions-width="stable"
       style={style}
       className={classNames(
-        "flex items-center gap-1 border-t border-black/5 px-1.5 pb-1 pt-1 dark:border-white/10",
+        "flex items-center gap-1 border-t border-black/5 px-1.5 pb-1 pt-1 dark:border-neutral-100/10",
         cardActionsAlign === "end" && "justify-end",
       )}
     >
@@ -214,7 +214,7 @@ export const TaskBoardCardBody: React.FC<{ card: Card }> = ({ card }) => {
   const priority = card.priority ? priorities.get(card.priority) : undefined;
   const due = formatDue(card.due, locale);
   const subtasks = card.subtasks?.length ? resolveSubtasks(card.subtasks) : undefined;
-  const plainChip = classNames("bg-black/5 dark:bg-white/10", surface.muted);
+  const plainChip = classNames("bg-black/5 dark:bg-neutral-100/10", surface.muted);
   const chip = "inline-flex items-center rounded px-1.5 py-0.5 font-medium leading-none";
 
   const tagChip = (t: TaskBoardTag, i: number) => (

@@ -21,12 +21,12 @@ export const TaskBoardSkeleton: React.FC<{
         style={{ width: columnWidth }}
         className={classNames("flex shrink-0 flex-col gap-2 p-3", cornerClass, wellSurface)}
       >
-        <div className="mb-1 h-3.5 w-24 animate-pulse rounded bg-black/10 motion-reduce:animate-none dark:bg-white/10" />
+        <div className="mb-1 h-3.5 w-24 animate-pulse rounded bg-black/10 motion-reduce:animate-none dark:bg-neutral-100/10" />
         {CARD_HEIGHTS[i % CARD_HEIGHTS.length].map((h, j) => (
           <div
             key={j}
             style={{ height: h }}
-            className="animate-pulse rounded-lg bg-black/[0.06] motion-reduce:animate-none dark:bg-white/[0.08]"
+            className="animate-pulse rounded-lg bg-black/[0.06] motion-reduce:animate-none dark:bg-neutral-100/[0.08]"
           />
         ))}
       </div>

@@ -16,7 +16,7 @@ import { TaskBoardCardBody } from "./TaskBoardCard";
 import { resolveTaskBoardCardTone, useTaskBoard } from "./context";
 import type { TaskBoardDragState } from "./useTaskBoardDrag";
 
-const OPAQUE_CARD = "bg-white shadow-2xl ring-1 ring-black/5 dark:bg-neutral-900 dark:ring-white/10";
+const OPAQUE_CARD = "bg-white shadow-2xl ring-1 ring-black/5 dark:bg-neutral-800 dark:ring-neutral-100/10";
 /** The board's lifted card rung carries its own ring, like a toned card's;
  *  the clone keeps the heavier shadow, since it floats over the board. */
 const cloneRung = (rung: string) => classNames("shadow-2xl ring-1", rung);
