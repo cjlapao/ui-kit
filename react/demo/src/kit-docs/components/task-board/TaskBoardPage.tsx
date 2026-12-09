@@ -18,6 +18,8 @@ import Rules from "./examples/Rules";
 import rulesCode from "./examples/Rules.tsx?raw";
 import Subtasks from "./examples/Subtasks";
 import subtasksCode from "./examples/Subtasks.tsx?raw";
+import CardPicker from "./examples/CardPicker";
+import cardPickerCode from "./examples/CardPicker.tsx?raw";
 import CustomCards from "./examples/CustomCards";
 import customCardsCode from "./examples/CustomCards.tsx?raw";
 import States from "./examples/States";
@@ -112,6 +114,14 @@ export default function TaskBoardPage() {
           <Subtasks />
         </ExampleCard>
         <ExampleCard
+          title="Priority picker and card links"
+          description={'`priorities` is the chip\'s vocabulary and the picker\'s rank at once: array order, index 0 the highest, entries optionally wearing an icon. The chip opens a Menu and picking writes the card through `onCardsChange` — a read-only board still opens the picker, nothing can change. Say nothing and the built-in six arrive: P0 through P5. `renderCardLinks` is the body behind the card\'s link button: kit shell, your copy; `undefined` for a card and the button itself is absent.'}
+          code={cardPickerCode}
+          filename="CardPicker.tsx"
+        >
+          <CardPicker />
+        </ExampleCard>
+        <ExampleCard
           title="Rules and guarded moves"
           description="`accepts`, `wipLimit` and `locked` are checked by the engine, so a refused bucket turns red and never previews the card. `onBeforeMove` adds your own check — sync or async — and a refusal puts the card back with no rollback code."
           code={rulesCode}
@@ -178,10 +188,12 @@ export default function TaskBoardPage() {
           <p>
             Sub task dots are read-only: each is a <C>role="img"</C> named "
             {"{title}, step i of n, {status}"}" inside a <C>role="group"</C> named by <C>kit.taskboard.subtasks</C>{" "}
-            ("2 of 7 subtasks"), never a button — so a click on a dot still opens the card. The only controls that
-            can sit within a card's outline are the <C>cardActions</C> buttons: they render <C>beside</C> the
-            <C>role="button"</C> body, never inside it, and they join the tab order only while their card holds the
-            board's roving tab stop.
+            ("2 of 7 subtasks"), never a button — so a click on a dot still opens the card. Within a card's outline
+            sit its two own controls — the priority chip (a <C>Menu</C> trigger) and the links popover's icon button —
+            the deliberate exceptions: they swallow their own pointer, click and key events, so opening either never
+            opens the card, arms a drag or changes selection, and they join the tab order only while their card holds
+            the board's roving tab stop. The <C>cardActions</C> buttons need none of that: they render <C>beside</C>{" "}
+            the <C>role="button"</C> body, never inside it, and they join the tab order the same way.
             {" "}An action with an <C>icon</C> is the kit's <C>ExpandableButton</C>: quiet at rest, its label springs
             out on hover or focus, and the row prices its widest reveal up front so nothing under the pointer ever
             moves.

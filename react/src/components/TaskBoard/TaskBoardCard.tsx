@@ -33,6 +33,10 @@ import AvatarGroup from "../AvatarGroup";
 import DotStepper from "../DotStepper";
 import Button from "../Button";
 import ExpandableButton from "../ExpandableButton";
+import Menu from "../Menu";
+import Popover from "../Popover";
+import IconButton from "../IconButton";
+import { useIconRenderer } from "../../contexts/IconContext";
 import {
   ActionsReserveProvider,
   useActionsReserve,
@@ -73,14 +77,30 @@ const MAX_ASSIGNEES = 3;
  * strip and not the expandable one: the card itself is the control — the same
  * stance the sub task dots take, so no `+N` tab stop lands inside a
  * `role="button"` card.
+ *
+ * `flush` is what makes the strip belong to the row rather than sit in it:
+ * the group's standing room — a quarter-chip of air the hover halo and the
+ * unfold's clip draw on — is not something a card's three chips need, and
+ * while they carried it the 24px circles arrived in a 42px box, shoving the
+ * meta row that height and floating the avatars off the labels beside them.
+ *
+ * What is left under a flush chip is the line gap it keeps for a wrap that
+ * never comes here: `GAP_PX` of the sm preset, 6px. `pullToBaseline` pays
+ * exactly that back, so the circles' bottom edge — not the row's box — lands
+ * on the meta row's baseline, which is what the bottom-aligned left-hand
+ * labels end on.
  */
-const Avatars: React.FC<{ users?: TaskBoardUser[] }> = ({ users }) => {
+const Avatars: React.FC<{ users?: TaskBoardUser[]; pullToBaseline?: boolean }> = ({
+  users,
+  pullToBaseline,
+}) => {
   if (!users?.length) return null;
   return (
     <AvatarGroup
       data-card-avatars
       size="sm"
-      className="shrink-0"
+      flush
+      className={classNames("shrink-0", pullToBaseline && "-mb-1.5")}
       items={users.slice(0, MAX_ASSIGNEES).map((u) => ({
         name: u.name,
         image: u.avatarUrl,
@@ -210,12 +230,33 @@ const SubtaskDots: React.FC<{ subtasks: ResolvedSubtasks }> = ({ subtasks }) => 
 };
 
 export const TaskBoardCardBody: React.FC<{ card: Card }> = ({ card }) => {
-  const { surface, size, cardLayout, priorities, locale, text } = useTaskBoard();
+  const {
+    surface,
+    size,
+    cardLayout,
+    priorities,
+    locale,
+    text,
+    tabStop,
+    controlSize,
+    setCardPriority,
+    renderCardLinks,
+    priorityMenuChrome,
+    linksPopoverChrome,
+  } = useTaskBoard();
+  const renderIcon = useIconRenderer();
   const priority = card.priority ? priorities.get(card.priority) : undefined;
   const due = formatDue(card.due, locale);
   const subtasks = card.subtasks?.length ? resolveSubtasks(card.subtasks) : undefined;
   const plainChip = classNames("bg-black/5 dark:bg-neutral-100/10", surface.muted);
   const chip = "inline-flex items-center rounded px-1.5 py-0.5 font-medium leading-none";
+  // The chip and the links trigger live inside the `role="button"` body —
+  // the documented exception to the actions row's outside-the-button rule,
+  // because the meta row is their home. They contain their own events:
+  // pointer, click and key stops keep the card closed, un-armed and
+  // unselected, and the board's roving tab stop decides which card's
+  // controls are tabbable, exactly as the actions row's buttons do.
+  const controlTabStop = card.id === tabStop ? 0 : -1;
 
   const tagChip = (t: TaskBoardTag, i: number) => (
     <span
@@ -230,19 +271,66 @@ export const TaskBoardCardBody: React.FC<{ card: Card }> = ({ card }) => {
     </span>
   );
 
+  // The chip is the picker's trigger: the same colour vocabulary as a button
+  // that opens a Menu of every priority in rank order (array order, index 0
+  // highest), the card's own row checked. Picking writes through the board's
+  // `onCardsChange`; a read-only board still opens, nothing can change.
   const priorityChip = priority && (
-    <span
-      data-card-priority
-      className={classNames(
-        chip,
-        "text-[10px]",
-        cardLayout === "compact" && "uppercase tracking-wide",
-        getTaskBoardChipTokens(priority.color).chip,
-      )}
-    >
-      {priority.label}
-    </span>
+    <Menu
+      {...priorityMenuChrome}
+      items={Array.from(priorities.values()).map((p) => ({ id: p.id, label: p.label, icon: p.icon }))}
+      selectedKey={card.priority}
+      onSelect={(item) => setCardPriority(card, item.id)}
+      trigger={
+        <button
+          type="button"
+          data-card-priority
+          className={classNames(
+            chip,
+            "gap-1",
+            "text-[10px]",
+            cardLayout === "compact" && "uppercase tracking-wide",
+            getTaskBoardChipTokens(priority.color).chip,
+          )}
+          tabIndex={controlTabStop}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          {priority.icon ? renderIcon(priority.icon, "xs") : null}
+          {priority.label}
+          <span aria-hidden="true" className="opacity-60">
+            {renderIcon("ArrowDown", "xs")}
+          </span>
+        </button>
+      }
+    />
   );
+
+  // The app's own body, the kit's own shell: a plain icon button opening a
+  // Popover. No body for this card — no trigger.
+  const linksBody = renderCardLinks?.(card);
+  const linksTrigger =
+    linksBody != null && (
+      <Popover
+        {...linksPopoverChrome}
+        trigger={
+          <IconButton
+            icon="Link"
+            variant="ghost"
+            size={actionButtonSize(controlSize)}
+            aria-label={text("links")}
+            title={text("links")}
+            tabIndex={controlTabStop}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          />
+        }
+      >
+        {linksBody}
+      </Popover>
+    );
 
   if (cardLayout === "compact") {
     const first = card.tags?.[0];
@@ -256,6 +344,7 @@ export const TaskBoardCardBody: React.FC<{ card: Card }> = ({ card }) => {
         </div>
         <div className={classNames("flex flex-wrap items-center gap-1.5", size.meta)}>
           {priorityChip}
+          {linksTrigger}
           {card.points !== undefined && (
             <span className={classNames(chip, "text-[10px]", plainChip)}>{card.points}p</span>
           )}
@@ -268,7 +357,7 @@ export const TaskBoardCardBody: React.FC<{ card: Card }> = ({ card }) => {
     );
   }
 
-  const hasMeta = priority || card.description || card.checklist || due || subtasks;
+  const hasMeta = priority || card.description || card.checklist || due || subtasks || linksTrigger;
   return (
     <div className={classNames("flex flex-col", size.gap)}>
       {card.tags && card.tags.length > 0 && (
@@ -300,8 +389,9 @@ export const TaskBoardCardBody: React.FC<{ card: Card }> = ({ card }) => {
               </span>
             )}
             {subtasks && <SubtaskDots subtasks={subtasks} />}
+            {linksTrigger}
           </div>
-          <Avatars users={card.assignees} />
+          <Avatars users={card.assignees} pullToBaseline />
         </div>
       )}
     </div>
@@ -309,9 +399,21 @@ export const TaskBoardCardBody: React.FC<{ card: Card }> = ({ card }) => {
 };
 
 export const TaskBoardCard = React.forwardRef<HTMLDivElement, TaskBoardCardProps>(
-  ({ card, column, lane, index, state, className, onClick, onContextMenu, onKeyDown, ...rest }, ref) => {
+  (
+    { card, column, lane, index, state, className, onClick, onContextMenu, onKeyDown, onPointerDown, onClickCapture, ...rest },
+    ref,
+  ) => {
     const ctx = useTaskBoard();
     const { renderCard, onCardOpen, onCardContextMenu, cardActions, cardSurface, boardTint, cardTone, size, color } = ctx;
+    // React synthetic events follow the COMPONENT tree, so a pointer or key
+    // event inside a portaled popup this card hosts — an opened priority
+    // picker, a links popover — still arrives here as if it happened inside
+    // the card. Anything whose target lives outside the card's own subtree
+    // is the popup's business, never the card's: no open, no grab, no
+    // suppression theft, no context menu.
+    const bodyRef = React.useRef<HTMLDivElement>(null);
+    const fromPortal = (e: { target: EventTarget | null }) =>
+      Boolean(e.target && bodyRef.current && !bodyRef.current.contains(e.target as Node));
     const selection = getTaskBoardSelectionTokens(color);
     // Own tone, the board's default tone for untoned cards, or the inherited
     // board hue one step lighter — one chain, shared with the clones.
@@ -363,16 +465,28 @@ export const TaskBoardCard = React.forwardRef<HTMLDivElement, TaskBoardCardProps
             size.cardPad,
             ctx.editable && !card.locked && "touch-manipulation",
           )}
+          ref={bodyRef}
           {...rest}
+          onPointerDown={(e) => {
+            if (fromPortal(e)) return;
+            onPointerDown?.(e);
+          }}
+          onClickCapture={(e) => {
+            if (fromPortal(e)) return;
+            onClickCapture?.(e);
+          }}
           onClick={(e) => {
+            if (fromPortal(e)) return;
             onClick?.(e);
             if (!e.defaultPrevented) onCardOpen?.(card);
           }}
           onKeyDown={(e) => {
+            if (fromPortal(e)) return;
             onKeyDown?.(e);
             if (!e.defaultPrevented && e.key === "Enter") onCardOpen?.(card);
           }}
           onContextMenu={(e) => {
+            if (fromPortal(e)) return;
             onContextMenu?.(e);
             if (!onCardContextMenu || e.defaultPrevented) return;
             e.preventDefault();

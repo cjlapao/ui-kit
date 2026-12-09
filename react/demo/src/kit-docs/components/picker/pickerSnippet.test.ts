@@ -50,10 +50,20 @@ const snippet = (changes: Partial<PlaygroundState> = {}): string => {
   return pickerCode({ state, data: {}, h });
 };
 
+/**
+ * Where the element begins. Not `indexOf("<Picker")`: the printed page now names
+ * the type in a declaration too — `useState<PickerItem[]>(ITEMS)` — and that is a
+ * false `<Picker` waiting for anyone who searches for the tag by prefix.
+ */
+const tagStart = (text: string): number => {
+  const start = text.search(/<Picker(?=[\s/>])/);
+  if (start === -1) throw new Error(`no element printed:\n${text}`);
+  return start;
+};
+
 /** The end of the `<Picker …>` tag, quotes and braces respected. */
 const openEnd = (text: string): number => {
-  const start = text.indexOf("<Picker");
-  if (start === -1) throw new Error(`no element printed:\n${text}`);
+  const start = tagStart(text);
   let depth = 0;
   let quote: string | null = null;
   for (let i = start; i < text.length; i += 1) {
@@ -75,7 +85,7 @@ const openEnd = (text: string): number => {
 
 const element = (changes: Partial<PlaygroundState> = {}): string => {
   const text = snippet(changes);
-  return text.slice(text.indexOf("<Picker"), openEnd(text));
+  return text.slice(tagStart(text), openEnd(text));
 };
 
 /** Attributes the toggles can print without a value. */
@@ -165,6 +175,8 @@ describe("the shape of the printed page", () => {
       "maxPillsShown",
       "groupSelectable",
       "multi",
+      "allowCreate",
+      "onCreateItem",
     ]) {
       expect(text, `the tag prints ${name} at rest`).not.toContain(`${name}=`);
     }
@@ -179,6 +191,44 @@ describe("the shape of the printed page", () => {
 });
 
 // ── The selection contract ───────────────────────────────────────────────────
+
+describe("the value the list may be told to offer", () => {
+  it("prints the flag with the hook that keeps the value, never on its own", () => {
+    const text = snippet({ allowCreate: true });
+    expect(element({ allowCreate: true })).toMatch(/\sallowCreate(?=[\s>])/);
+    // `allowCreate` alone is a promise nobody keeps: the component remembers the
+    // value for the session, but the catalogue is the caller's, so the printed page
+    // holds one and appends to it.
+    expect(text).toContain(
+      "const [items, setItems] = useState<PickerItem[]>(ITEMS);",
+    );
+    expect(text).toContain("items={items}");
+    expect(text).toContain("onCreateItem={(item) =>");
+    expect(text).toContain("prev.some((each) => each.id === item.id)");
+    expect(text).toContain("[...prev, item]");
+  });
+
+  it("leaves the items a plain const while the offer is off", () => {
+    const text = snippet();
+    expect(text).toContain("items={ITEMS}");
+    expect(text).not.toMatch(/\sallowCreate/);
+    expect(text).not.toContain("onCreateItem");
+    expect(text).not.toMatch(/const \[items,/);
+  });
+
+  it("keeps the pair together in multi mode, where a value is added not replaced", () => {
+    const text = snippet({ multi: true, pickedCount: 1, allowCreate: true });
+    expect(text).toContain("selectedIds={selectedIds}");
+    expect(text).toContain("onMultiChange={setSelectedIds}");
+    expect(text).toContain("allowCreate");
+    expect(text).toContain("onCreateItem");
+    // Two states, printed in the order the reader reads them: the catalogue, then
+    // the selection.
+    expect(text.indexOf("const [items,")).toBeLessThan(
+      text.indexOf("const [selectedIds,"),
+    );
+  });
+});
 
 describe("the selection contract", () => {
   it("prints the single-select pair, state and listener together", () => {

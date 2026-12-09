@@ -36,6 +36,10 @@ const Browser = ({ state, data }: PlaygroundPreviewProps) => {
   // The reader's own re-roots do not touch the playground state, so the caption
   // listens for the component's report to know when to re-read the DOM.
   const [current, setCurrent] = useState<string | null>(null);
+  // Same arrangement for the search term: the reader commits it inside the
+  // component, and the caption learns of it through the report — which is also
+  // what makes the caption re-read the DOM at that moment.
+  const [term, setTerm] = useState("");
 
   // The seed is a one-shot read by Tree, so it is handed exactly like topId —
   // an explicit prop, printed by the field's own emit and keyed for remount.
@@ -60,6 +64,7 @@ const Browser = ({ state, data }: PlaygroundPreviewProps) => {
     // Reporting only — the component stays uncontrolled; the callback never feeds
     // a prop back in, so the snippet and the browser agree on every value.
     onCurrentChange: setCurrent,
+    onSearchTermChange: setTerm,
   };
 
   useEffect(() => {
@@ -74,8 +79,14 @@ const Browser = ({ state, data }: PlaygroundPreviewProps) => {
     const up = toolbar?.querySelector<HTMLButtonElement>("button[aria-label]");
     const nameButton = toolbar?.querySelector<HTMLButtonElement>("button[title]");
     const typing = toolbar?.querySelector("input") ?? null;
+    // The search trigger is labelled like ↑ and carries no title like the name, so
+    // it needs naming out of the chip count itself: it opens a field, it never
+    // re-roots anything.
+    const searchButton =
+      toolbar?.querySelector<HTMLButtonElement>("button[aria-controls]") ?? null;
     const chips = [...(toolbar?.querySelectorAll("button") ?? [])].filter(
-      (button) => button !== up && button !== nameButton,
+      (button) =>
+        button !== up && button !== nameButton && button !== searchButton,
     );
     const name = nameButton?.textContent ?? "";
     const path = nameButton?.getAttribute("title") ?? "";
@@ -104,8 +115,15 @@ const Browser = ({ state, data }: PlaygroundPreviewProps) => {
             : `${shut} of ${chips.length} chips name ids the tree cannot reach and render disabled`,
       );
     }
+    if (searchButton) {
+      parts.push(
+        term
+          ? `the term ${quote(term)} is what filters this folder — Enter committed it, and clearing the field releases it at once`
+          : "Search waits at the end of the toolbar — typing is not a search, Enter is",
+      );
+    }
     caption.textContent = `${parts.join("; ")}.`;
-  }, [state, data, current]);
+  }, [state, data, current, term]);
 
   return (
     <div className={`flex w-full flex-col items-center gap-3 ${STAGE_CLASS}`}>
@@ -139,6 +157,9 @@ const Stage = (props: PlaygroundPreviewProps) => (
       // A new seed is a new browser: defaultSelectedIds is read once, the
       // same one-shot life the reader would get in their own page.
       String(props.state.startSelected ?? "none"),
+      // Turning the search off is a new browser too: a committed term with no
+      // field to clear it from is a filter nobody can see the source of.
+      String(props.state.showSearch ?? false),
     ].join(":")}
     {...props}
   />

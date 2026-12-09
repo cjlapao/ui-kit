@@ -149,6 +149,15 @@ export const maxPillsShownOf = (state: PlaygroundState): number | undefined =>
 export const groupSelectableOf = (state: PlaygroundState): boolean | undefined =>
   multiOf(state) && hasGroups(state) ? flag(state, "groupSelectable") : undefined;
 
+/**
+ * Whether the list may offer the typed query as a value. The offer is a *state* of
+ * the search, not of the field: the same switch shows a row for `zzz` and nothing
+ * for an empty box or a query that already names a row — so the stage reads this
+ * flag and the popup decides.
+ */
+export const allowCreateOf = (state: PlaygroundState): boolean =>
+  flag(state, "allowCreate");
+
 /** The glow is a `gradient` affordance; no other variant paints one. */
 export const glowIntensityOf = (state: PlaygroundState): string | undefined =>
   text(state, "variant") === "gradient" ? text(state, "glowIntensity") || undefined : undefined;
@@ -269,7 +278,8 @@ export function selectedIdsOf(state: PlaygroundState): string[] {
  * Four sentences, each one a thing the DOM can be checked against: what the trigger
  * is announcing, how many rows the listbox holds and which of them say they are
  * selected, where the words currently on show came from, and what the popup's card
- * is wearing.
+ * is wearing. A fifth joins them while the list is allowed to offer a value of its
+ * own, because that is a claim about the listbox rather than about the field.
  */
 export function pickerCaption(state: PlaygroundState): string {
   const shape = shapeOf(state);
@@ -313,6 +323,12 @@ export function pickerCaption(state: PlaygroundState): string {
             : `, and the picked rows inside the popup follow the same hue as the field`
         }.`,
   );
+
+  if (allowCreateOf(state)) {
+    parts.push(
+      "The list is allowed to offer what the caller never handed it: a query no row carries becomes one more option — the query itself — and it is the ring's last stop.",
+    );
+  }
 
   return parts.join(" ");
 }

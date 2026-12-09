@@ -18,6 +18,7 @@ import {
   hasRowsOf,
   seedSelectedIds,
   selectionModeOf,
+  searchOnOf,
 } from "./fileTreeFixture";
 
 /* ──────────────────────────────────────────────────────────────────────────────────
@@ -29,7 +30,9 @@ import {
  * destructuring at the top of react/src/components/FileTree.tsx: `headerAriaLabel`
  * "File navigation", `upLabel` "Go up one level", `pathLabel` "Folder path",
  * `fileIcon` "File", `selectionMode` "none", `tone`
- * "blue", `size` "md"; the boundary, the chips, the map, the filter and the empty line
+ * "blue", `size` "md", `showSearch` false, `searchLabel` "Search this folder" and
+ * `searchEmptyMessage` "No matches in this folder"; the boundary, the chips, the map,
+ * the filter and the empty line
  * all open at the value that means "not passed", so an untouched control prints no
  * attribute at all. Two controls open above their documented default on purpose —
  * `rootLabel` and `ariaLabel` carry words because a browser whose header is blank
@@ -95,6 +98,16 @@ export const FILE_TREE_FIELDS: PlaygroundField[] = [
     label: "Pin the browser to its chosen root",
     group: "header",
     prop: "locked",
+    default: false,
+  },
+  {
+    // Not a box inside the bar: the toolbar keeps its roving tab stop, so the
+    // trigger is one button at its end and the field is a row of its own below.
+    kind: "toggle",
+    id: "showSearch",
+    label: "The Search button at the end of the header",
+    group: "header",
+    prop: "showSearch",
     default: false,
   },
   {
@@ -275,6 +288,28 @@ export const FILE_TREE_FIELDS: PlaygroundField[] = [
     when: drawsNothing,
     placeholder: "This folder is empty",
   },
+  {
+    // A name for a trigger that is not on screen would print an attribute that
+    // changes nothing, so both search controls wait for the button being on.
+    kind: "text",
+    id: "searchLabel",
+    label: "Words on the Search button and in the field",
+    group: "words",
+    prop: "searchLabel",
+    default: "Search this folder",
+    when: searchOnOf,
+    placeholder: "Search this folder",
+  },
+  {
+    kind: "text",
+    id: "searchEmptyMessage",
+    label: "Words when the term matches nothing",
+    group: "words",
+    prop: "searchEmptyMessage",
+    default: "No matches in this folder",
+    when: searchOnOf,
+    placeholder: "No matches in this folder",
+  },
 ];
 
 export const fileTreeConfig: PlaygroundConfig = {
@@ -342,6 +377,9 @@ const PLAIN = [
   byId("ariaLabel"),
   byId("emptyMessage"),
   byId("locked"),
+  byId("showSearch"),
+  byId("searchLabel"),
+  byId("searchEmptyMessage"),
 ];
 
 export const plainFieldIds = (): string[] => PLAIN.map((field) => field.id);
@@ -385,6 +423,9 @@ export const printedAttributes = (): string[] =>
     "ariaLabel",
     "emptyMessage",
     "locked",
+    "showSearch",
+    "searchLabel",
+    "searchEmptyMessage",
   ].sort();
 
 /* ──────────────────────────────────────────────────────────────────────────────────

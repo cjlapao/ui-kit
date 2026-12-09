@@ -66,6 +66,21 @@ const HEADER_ICON = <ViewGrid className={ICON_CLASS} />;
 
 const NO_ADD = new Set<string>(NO_ADD_COLUMNS);
 
+// One popup's chrome, as the knobs set it: `follow` knobs contribute nothing
+// — the board dresses that knob. Nothing set at all means no override prop,
+// which is the board's own follow-the-board default at work.
+const chromeOf = (
+  state: PlaygroundState,
+  knobs: Array<[id: string, key: "variant" | "tone" | "corner" | "itemTone"]>,
+): Record<string, string> | undefined => {
+  const out: Record<string, string> = {};
+  for (const [id, key] of knobs) {
+    const value = text(state, id, "follow");
+    if (value !== "follow") out[key] = value;
+  }
+  return Object.keys(out).length ? out : undefined;
+};
+
 const isOn = (state: PlaygroundState, id: string): boolean => state[id] === true;
 
 const text = (state: PlaygroundState, id: string, fallback: string): string => {
@@ -329,6 +344,43 @@ function Stage({ state }: PlaygroundPreviewProps) {
       isOn(state, "cardActions") && text(state, "actionsAlign", "start") === "end"
         ? "end"
         : undefined,
+    renderCardLinks: isOn(state, "cardLinks")
+      ? (card: TaskBoardCard) => (
+          <div className="flex w-56 flex-col gap-1 p-1">
+            <a
+              href="#spec"
+              className="text-blue-600 underline"
+              onClick={(e) => {
+                e.preventDefault();
+                write.current(`cardLink → ${card.id} / spec`);
+              }}
+            >
+              Spec — {card.title}
+            </a>
+            <a
+              href="#design"
+              className="text-blue-600 underline"
+              onClick={(e) => {
+                e.preventDefault();
+                write.current(`cardLink → ${card.id} / design`);
+              }}
+            >
+              Design file
+            </a>
+          </div>
+        )
+      : undefined,
+    priorityMenuProps: chromeOf(state, [
+      ["menuVariant", "variant"],
+      ["menuTone", "tone"],
+      ["menuCorner", "corner"],
+      ["menuItemTone", "itemTone"],
+    ]),
+    linksPopoverProps: chromeOf(state, [
+      ["popoverVariant", "variant"],
+      ["popoverTone", "tone"],
+      ["popoverCorner", "corner"],
+    ]),
     onAddCard: isOn(state, "addCard")
       ? ({ column, lane }: { column: string; lane: string | null }) =>
           write.current(`onAddCard → ${column}${lane ? ` / ${lane}` : ""}`)

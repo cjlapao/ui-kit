@@ -200,6 +200,13 @@ export const quickLinksOnOf = (state: PlaygroundState): boolean => state.quickLi
  *  disagree about which rows wear them. */
 export const gitTagsOnOf = (state: PlaygroundState): boolean => state.gitTags === true;
 
+/** Whether the reader turned the search control on. `searchLabel` and
+ *  `searchEmptyMessage` are questions a field that is not on screen cannot
+ *  answer, so their controls wait for it the way the pill placement waits for
+ *  the pills. */
+export const searchOnOf = (state: PlaygroundState): boolean =>
+  state.showSearch === true;
+
 /** The one resolution of the file system the reader is handed: the dataset, plus the
  *  pills when the reader turned them on. The preview and the Code view both call it. */
 export const fileSystemOf = (state: PlaygroundState): TreeItem[] =>
@@ -472,7 +479,27 @@ export const FILE_TREE_PROPS: PropDoc[] = [
     name: "filter",
     type: "string",
     description:
-      "Case-insensitive substring on labels, filtering within the browsed folder only — text above the ceiling can match and still show nothing.",
+      "Case-insensitive substring on labels, filtering within the browsed folder only — text above the ceiling can match and still show nothing. One axis with the search bar: while the bar holds a committed term, that term is what filters and this prop waits. A page that genuinely wants both pre-prunes &quot;items&quot; itself.",
+  },
+  {
+    name: "showSearch",
+    type: "boolean",
+    default: "false",
+    description:
+      "Adds a Search button to the end of the header toolbar. The reader opens it, types, and presses Enter — that commits the term into Tree&rsquo;s own filter, which matches recursively, keeps the ancestors of a hit and forces the branches holding one open. The field is not inside the toolbar&rsquo;s &quot;role=toolbar&quot; element but on a row of its own below the header, because a toolbar owns a roving keyboard contract and a text field wants its own tab stop. Enter searches and clearing releases; a page that wants typing to search asks for &quot;autoSearch&quot; through searchProps.",
+  },
+  {
+    name: "searchLabel",
+    type: "string",
+    default: '"Search this folder"',
+    description:
+      "The accessible name of that button, and the field&rsquo;s own screen-reader label — one phrase names both, and the field keeps being named after its placeholder disappears under the reader&rsquo;s keystrokes. It doubles as the placeholder; &quot;searchProps.placeholder&quot; overrides only the hint.",
+  },
+  {
+    name: "searchProps",
+    type: "Omit&lt;SearchBarProps, &quot;onSearch&quot;&gt;",
+    description:
+      "Everything the embedded &quot;SearchBar&quot; accepts, spread over the defaults FileTree ships: placeholder, variant, fillTone, size, color, leadingIcon, debounceMs, autoSearch, disabled, loading, shouldClear, onClear and className are the page&rsquo;s to set. FileTree ships the field a step below the tree&rsquo;s own density, wearing the tone, with &quot;autoSearch&quot; off so Enter is what searches. &quot;onSearch&quot; is withheld — it is the wire into Tree&rsquo;s filter, and a page holding it would fork who owns the term. The lock does not reach the field either: filtering is a read, not a move.",
   },
   {
     name: "tone",
@@ -506,7 +533,20 @@ export const FILE_TREE_PROPS: PropDoc[] = [
     name: "emptyMessage",
     type: "ReactNode",
     description:
-      "Shown in place of the rows when the browsed folder has nothing to show — no children, or a filter that keeps nothing of them.",
+      "Shown in place of the rows when the browsed folder has no children at all. A folder that has children but shows none because the term matches nothing answers with searchEmptyMessage instead — an empty folder and a folder the term none of are two different facts, and the reader is entitled to be told which.",
+  },
+  {
+    name: "searchEmptyMessage",
+    type: "ReactNode",
+    default: '"No matches in this folder"',
+    description:
+      "What the rows area says while a committed term matches nothing in the browsed folder. Only reachable through the search bar, and never swapped with emptyMessage: a folder with no children answers with emptyMessage whatever the term says.",
+  },
+  {
+    name: "onSearchTermChange",
+    type: "(term: string) => void",
+    description:
+      "Reports the term as it commits — Enter, or a clear. Not a keystroke tap: with autoSearch off, typing alone is not a search, and a callback that fired per keystroke while nothing was filtering would be a name that lies. A page counting what a term found, or echoing it into its own URL, reads it here.",
   },
   {
     name: "ariaLabel",

@@ -281,7 +281,7 @@ export const TASKBOARD_PROPS: PropDoc[] = [
     name: "priorities",
     type: "TaskBoardPriority[]",
     description:
-      "The priority vocabulary: each card's `priority` is looked up here for its label and colour. Cards whose priority is absent from the list still render, unstyled.",
+      "The priority vocabulary: each card's `priority` is looked up here for its label, colour and optional `icon` — and the chip that shows it is the picker's trigger, a Menu listing the vocabulary in rank order, index 0 highest. Array order is that rank, so your order is the law. Picking writes the card through `onCardsChange`; a read-only board still opens the picker, nothing can change. Omit the prop and the board uses the built-in six: P0 through P5, index 0 highest. Cards whose priority is absent from the list still render, unstyled.",
   },
   {
     name: "layout",
@@ -376,6 +376,24 @@ export const TASKBOARD_PROPS: PropDoc[] = [
     type: `"start" | "end"`,
     description:
       "Which reading edge the actions row hugs; `\"end\"` mirrors under `dir=\"rtl\"` because it names the reading end, not the physical right. The row holds its width either way — the widest possible label reveal is priced in before anything hovers. Default `start`.",
+  },
+  {
+    name: "renderCardLinks",
+    type: "(card: TaskBoardCard) => ReactNode | undefined",
+    description:
+      "The body of the card's links popover: content for a card grows a link icon button on its meta row, opening a Popover that shows exactly what you returned — the kit owns the shell, you own the body. `undefined` for a card renders no trigger at all. Called during render, so keep it cheap and side-effect free, like `cardActions`.",
+  },
+  {
+    name: "priorityMenuProps",
+    type: "TaskBoardPriorityMenuProps",
+    description:
+      "The priority picker's paint — variant, tone, corner, the glass family, row density and more. Each knob resolves **override → board → kit default**: unset knobs follow the board's own chrome, so a toned or glassy board dresses its popups the way it dresses its cards. Board-level — one wardrobe for every card's picker, never per card. Chrome only: the vocabulary stays `priorities` and the write stays `onCardsChange`.",
+  },
+  {
+    name: "linksPopoverProps",
+    type: "TaskBoardLinksPopoverProps",
+    description:
+      "The cards' links popover paint — the same **override → board → kit default** resolution and the same board-level scope as `priorityMenuProps`. The body stays the app's, via `renderCardLinks`.",
   },
   {
     name: "onCardContextMenu",
@@ -515,7 +533,7 @@ export const TASKBOARD_CARD_PROPS: PropDoc[] = [
   { name: "lane", type: "string", description: "Which lane it sits in. Missing or unknown lands in the first lane." },
   { name: "description", type: "string", description: "The body of a `detailed` card; a notes icon on a `compact` one." },
   { name: "tags", type: "TaskBoardTag[]", description: "Rendered as `#tag`, plain strings or `{ label }`." },
-  { name: "priority", type: "string", description: "A key into `priorities`." },
+  { name: "priority", type: "string", description: "A key into `priorities` — the chip it paints is the picker's trigger, and picking a row writes the card through `onCardsChange`." },
   { name: "assignees", type: "TaskBoardUser[]", description: "Up to three faces on the card — `MAX_ASSIGNEES` — with no `+N` control by design." },
   { name: "due", type: "TaskBoardDate", description: "A `Date` or a bare `YYYY-MM-DD` (parsed as local, not UTC). Formatted with the engine's locale; unparseable means no chip at all." },
   { name: "checklist", type: "{ done: number; total: number }", description: "The `{done}/{total}` fraction and its icon." },
@@ -586,7 +604,7 @@ export const TASKBOARD_LABEL_PROPS: PropDoc[] = [
   { name: "cardCount / wip", type: "string", description: "The bucket's accessible name and the header chip. `cardCount` is the one key whose catalog value is an ICU plural — an override here loses the plural." },
   { name: "grabbed / moved / movedLane / dropped / cancelled", type: "string", description: "The live-region sentences a keyboard move speaks." },
   { name: "held / heldShort / notAllowed / online", type: "string", description: "The teammate-held title, the lost-grab notice, the refused bucket's tooltip and the people group's name." },
-  { name: "notes / checklist / subtasks / due", type: "string", description: "Card affordance names, all with `{token}` values." },
+  { name: "notes / checklist / subtasks / due / links", type: "string", description: "Card affordance names — the first four carry `{token}` values; `links` names the links-popover's icon button." },
   { name: "columnColor / wipLimit / wipLimitHint / maxItems / maxItemsHint / lockColumn / lockColumnHint / acceptsFrom / acceptsAny / save / cancel", type: "string", description: "The column editor's form." },
   {
     name: "loading · pending",

@@ -306,6 +306,7 @@ export const PT_KIT_CATALOG: MessageCatalog = {
       checklist: "{done} de {total} conclu\u00eddos",
       subtasks: "{done} de {total} subtarefas",
       due: "Vence {date}",
+      links: "Links",
       addColumn: "Adicionar coluna",
       columnName: "Nome da coluna",
       moveColumn: "Mover {name}",
@@ -590,6 +591,9 @@ export const PT_KIT_CATALOG: MessageCatalog = {
       selectedCount: "{count} selecionados",
       clear: "Limpar",
       options: "Op\u00e7\u00f5es",
+      create: "Adicionar",
+      createAria: "Adicionar “{label}” como um novo valor",
+      newBadge: "novo",
     },
     tagpicker: {
       placeholder: "Selecionar…",

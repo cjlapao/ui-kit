@@ -810,6 +810,77 @@ describe("the board tone the cards inherit", () => {
   });
 });
 
+describe("the meta row's two controls", () => {
+  const shellOf = (view: ReturnType<typeof render>, id: string): HTMLElement =>
+    view.container.querySelector(`[data-card-id="${id}"]`)!.closest("[data-card-shell]") as HTMLElement;
+
+  it("the priority chip is a picker of the vocabulary, in array order", async () => {
+    const view = open();
+    await settle();
+    const chip = shellOf(view, "r5").querySelector(SELECTORS.cardPriority) as HTMLElement;
+    expect(chip.tagName).toBe("BUTTON");
+    fireEvent.click(chip);
+    const rows = Array.from(document.querySelectorAll('[role="menu"] [data-menu-action]'));
+    expect(rows.map((r) => r.textContent)).toEqual(["P1", "P2", "P3", "P4"]);
+    expect(rows[1].getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("the links trigger rides its knob — on by default, gone when flipped", async () => {
+    const view = open();
+    await settle();
+    expect(shellOf(view, "r1").querySelector('[aria-label="Links"]')).toBeTruthy();
+    await flipTo(view, "cardLinks");
+    expect(view.container.querySelector('[aria-label="Links"]')).toBeNull();
+  });
+
+  it("the menu item tone washes the rows — the surface can stay put", async () => {
+    const view = open();
+    await settle();
+    await chooseTo(view, "menuItemTone", "teal");
+    fireEvent.click(shellOf(view, "r5").querySelector(SELECTORS.cardPriority) as HTMLElement);
+    const rows = Array.from(document.querySelectorAll('[role^="menuitem"]'));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect((row as HTMLElement).className).toContain("teal");
+    // The panel stayed on `follow` — only the rows wear teal.
+    const menu = document.querySelector('[role="menu"]');
+    expect((menu?.closest("[data-tone]") ?? menu)?.getAttribute("data-tone")).toBe("none");
+  });
+
+  it("the links popover wears the corner its knob set, not its own", async () => {
+    const view = open();
+    await settle();
+    fireEvent.click(shellOf(view, "r1").querySelector('[aria-label="Links"]') as HTMLElement);
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    // The corner knob ships set to medium — the token `rounded-sm` paints
+    // `rounded-lg`, while the popover's own default (Large, `rounded-md` →
+    // `rounded-2xl`) is gone.
+    expect(dialog.className).toContain("rounded-lg");
+    expect(dialog.className).not.toContain("rounded-2xl");
+  });
+
+  it("the popup knobs dress their popup — amber by request, the other popup untouched", async () => {
+    const view = open();
+    await settle();
+    const chip = () => shellOf(view, "r5").querySelector(SELECTORS.cardPriority) as HTMLElement;
+    const menuTone = () => {
+      const menu = document.querySelector('[role="menu"]');
+      return menu ? (menu.closest("[data-tone]") ?? menu).getAttribute("data-tone") : null;
+    };
+    // Default: every chrome knob is on `follow` and a default board lends nothing.
+    fireEvent.click(chip());
+    expect(menuTone()).toBe("none");
+    fireEvent.click(chip()); // toggle it shut again
+    // One knob, one popup: the menu turns amber while the popover stays put.
+    await chooseTo(view, "menuTone", "amber");
+    fireEvent.click(chip());
+    expect(menuTone()).toBe("amber");
+    fireEvent.click(chip());
+    await chooseTo(view, "popoverTone", "amber");
+    fireEvent.click(shellOf(view, "r1").querySelector('[aria-label="Links"]') as HTMLElement);
+    expect(document.querySelector('[role="dialog"]')?.getAttribute("data-tone")).toBe("amber");
+  });
+});
+
 describe("while the board is still arriving", () => {
   it("draws a skeleton shaped like the board and marks it busy", async () => {
     const view = open();

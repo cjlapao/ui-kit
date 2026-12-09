@@ -29,6 +29,11 @@ export interface TaskBoardPriority {
   id: string;
   label: string;
   color: TrueColor;
+  /**
+   * Registry icon name the chip and the picker row render, when the priority
+   * wants a glyph beyond its colour.
+   */
+  icon?: string;
 }
 
 /**
@@ -159,6 +164,8 @@ export interface TaskBoardLabels {
   checklist: string;
   subtasks: string;
   due: string;
+  /** Aria label of the card's links-popover trigger. */
+  links: string;
   addColumn: string;
   columnName: string;
   moveColumn: string;
@@ -203,6 +210,7 @@ export const DEFAULT_TASKBOARD_LABELS: TaskBoardLabels = {
   checklist: "{done} of {total} done",
   subtasks: "{done} of {total} subtasks",
   due: "Due {date}",
+  links: "Links",
   addColumn: "Add column",
   columnName: "Column name",
   moveColumn: "Move {name}",

@@ -442,6 +442,23 @@ describe("the attributes the tag carries", () => {
     expect(snippet({ cardTone: "emerald" })).toContain('cardTone="emerald"');
     expect(snippet({ cardTone: "none" })).toContain('cardTone="none"');
     expect(snippet()).not.toContain("cardTone");
+    // The links popover is on by default: the knob's job is to take it away.
+    expect(attributesOf()).toContain("renderCardLinks");
+    expect(attributesOf({ cardLinks: false })).not.toContain("renderCardLinks");
+    expect(snippet()).toContain("const linksFor = (card: TaskBoardCard)");
+    expect(snippet({ cardLinks: false })).not.toContain("linksFor");
+    // The popups follow the board knob by knob — a `follow` knob prints nothing.
+    // The corner knobs ship set, so both popups arrive with medium corners.
+    expect(attributesOf()).toContain("priorityMenuProps");
+    expect(attributesOf()).toContain("linksPopoverProps");
+    expect(snippet()).toContain('const PRIORITY_MENU_CHROME: TaskBoardPriorityMenuProps = { corner: "rounded-sm" }');
+    expect(snippet()).toContain('const LINKS_POPOVER_CHROME: TaskBoardLinksPopoverProps = { corner: "rounded-sm" }');
+    expect(snippet({ menuTone: "amber" })).toContain('{ tone: "amber", corner: "rounded-sm" }');
+    expect(snippet({ menuVariant: "subtle", menuCorner: "follow" })).toContain('{ variant: "subtle" }');
+    // The item tone is its own knob — the rows wash without touching the surface.
+    expect(snippet()).not.toContain("itemTone");
+    expect(snippet({ menuItemTone: "teal" })).toContain('{ corner: "rounded-sm", itemTone: "teal" }');
+    expect(snippet({ menuCorner: "follow", popoverCorner: "follow" })).not.toContain("_CHROME");
     expect(attributesOf({ beforeMove: true })).toContain("onBeforeMove");
     expect(attributesOf({ noAdd: true })).toContain("canAddCard");
     expect(attributesOf()).not.toContain("canAddCard");

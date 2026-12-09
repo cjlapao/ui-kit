@@ -19,6 +19,7 @@ export type {
   TaskBoardColumnWidth,
 } from "./TaskBoard";
 export type { TaskBoardCardState, TaskBoardCardAction, TaskBoardContextMenuPayload } from "./context";
+export type { TaskBoardPriorityMenuProps, TaskBoardLinksPopoverProps } from "./TaskBoard";
 
 export {
   sampleTaskBoard,
@@ -37,6 +38,7 @@ export {
   LOCK_TTL_MS,
   HOVER_THROTTLE_MS,
   DEFAULT_TASKBOARD_LABELS,
+  DEFAULT_TASKBOARD_PRIORITIES,
   TASKBOARD_LAYOUTS,
   TASKBOARD_CARD_LAYOUTS,
   resolveSubtasks,

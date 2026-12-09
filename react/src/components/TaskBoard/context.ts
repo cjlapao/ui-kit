@@ -18,6 +18,7 @@ import {
 } from "../../../../common/taskboard";
 import type { ControlSize, SurfaceTextTokens, SurfaceTone } from "../../theme/Theme";
 import type { TaskBoardText } from "./labels";
+import type { TaskBoardLinksPopoverProps, TaskBoardPriorityMenuProps } from "./TaskBoard";
 
 export interface TaskBoardCardState {
   /** This card is the one being dragged locally. */
@@ -108,6 +109,15 @@ export interface TaskBoardContextValue {
   cardActions?: (card: TaskBoardCard) => TaskBoardCardAction[] | undefined;
   /** Which reading edge the actions row hugs; "end" adds `justify-end`. */
   cardActionsAlign?: "start" | "end";
+  /**
+   * The board-owned write behind the priority picker: clone the card with
+   * the new priority and push it through `onCardsChange`. A no-op on a
+   * read-only board — the picker still opens, nothing can change.
+   */
+  setCardPriority: (card: TaskBoardCard, priorityId: string) => void;
+  /** The app's body for the card's links popover; `undefined` for a card
+   * means the trigger itself is absent. */
+  renderCardLinks?: (card: TaskBoardCard) => ReactNode;
   /** The one tabbable card id — the actions row gates its buttons on it. */
   tabStop?: string | null;
   onCardContextMenu?: (payload: TaskBoardContextMenuPayload) => void;
@@ -150,6 +160,12 @@ export interface TaskBoardContextValue {
   cardState: (card: TaskBoardCard) => TaskBoardCardState;
   /** Extra props for a card element — pointer and keyboard wiring. */
   cardProps?: (card: TaskBoardCard, slot: { column: string; lane: string | null; index: number }) => React.HTMLAttributes<HTMLDivElement>;
+  /** Paint for the priority picker's popup, already resolved
+   *  (override → board → kit default) — spread it onto the `Menu`. */
+  priorityMenuChrome: TaskBoardPriorityMenuProps;
+  /** Paint for the links popover, resolved the same way — spread onto the
+   *  `Popover`. */
+  linksPopoverChrome: TaskBoardLinksPopoverProps;
   /** Per-bucket drop feedback: the insertion index and whether the drop is allowed. */
   dropTarget?: { bucket: string; index: number; valid: boolean } | null;
 }

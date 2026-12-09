@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import React from "react";
 import { IconProvider } from "../contexts/IconContext";
 import FileTree, { resetFileTreeWarned } from "./FileTree";
@@ -480,6 +480,292 @@ describe("FileTree — path bar", () => {
     typePath("home/user");
     pressEnter();
     expect(screen.getByRole("treeitem", { name: "Documents" })).toHaveFocus();
+  });
+});
+
+/* ── search ──────────────────────────────────────────────────────────────── */
+
+const searchTrigger = () =>
+  screen.queryByRole("button", {
+    name: "Search this folder",
+  }) as HTMLButtonElement | null;
+const searchRow = () =>
+  document.querySelector("[data-slot='filetree-search']") as HTMLElement | null;
+const searchField = () =>
+  screen.getByRole("textbox", { name: "Search this folder" }) as HTMLInputElement;
+/** The bar `SearchBar` paints around its input — the element the size tokens hit. */
+const searchBar = () => searchField().closest("div") as HTMLElement;
+const openSearch = (): HTMLInputElement => {
+  fireEvent.click(searchTrigger()!);
+  return searchField();
+};
+const typeSearch = (value: string): void => {
+  fireEvent.change(searchField(), { target: { value } });
+};
+const commitSearch = (value: string): void => {
+  typeSearch(value);
+  fireEvent.keyDown(searchField(), { key: "Enter" });
+};
+const clearSearch = (): void => {
+  fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+};
+
+describe("FileTree — search", () => {
+  it("ships no trigger and no row", () => {
+    render(<FileTree items={fs} ariaLabel="Files" />);
+    expect(searchTrigger()).toBeNull();
+    expect(searchRow()).toBeNull();
+  });
+
+  it("names the trigger and keeps the row mounted but inert while closed", () => {
+    render(<FileTree items={fs} ariaLabel="Files" showSearch />);
+    const trigger = searchTrigger()!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    const row = searchRow()!;
+    // Mounted, not rendered: `aria-controls` has to name something that exists,
+    // and a typed draft outlives the field being hidden.
+    expect(row.hidden).toBe(true);
+    expect(row.hasAttribute("inert")).toBe(true);
+    expect(document.getElementById(trigger.getAttribute("aria-controls")!)).toBe(
+      row,
+    );
+  });
+
+  it("opens on click, moves the caret in, and names the field with the trigger's phrase", () => {
+    render(<FileTree items={fs} ariaLabel="Files" showSearch />);
+    const input = openSearch();
+    expect(searchRow()!.hidden).toBe(false);
+    expect(searchRow()!.hasAttribute("inert")).toBe(false);
+    expect(searchTrigger()!.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute("placeholder")).toBe("Search this folder");
+  });
+
+  it("filters nothing while the reader is only typing", () => {
+    render(<FileTree items={fs} defaultCurrentId="user" ariaLabel="Files" showSearch />);
+    expect(row("Documents")).toBeTruthy();
+    openSearch();
+    typeSearch("README");
+    expect(row("Documents")).toBeTruthy(); // the folder is where it was
+    expect(row("README.md")).toBeNull(); // and nothing surfaced either
+  });
+
+  it("filters on Enter, surfacing a match from a folder nobody opened", () => {
+    render(<FileTree items={fs} defaultCurrentId="user" ariaLabel="Files" showSearch />);
+    openSearch();
+    commitSearch("rea");
+    expect(row("README.md")).toBeTruthy(); // the hit
+    expect(row("Documents")).toBeTruthy(); // its ancestor, kept and forced open
+    expect(row("Pictures")).toBeNull();
+  });
+
+  it("releases the whole folder the instant the field is cleared", () => {
+    render(<FileTree items={fs} defaultCurrentId="user" ariaLabel="Files" showSearch />);
+    openSearch();
+    commitSearch("rea");
+    expect(row("Pictures")).toBeNull();
+    clearSearch();
+    expect(row("Pictures")).toBeTruthy();
+    expect(row("README.md")).toBeNull();
+    expect(searchField().value).toBe("");
+  });
+
+  it("releases the filter on Escape and leaves the field open", () => {
+    render(<FileTree items={fs} defaultCurrentId="user" ariaLabel="Files" showSearch />);
+    openSearch();
+    commitSearch("rea");
+    fireEvent.keyDown(searchField(), { key: "Escape" });
+    expect(row("Pictures")).toBeTruthy();
+    expect(row("README.md")).toBeNull();
+    expect(searchTrigger()!.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("keeps one filter axis: the page's prop answers, then yields to the term", () => {
+    render(
+      <FileTree
+        items={fs}
+        defaultCurrentId="user"
+        filter="Pictures"
+        ariaLabel="Files"
+        showSearch
+      />,
+    );
+    expect(row("Pictures")).toBeTruthy();
+    expect(row("Documents")).toBeNull();
+    openSearch();
+    commitSearch("Documents");
+    expect(row("Documents")).toBeTruthy(); // the term took the axis over
+    expect(row("Pictures")).toBeNull();
+    clearSearch();
+    expect(row("Pictures")).toBeTruthy(); // and handed it back
+    expect(row("Documents")).toBeNull();
+  });
+
+  it("carries the term across a re-root", () => {
+    render(<FileTree items={fs} defaultCurrentId="user" ariaLabel="Files" showSearch />);
+    openSearch();
+    commitSearch("rea"); // the hit is README.md, two levels down
+    expect(row("README.md")).toBeTruthy();
+    fireEvent.click(up()); // home, whose only child is `user`
+    expect(searchField().value).toBe("rea"); // the field still shows what filters
+    expect(searchTrigger()!.getAttribute("aria-expanded")).toBe("true");
+    // Still working in the new folder too: `user` is kept as the ancestor of a
+    // hit nobody here can see yet, and the branch is forced open to show it.
+    expect(row("README.md")).toBeTruthy();
+    expect(row("Pictures")).toBeNull(); // a sibling of the hit stays hidden
+    clearSearch();
+    expect(row("README.md")).toBeNull(); // released: `user` is closed again
+    expect(row("user")).toBeTruthy();
+  });
+
+  it("hides the field without forgetting what was typed in it", () => {
+    render(<FileTree items={fs} defaultCurrentId="user" ariaLabel="Files" showSearch />);
+    openSearch();
+    commitSearch("Documents");
+    typeSearch("Documents and more"); // a draft nobody committed
+    fireEvent.click(searchTrigger()!); // close
+    expect(searchRow()!.hidden).toBe(true);
+    expect(row("Pictures")).toBeNull(); // hidden, not undone: still filtering
+    fireEvent.click(searchTrigger()!); // reopen
+    expect(searchField().value).toBe("Documents and more");
+    expect(row("Documents")).toBeTruthy();
+  });
+
+  it("tells an empty folder from a folder the term none of", () => {
+    const first = render(
+      <FileTree
+        items={fs}
+        defaultCurrentId="user"
+        ariaLabel="Files"
+        showSearch
+        searchEmptyMessage="Nothing here matches that"
+      />,
+    );
+    openSearch();
+    commitSearch("zzz");
+    expect(screen.getByText("Nothing here matches that")).toBeTruthy();
+    first.unmount();
+
+    render(
+      <FileTree
+        items={fs}
+        defaultCurrentId="pic"
+        ariaLabel="Files"
+        showSearch
+        emptyMessage="This folder has nothing in it"
+        searchEmptyMessage="Nothing here matches that"
+      />,
+    );
+    openSearch();
+    commitSearch("anything");
+    expect(screen.getByText("This folder has nothing in it")).toBeTruthy();
+    expect(screen.queryByText("Nothing here matches that")).toBeNull();
+  });
+
+  it("hands the field's properties to the page", () => {
+    render(
+      <FileTree
+        items={fs}
+        defaultCurrentId="user"
+        ariaLabel="Files"
+        showSearch
+        searchProps={{ placeholder: "Find a file in here", disabled: true }}
+      />,
+    );
+    openSearch();
+    expect(searchField().getAttribute("placeholder")).toBe("Find a file in here");
+    expect(searchField().disabled).toBe(true);
+  });
+
+  it("sizes the field a step below the tree's own density", () => {
+    const md = render(
+      <FileTree items={fs} defaultCurrentId="user" ariaLabel="Files" showSearch />,
+    );
+    openSearch();
+    expect(searchBar().classList.contains("px-2.5")).toBe(true); // SearchBar "sm"
+    md.unmount();
+
+    render(
+      <FileTree
+        items={fs}
+        defaultCurrentId="user"
+        size="sm"
+        ariaLabel="Files"
+        showSearch
+      />,
+    );
+    openSearch();
+    expect(searchBar().classList.contains("px-2")).toBe(true); // SearchBar "xs"
+  });
+
+  it("lets the page ask typing to be the search", async () => {
+    render(
+      <FileTree
+        items={fs}
+        defaultCurrentId="user"
+        ariaLabel="Files"
+        showSearch
+        searchProps={{ autoSearch: true, debounceMs: 0 }}
+      />,
+    );
+    openSearch();
+    typeSearch("rea");
+    await waitFor(() => expect(row("README.md")).toBeTruthy());
+    expect(row("Pictures")).toBeNull();
+  });
+
+  it("leaves the search alone while the folder is locked", () => {
+    render(
+      <FileTree
+        items={fs}
+        defaultCurrentId="user"
+        topId="root"
+        locked
+        ariaLabel="Files"
+        showSearch
+      />,
+    );
+    expect(up()).toBeDisabled(); // the moves are locked
+    expect(searchTrigger()!.disabled).toBe(false); // the reads are not
+    openSearch();
+    commitSearch("Pictures");
+    expect(row("Pictures")).toBeTruthy();
+    expect(row("Documents")).toBeNull();
+  });
+
+  it("reports commits, not keystrokes", () => {
+    const onSearchTermChange = vi.fn();
+    render(
+      <FileTree
+        items={fs}
+        defaultCurrentId="user"
+        ariaLabel="Files"
+        showSearch
+        onSearchTermChange={onSearchTermChange}
+      />,
+    );
+    openSearch();
+    typeSearch("rea");
+    typeSearch("read");
+    expect(onSearchTermChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(searchField(), { key: "Enter" });
+    expect(onSearchTermChange).toHaveBeenCalledTimes(1);
+    expect(onSearchTermChange).toHaveBeenLastCalledWith("read");
+    clearSearch();
+    expect(onSearchTermChange).toHaveBeenCalledTimes(2);
+    expect(onSearchTermChange).toHaveBeenLastCalledWith("");
+  });
+
+  it("wears the term on the trigger, never the typing", () => {
+    render(<FileTree items={fs} defaultCurrentId="user" ariaLabel="Files" showSearch />);
+    expect(searchTrigger()!.className).not.toContain("bg-neutral-200/80");
+    openSearch();
+    typeSearch("rea");
+    expect(searchTrigger()!.className).not.toContain("bg-neutral-200/80");
+    fireEvent.keyDown(searchField(), { key: "Enter" });
+    expect(searchTrigger()!.className).toContain("bg-neutral-200/80");
+    fireEvent.keyDown(searchField(), { key: "Escape" });
+    expect(searchTrigger()!.className).not.toContain("bg-neutral-200/80");
   });
 });
 

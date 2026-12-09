@@ -108,6 +108,13 @@ export const AVATAR_GROUP_PROPS: PropDoc[] = [
     description: "Inset around the group, on the shared container scale.",
   },
   {
+    name: "flush",
+    type: "boolean",
+    default: "false",
+    description:
+      "Chips flush with the strip's own box. Off, the strip carries a quarter-chip of standing room on every side — the air the hover halo and the unfold's clip draw on. On, it is not reserved and nothing clips the chips, so the strip is one chip tall and stops pushing the content beside it around. For a strip that never unfolds: a card's assignee row.",
+  },
+  {
     name: "className + attributes",
     type: "—",
     description:

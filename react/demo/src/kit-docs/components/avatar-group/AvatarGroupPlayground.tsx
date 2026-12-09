@@ -56,6 +56,7 @@ const Roster: React.FC<PlaygroundPreviewProps> = ({ state, data }) => (
       maxVisible={Number(state.maxVisible)}
       defaultExpanded={Boolean(state.defaultExpanded)}
       singleRow={Boolean(state.singleRow)}
+      flush={Boolean(state.flush)}
     />
   </div>
 );

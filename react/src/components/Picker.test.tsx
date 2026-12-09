@@ -1066,3 +1066,285 @@ describe("field dropdown widths", () => {
     rect.mockRestore();
   });
 });
+
+// ── allowCreate ───────────────────────────────────────────────────────────────
+
+const TRIGGER = '[aria-haspopup="listbox"]';
+
+/** Open the popup and type. Returns the combobox input driving the list. */
+function openWithQuery(value: string): HTMLElement {
+  fireEvent.click(document.querySelector(TRIGGER) as HTMLElement);
+  const search = screen.getByRole("combobox");
+  if (value) fireEvent.change(search, { target: { value } });
+  return search;
+}
+
+/** The offer row, addressed by what it promises a screen reader. */
+function offer(): HTMLElement | null {
+  return screen.queryByRole("option", { name: /as a new value$/i });
+}
+
+function listRows(): HTMLElement[] {
+  return within(screen.getByRole("listbox")).getAllByRole("option");
+}
+
+describe("Picker — allowCreate", () => {
+  it("offers nothing extra without the flag", () => {
+    render(<Picker items={ITEMS} onSelect={vi.fn()} />);
+    openWithQuery("Gamma");
+    expect(offer()).toBeNull();
+    expect(
+      screen.getByText("No items match your search."),
+    ).toBeInTheDocument();
+  });
+
+  it("replaces the no-results message with the value it can offer", () => {
+    render(<Picker items={ITEMS} allowCreate onSelect={vi.fn()} />);
+    openWithQuery("Gamma");
+    // The dead end is gone: the offer IS the list, inside the listbox.
+    expect(screen.queryByText("No items match your search.")).toBeNull();
+    const rows = listRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("Add");
+    expect(rows[0]).toHaveTextContent("Gamma");
+    expect(rows[0]).toHaveAttribute(
+      "aria-label",
+      "Add \u201cGamma\u201d as a new value",
+    );
+    // The house rule for an option nobody has picked: no attribute at all, not a
+    // `false` a screen reader would read as a verdict about the value.
+    expect(rows[0]).not.toHaveAttribute("aria-selected");
+  });
+
+  it("stays out of the way for an empty query and an exact match", () => {
+    render(<Picker items={ITEMS} allowCreate onSelect={vi.fn()} />);
+    openWithQuery("");
+    expect(offer()).toBeNull(); // nothing typed: an empty catalogue keeps its message
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "alpha" },
+    });
+    expect(offer()).toBeNull(); // the same text, whatever the case
+    expect(listRows()).toHaveLength(1);
+  });
+
+  it("withdraws the offer for a value already selected", () => {
+    render(
+      <Picker
+        items={ITEMS}
+        multi
+        allowCreate
+        selectedIds={["gamma"]}
+        onMultiChange={vi.fn()}
+      />,
+    );
+    openWithQuery("Gamma");
+    expect(offer()).toBeNull();
+  });
+
+  it("withdraws the offer while the real options are in flight", () => {
+    const { rerender } = render(
+      <Picker items={ITEMS} allowCreate onSelect={vi.fn()} />,
+    );
+    openWithQuery("Gamma");
+    expect(offer()).not.toBeNull();
+    // An async search arriving must not leave a competing offer on screen —
+    // inventing a value while the real one is coming invites the duplicate.
+    rerender(<Picker items={ITEMS} allowCreate loading onSelect={vi.fn()} />);
+    expect(offer()).toBeNull();
+  });
+
+  it("commits the typed value on Enter and reports it after the selection", () => {
+    const order: string[] = [];
+    const onSelect = vi.fn(() => {
+      order.push("select");
+    });
+    const onCreateItem = vi.fn(() => {
+      order.push("notify");
+    });
+    const { rerender } = render(
+      <Picker
+        items={ITEMS}
+        allowCreate
+        onSelect={onSelect}
+        onCreateItem={onCreateItem}
+      />,
+    );
+    const search = openWithQuery("Gamma");
+    const row = offer();
+    expect(row).not.toBeNull();
+    // Nothing else matched, so the cursor is already on the offer: typing and
+    // Enter is the whole gesture.
+    expect(search.getAttribute("aria-activedescendant")).toBe(
+      row!.getAttribute("id"),
+    );
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith({ id: "Gamma", title: "Gamma" });
+    expect(onCreateItem).toHaveBeenCalledWith({ id: "Gamma", title: "Gamma" });
+    expect(order).toEqual(["select", "notify"]);
+    // Single mode closes on the commit, like picking a row.
+    expect(document.querySelector(TRIGGER)).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    // And, as the caller who took the item renders it, the field wears it.
+    rerender(
+      <Picker
+        items={ITEMS}
+        allowCreate
+        selectedId="Gamma"
+        onSelect={onSelect}
+        onCreateItem={onCreateItem}
+      />,
+    );
+    expect(document.querySelector(TRIGGER)).toHaveTextContent("Gamma");
+  });
+
+  it("makes the offer the last stop of the arrow ring", () => {
+    render(<Picker items={ITEMS} allowCreate onSelect={vi.fn()} />);
+    const search = openWithQuery("alph"); // one row matches, the offer is the other
+    const [alpha, row] = listRows();
+    expect(listRows()).toHaveLength(2);
+    expect(search.getAttribute("aria-activedescendant")).toBe(
+      alpha.getAttribute("id"),
+    );
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(search.getAttribute("aria-activedescendant")).toBe(
+      row.getAttribute("id"),
+    );
+    expect(row).toHaveAttribute("data-active", "true");
+    expect(row.className.split(" ")).toEqual(
+      expect.arrayContaining(CURSOR_WASH),
+    );
+    // The ring does not run past its last stop.
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    fireEvent.keyDown(search, { key: "End" });
+    expect(search.getAttribute("aria-activedescendant")).toBe(
+      row.getAttribute("id"),
+    );
+    fireEvent.keyDown(search, { key: "Home" });
+    expect(search.getAttribute("aria-activedescendant")).toBe(
+      alpha.getAttribute("id"),
+    );
+  });
+
+  it("multi: commits, keeps the popup open, and the row ticks it back off", () => {
+    const onMultiChange = vi.fn();
+    const field = (selectedIds: string[]) => (
+      <Picker
+        items={ITEMS}
+        multi
+        allowCreate
+        selectedIds={selectedIds}
+        onMultiChange={onMultiChange}
+      />
+    );
+    const { rerender } = render(field([]));
+    const search = openWithQuery("Gamma");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onMultiChange).toHaveBeenCalledWith(["Gamma"]);
+    expect(document.querySelector(TRIGGER)).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    // As a caller holding the value would render it: now a row, checked, and
+    // wearing the session cue rather than the tone.
+    rerender(field(["Gamma"]));
+    const rows = listRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveAttribute("aria-selected", "true");
+    expect(rows[0]).toHaveTextContent("new");
+    expect(rows[0].className.split(" ")).toContain("bg-emerald-50");
+    expect(rows[0].className.split(" ")).not.toContain("bg-blue-50");
+    fireEvent.click(rows[0]);
+    expect(onMultiChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("multi: a value ticked off keeps its row so it can be ticked back on", () => {
+    const onMultiChange = vi.fn();
+    const field = (selectedIds: string[]) => (
+      <Picker
+        items={ITEMS}
+        multi
+        allowCreate
+        selectedIds={selectedIds}
+        onMultiChange={onMultiChange}
+      />
+    );
+    const { rerender } = render(field([]));
+    fireEvent.keyDown(openWithQuery("Gamma"), { key: "Enter" });
+    rerender(field(["Gamma"]));
+    rerender(field([])); // the caller changed their mind about it
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Gamma" } });
+    const rows = listRows();
+    expect(rows).toHaveLength(1); // the value is still on the list...
+    expect(rows[0]).not.toHaveAttribute("aria-selected"); // ...unticked, and untickable
+    expect(offer()).toBeNull(); // and a second offer for it would be noise
+    fireEvent.click(rows[0]);
+    expect(onMultiChange).toHaveBeenLastCalledWith(["Gamma"]);
+  });
+
+  it("hands the row over once the catalogue contains the value", () => {
+    const onMultiChange = vi.fn();
+    const field = (items: typeof ITEMS, selectedIds: string[]) => (
+      <Picker
+        items={items}
+        multi
+        allowCreate
+        selectedIds={selectedIds}
+        onMultiChange={onMultiChange}
+      />
+    );
+    const { rerender } = render(field([], []));
+    fireEvent.keyDown(openWithQuery("Gamma"), { key: "Enter" });
+    rerender(field([], ["Gamma"]));
+    expect(listRows()[0].className.split(" ")).toContain("bg-emerald-50");
+    // The caller's entry owns the id: the row is theirs now, tone and all.
+    rerender(field([{ id: "Gamma", title: "Gamma" }], ["Gamma"]));
+    const rows = listRows();
+    expect(rows).toHaveLength(1); // deduped, not listed twice
+    expect(rows[0]).not.toHaveTextContent("new");
+    expect(rows[0].className.split(" ")).not.toContain("bg-emerald-50");
+    expect(rows[0].className.split(" ")).toContain("bg-blue-50");
+  });
+
+  it("labels a value the catalogue has never heard of", () => {
+    render(<Picker items={ITEMS} selectedId="legacy" onSelect={vi.fn()} />);
+    // It used to fall through to the placeholder: the saved value looked lost.
+    expect(document.querySelector(TRIGGER)).toHaveTextContent("legacy");
+  });
+
+  it("keeps an unknown multi value as a pill", () => {
+    render(
+      <Picker
+        items={ITEMS}
+        multi
+        selectedIds={["legacy", "a"]}
+        onMultiChange={vi.fn()}
+      />,
+    );
+    const trigger = document.querySelector(TRIGGER) as HTMLElement;
+    // The dropped pill took the value out of the field without a trace.
+    expect(trigger).toHaveTextContent("legacy");
+    expect(trigger).toHaveTextContent("Alpha");
+  });
+
+  it("folds the id through normalizeValue, and the fold counts as a match", () => {
+    const onSelect = vi.fn();
+    render(
+      <Picker
+        items={[{ id: "ALPHA", title: "Alpha" }]}
+        allowCreate
+        onSelect={onSelect}
+        normalizeValue={(v) => v.toUpperCase()}
+      />,
+    );
+    const search = openWithQuery("  alpha  ");
+    // Folded to ALPHA, which the list already owns.
+    expect(offer()).toBeNull();
+    fireEvent.change(search, { target: { value: "gamma" } });
+    expect(offer()).not.toBeNull();
+    fireEvent.keyDown(search, { key: "Enter" });
+    // The id is the folded form; the title is what the user typed.
+    expect(onSelect).toHaveBeenCalledWith({ id: "GAMMA", title: "gamma" });
+  });
+});

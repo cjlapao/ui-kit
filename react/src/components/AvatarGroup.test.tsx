@@ -352,6 +352,41 @@ describe("AvatarGroup", () => {
     });
   });
 
+  // A strip that never unfolds has nothing to clip, and the air it carried
+  // around its chips was only ever standing room for the halo and the unfold.
+  describe("flush", () => {
+    const row = () => document.querySelector('[role="group"]') as HTMLElement;
+
+    it("keeps the quarter-chip of standing room by default", () => {
+      render(<AvatarGroup size="sm" items={PEOPLE.slice(0, 3)} />);
+      // PAD_RATIO of a 24px chip, on every side.
+      expect(row().style.padding).toBe("6px");
+      // And the clip that animates the unfold is what makes that room needed.
+      expect(row().parentElement!.style.overflow).toBe("hidden");
+    });
+
+    it("puts the chips on the strip's own edge and drops the clip with it", () => {
+      const { container } = render(
+        <AvatarGroup flush size="sm" items={PEOPLE.slice(0, 3)} />,
+      );
+      expect(row().style.padding).toBe("0px");
+      // No clip wrapper between the root and the row. Kept off on purpose:
+      // `overflow: hidden` around a chip-tall box would shave the hover halo,
+      // which reaches 1.45 times the chip.
+      expect(row().parentElement).toBe(container.firstElementChild);
+      expect(row().parentElement!.style.overflow).toBe("");
+    });
+
+    it("leaves the chip's own line gap, which is what the card pays back", () => {
+      render(<AvatarGroup flush size="sm" items={PEOPLE.slice(0, 3)} />);
+      // Flush is not airless: the chips keep the 6px `GAP_PX` line gap that
+      // separates the wrap lines, and `TaskBoardCard` pulls exactly that back
+      // with `-mb-1.5` to land the circles on the meta row's baseline.
+      const first = row().firstElementChild as HTMLElement;
+      expect(first.style.marginBottom).toBe("6px");
+    });
+  });
+
   // The chip's name surfaces in a `Popover`, not in the browser's `title`.
   // The dwell is the point of the mechanism — a condensed strip puts eight
   // chips inside ~200 px, and an instant open flashes a panel per chip.

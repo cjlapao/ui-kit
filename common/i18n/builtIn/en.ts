@@ -340,6 +340,7 @@ export const EN_KIT_CATALOG: MessageCatalog = {
       checklist: "{done} of {total} done",
       subtasks: "{done} of {total} subtasks",
       due: "Due {date}",
+      links: "Links",
       addColumn: "Add column",
       columnName: "Column name",
       moveColumn: "Move {name}",
@@ -612,6 +613,9 @@ export const EN_KIT_CATALOG: MessageCatalog = {
       selectedCount: "{count} selected",
       clear: "Clear",
       options: "Options",
+      create: "Add",
+      createAria: "Add “{label}” as a new value",
+      newBadge: "new",
     },
     tagpicker: {
       placeholder: "Select…",

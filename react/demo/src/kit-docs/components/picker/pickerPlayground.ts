@@ -21,6 +21,7 @@ import {
   IDS,
   ROWS,
   SHAPE_LABELS,
+  allowCreateOf,
   filterOf,
   hasGroups,
   itemsOf,
@@ -32,7 +33,7 @@ import {
 /**
  * The controls for the Picker page.
  *
- * Picker has more props than any other field in the kit — thirty-eight — so the set
+ * Picker has more props than any other field in the kit — forty-two — so the set
  * here is chosen by one question: can the stage *show* the consequence? Every
  * control whose value the reader can see in the DOM is here (the trigger's
  * `aria-expanded`, the popup's `role="listbox"`, the rows' `aria-selected`, the
@@ -236,6 +237,18 @@ export const pickerConfig: PlaygroundConfig = {
       docDefault: false,
       default: false,
       when: (state) => multiOf(state) && hasGroups(state),
+    },
+    {
+      id: "allowCreate",
+      label:
+        "allowCreate — offer the typed value when no row carries it, as a row of the list",
+      group: "picking",
+      kind: "toggle",
+      prop: "allowCreate",
+      docDefault: false,
+      default: false,
+      // The row is a state of the *search*, not of the field: the switch only says
+      // the offer is allowed, and the popup decides whether anything is missing.
     },
 
     // ── The trigger. ────────────────────────────────────────────────────────
@@ -494,8 +507,19 @@ export const pickerConfig: PlaygroundConfig = {
 
 export const PICKER_FIELDS = pickerConfig.fields;
 
-/** Printed by the builder, so `h.props` must not print them as well. */
-const BUILDER_OWNED = new Set(["shape", "selection", "pickedCount", "defaultFilter"]);
+/**
+ * Printed by the builder, so `h.props` must not print them as well. `allowCreate`
+ * is here for the same reason the selection pairs are: the flag alone is half a
+ * sentence, because the value a reader adds is only kept if the caller takes
+ * `onCreateItem` — so the two print together, with the catalogue that receives it.
+ */
+const BUILDER_OWNED = new Set([
+  "shape",
+  "selection",
+  "pickedCount",
+  "defaultFilter",
+  "allowCreate",
+]);
 
 /** One row of the items array, printed the way the caller would write it. */
 function itemLiteral(item: PickerItem): string {
@@ -541,6 +565,21 @@ export function pickerCode({ state, h }: PlaygroundCodeContext): string {
   const attrs: string[] = [`items={${itemsName}}`];
 
   const declarations: string[] = [];
+
+  if (allowCreateOf(state)) {
+    // The flag alone is a promise nobody keeps: `onCreateItem` only *tells* the
+    // caller a value was invented, so the printed page holds its own catalogue and
+    // appends to it — which is what turns the emerald offer row into a normal row.
+    declarations.push(
+      `  const [items, setItems] = useState<PickerItem[]>(${itemsName});`,
+    );
+    attrs[0] = "items={items}";
+    attrs.push("allowCreate");
+    attrs.push(
+      "onCreateItem={(item) => setItems((prev) => (prev.some((each) => each.id === item.id) ? prev : [...prev, item]))}",
+    );
+  }
+
   if (multi) {
     const picked = pickedIdsOf(state);
     declarations.push(

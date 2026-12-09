@@ -80,6 +80,12 @@ const CORNERS = [
   option("rounded-lg", "Extra large"),
   option("rounded-xl", "Round"),
 ];
+// The popups know every board variant but `plain` — a container-only scale
+// the Menu and the Popover do not wear. `follow` is the sentinel for
+// "inherit the board": the knob is not an override until it is moved off it.
+const POPUP_VARIANTS = [option("follow"), ...VARIANTS.filter((o) => o.value !== "plain")];
+const POPUP_TONES = [option("follow"), ...TONES];
+const POPUP_CORNERS = [option("follow"), ...CORNERS];
 const PADDINGS = ["none", "xs", "sm", "md", "lg", "xl"].map((v) =>
   v === "none" ? option("none", "None") : option(v, v.toUpperCase()),
 );
@@ -97,6 +103,28 @@ const text = (state: PlaygroundState, id: string, fallback: string): string => {
 };
 
 const isOn = (state: PlaygroundState, id: string): boolean => state[id] === true;
+
+/** One popup's chrome knobs → object-literal entries. `follow` is not an
+ *  override — it is the board being allowed to dress the popup. */
+const chromeEntries = (state: PlaygroundState, knobs: Array<[id: string, key: string]>): string[] => {
+  const out: string[] = [];
+  for (const [id, key] of knobs) {
+    const value = text(state, id, "follow");
+    if (value !== "follow") out.push(`${key}: ${lit(value)}`);
+  }
+  return out;
+};
+const MENU_CHROME_KNOBS: Array<[string, string]> = [
+  ["menuVariant", "variant"],
+  ["menuTone", "tone"],
+  ["menuCorner", "corner"],
+  ["menuItemTone", "itemTone"],
+];
+const POPOVER_CHROME_KNOBS: Array<[string, string]> = [
+  ["popoverVariant", "variant"],
+  ["popoverTone", "tone"],
+  ["popoverCorner", "corner"],
+];
 
 export function presetOf(state: PlaygroundState): "roadmap" | "fieldOps" {
   return text(state, "layout", "columns") === "lanes" ? "fieldOps" : "roadmap";
@@ -244,6 +272,9 @@ export function printedAttributes(): string[] {
     "canAddCard",
     "cardActions",
     "cardActionsAlign",
+    "renderCardLinks",
+    "priorityMenuProps",
+    "linksPopoverProps",
     "loading",
     "loaderType",
     "error",
@@ -336,6 +367,9 @@ export function taskBoardAttributes(state: PlaygroundState): string[] {
   if (isOn(state, "cardActions") && text(state, "actionsAlign", "start") !== "start") {
     attributes.push(`cardActionsAlign=${lit(text(state, "actionsAlign", "start"))}`);
   }
+  if (isOn(state, "cardLinks")) handlers.push("renderCardLinks={linksFor}");
+  if (chromeEntries(state, MENU_CHROME_KNOBS).length) handlers.push("priorityMenuProps={PRIORITY_MENU_CHROME}");
+  if (chromeEntries(state, POPOVER_CHROME_KNOBS).length) handlers.push("linksPopoverProps={LINKS_POPOVER_CHROME}");
   if (isOn(state, "beforeMove")) handlers.push("onBeforeMove={guard}");
   if (isOn(state, "collapsible")) handlers.push("onColumnsChange={setColumns}");
   if (laneView && isOn(state, "collapsible")) handlers.push("onLanesChange={setLanes}");
@@ -375,6 +409,28 @@ function handlerDecls(state: PlaygroundState): string[] {
       '    { id: "archive", label: "Archive", icon: "Archive", danger: true, onSelect: () => log(`cardAction → ${card.id} / archive`) },',
       "  ];",
     );
+  }
+  if (isOn(state, "cardLinks")) {
+    decls.push(
+      "  const linksFor = (card: TaskBoardCard) => (",
+      '    <div className="flex w-56 flex-col gap-1 p-1">',
+      '      <a href="#spec" className="text-blue-600 underline" onClick={(e) => e.preventDefault()}>',
+      "        Spec — {card.title}",
+      "      </a>",
+      '      <a href="#design" className="text-blue-600 underline" onClick={(e) => e.preventDefault()}>',
+      "        Design file",
+      "      </a>",
+      "    </div>",
+      "  );",
+    );
+  }
+  const menuChrome = chromeEntries(state, MENU_CHROME_KNOBS);
+  if (menuChrome.length) {
+    decls.push(`  const PRIORITY_MENU_CHROME: TaskBoardPriorityMenuProps = { ${menuChrome.join(", ")} };`);
+  }
+  const popoverChrome = chromeEntries(state, POPOVER_CHROME_KNOBS);
+  if (popoverChrome.length) {
+    decls.push(`  const LINKS_POPOVER_CHROME: TaskBoardLinksPopoverProps = { ${popoverChrome.join(", ")} };`);
   }
   if (isOn(state, "beforeMove")) {
     decls.push(
@@ -424,10 +480,13 @@ export function taskBoardCode(context: PlaygroundCodeContext): string {
     wantsHooks ||
     isOn(state, "openable") ||
     isOn(state, "emptyBoard") ||
-    isOn(state, "cardActions")
+    isOn(state, "cardActions") ||
+    isOn(state, "cardLinks")
   ) {
     types.push("TaskBoardCard");
   }
+  if (chromeEntries(state, MENU_CHROME_KNOBS).length) types.push("TaskBoardPriorityMenuProps");
+  if (chromeEntries(state, POPOVER_CHROME_KNOBS).length) types.push("TaskBoardLinksPopoverProps");
   if (isOn(state, "contextMenu")) types.push("TaskBoardContextMenuPayload");
   if (isOn(state, "cardActions")) types.push("TaskBoardCardAction");
   if (needsMove) types.push("TaskBoardMove");
@@ -817,6 +876,92 @@ export const TASKBOARD_FIELDS: PlaygroundField[] = [
     options: [option("start"), option("end")],
     control: "select",
     when: (state) => isOn(state, "cardActions"),
+  },
+  {
+    id: "cardLinks",
+    label: "Links popover on the cards",
+    group: "behaviour",
+    kind: "toggle",
+    default: true,
+    docDefault: true,
+    prop: null,
+  },
+  {
+    id: "menuVariant",
+    label: "Menu variant",
+    group: "surface",
+    kind: "choice",
+    default: "follow",
+    docDefault: "follow",
+    prop: null,
+    options: POPUP_VARIANTS,
+    control: "select",
+  },
+  {
+    id: "menuTone",
+    label: "Menu tone",
+    group: "surface",
+    kind: "choice",
+    default: "follow",
+    docDefault: "follow",
+    prop: null,
+    options: POPUP_TONES,
+    control: "select",
+  },
+  {
+    id: "menuCorner",
+    label: "Menu corner",
+    group: "surface",
+    kind: "choice",
+    default: "rounded-sm",
+    docDefault: "rounded-sm",
+    prop: null,
+    options: POPUP_CORNERS,
+    control: "select",
+  },
+  {
+    id: "menuItemTone",
+    label: "Menu item tone",
+    group: "surface",
+    kind: "choice",
+    default: "follow",
+    docDefault: "follow",
+    prop: null,
+    options: POPUP_TONES,
+    control: "select",
+  },
+  {
+    id: "popoverVariant",
+    label: "Popover variant",
+    group: "surface",
+    kind: "choice",
+    default: "follow",
+    docDefault: "follow",
+    prop: null,
+    options: POPUP_VARIANTS,
+    control: "select",
+  },
+  {
+    id: "popoverTone",
+    label: "Popover tone",
+    group: "surface",
+    kind: "choice",
+    default: "follow",
+    docDefault: "follow",
+    prop: null,
+    options: POPUP_TONES,
+    control: "select",
+  },
+  {
+    id: "popoverCorner",
+    label: "Popover corner",
+    group: "surface",
+    kind: "choice",
+    default: "rounded-sm",
+    docDefault: "rounded-sm",
+    prop: null,
+    options: POPUP_CORNERS,
+    control: "select",
   },
   {
     id: "beforeMove",

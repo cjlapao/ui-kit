@@ -77,6 +77,13 @@ export const avatarGroupConfig: PlaygroundConfig = {
       default: "none",
     },
     {
+      kind: "toggle",
+      id: "flush",
+      label: "flush",
+      group: "chips",
+      default: false,
+    },
+    {
       kind: "choice",
       id: "tone",
       label: "Tone",
