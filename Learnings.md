@@ -2394,3 +2394,43 @@ layout decision, not a data one, which is why `tagPlacement` lives on `Tree`
 and `FileTree` forwards it; spec and plan in
 `docs/superpowers/specs/2026-12-08-filetree-below-tags-design.md` and
 `docs/superpowers/plans/2026-12-08-filetree-below-tags.md`.
+
+## A placeholder is not a name, and `autoSearch: false` hands `onClear` to whoever embeds the field (2026-12-08)
+
+Embedding `SearchBar` inside `FileTree` as the folder's search turned up four
+things the props table does not tell you:
+
+- **A placeholder names nothing.** `computeAccessibleName` on a
+  `placeholder`-only `<input>` returns `""` with this repo's
+  `dom-accessibility-api`, so `getByRole("textbox", { name })` finds no element
+  and a screen reader announces a bare edit box whose hint vanishes under the
+  reader's first keystroke. When the input belongs to another component that
+  exposes no `id` to point a `htmlFor` at, wrap the component in a `<label>`
+  carrying an `sr-only` span: the implicit association takes the label's first
+  labelable descendant, and `SearchBar`'s input is that, since its ✕ is
+  rendered after it. `FilterBar` renders `SearchBar` with a placeholder alone
+  and has the same silent gap today.
+- **`autoSearch={false}` deletes the only wire that fired while typing, which
+  moves `onClear` onto you.** `SearchBar`'s ✕ and Escape run `handleClear`,
+  which empties the field, calls `onClear` and refocuses — and never calls
+  `onSearch`; only the *typed-to-empty* path calls `onSearch("")`, directly,
+  outside the debounce effect. So an embedding component that owns the filter
+  must wire `onClear`, or the box reads empty over rows still filtered by the
+  term nobody can see the source of. Read the page's `onClear` off the spread
+  object and chain it after yours — spreading it and then overriding is what
+  lets both run.
+- **Keep the field mounted, `hidden` and `inert`.** Unmounting an uncontrolled
+  field when its trigger closes throws away what the reader typed, and strands
+  the trigger's `aria-controls` on an id that no longer exists. `FilterBar`
+  already keeps its search region this way; a second embedding got to copy the
+  contract instead of rediscovering it.
+- **Two testing traps, both of them mine.** A recursive filter keeps the
+  *ancestors* of a hit, so after a re-root the folder merely containing a match
+  stays on screen — assert the rule, not the intuition that "nothing matches".
+  And `getByText` matches an element's own text nodes, so a sentence with a
+  `<b>` count inside it matches nothing: assert on
+  `document.body.textContent`, or scope with a function matcher.
+
+The spec and plan for the feature are
+`docs/superpowers/specs/2026-12-08-filetree-search-design.md` and
+`docs/superpowers/plans/2026-12-08-filetree-search.md`.

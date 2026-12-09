@@ -257,6 +257,9 @@ uses.
 - New i18n keys. `FileTree`'s strings are English prop defaults — `upLabel`,
   `pathLabel`, `headerAriaLabel` — and `searchLabel`, `placeholder` and
   `searchEmptyMessage` follow that; `SearchBar` handles its own catalogue internally.
-- An accessible name on `SearchBar`'s input beyond its placeholder. `FilterBar`
-  lives with the same naming, so this does too; a `SearchBar` input label is its own
-  change.
+- A `SearchBar` change: no new prop, no touched input. The field's accessible
+  name is solved inside `FileTree` instead — the row wraps the field in a
+  `<label>` carrying an `sr-only` span, because a placeholder-only input
+  computes to no name at all and a hint that vanishes under the reader's first
+  keystroke is not a name. `FilterBar` renders `SearchBar` with a placeholder
+  alone and keeps that gap today; the same two lines would close it there.

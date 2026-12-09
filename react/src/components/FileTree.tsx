@@ -1,5 +1,6 @@
 import React, {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -22,6 +23,7 @@ import {
   type TreeSize,
   type TreeTagPlacement,
 } from "./Tree";
+import SearchBar, { type SearchBarProps } from "./SearchBar";
 import { default as CustomIcon } from "./CustomIcon";
 
 export interface FileTreeQuickLink {
@@ -114,8 +116,46 @@ export interface FileTreeProps {
   defaultExpandedIds?: string[];
   onExpandedChange?: (ids: string[]) => void;
   onToggle?: (node: TreeItem, expanded: boolean) => void;
-  /** Filters within the current folder — see `Tree.filter`. */
+  /**
+   * Filters within the current folder — see `Tree.filter`. One axis with the
+   * search bar: while the bar holds a committed term, that term is what filters,
+   * and an empty bar leaves the field to this prop. A page that genuinely wants
+   * both pre-prunes `items` itself.
+   */
   filter?: string;
+  /**
+   * Puts the Search trigger at the end of the header toolbar. The reader types,
+   * presses Enter, and the current folder narrows — `Tree.filter`'s own rules
+   * (recursive, ancestors kept, the branches holding a hit forced open) with a
+   * box to type in. The toolbar's `role="toolbar"` keeps its keyboard contract:
+   * the field is a row of its own below the header, not a widget inside it.
+   * @default false
+   */
+  showSearch?: boolean;
+  /**
+   * Accessible name of that trigger. FileTree names every control it renders —
+   * `upLabel`, `pathLabel`, `headerAriaLabel` — and this is one more. It doubles
+   * as the field's placeholder, so one phrase names both, and a page may rename
+   * either through `searchProps`.
+   * @default "Search this folder"
+   */
+  searchLabel?: string;
+  /**
+   * Forwarded to the embedded `SearchBar`, spread *over* the defaults FileTree
+   * ships — `placeholder`, `variant`, `fillTone`, `size`, `color`, `leadingIcon`,
+   * `debounceMs`, `autoSearch`, `disabled`, `loading`, `shouldClear`, `className`
+   * are the page's to set. `onSearch` is withheld: it is the wire into
+   * `Tree.filter`, and leaving it reachable would fork who owns the term.
+   */
+  searchProps?: Omit<SearchBarProps, "onSearch">;
+  /**
+   * What the folder shows when the term matches nothing — a different fact from
+   * "this folder has no children", and the reader is entitled to be told which.
+   * @default "No matches in this folder"
+   */
+  searchEmptyMessage?: ReactNode;
+  /** Reports the term as it *commits* — Enter, or a clear. Not a keystroke tap. */
+  onSearchTermChange?: (term: string) => void;
   /** @default "blue" */
   tone?: TrueColor;
   /** @default "md" */
@@ -154,6 +194,7 @@ const HEADER = {
     icon: "xs" as const,
     name: "text-xs",
     chip: "h-6 gap-1 px-2 text-xs",
+    searchRow: "px-1 py-1.5",
   },
   md: {
     bar: "h-9 gap-2 px-1.5",
@@ -161,12 +202,101 @@ const HEADER = {
     icon: "sm" as const,
     name: "text-sm",
     chip: "h-7 gap-1.5 px-2.5 text-xs",
+    searchRow: "px-1.5 py-2",
   },
 };
 
 // The neutral, never-tone treatment the rows already follow for hover chrome.
 const CONTROL_REST =
   "text-neutral-400 transition-colors hover:bg-neutral-200/60 hover:text-neutral-600 dark:text-neutral-500 dark:hover:bg-neutral-700/50 dark:hover:text-neutral-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500 disabled:cursor-not-allowed disabled:opacity-50";
+
+/**
+ * The same button with a filter behind it: a committed term is a fact about the
+ * rows, so the control that opened the field says so. It *replaces* the resting
+ * ink and wash rather than sitting beside them — two text colours in one
+ * `classNames` call are settled by the stylesheet's order, not by ours.
+ */
+const CONTROL_FILLED =
+  "bg-neutral-200/80 text-neutral-700 transition-colors hover:bg-neutral-200 hover:text-neutral-800 dark:bg-neutral-700/60 dark:text-neutral-100 dark:hover:bg-neutral-700 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500";
+
+type SearchFieldProps = {
+  open: boolean;
+  rowId: string;
+  label: string;
+  tone: TrueColor;
+  /** FileTree's density, which decides the field's own size. */
+  size: TreeSize;
+  rowClass: string;
+  searchProps?: Omit<SearchBarProps, "onSearch">;
+  onSearch: (term: string) => void;
+  onClear: () => void;
+};
+
+/**
+ * The field's row, kept mounted and `hidden` while closed the way `FilterBar`
+ * keeps its own search region: unmounting a `SearchBar` drops what the reader
+ * typed, and closing the field should hide it, not forget it. Mounted also means
+ * the trigger's `aria-controls` names something that exists.
+ *
+ * A component of its own because the focus effect is a hook, and `FileTree`'s
+ * render has no hook slot left to spare for a detail this small.
+ */
+const SearchField: React.FC<SearchFieldProps> = ({
+  open,
+  rowId,
+  label,
+  tone,
+  size,
+  rowClass,
+  searchProps,
+  onSearch,
+  onClear,
+}) => {
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    // The same relay the address bar runs for `editingPath`: opening a field
+    // puts the caret in it. `SearchBar` owns its input, so the row reaches it
+    // rather than threading a ref through a component that never offered one.
+    rowRef.current?.querySelector("input")?.focus();
+  }, [open]);
+
+  return (
+    <div
+      ref={rowRef}
+      data-slot="filetree-search"
+      id={rowId}
+      // hidden + inert: unreachable by pointer, by caret and by tab, while the
+      // text and the committed term both survive behind it.
+      hidden={!open}
+      inert={!open}
+      className={classNames(
+        "shrink-0 border-b border-neutral-200/80 dark:border-neutral-800",
+        rowClass,
+      )}
+    >
+      {/* A name the reader keeps after the first keystroke. A placeholder is a
+          hint that disappears the moment it stops being needed, and `SearchBar`
+          offers no input id to point a `htmlFor` at, so the label wraps the
+          field and the association is implicit — the input is the label's first
+          labelable descendant. `sr-only` is how `Button` names itself. */}
+      <label className="block">
+        <span className="sr-only">{label}</span>
+        <SearchBar
+          // Ours before the spread, so the page may set any of it; ours after it
+          // are the two wires nothing else may hold.
+          size={size === "sm" ? "xs" : "sm"}
+          color={tone}
+          placeholder={label}
+          autoSearch={false}
+          {...searchProps}
+          onSearch={onSearch}
+          onClear={onClear}
+        />
+      </label>
+    </div>
+  );
+};
 
 /**
  * The starter file-type opinion: extensions → existing registry names, so it
@@ -302,6 +432,11 @@ export const FileTree: React.FC<FileTreeProps> = ({
   onExpandedChange,
   onToggle,
   filter,
+  showSearch = false,
+  searchLabel = "Search this folder",
+  searchProps,
+  searchEmptyMessage = "No matches in this folder",
+  onSearchTermChange,
   tone = "blue",
   size = "md",
   variant,
@@ -317,6 +452,37 @@ export const FileTree: React.FC<FileTreeProps> = ({
   const [internalCurrent, setInternalCurrent] = useState<string | null>(
     defaultCurrentId ?? null,
   );
+
+  // Two facts, kept apart on purpose: a *closed* field can still hold what the
+  // reader typed, while a *committed* term is what narrows the rows. One piece
+  // of state would have to be both, and one of them would be wrong.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [term, setTerm] = useState("");
+  const searchRowId = `filetree-search-${useId().replace(/:/g, "")}`;
+
+  /**
+   * The one place the term moves. Enter reaches it through `SearchBar`'s own
+   * submit — `autoSearch` ships off, so typing alone is not a search — and the
+   * clearing reaches it through `handleSearchClear`.
+   */
+  const commitTerm = (next: string): void => {
+    const committed = next.trim();
+    if (committed === term) return;
+    setTerm(committed);
+    onSearchTermChange?.(committed);
+  };
+
+  const handleSearchClear = (): void => {
+    // The instant the box is empty the folder is whole again — waiting for
+    // another Enter over rows that are still filtered is a state nobody can
+    // explain to themselves. The page's own notice runs after ours.
+    commitTerm("");
+    searchProps?.onClear?.();
+  };
+
+  // One axis, two hands on it: while the bar holds a committed term that is what
+  // filters, and an empty bar leaves the field to the page's `filter`.
+  const effectiveFilter = term ? term : filter;
 
   // One walk gives every node its ancestors — the map answers both "can we
   // reach this id from under the ceiling" and "who is this folder's parent".
@@ -690,7 +856,44 @@ export const FileTree: React.FC<FileTreeProps> = ({
             <span className="truncate">{link.label}</span>
           </button>
         ))}
+        {showSearch && (
+          // Last after the chips, on the up button's own treatment. The lock
+          // does not reach it: filtering is a read, not a move — it never
+          // changes where the reader is, only how much of the folder is on
+          // screen. `searchProps.disabled` stays the page's lever.
+          <button
+            type="button"
+            aria-label={searchLabel}
+            aria-expanded={searchOpen}
+            aria-controls={searchRowId}
+            onClick={() => setSearchOpen((open) => !open)}
+            className={classNames(
+              "grid shrink-0 place-items-center rounded-md",
+              // A live filter is not allowed to be invisible: the control that
+              // opened the field wears the term.
+              term ? CONTROL_FILLED : CONTROL_REST,
+              tokens.button,
+            )}
+          >
+            <span className="flex items-center justify-center">
+              {renderIcon("Search", tokens.icon)}
+            </span>
+          </button>
+        )}
       </div>
+      {showSearch && (
+        <SearchField
+          open={searchOpen}
+          rowId={searchRowId}
+          label={searchLabel}
+          tone={tone}
+          size={size}
+          rowClass={tokens.searchRow}
+          searchProps={searchProps}
+          onSearch={commitTerm}
+          onClear={handleSearchClear}
+        />
+      )}
       <div
         ref={treeWrapRef}
         // The file-manager frame: the header is a fixed bar and the folder
@@ -719,12 +922,18 @@ export const FileTree: React.FC<FileTreeProps> = ({
           defaultExpandedIds={defaultExpandedIds}
           onExpandedChange={onExpandedChange}
           onToggle={onToggle}
-          filter={filter}
+          filter={effectiveFilter}
           tone={tone}
           size={size}
           variant={variant}
           tagPlacement={tagPlacement}
-          emptyMessage={emptyMessage}
+          // Two different facts, and the reader deserves the right one: a
+          // folder with nothing in it, and a folder whose contents the term
+          // none of. `Tree` shows whichever it is handed only when it truly
+          // rendered no rows, so they cannot be swapped.
+          emptyMessage={
+            term && rows.length > 0 ? searchEmptyMessage : emptyMessage
+          }
           ariaLabel={ariaLabel}
           rowClickToggles
           onActivate={handleActivate}

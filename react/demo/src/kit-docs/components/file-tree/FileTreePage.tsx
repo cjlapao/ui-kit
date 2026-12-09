@@ -23,13 +23,15 @@ import GitStatus from "./examples/GitStatus";
 import gitStatusCode from "./examples/GitStatus.tsx?raw";
 import BelowTags from "./examples/BelowTags";
 import belowTagsCode from "./examples/BelowTags.tsx?raw";
+import FindInFolder from "./examples/FindInFolder";
+import findInFolderCode from "./examples/FindInFolder.tsx?raw";
 
 export default function FileTreePage() {
   return (
     <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
       <PageHeader
         name="FileTree"
-        description="A file browser built on Tree: a header strip — an up button, the bold clickable name carrying the joined label path of the folder being browsed, quick-link chips — sits over the contents of one folder, and going up re-roots the tree instead of unfolding: the levels above the current folder are not hidden, they are never rendered. topId is the ceiling of that browsing: ↑ is disabled there, a currentId above it is reported but clamped down, and a quick link outside its subtree renders disabled rather than broken. Clicking the bold name opens an address bar: Enter visits when the typed path resolves to a browsable node at or below the ceiling, Escape or blur reverts, and a bad path keeps the field open with a red ring. The rows are Tree's, unchanged — single click selects and opens a folder, double-click or Enter activates — except that activating a folder enters it when the page supplies no onActivate, and reports to the page when it does. A file's icon is decided by one hand: the page's fileIcons map first, then the icon the data carries, then the kit's starter map of extensions to glyphs, then fileIcon. The whole component is a fill-height frame — the header is a fixed bar and the folder is the scrollable viewport beneath it. The kit speaks three words by default, a name for the toolbar, one for the up button and one for the path field; everything else the browser says belongs to the page."
+        description="A file browser built on Tree: a header strip — an up button, the bold clickable name carrying the joined label path of the folder being browsed, quick-link chips — sits over the contents of one folder, and going up re-roots the tree instead of unfolding: the levels above the current folder are not hidden, they are never rendered. topId is the ceiling of that browsing: ↑ is disabled there, a currentId above it is reported but clamped down, and a quick link outside its subtree renders disabled rather than broken. Clicking the bold name opens an address bar: Enter visits when the typed path resolves to a browsable node at or below the ceiling, Escape or blur reverts, and a bad path keeps the field open with a red ring. showSearch puts a Search button at the end of that strip: it opens a field on a row of its own below the header — not inside the toolbar's role=&quot;toolbar&quot; element, because a text field wants its own tab stop rather than a toolbar's roving one — and the term is Enter-committed straight into Tree's filter, so a match inside a closed subfolder surfaces itself with its ancestors, while clearing the box releases the whole folder in one step. The field is a SearchBar and the page dresses it through searchProps, onSearch excepted: that wire is how the term reaches the tree, and a page holding it would fork who owns it. The rows are Tree's, unchanged — single click selects and opens a folder, double-click or Enter activates — except that activating a folder enters it when the page supplies no onActivate, and reports to the page when it does. A file's icon is decided by one hand: the page's fileIcons map first, then the icon the data carries, then the kit's starter map of extensions to glyphs, then fileIcon. The whole component is a fill-height frame — the header is a fixed bar and the folder is the scrollable viewport beneath it. The kit speaks three words by default, a name for the toolbar, one for the up button and one for the path field, and two more once the search is switched on: the trigger's name, which also names the field, and the line a folder says when the term matches nothing; everything else the browser says belongs to the page."
       />
 
       <FileTreePlayground />
@@ -100,6 +102,15 @@ export default function FileTreePage() {
         <BelowTags />
       </ExampleCard>
 
+      <ExampleCard
+        title="Finding a file"
+        description="showSearch is a Search button at the end of the header and a field on a row of its own below it. Typing is not a search: Enter commits the term, and the tree&rsquo;s own filter does the rest — recursive, ancestors kept, the branch holding a match forced open, so mascot.svg surfaces from an assets folder nobody unfolded. Clearing the field releases the whole folder at once, which is why the clear button and Escape belong to FileTree&rsquo;s wiring rather than the page&rsquo;s: with autoSearch off, they are the only other wire the term travels on. The trigger wears the committed term, never a draft. searchProps hands the field&rsquo;s own properties to the page — this one wears variant &quot;flat&quot; — and searchEmptyMessage tells a folder the term none of apart from a folder with no children at all."
+        code={findInFolderCode}
+        filename="FindInFolder.tsx"
+      >
+        <FindInFolder />
+      </ExampleCard>
+
       <A11ySection>
         <A11yTopic title="Screen reader">
           <p>
@@ -120,6 +131,19 @@ export default function FileTreePage() {
             resolve marks it <C>aria-invalid</C> with a red ring and keeps it open
             for the fix, and typing clears both — the error speaks about the current
             text, not the last attempt.
+          </p>
+          <p>
+            The search trigger, once <C>showSearch</C> is on, is a real button
+            carrying <C>aria-expanded</C> and an <C>aria-controls</C> that names a
+            field row which is <C>hidden</C> and <C>inert</C> while closed — mounted,
+            so the reference always resolves and a typed draft outlives the field
+            being hidden. The field itself is never inside the toolbar: an{" "}
+            <C>input</C> wants its own tab stop, and a toolbar owns a roving keyboard
+            contract the two would break. It is named by <C>searchLabel</C> through a
+            visually hidden <C>label</C> rather than by its placeholder alone, so it
+            keeps being named after the hint disappears under the reader&rsquo;s
+            keystrokes; the ✕ inside it is <C>SearchBar</C>&rsquo;s own button, named
+            through the kit catalogue.
           </p>
           <p>
             Re-rooting announces itself when the rows hold the focus: FileTree
@@ -153,7 +177,10 @@ export default function FileTreePage() {
                     buttons, so they sit in the tab order ahead of the rows, and
                     disabled ones are skipped entirely. The rows keep Tree&rsquo;s
                     roving tabindex — exactly one row is a tab stop, and the arrow
-                    keys do the walking.
+                    keys do the walking. The search field, while open, is a tab stop
+                    of its own outside the toolbar — closing the row with its trigger
+                    hides it <C>inert</C>, so it leaves the tab order with it and the
+                    committed term keeps filtering behind.
                   </>
                 ),
               },
@@ -174,12 +201,12 @@ export default function FileTreePage() {
               {
                 keys: ["Enter"],
                 action:
-                  "Activates the focused row — the keyboard twin of double-click: with no onActivate a folder re-roots the browser and a file reports nothing; with one, both report to the page. It selects first, in whatever mode the rows are in. Inside the path field — opened by clicking or entering the bold header name — it is instead the commit: a path that resolves navigates, one that does not shows its error and stays open.",
+                  "Activates the focused row — the keyboard twin of double-click: with no onActivate a folder re-roots the browser and a file reports nothing; with one, both report to the page. It selects first, in whatever mode the rows are in. Inside the path field — opened by clicking or entering the bold header name — it is instead the commit: a path that resolves navigates, one that does not shows its error and stays open. Inside the search field it is the other commit, and the only one: typing alone changes nothing on screen, so the trigger stays plain through a draft and fills only while a term is committed.",
               },
               {
                 keys: ["Escape"],
                 action:
-                  "Inside the path field only: closes it and reverts the draft, nothing navigated. Clicking away reverts the same way — navigation only ever happens on a good Enter.",
+                  "Inside the path field: closes it and reverts the draft, nothing navigated. Clicking away reverts the same way — navigation only ever happens on a good Enter. Inside the search field it empties it, which releases the whole folder at once and leaves the caret in the box: a field the reader has cleared must not still be filtering.",
               },
               {
                 keys: ["Space"],
@@ -197,20 +224,30 @@ export default function FileTreePage() {
 
         <A11yTopic title="Internationalization">
           <p>
-            The kit contributes exactly three strings, and they are defaults rather
+            The kit contributes five strings, and they are defaults rather
             than constants: <C>headerAriaLabel</C> opens as{" "}
             <C>&quot;File navigation&quot;</C>, <C>upLabel</C> as{" "}
             <C>&quot;Go up one level&quot;</C>, and <C>pathLabel</C> — the name of
             the input the header name opens into — as <C>&quot;Folder path&quot;</C>.
+            The search adds two more, reachable only once <C>showSearch</C> is on:{" "}
+            <C>searchLabel</C> <C>&quot;Search this folder&quot;</C>, which names the
+            trigger and the field alike, and <C>searchEmptyMessage</C>{" "}
+            <C>&quot;No matches in this folder&quot;</C>.
             Everything else the browser speaks belongs to the page —{" "}
             <C>rootLabel</C> has no default at all (clear it
             and the header has no bold name at the top), quick-link chips say the
             labels the page wrote, and <C>emptyMessage</C> must be supplied to say
             anything when a folder has nothing. The component consults no kit
             dictionary — nothing in FileTree.tsx looks a string up — so translated
-            copy arrives only through props. The path field adds no vocabulary to
+            copy arrives only through props. The embedded <C>SearchBar</C> is a kit
+            component with its own vocabulary, though: its ✕ is named through the
+            catalogue, so that one word arrives translated while the field&rsquo;s
+            own words stay the page&rsquo;s. The path field adds no vocabulary to
             translate either: it parses label chains, case-insensitively, so its
-            grammar is whatever the data is named in.
+            grammar is whatever the data is named in. The search filter matches on
+            the same terms the tree already speaks: a case-insensitive substring of
+            each label, so a translated folder needs no translated search — the
+            reader types what the data is named in.
           </p>
           <p>
             Nothing mirrors for RTL. The header is a plain flex row — up button,
@@ -236,10 +273,16 @@ export default function FileTreePage() {
             The chrome is neutral at every tone: the focus ring is a hard-coded
             neutral and the hover fill a translucent neutral, and the tone reaches
             only the inner Tree&rsquo;s selection tint — a violet browser still
-            shows a grey focus ring on its chips. The one colour the bar brings by
-            itself is the rejected-path state: a red border and ring around the path
-            input, dark-mode variants included — the only non-neutral header state,
-            and it pairs colour with <C>aria-invalid</C> so it is not colour alone.
+            shows a grey focus ring on its chips, and the search trigger is the up
+            button&rsquo;s twin in that respect: neutral at rest, and a neutral fill
+            while a term is committed, so &quot;a filter is live&quot; never depends
+            on a hue the page chose. The two colours the bar brings by itself are the
+            rejected-path state — a red border and ring around the path input,
+            dark-mode variants included, pairing colour with <C>aria-invalid</C> so
+            it is not colour alone — and the search <C>field</C>, which is a{" "}
+            <C>SearchBar</C> and so takes its focus accent, leading-icon highlight
+            and clear-button hover from the tone unless <C>searchProps.color</C>{" "}
+            disagrees.
             A disabled chip or a disabled ↑ is
             set apart by <C>opacity-50</C> and <C>cursor-not-allowed</C> and nothing
             else, so the one cue that a chip cannot be clicked is its dimming; at sm
