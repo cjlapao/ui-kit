@@ -16,6 +16,7 @@ import { ArrowChevronRight } from "./components/ArrowChevronRight";
 import { ArrowDown } from "./components/ArrowDown";
 import { ArrowLeft } from "./components/ArrowLeft";
 import { ArrowRight } from "./components/ArrowRight";
+import { ArrowTwoWays } from "./components/ArrowTwoWays";
 import { ArrowUp } from "./components/ArrowUp";
 import { Artifactory } from "./components/Artifactory";
 import { Attached } from "./components/Attached";
@@ -32,6 +33,7 @@ import { Blueprint } from "./components/Blueprint";
 import { Book } from "./components/Book";
 import { BookBookmark } from "./components/BookBookmark";
 import { Box } from "./components/Box";
+import { BoxAlt } from "./components/BoxAlt";
 import { Brain } from "./components/Brain";
 import { Bug } from "./components/Bug";
 import { BuildingBlocks } from "./components/BuildingBlocks";
@@ -76,6 +78,8 @@ import { Container } from "./components/Container";
 import { Copy } from "./components/Copy";
 import { CopyClipboard } from "./components/CopyClipboard";
 import { Dashboard } from "./components/Dashboard";
+import { Data } from "./components/Data";
+import { DataAlt } from "./components/DataAlt";
 import { Database } from "./components/Database";
 import { Debian } from "./components/Debian";
 import { Delete } from "./components/Delete";
@@ -127,7 +131,9 @@ import { Key } from "./components/Key";
 import { KeyManagement } from "./components/KeyManagement";
 import { LXC } from "./components/LXC";
 import { LXCOld } from "./components/LXCOld";
+import { Lamp } from "./components/Lamp";
 import { Launch } from "./components/Launch";
+import { Layer } from "./components/Layer";
 import { Library } from "./components/Library";
 import { Link } from "./components/Link";
 import { LinkAlt } from "./components/LinkAlt";
@@ -145,6 +151,7 @@ import { Module } from "./components/Module";
 import { Money } from "./components/Money";
 import { Moon } from "./components/Moon";
 import { NetworkNodes } from "./components/NetworkNodes";
+import { Next } from "./components/Next";
 import { Notification } from "./components/Notification";
 import { Official } from "./components/Official";
 import { Offline } from "./components/Offline";
@@ -275,6 +282,7 @@ export type IconName =
   | "ArrowDown"
   | "ArrowLeft"
   | "ArrowRight"
+  | "ArrowTwoWays"
   | "ArrowUp"
   | "Artifactory"
   | "Attached"
@@ -291,6 +299,7 @@ export type IconName =
   | "Book"
   | "BookBookmark"
   | "Box"
+  | "BoxAlt"
   | "Brain"
   | "Bug"
   | "BuildingBlocks"
@@ -335,6 +344,8 @@ export type IconName =
   | "Copy"
   | "CopyClipboard"
   | "Dashboard"
+  | "Data"
+  | "DataAlt"
   | "Database"
   | "Debian"
   | "Delete"
@@ -386,7 +397,9 @@ export type IconName =
   | "KeyManagement"
   | "LXC"
   | "LXCOld"
+  | "Lamp"
   | "Launch"
+  | "Layer"
   | "Library"
   | "Link"
   | "LinkAlt"
@@ -404,6 +417,7 @@ export type IconName =
   | "Money"
   | "Moon"
   | "NetworkNodes"
+  | "Next"
   | "Notification"
   | "Official"
   | "Offline"
@@ -535,6 +549,7 @@ export const iconRegistry: Record<
   ArrowDown: ArrowDown,
   ArrowLeft: ArrowLeft,
   ArrowRight: ArrowRight,
+  ArrowTwoWays: ArrowTwoWays,
   ArrowUp: ArrowUp,
   Artifactory: Artifactory,
   Attached: Attached,
@@ -551,6 +566,7 @@ export const iconRegistry: Record<
   Book: Book,
   BookBookmark: BookBookmark,
   Box: Box,
+  BoxAlt: BoxAlt,
   Brain: Brain,
   Bug: Bug,
   BuildingBlocks: BuildingBlocks,
@@ -595,6 +611,8 @@ export const iconRegistry: Record<
   Copy: Copy,
   CopyClipboard: CopyClipboard,
   Dashboard: Dashboard,
+  Data: Data,
+  DataAlt: DataAlt,
   Database: Database,
   Debian: Debian,
   Delete: Delete,
@@ -646,7 +664,9 @@ export const iconRegistry: Record<
   KeyManagement: KeyManagement,
   LXC: LXC,
   LXCOld: LXCOld,
+  Lamp: Lamp,
   Launch: Launch,
+  Layer: Layer,
   Library: Library,
   Link: Link,
   LinkAlt: LinkAlt,
@@ -664,6 +684,7 @@ export const iconRegistry: Record<
   Money: Money,
   Moon: Moon,
   NetworkNodes: NetworkNodes,
+  Next: Next,
   Notification: Notification,
   Official: Official,
   Offline: Offline,
