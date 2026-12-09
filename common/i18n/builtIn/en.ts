@@ -612,6 +612,9 @@ export const EN_KIT_CATALOG: MessageCatalog = {
       selectedCount: "{count} selected",
       clear: "Clear",
       options: "Options",
+      create: "Add",
+      createAria: "Add “{label}” as a new value",
+      newBadge: "new",
     },
     tagpicker: {
       placeholder: "Select…",

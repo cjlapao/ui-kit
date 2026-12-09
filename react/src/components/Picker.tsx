@@ -61,6 +61,9 @@ const toneTokens: Record<
     /** Open state for the `underline` variant: the tint without the box. */
     triggerOpenBorder: string;
     filterActive: string;
+    /** The ＋ of the `allowCreate` row, and the value it offers. */
+    createRowIcon: string;
+    createRowLabel: string;
   }
 > = Object.fromEntries(
   TRUE_COLORS.map((c) => [
@@ -73,6 +76,10 @@ const toneTokens: Record<
       triggerOpen: `border-${c}-400 ring-2 ring-inset ring-${c}-400/60 dark:border-${c}-400`,
       triggerOpenBorder: `border-${c}-400 dark:border-${c}-400`,
       filterActive: `bg-${c}-100 text-${c}-600 dark:bg-${c}-900/40 dark:text-${c}-400`,
+      // The two shapes TagPicker's create row wears: the ＋ in the tone's
+      // -500, the offered value in its -700, both lifted a step in dark mode.
+      createRowIcon: `text-${c}-500 dark:text-${c}-400`,
+      createRowLabel: `text-${c}-700 dark:text-${c}-300`,
     },
   ]),
 ) as Record<
@@ -81,6 +88,8 @@ const toneTokens: Record<
     triggerOpen: string;
     triggerOpenBorder: string;
     filterActive: string;
+    createRowIcon: string;
+    createRowLabel: string;
   }
 >;
 
@@ -94,6 +103,20 @@ const toneTokens: Record<
 // instead of below it.
 
 const PORTAL_ROOT = typeof document !== "undefined" ? document.body : null;
+
+/**
+ * The emerald a value wears once the user typed it rather than picked it —
+ * the same rung `TagPicker`'s new rows use, so an ad-hoc value looks the same
+ * whichever control produced it. Literal classes, so Tailwind scans them
+ * without a safelist entry, unlike the tone map above.
+ */
+const NEW_ROW_FILL = "bg-emerald-50 dark:bg-emerald-900/20";
+const NEW_ROW_INK = "text-emerald-500 dark:text-emerald-400";
+const NEW_ROW_TEXT = "text-emerald-700 dark:text-emerald-300";
+const NEW_PILL =
+  "bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400";
+const NEW_BADGE =
+  "shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400";
 
 // ── Public types ──────────────────────────────────────────────────────────────
 
@@ -153,6 +176,42 @@ export interface PickerProps {
   searchPlaceholder?: string;
   emptyMessage?: string;
   loadingMessage?: string;
+  // ── Create ────────────────────────────────────────────────────────────
+  /**
+   * Let the user confirm a value that is not in `items`. A `＋ Add “query”` row
+   * joins the listbox while the trimmed query has no exact match, and it is a
+   * real option in the arrow ring — with nothing else matching, the cursor
+   * parks on it, so typing and pressing Enter commits the value.
+   *
+   * The picker commits it itself: `onSelect` / `onMultiChange` receive a
+   * synthesized `{ id, title }` item. It is then remembered for this session,
+   * so the value keeps rendering as a row — untickable, and wearing the `new`
+   * cue — even after the user ticks it off. Append it to `items` (see
+   * `onCreateItem`) and the caller's entry takes the row over.
+   * @default false
+   */
+  allowCreate?: boolean;
+  /**
+   * Called after the user confirms a new value, with the item the picker
+   * committed. Notification only — the selection has already gone through
+   * `onSelect` / `onMultiChange` — so it is the place to append the value to
+   * the catalogue. Unlike `TagPicker`, where this hook takes over persistence,
+   * omitting it changes nothing the user sees.
+   */
+  onCreateItem?: (item: PickerItem) => void;
+  /**
+   * Transform the typed label before it becomes the created item's `id`, and
+   * before the exact-match test that hides the Add row. Trimming is already
+   * implied; this is for case folding and the like. Applied to `id` only —
+   * `title` keeps what the user typed.
+   */
+  normalizeValue?: (label: string) => string;
+  /**
+   * The Add row's verb. `TagPicker` says "Create" because its hook persists a
+   * tag; a picker merely adopts a value, so the kit's word here is "Add".
+   * @default t("kit.picker.create")
+   */
+  createLabel?: string;
   /**
    * When provided, a filter toggle is shown that restricts the list to items
    * matching the predicate. The user can toggle it off to see all items.
@@ -289,6 +348,10 @@ const Picker: React.FC<PickerProps> = ({
   searchPlaceholder,
   emptyMessage,
   loadingMessage,
+  allowCreate = false,
+  onCreateItem,
+  normalizeValue,
+  createLabel,
   defaultFilter,
   className,
   tone,
@@ -335,6 +398,11 @@ const Picker: React.FC<PickerProps> = ({
   // particular kept showing a grey "selected" band. The wash is the
   // keyboard's focus-visible marker, nothing else.
   const [cursorByKeyboard, setCursorByKeyboard] = useState(false);
+  // Values the user confirmed through `allowCreate` during this mount. They join
+  // `items` for the list, the arrow ring and the trigger labels, so a value the
+  // caller's catalogue never took back stays visible, untickable and readable.
+  // `items` always win an id collision — see `catalog`.
+  const [created, setCreated] = useState<PickerItem[]>([]);
 
   const t = useKitT();
   const optionId = (index: number) => `${listboxId}-option-${index}`;
@@ -394,17 +462,47 @@ const Picker: React.FC<PickerProps> = ({
     [multi, selectedIdsProp, selectedId],
   );
 
-  const selectedItem = useMemo(
-    () => items.find((o) => o.id === selectedId),
-    [items, selectedId],
+  const knownIds = useMemo(() => new Set(items.map((i) => i.id)), [items]);
+  const createdIds = useMemo(
+    () => new Set(created.map((c) => c.id)),
+    [created],
+  );
+  /** True for a value the user typed that has no twin in the caller's catalogue. */
+  const isCreatedRow = (id: string) => createdIds.has(id) && !knownIds.has(id);
+
+  const createdExtras = useMemo(() => {
+    if (!allowCreate || created.length === 0) return [] as PickerItem[];
+    return created.filter((c) => !knownIds.has(c.id));
+  }, [allowCreate, created, knownIds]);
+
+  /**
+   * What the field knows about: the caller's `items`, plus this session's
+   * creations that `items` does not already claim. Every label lookup and every
+   * "does this text already exist" test reads this, never `items`, so the
+   * caller's entry always wins the id and the `new` cue drops the moment it
+   * arrives.
+   */
+  const catalog = useMemo<PickerItem[]>(
+    () => (createdExtras.length === 0 ? items : [...items, ...createdExtras]),
+    [items, createdExtras],
   );
 
-  const baseItems = useMemo(
-    () =>
+  const baseItems = useMemo(() => {
+    const known =
       filterActive && defaultFilter
         ? items.filter(defaultFilter.predicate)
-        : items,
-    [items, filterActive, defaultFilter],
+        : items;
+    // Created rows bypass the predicate on purpose: a filter like
+    // `i => i.status === "stopped"` cannot match a row that has no `status`,
+    // and a value the user just typed being invisible would be a dead end. They
+    // carry no `group`, so the grouping pass below leaves them after the last
+    // group and `groupSelectable` never sweeps them up.
+    return createdExtras.length === 0 ? known : [...known, ...createdExtras];
+  }, [items, filterActive, defaultFilter, createdExtras]);
+
+  const selectedItem = useMemo(
+    () => catalog.find((o) => o.id === selectedId),
+    [catalog, selectedId],
   );
 
   const filtered = useMemo(() => {
@@ -431,6 +529,65 @@ const Picker: React.FC<PickerProps> = ({
     }
     return order.flatMap((key) => buckets.get(key)!);
   }, [baseItems, query]);
+
+  // ── Create ────────────────────────────────────────────────────────────────
+
+  const trimmedQuery = query.trim();
+
+  /**
+   * Whether the `＋ Add “query”` row belongs in the list. Anything already
+   * present is enough to hide it: the same text under any row of the catalogue
+   * (the searchable field is the one `filtered` above searches), the same
+   * `id`, or the value already being selected — in which case its own row is
+   * right there, checked, and a second affordance is noise. `loading` hides it
+   * too: that popup is already saying "not ready", not "nothing found", and an
+   * offer to invent a value while the real ones are in flight invites a
+   * duplicate of whatever is about to arrive.
+   */
+  const showCreate = useMemo(() => {
+    if (!allowCreate || loading || !trimmedQuery) return false;
+    const id = normalizeValue ? normalizeValue(trimmedQuery) : trimmedQuery;
+    if (!id.trim()) return false;
+    const needle = trimmedQuery.toLowerCase();
+    const idNeedle = id.toLowerCase();
+    if (
+      catalog.some(
+        (item) =>
+          (item.textValue ?? item.title ?? item.id).toLowerCase() === needle ||
+          item.id.toLowerCase() === idNeedle,
+      )
+    ) {
+      return false;
+    }
+    return !effectiveSelectedIds.some(
+      (selected) => selected.toLowerCase() === idNeedle,
+    );
+  }, [
+    allowCreate,
+    loading,
+    trimmedQuery,
+    normalizeValue,
+    catalog,
+    effectiveSelectedIds,
+  ]);
+
+  // The keyboard ring: the filtered rows, plus the create row as one more index.
+  // `activeIndex` already means "index into this", so the row needs no separate
+  // cursor state, no extra Home/End math and no key handling of its own.
+  const createIndex = filtered.length;
+  const rowCount = filtered.length + (showCreate ? 1 : 0);
+  const lastIndex = rowCount - 1;
+  const createOptionId = `${listboxId}-option-create`;
+  // It does, however, need translating on the way out: `optionId` indexes the
+  // rows, so at the ring's last stop the announcement would otherwise name a row
+  // that is not in the DOM. (A test caught exactly that — the caret was reported
+  // on `-option-0` while it sat on the create row.)
+  const activeOptionId =
+    activeIndex < 0
+      ? undefined
+      : showCreate && activeIndex === createIndex
+        ? createOptionId
+        : optionId(activeIndex);
 
   // ── Portal positioning ────────────────────────────────────────────────────
 
@@ -515,6 +672,58 @@ const Picker: React.FC<PickerProps> = ({
       ?.scrollIntoView?.({ block: "nearest" });
   }, [activeIndex]);
 
+  // The cursor indexes the ring, so it has to follow the list's length. Typing
+  // away every match used to leave `activeIndex` pointing at a row no longer in
+  // the DOM — a dangling `aria-activedescendant`, and an Enter that read
+  // `filtered[activeIndex]` as undefined. Clamping fixes that; parking the
+  // cursor on the create row when nothing else is left is what makes
+  // type-then-Enter a commit. Multi mode's deliberate "nothing lit" (-1)
+  // survives while real rows are available — a lone highlighted checkbox still
+  // reads as "already picked". ([filtered, showCreate] track `query`; the
+  // [open] dependency is what re-clamps after a selection collapses the list.)
+  useEffect(() => {
+    if (!open) return;
+    setActiveIndex((prev) => {
+      if (showCreate && filtered.length === 0) return filtered.length;
+      if (rowCount === 0) return -1;
+      if (prev < 0) return prev;
+      return Math.min(prev, lastIndex);
+    });
+  }, [open, query]);
+
+  /**
+   * Confirm a typed value. The picker commits it — `onSelect` / `onMultiChange`
+   * see a synthesized item, exactly as if a row had been clicked — and only then
+   * reports it through `onCreateItem`, so the caller's hook is a notification
+   * rather than a gate: nothing it throws can cost the user what they typed.
+   */
+  const handleCreate = () => {
+    const label = trimmedQuery;
+    if (!label) return;
+    const id = normalizeValue ? normalizeValue(label) : label;
+    if (!id.trim()) return;
+    const item: PickerItem = { id, title: label };
+    // Remembered before the commit: a created value with no row is a value the
+    // user cannot tick off later, and single mode has no clear action to fall
+    // back on. A value the user abandons stays listed as an ordinary row — cheap
+    // session recents, and unselected rows carry no cue in either mode.
+    setCreated((prev) =>
+      prev.some((c) => c.id === id) ? prev : [...prev, item],
+    );
+    if (multi) {
+      if (!effectiveSelectedIds.includes(id)) {
+        onMultiChange?.([...effectiveSelectedIds, id]);
+      }
+      // The query stays, so the list collapses to the row just created: proof
+      // the value now exists. Keeping the popup open is multi's contract.
+    } else {
+      onSelect?.(item);
+      setOpen(false);
+      setQuery("");
+    }
+    onCreateItem?.(item);
+  };
+
   const handleSelect = (item: PickerItem, fromKeyboard = false) => {
     // Selection moves the cursor with it; the WASH follows the input
     // device - a mouse click must not park a highlight on the row it just
@@ -563,6 +772,14 @@ const Picker: React.FC<PickerProps> = ({
   const resolvedPlaceholder = placeholder ?? t("kit.picker.placeholder");
   const resolvedEmptyMessage = emptyMessage ?? t("kit.picker.empty");
   const resolvedLoadingMessage = loadingMessage ?? t("kit.picker.loading");
+  const resolvedCreateLabel = createLabel ?? t("kit.picker.create");
+
+  // A selected id that neither the catalogue nor this session's creations know
+  // — loaded from storage, or deleted upstream between loads — still reads as
+  // its own label. It used to fall through to the placeholder, which told the
+  // user their saved value had vanished.
+  const triggerItem: PickerItem | null =
+    selectedItem ?? (selectedId ? { id: selectedId, title: selectedId } : null);
 
   // ── Dropdown portal ───────────────────────────────────────────────────────
 
@@ -612,9 +829,7 @@ const Picker: React.FC<PickerProps> = ({
                   aria-label={t("kit.picker.searchOptions")}
                   aria-expanded
                   aria-controls={listboxId}
-                  aria-activedescendant={
-                    activeIndex >= 0 ? optionId(activeIndex) : undefined
-                  }
+                  aria-activedescendant={activeOptionId}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
@@ -623,7 +838,7 @@ const Picker: React.FC<PickerProps> = ({
                       setQuery("");
                       return;
                     }
-                    if (filtered.length === 0) return;
+                    if (rowCount === 0) return;
                     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                       e.preventDefault();
                       setCursorByKeyboard(true);
@@ -632,25 +847,30 @@ const Picker: React.FC<PickerProps> = ({
                         i < 0
                           ? delta > 0
                             ? 0
-                            : filtered.length - 1
+                            : lastIndex
                           : Math.min(
                               Math.max(i + delta, 0),
-                              filtered.length - 1,
+                              lastIndex,
                             ),
                       );
                     } else if (e.key === "Home" || e.key === "End") {
                       e.preventDefault();
                       setCursorByKeyboard(true);
-                      setActiveIndex(
-                        e.key === "Home" ? 0 : filtered.length - 1,
-                      );
+                      setActiveIndex(e.key === "Home" ? 0 : lastIndex);
                     } else if (
                       e.key === "Enter" &&
                       activeIndex >= 0 &&
-                      filtered[activeIndex]
+                      activeIndex <= lastIndex
                     ) {
                       e.preventDefault();
-                      handleSelect(filtered[activeIndex], true);
+                      // The cursor indexes the ring, and the ring's last stop is
+                      // the create row: below it Enter picks a row exactly as it
+                      // always did, on it Enter adopts the typed value.
+                      if (activeIndex < filtered.length) {
+                        handleSelect(filtered[activeIndex], true);
+                      } else {
+                        handleCreate();
+                      }
                     }
                   }}
                   placeholder={resolvedSearchPlaceholder}
@@ -726,7 +946,10 @@ const Picker: React.FC<PickerProps> = ({
                 </button>
               )}
 
-              {filtered.length === 0 ? (
+              {/* With the create row available it IS the list — a message about
+                  finding nothing, next to the one thing the user can do about
+                  it, is the dead end this whole feature exists to close. */}
+              {filtered.length === 0 && !showCreate ? (
                 <div
                   className={classNames(
                     "px-4 py-5 text-center text-sm",
@@ -762,6 +985,16 @@ const Picker: React.FC<PickerProps> = ({
                   >
                     {filtered.map((item, index) => {
                       const isSelected = effectiveSelectedIds.includes(item.id);
+                      const isNew = isCreatedRow(item.id);
+                      // A value the user typed rather than picked answers in
+                      // emerald instead of the tone — the cue TagPicker gives a
+                      // new tag — so an ad-hoc value is recognisable before
+                      // anything is submitted. Only a CHOSEN one wears it: an
+                      // unchecked created row (single mode's session recents)
+                      // stays an ordinary row.
+                      const selectedFill = isNew ? NEW_ROW_FILL : rowWash.selected.bg;
+                      const selectedInk = isNew ? NEW_ROW_INK : rowWash.selected.icon;
+                      const selectedText = isNew ? NEW_ROW_TEXT : rowWash.selected.text;
                       const showHeader =
                         !!item.group &&
                         item.group !== filtered[index - 1]?.group;
@@ -859,7 +1092,7 @@ const Picker: React.FC<PickerProps> = ({
                           className={classNames(
                             "m-0 flex w-full cursor-pointer select-none items-center gap-3 border-0 px-4 py-2.5 outline-none transition-colors",
                             isSelected
-                              ? rowWash.selected.bg
+                              ? selectedFill
                               : rowWash.hover,
                             // The highlight is where the KEYBOARD is, never
                             // a claim of selection - in multi mode an
@@ -884,9 +1117,9 @@ const Picker: React.FC<PickerProps> = ({
                                 "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
                                 isSelected
                                   ? classNames(
-                                      rowWash.selected.bg,
+                                      selectedFill,
                                       "border-current",
-                                      rowWash.selected.icon,
+                                      selectedInk,
                                     )
                                   : "border-neutral-300 dark:border-neutral-600",
                               )}
@@ -895,7 +1128,7 @@ const Picker: React.FC<PickerProps> = ({
                                 <svg
                                   className={classNames(
                                     "h-3.5 w-3.5",
-                                    rowWash.selected.icon,
+                                    selectedInk,
                                   )}
                                   viewBox="0 0 24 24"
                                   fill="none"
@@ -915,7 +1148,7 @@ const Picker: React.FC<PickerProps> = ({
                               <svg
                                 className={classNames(
                                   "h-3.5 w-3.5",
-                                  rowWash.selected.icon,
+                                  selectedInk,
                                 )}
                                 viewBox="0 0 24 24"
                                 fill="none"
@@ -952,7 +1185,7 @@ const Picker: React.FC<PickerProps> = ({
                               className={classNames(
                                 "truncate text-sm font-medium",
                                 isSelected
-                                  ? rowWash.selected.text
+                                  ? selectedText
                                   : popupText.heading,
                               )}
                             >
@@ -981,6 +1214,14 @@ const Picker: React.FC<PickerProps> = ({
                             </>}
                           </div>
 
+                          {/* The session cue, not the tone: this row is the
+                            user's, not the catalogue's. */}
+                          {isSelected && isNew && (
+                            <span className={NEW_BADGE}>
+                              {t("kit.picker.newBadge")}
+                            </span>
+                          )}
+
                           {/* Tags */}
                           {item.tags && item.tags.length > 0 && (
                             <div className="flex shrink-0 flex-wrap gap-1">
@@ -1000,6 +1241,69 @@ const Picker: React.FC<PickerProps> = ({
                         </React.Fragment>
                       );
                     })}
+
+                    {/* The create row. A real option inside the listbox rather
+                      than a footer below it: that is what puts it in the
+                      arrow ring, what makes aria-activedescendant announce it,
+                      and what keeps it scrolling with the list it belongs to.
+                      Markup and washes are TagPicker's create row, so the two
+                      controls read as one family. */}
+                    {showCreate && (
+                      // Keyboard lives on the combobox input (arrows + Enter),
+                      // so the row needs no listener of its own.
+                      // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- APG combobox-with-list
+                      <li
+                        id={createOptionId}
+                        role="option"
+                        // No `aria-selected`, not even a `false`: the rows state it
+                        // the same way (`isSelected || undefined`), and an offer that
+                        // claims `false` has a reader hear a verdict about a value no
+                        // one has picked. `undefined` is what drops the attribute.
+                        aria-selected={undefined}
+                        aria-label={t("kit.picker.createAria", {
+                          label: trimmedQuery,
+                        })}
+                        data-active={activeIndex === createIndex || undefined}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={handleCreate}
+                        className={classNames(
+                          "m-0 flex w-full cursor-pointer select-none items-center gap-3 border-t border-black/5 px-4 py-2.5 text-sm outline-none transition-colors dark:border-white/10",
+                          rowWash.hover,
+                          activeIndex === createIndex &&
+                            cursorByKeyboard &&
+                            rowWash.cursor,
+                        )}
+                      >
+                        <svg
+                          className={classNames(
+                            "h-3.5 w-3.5 shrink-0",
+                            colorTokens.createRowIcon,
+                          )}
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M12 5v14M5 12h14"
+                          />
+                        </svg>
+                        <span className={classNames("min-w-0 truncate", popupText.muted)}>
+                          {resolvedCreateLabel}{" "}
+                          <span
+                            className={classNames(
+                              "font-medium",
+                              colorTokens.createRowLabel,
+                            )}
+                            title={trimmedQuery}
+                          >
+                            &ldquo;{trimmedQuery}&rdquo;
+                          </span>
+                        </span>
+                      </li>
+                    )}
                   </ul>
                 </ScrollArea>
               )}
@@ -1039,18 +1343,23 @@ const Picker: React.FC<PickerProps> = ({
         return (
           <div className="flex flex-1 min-w-0 flex-wrap gap-1">
             {visibleIds.map((id) => {
-              const it = items.find((o) => o.id === id);
-              if (!it) return null;
+              const it = catalog.find((o) => o.id === id);
+              const isNew = isCreatedRow(id);
+              // An id the caller holds that neither the catalogue nor this
+              // session knows still shows its own text. Dropping the pill used
+              // to lose the value from the field without a trace.
               return (
                 <span
                   key={id}
                   className={classNames(
                     "inline-flex items-center rounded px-1.5 py-0.5 font-medium leading-none",
                     pillText,
-                    colorTokens.filterActive,
+                    // Emerald for what the user typed, the tone for what the
+                    // list supplied — what the row wears open, in the field.
+                    isNew ? NEW_PILL : colorTokens.filterActive,
                   )}
                 >
-                  {it.textValue ?? it.title ?? it.id}
+                  {it?.textValue ?? it?.title ?? id}
                 </span>
               );
             })}
@@ -1129,13 +1438,14 @@ const Picker: React.FC<PickerProps> = ({
         className,
       )}
     >
-      {!loading && (leadingIcon ?? (!multi ? selectedItem?.icon : undefined)) && (
+      {!loading &&
+        (leadingIcon ?? (!multi ? triggerItem?.icon : undefined)) && (
         <span aria-hidden="true" className={classNames("shrink-0 transition-colors", variantTokens.icon, fieldTokens.icon)}>
           {leadingIcon != null
             ? typeof leadingIcon === "string"
               ? <CustomIcon icon={leadingIcon} size={sizeToken.icon} />
               : leadingIcon
-            : selectedItem?.icon}
+            : triggerItem?.icon}
         </span>
       )}
       {loading ? (
@@ -1162,10 +1472,10 @@ const Picker: React.FC<PickerProps> = ({
         </span>
       ) : multi ? (
         multiTriggerContent
-      ) : selectedItem ? (
+      ) : triggerItem ? (
         <>
           <div className="min-w-0 flex-1">
-            {selectedItem.body != null ? selectedItem.body : <>
+            {triggerItem.body != null ? triggerItem.body : <>
             <span
               className={classNames(
                 "block truncate font-medium",
@@ -1173,23 +1483,23 @@ const Picker: React.FC<PickerProps> = ({
                 triggerText,
               )}
             >
-              {selectedItem.title ?? selectedItem.id}
+              {triggerItem.title ?? triggerItem.id}
             </span>
-            {selectedItem.subtitle && (
+            {triggerItem.subtitle && (
               <span
                 className={classNames(
                   "block truncate text-xs",
                   variantTokens.icon,
                 )}
               >
-                {selectedItem.subtitle}
+                {triggerItem.subtitle}
               </span>
             )}
             </>}
           </div>
-          {selectedItem.tags && selectedItem.tags.length > 0 && (
+          {triggerItem.tags && triggerItem.tags.length > 0 && (
             <div className="flex shrink-0 flex-wrap gap-1">
-              {selectedItem.tags.map((tag, ti) => (
+              {triggerItem.tags.map((tag, ti) => (
                 <Pill
                   key={ti}
                   size="sm"

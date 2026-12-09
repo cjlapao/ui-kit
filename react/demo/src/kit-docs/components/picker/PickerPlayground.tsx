@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Picker } from "@cjlapao/ui-kit";
-import type { PickerProps } from "@cjlapao/ui-kit";
+import type { PickerItem, PickerProps } from "@cjlapao/ui-kit";
 import { Playground } from "../../shared/playground/Playground";
 import { usePlayground } from "../../shared/playground/state";
 import type { PlaygroundPreviewProps } from "../../shared/playground/schema";
@@ -13,6 +13,7 @@ import {
   STAGE_CLASS,
   TRIGGER_REPORT,
   WORDS_REPORT,
+  allowCreateOf,
   classOf,
   cornerOf,
   disabledOf,
@@ -116,6 +117,18 @@ const Stage = ({ state, set }: PlaygroundPreviewProps) => {
   const [, bump] = useState(0);
   const remeasure = () => bump((count) => count + 1);
   const [pickedIds, setPickedIds] = useState<string[] | null>(null);
+
+  // The reader's own additions. `onCreateItem` is a notification, so the stage plays
+  // the caller it is standing in for and appends the value to its catalogue — which
+  // is precisely what turns the offer row's emerald into the field's tone: the row
+  // stops being an invention the moment the list owns it.
+  const [created, setCreated] = useState<PickerItem[]>([]);
+  const shape = shapeOf(state);
+  useEffect(() => {
+    // A different list of rows is a different demonstration; an addition made to the
+    // old one has no business still being on the page.
+    setCreated([]);
+  }, [shape]);
 
   // Which keystroke the popup last answered, and what it answered with, so the report
   // can say what happened rather than what the keyboard table promises in general.
@@ -259,6 +272,16 @@ const Stage = ({ state, set }: PlaygroundPreviewProps) => {
           } ${states}, and they are not options`,
         );
       }
+      const offer = options.find((option) =>
+        (option.id ?? "").endsWith("-option-create"),
+      );
+      if (offer) {
+        listParts.push(
+          `; the last option is no row the caller handed over — it is the kit’s own offer, ${quote(
+            offer.getAttribute("aria-label") ?? textOf(offer),
+          )}, which is the typed query wearing a plus sign, and the ring’s last stop`,
+        );
+      }
       notes.list = listParts.join(", ");
     }
 
@@ -383,7 +406,7 @@ const Stage = ({ state, set }: PlaygroundPreviewProps) => {
     writeReport(wordsRef, notes.words);
   });
 
-  const items = itemsOf(state);
+  const items = created.length > 0 ? [...itemsOf(state), ...created] : itemsOf(state);
   const props: PickerProps = { items };
 
   const multi = multiOf(state);
@@ -412,6 +435,13 @@ const Stage = ({ state, set }: PlaygroundPreviewProps) => {
   if (maxPillsShown !== undefined) props.maxPillsShown = maxPillsShown;
   const groupSelectable = groupSelectableOf(state);
   if (groupSelectable !== undefined) props.groupSelectable = groupSelectable;
+  if (allowCreateOf(state)) {
+    props.allowCreate = true;
+    props.onCreateItem = (item) =>
+      setCreated((prev) =>
+        prev.some((each) => each.id === item.id) ? prev : [...prev, item],
+      );
+  }
   const filter = filterOf(state);
   if (filter) props.defaultFilter = filter;
 

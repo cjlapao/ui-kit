@@ -131,6 +131,13 @@ export const PickerPage: React.FC = () => (
             "Multi-select mode: `aria-multiselectable` on the listbox, pills on the trigger, and a `3 selected / Clear` summary when they overflow `maxPillsShown`.",
         },
         {
+          name: "allowCreate / onCreateItem / normalizeValue / createLabel",
+          type: "boolean / (item: PickerItem) => void / (label: string) => string / string",
+          default: "false / — / — / `kit.picker.create`",
+          description:
+            "Let the list offer what it was never given. `allowCreate` puts one more option at the end of the listbox for a query that matches no row: the query itself, committed as `{ id, title }` — `id` folded through `normalizeValue` when given, `title` left exactly as typed. It is a row of the list, not a footer below it, so the keyboard ring reaches it, `aria-activedescendant` names it and Enter commits it: there is no second gesture to learn. It shows only while there is something to offer — never for an empty query, never while `loading`, and never for text a row already carries (compared case-insensitively, and after `normalizeValue`, so `ALPHA` and `alpha` are one value). `onCreateItem` is a *notification*, not a gate: `onSelect`/`onMultiChange` have already fired with the synthesized item, the popup and the query stay as they were in multi mode, and the component remembers the value for the session so a ticked-off addition can be ticked back on. The catalogue stays the caller&rsquo;s: append it there and the row&rsquo;s emerald cue and its `new` marker hand over to the normal selected tone; ignore the hook and the label survives only as long as the field does. `createLabel` replaces the kit&rsquo;s verb — the offer says &ldquo;Add&rdquo;, deliberately not TagPicker&rsquo;s &ldquo;Create&rdquo;, because what is being added here is a value, not a record.",
+        },
+        {
           name: "defaultFilter",
           type: "{ label, predicate }",
           description:
@@ -238,6 +245,21 @@ export const PickerPage: React.FC = () => (
           each is a <C>role=&quot;checkbox&quot;</C> whose{" "}
           <C>aria-checked</C> says all, some or none of its members are picked.
         </p>
+        <p>
+          <C>allowCreate</C> keeps its promise to a reader too. The offer is one more{" "}
+          <C>role=&quot;option&quot;</C> <em>inside</em> the listbox — never a footer{" "}
+          <C>div</C> below it, which is where such affordances usually go and why they
+          are usually unreachable — named by an <C>aria-label</C> from the catalogue ({" "}
+          <C>kit.picker.createAria</C>, &ldquo;Add &lsquo;Gamma&rsquo; as a new
+          value&rdquo;) rather than by the words printed in it, because the visible row
+          reads &ldquo;Add&rdquo; plus a quoted query plus a badge and that is not a
+          sentence a screen reader should have to assemble. It carries no{" "}
+          <C>aria-selected</C>: it is not a value anyone has picked yet. A value created
+          this session that <em>is</em> picked is an ordinary option saying{" "}
+          <C>aria-selected=&quot;true&quot;</C>, with the localized{" "}
+          <C>kit.picker.newBadge</C> beside it — so eye and ear both learn the list does
+          not really have it.
+        </p>
       </A11yTopic>
       <A11yTopic title="Keyboard support">
         <p>
@@ -282,7 +304,13 @@ export const PickerPage: React.FC = () => (
             },
             {
               keys: ["End"],
-              action: <>Jump to the last row the query has left.</>,
+              action: (
+                <>
+                  Jump to the last row the query has left — under{" "}
+                  <C>allowCreate</C>, that is the offer row when one is showing: the
+                  ring ends there, and <C>ArrowDown</C> cannot walk off the end of it.
+                </>
+              ),
             },
             {
               keys: ["Enter"],
@@ -291,6 +319,8 @@ export const PickerPage: React.FC = () => (
                   Choose the row under the cursor — single-select closes the
                   popup, multi-select stays open so a second row can be added.
                   With nothing under the cursor, the key does nothing at all.
+                  With the offer under it, it commits the typed value by the very
+                  same key: no modifier, no separate gesture to remember.
                 </>
               ),
             },
@@ -358,6 +388,18 @@ export const PickerPage: React.FC = () => (
           sees until they are wrong in front of a user. The kit&rsquo;s own test
           suite asserts the German loading row, which is only worth asserting
           because it once was not localised at all.
+        </p>
+        <p>
+          <C>allowCreate</C> brings three more of them: <C>kit.picker.create</C> is the
+          verb on the offer row (&ldquo;Add&rdquo;, chosen over &ldquo;Create&rdquo;
+          because the field adds a <em>value</em> where TagPicker creates a{" "}
+          <em>record</em>), <C>kit.picker.createAria</C> is the row&rsquo;s entire
+          accessible name with the typed value interpolated — each locale keeps its own
+          quoting, &ldquo;…&rdquo; in English and Spanish, «…» in French, „…&ldquo; in
+          German — and <C>kit.picker.newBadge</C> is the marker on a value the list has
+          only this session. Nothing there is a literal in the component, so an untouched{" "}
+          <C>&lt;Picker allowCreate /&gt;</C> offers a new value in the user&rsquo;s
+          language.
         </p>
         <p>
           One visible word is the exception, and it matters to anyone auditing a

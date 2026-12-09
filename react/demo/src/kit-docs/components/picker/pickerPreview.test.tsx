@@ -512,6 +512,110 @@ describe("what multi changes", () => {
 
 // ── Group headers ────────────────────────────────────────────────────────────
 
+describe("the value the list may be told to offer", () => {
+  /** The offer row, if the popup is holding one. */
+  const offer = (): HTMLElement | null =>
+    options().find((each) => (each.id ?? "").endsWith("-option-create")) ?? null;
+
+  it("is not in the list until the caller allows it", () => {
+    const view = open();
+    clickField(view);
+    type("a workspace nobody named");
+    expect(options().length).toBe(0);
+    expect(offer()).toBe(null);
+    expect(report(view, LIST_REPORT)).toContain("everything was filtered out");
+  });
+
+  it("is one more option in the same listbox, not a card below it", () => {
+    const view = open();
+    flip(view, "allowCreate");
+    clickField(view);
+    type("a workspace nobody named");
+    // The dead end is gone: the offer is the list.
+    expect(options().length).toBe(1);
+    const row = offer() as HTMLElement;
+    expect(row).toBeTruthy();
+    // Inside the listbox, which is what makes it reachable: a footer below the
+    // list is a thing readers click and keyboard users never find.
+    expect(list().contains(row)).toBe(true);
+    expect(row.getAttribute("role")).toBe("option");
+    expect(row.getAttribute("aria-selected")).toBe(null);
+    expect(row.getAttribute("aria-label")).toBe(
+      "Add “a workspace nobody named” as a new value",
+    );
+    expect(row.textContent).toContain("Add");
+    expect(row.textContent).toContain("a workspace nobody named");
+    expect(report(view, LIST_REPORT)).toContain("the kit’s own offer");
+  });
+
+  it("is the ring’s last stop, and Enter commits it like any other row", () => {
+    const view = open();
+    flip(view, "allowCreate");
+    clickField(view);
+    type("auth"); // one row matches, so the offer is the second stop
+    expect(options().length).toBe(2);
+    expect(titleUnderCursor()).toContain(ROWS[1].title);
+    expect(press("ArrowDown")).toBe(false);
+    expect(cursorId()).toBe((offer() as HTMLElement).id);
+    expect(hasToken(offer() as HTMLElement, "bg-neutral-900/5")).toBe(true);
+    // Clamped, not wrapped: the ring stops at the offer.
+    press("ArrowDown");
+    expect(cursorId()).toBe((offer() as HTMLElement).id);
+    expect(press("End")).toBe(false);
+    expect(cursorId()).toBe((offer() as HTMLElement).id);
+    expect(press("Home")).toBe(false);
+    expect(titleUnderCursor()).toContain(ROWS[1].title);
+    // Enter on the offer is Enter on a row: the same key, the same result. Single
+    // select closes on it, and the field wears a value the caller never supplied —
+    // the trigger names it from the id because no row carries it.
+    press("End");
+    expect(press("Enter")).toBe(false);
+    expect(popup()).toBe(null);
+    expect(trigger(view).textContent).toContain("auth");
+  });
+
+  it("becomes an ordinary row once the caller takes it into the catalogue", () => {
+    const view = open();
+    flip(view, "multi");
+    write(view, "pickedCount", "0");
+    flip(view, "allowCreate");
+    clickField(view);
+    type("a workspace nobody named");
+    expect(press("Enter")).toBe(false);
+    // The stage is the caller here, and it appended: the row is now one of the
+    // items, so it wears the picked-row hue and nothing marks it as invented.
+    expect(options().length).toBe(1);
+    const row = options()[0];
+    expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(hasToken(row, "bg-blue-50")).toBe(true);
+    expect(hasToken(row, "bg-emerald-50")).toBe(false);
+    expect(row.textContent).not.toContain("new");
+    expect(trigger(view).textContent).toContain("a workspace nobody named");
+    // And a value ticked off keeps its row, so it can be ticked back on rather
+    // than being typed a second time.
+    fireEvent.click(row);
+    expect(options().length).toBe(1);
+    expect(options()[0].getAttribute("aria-selected")).toBe(null);
+    expect(offer()).toBe(null);
+    fireEvent.click(options()[0]);
+    expect(options()[0].getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("withdraws for a value the list already has, whatever the case", () => {
+    const view = open();
+    flip(view, "allowCreate");
+    clickField(view);
+    type(ROWS[1].title);
+    expect(offer()).toBe(null);
+    type(ROWS[1].title.toUpperCase());
+    expect(offer()).toBe(null);
+    expect(options().length).toBe(1);
+    // Nothing typed, nothing to offer.
+    type("");
+    expect(offer()).toBe(null);
+  });
+});
+
 describe("the group headers", () => {
   it("stay plain rows until groupSelectable is asked for", () => {
     const view = open();
