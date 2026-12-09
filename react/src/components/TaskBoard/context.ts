@@ -108,6 +108,15 @@ export interface TaskBoardContextValue {
   cardActions?: (card: TaskBoardCard) => TaskBoardCardAction[] | undefined;
   /** Which reading edge the actions row hugs; "end" adds `justify-end`. */
   cardActionsAlign?: "start" | "end";
+  /**
+   * The board-owned write behind the priority picker: clone the card with
+   * the new priority and push it through `onCardsChange`. A no-op on a
+   * read-only board — the picker still opens, nothing can change.
+   */
+  setCardPriority: (card: TaskBoardCard, priorityId: string) => void;
+  /** The app's body for the card's links popover; `undefined` for a card
+   * means the trigger itself is absent. */
+  renderCardLinks?: (card: TaskBoardCard) => ReactNode;
   /** The one tabbable card id — the actions row gates its buttons on it. */
   tabStop?: string | null;
   onCardContextMenu?: (payload: TaskBoardContextMenuPayload) => void;

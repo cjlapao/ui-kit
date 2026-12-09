@@ -810,6 +810,30 @@ describe("the board tone the cards inherit", () => {
   });
 });
 
+describe("the meta row's two controls", () => {
+  const shellOf = (view: ReturnType<typeof render>, id: string): HTMLElement =>
+    view.container.querySelector(`[data-card-id="${id}"]`)!.closest("[data-card-shell]") as HTMLElement;
+
+  it("the priority chip is a picker of the vocabulary, in array order", async () => {
+    const view = open();
+    await settle();
+    const chip = shellOf(view, "r5").querySelector(SELECTORS.cardPriority) as HTMLElement;
+    expect(chip.tagName).toBe("BUTTON");
+    fireEvent.click(chip);
+    const rows = Array.from(document.querySelectorAll('[role="menu"] [data-menu-action]'));
+    expect(rows.map((r) => r.textContent)).toEqual(["P1", "P2", "P3", "P4"]);
+    expect(rows[1].getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("the links trigger rides its knob — on by default, gone when flipped", async () => {
+    const view = open();
+    await settle();
+    expect(shellOf(view, "r1").querySelector('[aria-label="Links"]')).toBeTruthy();
+    await flipTo(view, "cardLinks");
+    expect(view.container.querySelector('[aria-label="Links"]')).toBeNull();
+  });
+});
+
 describe("while the board is still arriving", () => {
   it("draws a skeleton shaped like the board and marks it busy", async () => {
     const view = open();

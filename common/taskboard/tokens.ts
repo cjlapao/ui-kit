@@ -7,6 +7,7 @@
  */
 
 import { TRUE_COLORS, type TrueColor } from "../theme/Theme";
+import type { TaskBoardPriority } from "./types";
 
 export interface TaskBoardColumnTokens {
   /** Coloured top edge of a column well. */
@@ -30,6 +31,20 @@ export interface TaskBoardChipTokens {
 export function getTaskBoardChipTokens(c: TrueColor): TaskBoardChipTokens {
   return { chip: `bg-${c}-100 text-${c}-700 dark:bg-${c}-500/20 dark:text-${c}-300` };
 }
+
+/**
+ * The vocabulary a board uses when the app says nothing: P0 down to P5,
+ * index 0 the highest. A custom `priorities` array replaces this wholesale —
+ * same rule, your order is the rank.
+ */
+export const DEFAULT_TASKBOARD_PRIORITIES: TaskBoardPriority[] = [
+  { id: "p0", label: "P0", color: "rose" },
+  { id: "p1", label: "P1", color: "red" },
+  { id: "p2", label: "P2", color: "orange" },
+  { id: "p3", label: "P3", color: "amber" },
+  { id: "p4", label: "P4", color: "blue" },
+  { id: "p5", label: "P5", color: "neutral" },
+];
 
 export interface TaskBoardCardToneTokens {
   /** Tinted card on a solid board — opaque in both schemes, so the drag

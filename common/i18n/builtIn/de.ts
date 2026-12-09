@@ -307,6 +307,7 @@ export const DE_KIT_CATALOG: MessageCatalog = {
       checklist: "{done} von {total} erledigt",
       subtasks: "{done} von {total} Unteraufgaben",
       due: "F\u00e4llig {date}",
+      links: "Links",
       addColumn: "Spalte hinzuf\u00fcgen",
       columnName: "Spaltenname",
       moveColumn: "{name} verschieben",

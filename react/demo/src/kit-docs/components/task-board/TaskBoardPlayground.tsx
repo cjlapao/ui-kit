@@ -329,6 +329,32 @@ function Stage({ state }: PlaygroundPreviewProps) {
       isOn(state, "cardActions") && text(state, "actionsAlign", "start") === "end"
         ? "end"
         : undefined,
+    renderCardLinks: isOn(state, "cardLinks")
+      ? (card: TaskBoardCard) => (
+          <div className="flex w-56 flex-col gap-1 p-1">
+            <a
+              href="#spec"
+              className="text-blue-600 underline"
+              onClick={(e) => {
+                e.preventDefault();
+                write.current(`cardLink → ${card.id} / spec`);
+              }}
+            >
+              Spec — {card.title}
+            </a>
+            <a
+              href="#design"
+              className="text-blue-600 underline"
+              onClick={(e) => {
+                e.preventDefault();
+                write.current(`cardLink → ${card.id} / design`);
+              }}
+            >
+              Design file
+            </a>
+          </div>
+        )
+      : undefined,
     onAddCard: isOn(state, "addCard")
       ? ({ column, lane }: { column: string; lane: string | null }) =>
           write.current(`onAddCard → ${column}${lane ? ` / ${lane}` : ""}`)

@@ -442,6 +442,11 @@ describe("the attributes the tag carries", () => {
     expect(snippet({ cardTone: "emerald" })).toContain('cardTone="emerald"');
     expect(snippet({ cardTone: "none" })).toContain('cardTone="none"');
     expect(snippet()).not.toContain("cardTone");
+    // The links popover is on by default: the knob's job is to take it away.
+    expect(attributesOf()).toContain("renderCardLinks");
+    expect(attributesOf({ cardLinks: false })).not.toContain("renderCardLinks");
+    expect(snippet()).toContain("const linksFor = (card: TaskBoardCard)");
+    expect(snippet({ cardLinks: false })).not.toContain("linksFor");
     expect(attributesOf({ beforeMove: true })).toContain("onBeforeMove");
     expect(attributesOf({ noAdd: true })).toContain("canAddCard");
     expect(attributesOf()).not.toContain("canAddCard");

@@ -244,6 +244,7 @@ export function printedAttributes(): string[] {
     "canAddCard",
     "cardActions",
     "cardActionsAlign",
+    "renderCardLinks",
     "loading",
     "loaderType",
     "error",
@@ -336,6 +337,7 @@ export function taskBoardAttributes(state: PlaygroundState): string[] {
   if (isOn(state, "cardActions") && text(state, "actionsAlign", "start") !== "start") {
     attributes.push(`cardActionsAlign=${lit(text(state, "actionsAlign", "start"))}`);
   }
+  if (isOn(state, "cardLinks")) handlers.push("renderCardLinks={linksFor}");
   if (isOn(state, "beforeMove")) handlers.push("onBeforeMove={guard}");
   if (isOn(state, "collapsible")) handlers.push("onColumnsChange={setColumns}");
   if (laneView && isOn(state, "collapsible")) handlers.push("onLanesChange={setLanes}");
@@ -374,6 +376,20 @@ function handlerDecls(state: PlaygroundState): string[] {
       '    { id: "duplicate", label: "Duplicate", icon: "Clone", onSelect: () => log(`cardAction → ${card.id} / duplicate`) },',
       '    { id: "archive", label: "Archive", icon: "Archive", danger: true, onSelect: () => log(`cardAction → ${card.id} / archive`) },',
       "  ];",
+    );
+  }
+  if (isOn(state, "cardLinks")) {
+    decls.push(
+      "  const linksFor = (card: TaskBoardCard) => (",
+      '    <div className="flex w-56 flex-col gap-1 p-1">',
+      '      <a href="#spec" className="text-blue-600 underline" onClick={(e) => e.preventDefault()}>',
+      "        Spec — {card.title}",
+      "      </a>",
+      '      <a href="#design" className="text-blue-600 underline" onClick={(e) => e.preventDefault()}>',
+      "        Design file",
+      "      </a>",
+      "    </div>",
+      "  );",
     );
   }
   if (isOn(state, "beforeMove")) {
@@ -424,7 +440,8 @@ export function taskBoardCode(context: PlaygroundCodeContext): string {
     wantsHooks ||
     isOn(state, "openable") ||
     isOn(state, "emptyBoard") ||
-    isOn(state, "cardActions")
+    isOn(state, "cardActions") ||
+    isOn(state, "cardLinks")
   ) {
     types.push("TaskBoardCard");
   }
@@ -817,6 +834,15 @@ export const TASKBOARD_FIELDS: PlaygroundField[] = [
     options: [option("start"), option("end")],
     control: "select",
     when: (state) => isOn(state, "cardActions"),
+  },
+  {
+    id: "cardLinks",
+    label: "Links popover on the cards",
+    group: "behaviour",
+    kind: "toggle",
+    default: true,
+    docDefault: true,
+    prop: null,
   },
   {
     id: "beforeMove",

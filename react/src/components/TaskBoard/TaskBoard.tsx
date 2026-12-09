@@ -29,6 +29,7 @@ import {
   bucketCards,
   bucketKey,
   columnCount,
+  DEFAULT_TASKBOARD_PRIORITIES,
   getTaskBoardBoardToneTokens,
   type TaskBoardCard,
   type TaskBoardCardLayout,
@@ -38,6 +39,7 @@ import {
   type TaskBoardLayout,
   type TaskBoardMove,
   type TaskBoardPriority,
+  type TaskBoardSlot,
   type TaskBoardTransport,
   type TaskBoardUser,
   type TrueColor,
@@ -91,6 +93,11 @@ export interface TaskBoardProps {
   columns: TaskBoardColumn[];
   /** Swimlanes — used by `layout="lanes"`. */
   lanes?: TaskBoardLane[];
+  /**
+   * The priority vocabulary. Array order is the rank — index 0 the highest —
+   * and the card's picker lists in that order. Omit it and the board uses
+   * the built-in six: P0 through P5, index 0 the highest.
+   */
   priorities?: TaskBoardPriority[];
   /** @default "columns" */
   layout?: TaskBoardLayout;
@@ -160,6 +167,13 @@ export interface TaskBoardProps {
    * — it is the reading end, not the physical right. @default "start"
    */
   cardActionsAlign?: "start" | "end";
+  /**
+   * The body of a card's links popover. A card that gets content back grows
+   * an icon button (a link glyph) on its meta row opening the body in a
+   * Popover; `undefined` means no trigger at all. Called during render —
+   * keep it cheap and side-effect free, like `cardActions`.
+   */
+  renderCardLinks?: (card: TaskBoardCard) => ReactNode | undefined;
   /** Right-click or the Menu key — render your menu at x / y. */
   onCardContextMenu?: (payload: TaskBoardContextMenuPayload) => void;
   /** Shows a column's "+ Add card" button when set. */
@@ -267,6 +281,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
     onCardOpen,
     cardActions,
     cardActionsAlign = "start",
+    renderCardLinks,
     onCardContextMenu,
     onAddCard,
     canAddCard,
@@ -315,6 +330,27 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
   // One commit path for pointer and keyboard moves: applied to the latest
   // cards, so a remote commit that landed mid-drag is never overwritten.
   const commitMove = (move: TaskBoardMove) => onCardsChange?.(applyMove(cards, move, columns, viewLanes), move);
+  // The priority picker's board-owned write: the card is cloned with its new
+  // priority and pushed through the same `onCardsChange` channel a move uses.
+  // The move payload is a zero-distance one — the card does not change slot —
+  // because a commit without one has no shape here. Read-only boards no-op.
+  const setCardPriority = useCallback(
+    (card: TaskBoardCard, priorityId: string) => {
+      if (!onCardsChange) return;
+      const lane = card.lane ?? null;
+      const bucket = cards.filter((c) => c.column === card.column && (c.lane ?? null) === lane);
+      const slot: TaskBoardSlot = {
+        column: card.column,
+        lane,
+        index: Math.max(0, bucket.findIndex((c) => c.id === card.id)),
+      };
+      onCardsChange(
+        cards.map((c) => (c.id === card.id ? { ...c, priority: priorityId } : c)),
+        { cardId: card.id, from: slot, to: slot },
+      );
+    },
+    [cards, onCardsChange],
+  );
   const collab = useTaskBoardCollab(transport, currentUser);
   const selfId = currentUser?.id;
   const { drag, pending, previewCards, cardHandlers, cancel, finish, keyboardGrab, keyboardMove } = useTaskBoardDrag({
@@ -403,13 +439,15 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
       columnWidth: resolvedColumnWidth,
       controlSize: size,
       cardLayout,
-      priorities: new Map((priorities ?? []).map((p) => [p.id, p])),
+      priorities: new Map((priorities ?? DEFAULT_TASKBOARD_PRIORITIES).map((p) => [p.id, p])),
       locale,
       editable: isEditable,
       renderCard,
       onCardOpen,
       cardActions,
       cardActionsAlign,
+      setCardPriority,
+      renderCardLinks,
       onCardContextMenu,
       onAddCard,
       canAddCard,
@@ -444,7 +482,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
           ? { bucket: bucketKey(drag.to.column, drag.to.lane), index: drag.to.index, valid: false }
           : null,
     }),
-    [text, surface, tone, cardTone, color, sizeTokens, resolvedColumnWidth, size, cardLayout, subtaskMaxVisible, priorities, locale, isEditable, renderCard, onCardOpen, cardActions, cardActionsAlign, onCardContextMenu, onAddCard, wellSurface, columnCornerClass, columnEditing, columnDrag.gripProps, columnDrag.drag, editColumn, columns, maxItems, selected, drag, pending, cardHandlers, keyboardProps, keyboard.tabStop, heldPeer, notice],
+    [text, surface, tone, cardTone, color, sizeTokens, resolvedColumnWidth, size, cardLayout, subtaskMaxVisible, priorities, locale, isEditable, renderCard, onCardOpen, cardActions, cardActionsAlign, setCardPriority, renderCardLinks, onCardContextMenu, onAddCard, wellSurface, columnCornerClass, columnEditing, columnDrag.gripProps, columnDrag.drag, editColumn, columns, maxItems, selected, drag, pending, cardHandlers, keyboardProps, keyboard.tabStop, heldPeer, notice],
   );
 
   // Buckets and counts follow the live preview, so WIP readouts move with the card.
