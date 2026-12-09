@@ -833,7 +833,19 @@ describe("the meta row's two controls", () => {
     expect(view.container.querySelector('[aria-label="Links"]')).toBeNull();
   });
 
-  it("the popups wear the board by default — and the chrome knob overrules", async () => {
+  it("the links popover wears the corner its knob set, not its own", async () => {
+    const view = open();
+    await settle();
+    fireEvent.click(shellOf(view, "r1").querySelector('[aria-label="Links"]') as HTMLElement);
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    // The corner knob ships set to medium — the token `rounded-sm` paints
+    // `rounded-lg`, while the popover's own default (Large, `rounded-md` →
+    // `rounded-2xl`) is gone.
+    expect(dialog.className).toContain("rounded-lg");
+    expect(dialog.className).not.toContain("rounded-2xl");
+  });
+
+  it("the popup knobs dress their popup — amber by request, the other popup untouched", async () => {
     const view = open();
     await settle();
     const chip = () => shellOf(view, "r5").querySelector(SELECTORS.cardPriority) as HTMLElement;
@@ -841,15 +853,16 @@ describe("the meta row's two controls", () => {
       const menu = document.querySelector('[role="menu"]');
       return menu ? (menu.closest("[data-tone]") ?? menu).getAttribute("data-tone") : null;
     };
-    // Default: the popups keep the kit's own look — the board lends nothing.
+    // Default: every chrome knob is on `follow` and a default board lends nothing.
     fireEvent.click(chip());
     expect(menuTone()).toBe("none");
     fireEvent.click(chip()); // toggle it shut again
-    // The knob dresses both popups in the override's amber.
-    await flipTo(view, "popupChrome");
+    // One knob, one popup: the menu turns amber while the popover stays put.
+    await chooseTo(view, "menuTone", "amber");
     fireEvent.click(chip());
     expect(menuTone()).toBe("amber");
     fireEvent.click(chip());
+    await chooseTo(view, "popoverTone", "amber");
     fireEvent.click(shellOf(view, "r1").querySelector('[aria-label="Links"]') as HTMLElement);
     expect(document.querySelector('[role="dialog"]')?.getAttribute("data-tone")).toBe("amber");
   });

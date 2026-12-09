@@ -66,10 +66,20 @@ const HEADER_ICON = <ViewGrid className={ICON_CLASS} />;
 
 const NO_ADD = new Set<string>(NO_ADD_COLUMNS);
 
-// The popups follow the board by default; this knob dresses them
-// differently from the board to prove the overrides are heard.
-const PRIORITY_MENU_CHROME = { tone: "amber", corner: "rounded-lg", washSelected: true };
-const LINKS_POPOVER_CHROME = { tone: "amber", arrow: false, maxWidth: 260 };
+// One popup's chrome, as the knobs set it: `follow` knobs contribute nothing
+// — the board dresses that knob. Nothing set at all means no override prop,
+// which is the board's own follow-the-board default at work.
+const chromeOf = (
+  state: PlaygroundState,
+  knobs: Array<[id: string, key: "variant" | "tone" | "corner"]>,
+): Record<string, string> | undefined => {
+  const out: Record<string, string> = {};
+  for (const [id, key] of knobs) {
+    const value = text(state, id, "follow");
+    if (value !== "follow") out[key] = value;
+  }
+  return Object.keys(out).length ? out : undefined;
+};
 
 const isOn = (state: PlaygroundState, id: string): boolean => state[id] === true;
 
@@ -360,8 +370,16 @@ function Stage({ state }: PlaygroundPreviewProps) {
           </div>
         )
       : undefined,
-    priorityMenuProps: isOn(state, "popupChrome") ? PRIORITY_MENU_CHROME : undefined,
-    linksPopoverProps: isOn(state, "popupChrome") ? LINKS_POPOVER_CHROME : undefined,
+    priorityMenuProps: chromeOf(state, [
+      ["menuVariant", "variant"],
+      ["menuTone", "tone"],
+      ["menuCorner", "corner"],
+    ]),
+    linksPopoverProps: chromeOf(state, [
+      ["popoverVariant", "variant"],
+      ["popoverTone", "tone"],
+      ["popoverCorner", "corner"],
+    ]),
     onAddCard: isOn(state, "addCard")
       ? ({ column, lane }: { column: string; lane: string | null }) =>
           write.current(`onAddCard → ${column}${lane ? ` / ${lane}` : ""}`)

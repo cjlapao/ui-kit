@@ -447,14 +447,15 @@ describe("the attributes the tag carries", () => {
     expect(attributesOf({ cardLinks: false })).not.toContain("renderCardLinks");
     expect(snippet()).toContain("const linksFor = (card: TaskBoardCard)");
     expect(snippet({ cardLinks: false })).not.toContain("linksFor");
-    // The popups follow the board unless the chrome knob says otherwise.
-    expect(attributesOf()).not.toContain("priorityMenuProps");
-    expect(attributesOf()).not.toContain("linksPopoverProps");
-    expect(attributesOf({ popupChrome: true })).toContain("priorityMenuProps");
-    expect(attributesOf({ popupChrome: true })).toContain("linksPopoverProps");
-    expect(snippet()).not.toContain("PRIORITY_MENU_CHROME");
-    expect(snippet({ popupChrome: true })).toContain("const PRIORITY_MENU_CHROME: TaskBoardPriorityMenuProps");
-    expect(snippet({ popupChrome: true })).toContain("const LINKS_POPOVER_CHROME: TaskBoardLinksPopoverProps");
+    // The popups follow the board knob by knob — a `follow` knob prints nothing.
+    // The corner knobs ship set, so both popups arrive with medium corners.
+    expect(attributesOf()).toContain("priorityMenuProps");
+    expect(attributesOf()).toContain("linksPopoverProps");
+    expect(snippet()).toContain('const PRIORITY_MENU_CHROME: TaskBoardPriorityMenuProps = { corner: "rounded-sm" }');
+    expect(snippet()).toContain('const LINKS_POPOVER_CHROME: TaskBoardLinksPopoverProps = { corner: "rounded-sm" }');
+    expect(snippet({ menuTone: "amber" })).toContain('{ tone: "amber", corner: "rounded-sm" }');
+    expect(snippet({ menuVariant: "subtle", menuCorner: "follow" })).toContain('{ variant: "subtle" }');
+    expect(snippet({ menuCorner: "follow", popoverCorner: "follow" })).not.toContain("_CHROME");
     expect(attributesOf({ beforeMove: true })).toContain("onBeforeMove");
     expect(attributesOf({ noAdd: true })).toContain("canAddCard");
     expect(attributesOf()).not.toContain("canAddCard");
