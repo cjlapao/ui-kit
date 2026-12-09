@@ -78,10 +78,17 @@ const MAX_ASSIGNEES = 3;
  * stance the sub task dots take, so no `+N` tab stop lands inside a
  * `role="button"` card.
  *
- * `pullToBaseline` lifts the strip by the group's own viewport pad (24px
- * chips sit in a 36px row, `PAD_RATIO` of the sm preset) so the circles'
- * bottom edge — not the padded box — lands on the meta row's baseline,
- * which is what the bottom-aligned left-hand labels end on.
+ * `flush` is what makes the strip belong to the row rather than sit in it:
+ * the group's standing room — a quarter-chip of air the hover halo and the
+ * unfold's clip draw on — is not something a card's three chips need, and
+ * while they carried it the 24px circles arrived in a 42px box, shoving the
+ * meta row that height and floating the avatars off the labels beside them.
+ *
+ * What is left under a flush chip is the line gap it keeps for a wrap that
+ * never comes here: `GAP_PX` of the sm preset, 6px. `pullToBaseline` pays
+ * exactly that back, so the circles' bottom edge — not the row's box — lands
+ * on the meta row's baseline, which is what the bottom-aligned left-hand
+ * labels end on.
  */
 const Avatars: React.FC<{ users?: TaskBoardUser[]; pullToBaseline?: boolean }> = ({
   users,
@@ -92,6 +99,7 @@ const Avatars: React.FC<{ users?: TaskBoardUser[]; pullToBaseline?: boolean }> =
     <AvatarGroup
       data-card-avatars
       size="sm"
+      flush
       className={classNames("shrink-0", pullToBaseline && "-mb-1.5")}
       items={users.slice(0, MAX_ASSIGNEES).map((u) => ({
         name: u.name,

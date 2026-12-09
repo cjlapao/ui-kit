@@ -22,6 +22,7 @@ const OPENING: PlaygroundState = {
   maxVisible: "5",
   defaultExpanded: false,
   singleRow: false,
+  flush: false,
 };
 
 const snippet = (changes: Partial<PlaygroundState> = {}): string => {
@@ -74,12 +75,15 @@ describe("the element", () => {
     for (const untouched of ["size", "tone", "rounded", "border", "expandOn", "maxVisible", "defaultExpanded", "singleRow", "padding"]) {
       expect(code).not.toContain(`${untouched}=`);
     }
+    // A flag prints as a bare word, so the `=` test above cannot see it.
+    expect(code).not.toMatch(/\sflush\b/);
   });
 
   it("prints what the reader switched on", () => {
-    const code = snippet({ size: "lg", singleRow: true, maxVisible: "3", tone: "rose", padding: "md" });
+    const code = snippet({ size: "lg", singleRow: true, maxVisible: "3", tone: "rose", padding: "md", flush: true });
     expect(code).toContain('size="lg"');
     expect(code).toContain("singleRow");
+    expect(code).toMatch(/\sflush(\s|\/)/);
     expect(code).toContain("maxVisible={3}");
     expect(code).toContain('tone="rose"');
     expect(code).toContain('padding="md"');

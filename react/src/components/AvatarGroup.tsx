@@ -113,6 +113,18 @@ export interface AvatarGroupProps extends Omit<
   singleRow?: boolean;
   /** Inset around the group, on the shared container scale. @default "none" */
   padding?: SurfacePadding;
+  /**
+   * Chips flush with the strip's own box. Off (the default) the strip carries
+   * a quarter-chip of standing room on every side — the air the hover halo
+   * (`scale-[1.45]`) and the unfold's clip draw on, which is why it is there.
+   * On, that air is not reserved and nothing clips the chips: the strip is as
+   * tall as one chip and as wide as the row of them, so it stops pushing the
+   * content beside it around. For a strip that never unfolds — a card's
+   * assignee row, three chips and no `+N` — where the standing room is only a
+   * gap between the circles and the line they are meant to sit on.
+   * @default false
+   */
+  flush?: boolean;
   className?: string;
 }
 
@@ -464,6 +476,7 @@ export const AvatarGroup = ({
   defaultExpanded = false,
   singleRow = false,
   padding = "none",
+  flush = false,
   className = "",
   ...rest
 }: AvatarGroupProps) => {
@@ -510,7 +523,10 @@ export const AvatarGroup = ({
   const gapPx = GAP_PX[size];
   const overlapPx = Math.round(chipPx * OVERLAP_RATIO);
   const stepPx = chipPx - overlapPx;
-  const padPx = Math.round(chipPx * PAD_RATIO);
+  // The standing room, and the reason it exists: the halo around a hovered
+  // chip reaches 1.45 times the chip, and the collapsed strip clips its own
+  // content to animate the unfold. Both need the margin the chips do not use.
+  const padPx = flush ? 0 : Math.round(chipPx * PAD_RATIO);
 
   // Too narrow, too many — the two ways a strip condenses. A width of 0
   // means unmeasured (jsdom), where only the count rule can apply.
@@ -715,6 +731,49 @@ export const AvatarGroup = ({
     );
   }
 
+  // The chips, laid out. The clip below is what hides the lines an unfold
+  // reveals, so a flush strip — one line, nothing to hide — skips the wrapper:
+  // its `overflow: hidden` would only shave the hover halo off the chips where
+  // they touch the strip's edge.
+  const chips = (
+    <div
+      ref={contentRef}
+      id={regionId}
+      role="group"
+      aria-label="Avatars"
+      className="flex flex-wrap items-start"
+      style={{ padding: `${padPx}px` }}
+    >
+      {items.slice(0, visibleCount).map((item, index) => chip(item, index, false))}
+      {condense && (
+        <ToggleChip
+          expanded={expanded}
+          hiddenCount={hiddenCount}
+          onToggle={toggle}
+          regionId={regionId}
+          className="self-start"
+          style={{
+            height: Math.max(chipPx, 18),
+            // A lone `+` wants a circle, not a tall pill; the count
+            // earns the pill back.
+            width: expanded ? `${Math.max(chipPx, 18)}px` : undefined,
+            paddingLeft: expanded ? 0 : undefined,
+            paddingRight: expanded ? 0 : undefined,
+            // The last visible chip rides over by one overlap when
+            // condensed — the +N pays that back.
+            marginLeft:
+              !layoutOpen && condense ? `${overlapPx + gapPx}px` : 0,
+            order: layoutOpen ? 3 : 1,
+            marginBottom: `${gapPx}px`,
+          }}
+        />
+      )}
+      {items
+        .slice(visibleCount)
+        .map((item, offset) => chip(item, visibleCount + offset, !expanded, 2))}
+    </div>
+  );
+
   return (
     <div
       {...rest}
@@ -734,44 +793,7 @@ export const AvatarGroup = ({
         rest.onPointerLeave?.(event);
       }}
     >
-      <div style={clipStyle}>
-        <div
-          ref={contentRef}
-          id={regionId}
-          role="group"
-          aria-label="Avatars"
-          className="flex flex-wrap items-start"
-          style={{ padding: `${padPx}px` }}
-        >
-          {items.slice(0, visibleCount).map((item, index) => chip(item, index, false))}
-          {condense && (
-            <ToggleChip
-              expanded={expanded}
-              hiddenCount={hiddenCount}
-              onToggle={toggle}
-              regionId={regionId}
-              className="self-start"
-              style={{
-                height: Math.max(chipPx, 18),
-                // A lone `+` wants a circle, not a tall pill; the count
-                // earns the pill back.
-                width: expanded ? `${Math.max(chipPx, 18)}px` : undefined,
-                paddingLeft: expanded ? 0 : undefined,
-                paddingRight: expanded ? 0 : undefined,
-                // The last visible chip rides over by one overlap when
-                // condensed — the +N pays that back.
-                marginLeft:
-                  !layoutOpen && condense ? `${overlapPx + gapPx}px` : 0,
-                order: layoutOpen ? 3 : 1,
-                marginBottom: `${gapPx}px`,
-              }}
-            />
-          )}
-          {items
-            .slice(visibleCount)
-            .map((item, offset) => chip(item, visibleCount + offset, !expanded, 2))}
-        </div>
-      </div>
+      {flush ? chips : <div style={clipStyle}>{chips}</div>}
     </div>
   );
 };
