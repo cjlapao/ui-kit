@@ -833,6 +833,19 @@ describe("the meta row's two controls", () => {
     expect(view.container.querySelector('[aria-label="Links"]')).toBeNull();
   });
 
+  it("the menu item tone washes the rows — the surface can stay put", async () => {
+    const view = open();
+    await settle();
+    await chooseTo(view, "menuItemTone", "teal");
+    fireEvent.click(shellOf(view, "r5").querySelector(SELECTORS.cardPriority) as HTMLElement);
+    const rows = Array.from(document.querySelectorAll('[role^="menuitem"]'));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect((row as HTMLElement).className).toContain("teal");
+    // The panel stayed on `follow` — only the rows wear teal.
+    const menu = document.querySelector('[role="menu"]');
+    expect((menu?.closest("[data-tone]") ?? menu)?.getAttribute("data-tone")).toBe("none");
+  });
+
   it("the links popover wears the corner its knob set, not its own", async () => {
     const view = open();
     await settle();

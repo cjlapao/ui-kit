@@ -71,7 +71,7 @@ const NO_ADD = new Set<string>(NO_ADD_COLUMNS);
 // which is the board's own follow-the-board default at work.
 const chromeOf = (
   state: PlaygroundState,
-  knobs: Array<[id: string, key: "variant" | "tone" | "corner"]>,
+  knobs: Array<[id: string, key: "variant" | "tone" | "corner" | "itemTone"]>,
 ): Record<string, string> | undefined => {
   const out: Record<string, string> = {};
   for (const [id, key] of knobs) {
@@ -374,6 +374,7 @@ function Stage({ state }: PlaygroundPreviewProps) {
       ["menuVariant", "variant"],
       ["menuTone", "tone"],
       ["menuCorner", "corner"],
+      ["menuItemTone", "itemTone"],
     ]),
     linksPopoverProps: chromeOf(state, [
       ["popoverVariant", "variant"],

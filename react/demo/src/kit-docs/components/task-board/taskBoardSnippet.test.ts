@@ -455,6 +455,9 @@ describe("the attributes the tag carries", () => {
     expect(snippet()).toContain('const LINKS_POPOVER_CHROME: TaskBoardLinksPopoverProps = { corner: "rounded-sm" }');
     expect(snippet({ menuTone: "amber" })).toContain('{ tone: "amber", corner: "rounded-sm" }');
     expect(snippet({ menuVariant: "subtle", menuCorner: "follow" })).toContain('{ variant: "subtle" }');
+    // The item tone is its own knob — the rows wash without touching the surface.
+    expect(snippet()).not.toContain("itemTone");
+    expect(snippet({ menuItemTone: "teal" })).toContain('{ corner: "rounded-sm", itemTone: "teal" }');
     expect(snippet({ menuCorner: "follow", popoverCorner: "follow" })).not.toContain("_CHROME");
     expect(attributesOf({ beforeMove: true })).toContain("onBeforeMove");
     expect(attributesOf({ noAdd: true })).toContain("canAddCard");

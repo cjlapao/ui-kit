@@ -118,6 +118,7 @@ const MENU_CHROME_KNOBS: Array<[string, string]> = [
   ["menuVariant", "variant"],
   ["menuTone", "tone"],
   ["menuCorner", "corner"],
+  ["menuItemTone", "itemTone"],
 ];
 const POPOVER_CHROME_KNOBS: Array<[string, string]> = [
   ["popoverVariant", "variant"],
@@ -916,6 +917,17 @@ export const TASKBOARD_FIELDS: PlaygroundField[] = [
     docDefault: "rounded-sm",
     prop: null,
     options: POPUP_CORNERS,
+    control: "select",
+  },
+  {
+    id: "menuItemTone",
+    label: "Menu item tone",
+    group: "surface",
+    kind: "choice",
+    default: "follow",
+    docDefault: "follow",
+    prop: null,
+    options: POPUP_TONES,
     control: "select",
   },
   {

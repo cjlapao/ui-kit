@@ -66,7 +66,7 @@ board's value — and each popup can be overridden at the board level
 | `react/src/components/TaskBoard/TaskBoardCard.tsx` | Destructure both; spread onto the chip's `Menu` and the links `Popover`. |
 | `react/src/components/TaskBoard/index.ts` | Export the two types. |
 | `react/src/components/TaskBoard/TaskBoardPopupChrome.test.tsx` | New kit suite (below). |
-| `react/demo/.../taskBoardPlayground.ts` | Six `follow`-sentinel select knobs — `menuVariant`/`menuTone`/`menuCorner` and `popoverVariant`/`popoverTone`/`popoverCorner` (the corner knobs ship on `rounded-sm`, the rest on `follow`; `prop: null`) — allow-list + manual snippet emission of both props; decls `PRIORITY_MENU_CHROME` / `LINKS_POPOVER_CHROME` carry exactly the knobs moved off `follow`. |
+| `react/demo/.../taskBoardPlayground.ts` | Seven `follow`-sentinel select knobs — `menuVariant`/`menuTone`/`menuCorner`/`menuItemTone` and `popoverVariant`/`popoverTone`/`popoverCorner` (the corner knobs ship on `rounded-sm`, the rest on `follow`; `prop: null`) — allow-list + manual snippet emission of both props; decls `PRIORITY_MENU_CHROME` / `LINKS_POPOVER_CHROME` carry exactly the knobs moved off `follow`. |
 | `react/demo/.../TaskBoardPlayground.tsx` | Stage builds each override object from its knobs; every knob on `follow` means no prop at all — the follow-the-board default. |
 | `react/demo/.../taskBoardPreview.test.tsx` | Knob flip: `data-tone` on the opened menu panel and the popover panel. |
 | `react/demo/.../taskBoardSnippet.test.ts` | Emission at knob-on, absent at default. |
