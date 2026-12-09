@@ -832,6 +832,27 @@ describe("the meta row's two controls", () => {
     await flipTo(view, "cardLinks");
     expect(view.container.querySelector('[aria-label="Links"]')).toBeNull();
   });
+
+  it("the popups wear the board by default — and the chrome knob overrules", async () => {
+    const view = open();
+    await settle();
+    const chip = () => shellOf(view, "r5").querySelector(SELECTORS.cardPriority) as HTMLElement;
+    const menuTone = () => {
+      const menu = document.querySelector('[role="menu"]');
+      return menu ? (menu.closest("[data-tone]") ?? menu).getAttribute("data-tone") : null;
+    };
+    // Default: the popups keep the kit's own look — the board lends nothing.
+    fireEvent.click(chip());
+    expect(menuTone()).toBe("none");
+    fireEvent.click(chip()); // toggle it shut again
+    // The knob dresses both popups in the override's amber.
+    await flipTo(view, "popupChrome");
+    fireEvent.click(chip());
+    expect(menuTone()).toBe("amber");
+    fireEvent.click(chip());
+    fireEvent.click(shellOf(view, "r1").querySelector('[aria-label="Links"]') as HTMLElement);
+    expect(document.querySelector('[role="dialog"]')?.getAttribute("data-tone")).toBe("amber");
+  });
 });
 
 describe("while the board is still arriving", () => {

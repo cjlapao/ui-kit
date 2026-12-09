@@ -66,6 +66,11 @@ const HEADER_ICON = <ViewGrid className={ICON_CLASS} />;
 
 const NO_ADD = new Set<string>(NO_ADD_COLUMNS);
 
+// The popups follow the board by default; this knob dresses them
+// differently from the board to prove the overrides are heard.
+const PRIORITY_MENU_CHROME = { tone: "amber", corner: "rounded-lg", washSelected: true };
+const LINKS_POPOVER_CHROME = { tone: "amber", arrow: false, maxWidth: 260 };
+
 const isOn = (state: PlaygroundState, id: string): boolean => state[id] === true;
 
 const text = (state: PlaygroundState, id: string, fallback: string): string => {
@@ -355,6 +360,8 @@ function Stage({ state }: PlaygroundPreviewProps) {
           </div>
         )
       : undefined,
+    priorityMenuProps: isOn(state, "popupChrome") ? PRIORITY_MENU_CHROME : undefined,
+    linksPopoverProps: isOn(state, "popupChrome") ? LINKS_POPOVER_CHROME : undefined,
     onAddCard: isOn(state, "addCard")
       ? ({ column, lane }: { column: string; lane: string | null }) =>
           write.current(`onAddCard → ${column}${lane ? ` / ${lane}` : ""}`)

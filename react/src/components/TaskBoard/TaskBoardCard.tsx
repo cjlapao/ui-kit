@@ -241,6 +241,8 @@ export const TaskBoardCardBody: React.FC<{ card: Card }> = ({ card }) => {
     controlSize,
     setCardPriority,
     renderCardLinks,
+    priorityMenuChrome,
+    linksPopoverChrome,
   } = useTaskBoard();
   const renderIcon = useIconRenderer();
   const priority = card.priority ? priorities.get(card.priority) : undefined;
@@ -275,6 +277,7 @@ export const TaskBoardCardBody: React.FC<{ card: Card }> = ({ card }) => {
   // `onCardsChange`; a read-only board still opens, nothing can change.
   const priorityChip = priority && (
     <Menu
+      {...priorityMenuChrome}
       items={Array.from(priorities.values()).map((p) => ({ id: p.id, label: p.label, icon: p.icon }))}
       selectedKey={card.priority}
       onSelect={(item) => setCardPriority(card, item.id)}
@@ -310,6 +313,7 @@ export const TaskBoardCardBody: React.FC<{ card: Card }> = ({ card }) => {
   const linksTrigger =
     linksBody != null && (
       <Popover
+        {...linksPopoverChrome}
         trigger={
           <IconButton
             icon="Link"

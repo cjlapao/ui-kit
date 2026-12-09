@@ -19,6 +19,7 @@ export type {
   TaskBoardColumnWidth,
 } from "./TaskBoard";
 export type { TaskBoardCardState, TaskBoardCardAction, TaskBoardContextMenuPayload } from "./context";
+export type { TaskBoardPriorityMenuProps, TaskBoardLinksPopoverProps } from "./TaskBoard";
 
 export {
   sampleTaskBoard,

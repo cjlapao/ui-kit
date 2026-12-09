@@ -245,6 +245,8 @@ export function printedAttributes(): string[] {
     "cardActions",
     "cardActionsAlign",
     "renderCardLinks",
+    "priorityMenuProps",
+    "linksPopoverProps",
     "loading",
     "loaderType",
     "error",
@@ -338,6 +340,8 @@ export function taskBoardAttributes(state: PlaygroundState): string[] {
     attributes.push(`cardActionsAlign=${lit(text(state, "actionsAlign", "start"))}`);
   }
   if (isOn(state, "cardLinks")) handlers.push("renderCardLinks={linksFor}");
+  if (isOn(state, "popupChrome")) handlers.push("priorityMenuProps={PRIORITY_MENU_CHROME}");
+  if (isOn(state, "popupChrome")) handlers.push("linksPopoverProps={LINKS_POPOVER_CHROME}");
   if (isOn(state, "beforeMove")) handlers.push("onBeforeMove={guard}");
   if (isOn(state, "collapsible")) handlers.push("onColumnsChange={setColumns}");
   if (laneView && isOn(state, "collapsible")) handlers.push("onLanesChange={setLanes}");
@@ -392,6 +396,20 @@ function handlerDecls(state: PlaygroundState): string[] {
       "  );",
     );
   }
+  if (isOn(state, "popupChrome")) {
+    decls.push(
+      "  const PRIORITY_MENU_CHROME: TaskBoardPriorityMenuProps = {",
+      '    tone: "amber",',
+      '    corner: "rounded-lg",',
+      "    washSelected: true,",
+      "  };",
+      "  const LINKS_POPOVER_CHROME: TaskBoardLinksPopoverProps = {",
+      '    tone: "amber",',
+      "    arrow: false,",
+      "    maxWidth: 260,",
+      "  };",
+    );
+  }
   if (isOn(state, "beforeMove")) {
     decls.push(
       "  const guard = async (move: TaskBoardMove) => {",
@@ -444,6 +462,9 @@ export function taskBoardCode(context: PlaygroundCodeContext): string {
     isOn(state, "cardLinks")
   ) {
     types.push("TaskBoardCard");
+  }
+  if (isOn(state, "popupChrome")) {
+    types.push("TaskBoardPriorityMenuProps", "TaskBoardLinksPopoverProps");
   }
   if (isOn(state, "contextMenu")) types.push("TaskBoardContextMenuPayload");
   if (isOn(state, "cardActions")) types.push("TaskBoardCardAction");
@@ -842,6 +863,15 @@ export const TASKBOARD_FIELDS: PlaygroundField[] = [
     kind: "toggle",
     default: true,
     docDefault: true,
+    prop: null,
+  },
+  {
+    id: "popupChrome",
+    label: "Override the popups' chrome",
+    group: "surface",
+    kind: "toggle",
+    default: false,
+    docDefault: false,
     prop: null,
   },
   {

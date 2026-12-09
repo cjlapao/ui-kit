@@ -384,6 +384,18 @@ export const TASKBOARD_PROPS: PropDoc[] = [
       "The body of the card's links popover: content for a card grows a link icon button on its meta row, opening a Popover that shows exactly what you returned — the kit owns the shell, you own the body. `undefined` for a card renders no trigger at all. Called during render, so keep it cheap and side-effect free, like `cardActions`.",
   },
   {
+    name: "priorityMenuProps",
+    type: "TaskBoardPriorityMenuProps",
+    description:
+      "The priority picker's paint — variant, tone, corner, the glass family, row density and more. Each knob resolves **override → board → kit default**: unset knobs follow the board's own chrome, so a toned or glassy board dresses its popups the way it dresses its cards. Board-level — one wardrobe for every card's picker, never per card. Chrome only: the vocabulary stays `priorities` and the write stays `onCardsChange`.",
+  },
+  {
+    name: "linksPopoverProps",
+    type: "TaskBoardLinksPopoverProps",
+    description:
+      "The cards' links popover paint — the same **override → board → kit default** resolution and the same board-level scope as `priorityMenuProps`. The body stays the app's, via `renderCardLinks`.",
+  },
+  {
     name: "onCardContextMenu",
     type: "(payload: TaskBoardContextMenuPayload) => void",
     description:

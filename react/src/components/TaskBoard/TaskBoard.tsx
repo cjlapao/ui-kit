@@ -56,6 +56,8 @@ import Panel, {
 } from "../Panel";
 import Button from "../Button";
 import { ScrollArea } from "../ScrollArea";
+import type { MenuProps } from "../Menu/types";
+import type { PopoverProps } from "../Popover";
 import { TaskBoardColumn as Column } from "./TaskBoardColumn";
 import { TaskBoardHeader } from "./TaskBoardHeader";
 import { TaskBoardLaneGrid } from "./TaskBoardLaneGrid";
@@ -82,6 +84,25 @@ import {
 export type TaskBoardVariant = PlainSurfaceVariant;
 export type TaskBoardCorner = PanelCorner;
 export type TaskBoardPadding = PanelPadding;
+/**
+ * The priority picker's paint knobs — chrome only, never behavior
+ * (`items`, `selectedKey`, selection wiring stay the board's). Unset knobs
+ * follow the board's own chrome; see `TaskBoardProps.priorityMenuProps`.
+ */
+export type TaskBoardPriorityMenuProps = Pick<
+  MenuProps,
+  | "variant" | "tone" | "corner" | "glassOpacity" | "vibrancy" | "specularMode" | "raisedSurface" | "transparency"
+  | "size" | "itemTone" | "itemCorner" | "itemPadding" | "width" | "maxWidth" | "maxHeight" | "align" | "placement" | "washSelected"
+>;
+/**
+ * The links popover's paint knobs — chrome only (`children`, trigger wiring
+ * stay the board's); see `TaskBoardProps.linksPopoverProps`.
+ */
+export type TaskBoardLinksPopoverProps = Pick<
+  PopoverProps,
+  | "variant" | "tone" | "corner" | "padding" | "transparency" | "glassOpacity" | "vibrancy" | "specularMode" | "raisedSurface"
+  | "maxWidth" | "width" | "align" | "matchTriggerWidth" | "arrow" | "placement"
+>;
 export type TaskBoardColumnWidth = number | string;
 
 /** One button in a card's actions row — see `TaskBoardProps.cardActions`. */
@@ -174,6 +195,23 @@ export interface TaskBoardProps {
    * keep it cheap and side-effect free, like `cardActions`.
    */
   renderCardLinks?: (card: TaskBoardCard) => ReactNode | undefined;
+  /**
+   * Paint for the priority picker's popup — variant, tone, corner, the
+   * glass family, row density. Each knob resolves
+   * **override → board → kit default**: unset knobs follow the board's own
+   * chrome, so a toned or glassy board dresses its popups the same way it
+   * dresses its cards; set a knob to dress the pickers differently.
+   * Board-level — every card's picker. Chrome only: the vocabulary and the
+   * write stay `priorities` / `onCardsChange`.
+   */
+  priorityMenuProps?: TaskBoardPriorityMenuProps;
+  /**
+   * Paint for the cards' links popover — the same
+   * **override → board → kit default** resolution and the same board-level
+   * scope as `priorityMenuProps`. Chrome only: the body stays
+   * `renderCardLinks`.
+   */
+  linksPopoverProps?: TaskBoardLinksPopoverProps;
   /** Right-click or the Menu key — render your menu at x / y. */
   onCardContextMenu?: (payload: TaskBoardContextMenuPayload) => void;
   /** Shows a column's "+ Add card" button when set. */
@@ -282,6 +320,8 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
     cardActions,
     cardActionsAlign = "start",
     renderCardLinks,
+    priorityMenuProps,
+    linksPopoverProps,
     onCardContextMenu,
     onAddCard,
     canAddCard,
@@ -307,6 +347,12 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
     labels,
     columnCorner = "rounded-md",
     surfaceVariant,
+    variant,
+    corner,
+    glassOpacity,
+    vibrancy,
+    specularMode,
+    raisedSurface,
   } = props;
   const surface = useSurfaceText();
   const text = useTaskBoardText(labels);
@@ -350,6 +396,43 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
       );
     },
     [cards, onCardsChange],
+  );
+  // A plain board has no chrome to lend — `plain` is a container variant the
+  // popups do not know; following it means following nothing.
+  const boardPopupVariant = variant === "plain" ? undefined : variant;
+  // The popups wear the board: each chrome knob resolves
+  // override → board → its component's own default — an undefined value
+  // flows through untouched and the component paints its signature look.
+  // A board at its defaults sets none of these, so both popups stay exactly
+  // as they were; a toned or glassy board dresses its popups the way it
+  // dresses everything else. Resolution lives here once — the card only
+  // ever spreads the result.
+  const priorityMenuChrome = useMemo<TaskBoardPriorityMenuProps>(
+    () => ({
+      ...priorityMenuProps,
+      variant: priorityMenuProps?.variant ?? boardPopupVariant,
+      tone: priorityMenuProps?.tone ?? tone,
+      corner: priorityMenuProps?.corner ?? corner,
+      glassOpacity: priorityMenuProps?.glassOpacity ?? glassOpacity,
+      vibrancy: priorityMenuProps?.vibrancy ?? vibrancy,
+      specularMode: priorityMenuProps?.specularMode ?? specularMode,
+      raisedSurface: priorityMenuProps?.raisedSurface ?? raisedSurface,
+      size: priorityMenuProps?.size ?? size,
+    }),
+    [priorityMenuProps, boardPopupVariant, tone, corner, glassOpacity, vibrancy, specularMode, raisedSurface, size],
+  );
+  const linksPopoverChrome = useMemo<TaskBoardLinksPopoverProps>(
+    () => ({
+      ...linksPopoverProps,
+      variant: linksPopoverProps?.variant ?? boardPopupVariant,
+      tone: linksPopoverProps?.tone ?? tone,
+      corner: linksPopoverProps?.corner ?? corner,
+      glassOpacity: linksPopoverProps?.glassOpacity ?? glassOpacity,
+      vibrancy: linksPopoverProps?.vibrancy ?? vibrancy,
+      specularMode: linksPopoverProps?.specularMode ?? specularMode,
+      raisedSurface: linksPopoverProps?.raisedSurface ?? raisedSurface,
+    }),
+    [linksPopoverProps, boardPopupVariant, tone, corner, glassOpacity, vibrancy, specularMode, raisedSurface],
   );
   const collab = useTaskBoardCollab(transport, currentUser);
   const selfId = currentUser?.id;
@@ -448,6 +531,8 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
       cardActionsAlign,
       setCardPriority,
       renderCardLinks,
+      priorityMenuChrome,
+      linksPopoverChrome,
       onCardContextMenu,
       onAddCard,
       canAddCard,
@@ -482,7 +567,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
           ? { bucket: bucketKey(drag.to.column, drag.to.lane), index: drag.to.index, valid: false }
           : null,
     }),
-    [text, surface, tone, cardTone, color, sizeTokens, resolvedColumnWidth, size, cardLayout, subtaskMaxVisible, priorities, locale, isEditable, renderCard, onCardOpen, cardActions, cardActionsAlign, setCardPriority, renderCardLinks, onCardContextMenu, onAddCard, wellSurface, columnCornerClass, columnEditing, columnDrag.gripProps, columnDrag.drag, editColumn, columns, maxItems, selected, drag, pending, cardHandlers, keyboardProps, keyboard.tabStop, heldPeer, notice],
+    [text, surface, tone, cardTone, color, sizeTokens, resolvedColumnWidth, size, cardLayout, subtaskMaxVisible, priorities, locale, isEditable, renderCard, onCardOpen, cardActions, cardActionsAlign, setCardPriority, renderCardLinks, priorityMenuChrome, linksPopoverChrome, onCardContextMenu, onAddCard, wellSurface, columnCornerClass, columnEditing, columnDrag.gripProps, columnDrag.drag, editColumn, columns, maxItems, selected, drag, pending, cardHandlers, keyboardProps, keyboard.tabStop, heldPeer, notice],
   );
 
   // Buckets and counts follow the live preview, so WIP readouts move with the card.

@@ -447,6 +447,14 @@ describe("the attributes the tag carries", () => {
     expect(attributesOf({ cardLinks: false })).not.toContain("renderCardLinks");
     expect(snippet()).toContain("const linksFor = (card: TaskBoardCard)");
     expect(snippet({ cardLinks: false })).not.toContain("linksFor");
+    // The popups follow the board unless the chrome knob says otherwise.
+    expect(attributesOf()).not.toContain("priorityMenuProps");
+    expect(attributesOf()).not.toContain("linksPopoverProps");
+    expect(attributesOf({ popupChrome: true })).toContain("priorityMenuProps");
+    expect(attributesOf({ popupChrome: true })).toContain("linksPopoverProps");
+    expect(snippet()).not.toContain("PRIORITY_MENU_CHROME");
+    expect(snippet({ popupChrome: true })).toContain("const PRIORITY_MENU_CHROME: TaskBoardPriorityMenuProps");
+    expect(snippet({ popupChrome: true })).toContain("const LINKS_POPOVER_CHROME: TaskBoardLinksPopoverProps");
     expect(attributesOf({ beforeMove: true })).toContain("onBeforeMove");
     expect(attributesOf({ noAdd: true })).toContain("canAddCard");
     expect(attributesOf()).not.toContain("canAddCard");
