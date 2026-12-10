@@ -1,4 +1,9 @@
-import React, { useMemo } from "react";
+import React, {
+  forwardRef,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from "react";
 import classNames from "classnames";
 
 import {
@@ -6,7 +11,9 @@ import {
   getSurfaceCornerClass,
 } from "../../theme/Theme";
 import Pill from "../Pill";
-import WorkflowTrackerRail from "./WorkflowTrackerRail";
+import WorkflowTrackerRail, {
+  type WorkflowActiveScrollHandle,
+} from "./WorkflowTrackerRail";
 import WorkflowTrackerStepDetails from "./WorkflowTrackerStepDetails";
 import WorkflowTrackerDetails from "./WorkflowTrackerDetails";
 import WorkflowTrackerRollups from "./WorkflowTrackerRollups";
@@ -28,8 +35,14 @@ import type { WorkflowTrackerProps } from "./types";
  * Everything is driven by `data` — progress, tallies, sub-step counters and the
  * two roll-up lists are derived, never passed in. Read-only unless
  * `onStepSelect` / `onSubStepSelect` / `onStepAction` are supplied.
+ *
+ * Through a ref it answers `scrollToActive()`, and by default it also does that
+ * itself on mount and whenever the active step changes — see `followActiveStep`.
  */
-export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
+export const WorkflowTracker = forwardRef<
+  WorkflowActiveScrollHandle,
+  WorkflowTrackerProps
+>(function WorkflowTracker({
   data = sampleWorkflow,
   accentColor = "blue",
   attentionColor = "rose",
@@ -60,6 +73,7 @@ export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
   maxVisibleSubSteps,
   subStepLoadMode = "scroll",
   subStepOrder = "reverse",
+  followActiveStep = true,
   emptyState,
   showHeader = true,
   showLegend = true,
@@ -71,7 +85,7 @@ export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
   className,
   style,
   ...rest
-}) => {
+}, ref) {
   const styleProps = {
     accentColor,
     attentionColor,
@@ -97,6 +111,17 @@ export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
   // pill sit outside the parts.
   const { surfaces } = useWorkflowChrome(styleProps);
   const labels = useMemo(() => resolveLabels(labelOverrides), [labelOverrides]);
+
+  // The rail owns the scroll — it owns the shell the walk is bounded by — so
+  // the composite only passes the call through.
+  const railHandle = useRef<WorkflowActiveScrollHandle>(null);
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToActive: (options) => railHandle.current?.scrollToActive(options),
+    }),
+    [],
+  );
 
   const railStyle = {
     "--wt-rail-width":
@@ -191,6 +216,8 @@ export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
           maxVisibleSubSteps={maxVisibleSubSteps}
           subStepLoadMode={subStepLoadMode}
           subStepOrder={subStepOrder}
+          followActiveStep={followActiveStep}
+          ref={railHandle}
           showLegend={showLegend}
           emptyState={emptyState}
           labels={labelOverrides}
@@ -240,6 +267,6 @@ export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
       </div>
     </div>
   );
-};
+});
 
 export default WorkflowTracker;

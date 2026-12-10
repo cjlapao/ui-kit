@@ -35,6 +35,8 @@ import LockedStages from "./examples/LockedStages";
 import lockedStagesCode from "./examples/LockedStages.tsx?raw";
 import SubStepCap from "./examples/SubStepCap";
 import subStepCapCode from "./examples/SubStepCap.tsx?raw";
+import ScrollToActive from "./examples/ScrollToActive";
+import scrollToActiveCode from "./examples/ScrollToActive.tsx?raw";
 
 export const WorkflowTrackerPage = () => (
   <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
@@ -100,6 +102,14 @@ export const WorkflowTrackerPage = () => (
       filename="SubStepCap.tsx"
     >
       <SubStepCap />
+    </ExampleCard>
+    <ExampleCard
+      title="Following the run"
+      description="A rail that opens showing step 1 while step seven is running is a rail the reader has to hunt through. `followActiveStep` — on by default — brings the running step into its own viewport on mount and again whenever `data.activeStepId` moves, then the running sub-step into the nested box inside it, and only where those regions actually scroll and the row is not already wholly visible: advancing the run one step at a time glides instead of jumping. It is the rail&rsquo;s own scroll, never the page&rsquo;s — the walk is bounded by the rail&rsquo;s shell and never calls `scrollIntoView`. Turn it off and the page keeps the call: both the rail and the composite answer `scrollToActive()` through a ref, the routine again a no-op when there is nothing to reveal."
+      code={scrollToActiveCode}
+      filename="ScrollToActive.tsx"
+    >
+      <ScrollToActive />
     </ExampleCard>
     <ExampleCard
       title="States"

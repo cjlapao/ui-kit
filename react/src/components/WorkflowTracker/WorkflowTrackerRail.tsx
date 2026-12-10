@@ -1,5 +1,8 @@
 import React, {
   useEffect,
+  forwardRef,
+  useImperativeHandle,
+  useLayoutEffect,
   useId,
   useMemo,
   useRef,
@@ -28,6 +31,11 @@ import {
 } from "./chrome";
 import { computeProgress, computeTallies, resolveActiveStep } from "./derive";
 import { sampleWorkflow } from "./sampleWorkflow";
+import {
+  scrollActiveStepIntoView,
+  revealActiveStep,
+  type ScrollToActiveOptions,
+} from "./activeStepScroll";
 import type {
   WorkflowData,
   WorkflowStep,
@@ -145,6 +153,18 @@ export interface WorkflowTrackerRailProps extends WorkflowTrackerStyleProps {
    * @default "reverse"
    */
   subStepOrder?: "reverse" | "forward";
+  /**
+   * Bring the run's live position into view: on mount, and whenever
+   * `data.activeStepId` moves, the rail scrolls its own steps viewport to the
+   * active step — and that step's nested box to its running sub-step — but
+   * only where the region actually scrolls and the row is not already fully
+   * visible. The box follows only until the reader scrolls it — a wheel, a
+   * drag, a touch or an arrow key inside it hands the box over. The walk cannot
+   * leave the rail's shell, so the host's page never moves; `scrollToActive()`
+   * on the ref does the same thing on demand, reader or no reader.
+   * @default true
+   */
+  followActiveStep?: boolean;
   /** Swaps the rail for its skeleton placeholder. */
   loading?: boolean;
   /** Rows in the rail skeleton. @default 6 */
@@ -176,13 +196,30 @@ export interface WorkflowTrackerRailProps extends WorkflowTrackerStyleProps {
 }
 
 /**
+ * What the rail answers to through a ref. The composite carries the same shape,
+ * so a host holding either one writes the same call.
+ */
+export interface WorkflowActiveScrollHandle {
+  /**
+   * Scrolls the rail's own steps viewport to the active step, then that step's
+   * nested box to its running sub-step. A no-op — never an error — when there
+   * is no active step, when a region has nothing to scroll, or when the target
+   * row is already wholly visible. Works whatever `followActiveStep` says.
+   */
+  scrollToActive: (options?: ScrollToActiveOptions) => void;
+}
+
+/**
  * The tracker's "main" panel — progress header, vertical timeline with the
  * active step's nested sub-steps, and the legend — as a standalone
  * consumable. It derives progress, tallies and the active step (with the
  * same fallback rule as the composite) from `data`. The parent owns
  * `data.activeStepId`; collapse state can be internal or controlled.
  */
-export const WorkflowTrackerRail: React.FC<WorkflowTrackerRailProps> = ({
+export const WorkflowTrackerRail = forwardRef<
+  WorkflowActiveScrollHandle,
+  WorkflowTrackerRailProps
+>(function WorkflowTrackerRail({
   side = "left",
   collapsible = false,
   collapsed,
@@ -207,6 +244,7 @@ export const WorkflowTrackerRail: React.FC<WorkflowTrackerRailProps> = ({
   maxVisibleSubSteps,
   subStepLoadMode = "scroll",
   subStepOrder = "reverse",
+  followActiveStep = true,
   loading = false,
   loadingRows = 6,
   showLegend = true,
@@ -224,7 +262,7 @@ export const WorkflowTrackerRail: React.FC<WorkflowTrackerRailProps> = ({
   className,
   style,
   ...styleProps
-}) => {
+}, ref) {
   const [internalCollapsed, setInternalCollapsed] = useState(defaultCollapsed);
   const isCollapsed = collapsible && (collapsed ?? internalCollapsed);
   const timelineId = useId();
@@ -291,6 +329,33 @@ export const WorkflowTrackerRail: React.FC<WorkflowTrackerRailProps> = ({
       row.style.removeProperty(prop);
     };
   }, [collapsible, side, isCollapsed, expandedWidth]);
+
+  // ── Following the run ─────────────────────────────────────────────────────
+  // This pass moves the steps viewport only. The nested box below the active
+  // row is left to `WorkflowTimeline`, which is the one that knows when it may
+  // be moved — its capped height lands a commit after it is measured, and a
+  // scroll asked before that is told "this region cannot move" and does nothing.
+  // Asking on a frame as well as on commit is the deterministic form of "after
+  // the layout settles": the rail is mid width-sweep on mount, and a viewport
+  // still finding its height is one that cannot answer yet. Both passes are
+  // idempotent, so the one that arrives with nothing to do is exactly that.
+  useLayoutEffect(() => {
+    if (!followActiveStep || loading) return;
+    const run = () => scrollActiveStepIntoView(railRef.current);
+    run();
+    const frame = requestAnimationFrame(run);
+    return () => cancelAnimationFrame(frame);
+  }, [active?.step.id, followActiveStep, loading]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToActive: (options) => {
+        revealActiveStep(railRef.current, options);
+      },
+    }),
+    [],
+  );
 
   // The single property the sweep animates, named through a variable: one
   // property per sweep is the contract (see Learnings — a layout animation is
@@ -426,6 +491,7 @@ export const WorkflowTrackerRail: React.FC<WorkflowTrackerRailProps> = ({
           maxVisibleSubSteps={maxVisibleSubSteps}
           subStepLoadMode={subStepLoadMode}
           subStepOrder={subStepOrder}
+          followActiveStep={followActiveStep}
           palette={palette}
           customStatuses={customStatuses}
           surfaces={surfaces}
@@ -448,6 +514,6 @@ export const WorkflowTrackerRail: React.FC<WorkflowTrackerRailProps> = ({
       </div>
     </Panel>
   );
-};
+});
 
 export default WorkflowTrackerRail;

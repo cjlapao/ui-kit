@@ -14,6 +14,8 @@ export type {
   WorkflowTrackerRailProps,
   WorkflowTrackerRailControlsContext,
 } from "./WorkflowTrackerRail";
+export type { WorkflowActiveScrollHandle } from "./WorkflowTrackerRail";
+export type { ScrollToActiveOptions } from "./activeStepScroll";
 export type { WorkflowTrackerStepDetailsProps } from "./WorkflowTrackerStepDetails";
 export type { WorkflowTrackerDetailsProps } from "./WorkflowTrackerDetails";
 export type { WorkflowTrackerRollupsProps } from "./WorkflowTrackerRollups";

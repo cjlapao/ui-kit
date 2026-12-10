@@ -61,6 +61,10 @@ export const SELECTORS = {
   /** The rail's nested sub-step box: its rows are the only `space-y-2.5` list. */
   subStepRow: `[${ROOT_ATTR}] ul[class*="space-y-2.5"] > li`,
   subStepButton: `[${ROOT_ATTR}] ul[class*="space-y-2.5"] > li button`,
+  /** The row the run is on inside the nested box - what the follower scrolls
+   *  to. `WorkflowTimeline` stamps it with the two statuses that also make the
+   *  label bold, so one decision marks both. */
+  liveSubStep: `[${ROOT_ATTR}] ul[class*="space-y-2.5"] > li[data-workflow-substep-live]`,
   /** The step detail card's sub-step table — the only `divide-y` list. */
   tableRow: `[${ROOT_ATTR}] ul[class*="divide-y"] > li`,
   /** The one data attribute the component writes; purely decorative glyph. */
@@ -897,6 +901,13 @@ export const WORKFLOW_TRACKER_PROPS: PropDoc[] = [
       'Which end of the list the first page keeps. `"reverse"` is the live-tail reading - the newest sub-steps stay visible, the box opens at the bottom, rows appended by a live run keep a reader at the bottom pinned, and both tails reveal the past. `"forward"` opens on the oldest head and reveals the future.',
   },
   {
+    name: "followActiveStep",
+    type: "boolean",
+    default: "true",
+    description:
+      "Bring the run's live position into view: on mount, and whenever `data.activeStepId` moves, the rail scrolls its own steps viewport to the active step, and the active step's nested box follows its running sub-step once that box has its capped height - but only where the region actually scrolls and the row is not already wholly visible, so a run advancing one step at a time glides instead of jumping. The box belongs to the run until the reader reaches for it: the first wheel, drag, touch or arrow key inside it hands it over, and nothing moves it again. The rail's own scroll, never the page's: the walk is bounded by the rail's shell and never calls `scrollIntoView`. The rail's ref carries the same call for a page that wants to decide for itself.",
+  },
+  {
     name: "loading",
     type: "boolean",
     default: "false",
@@ -1020,5 +1031,6 @@ export const WORKFLOW_PART_PROPS: PropDoc[] = [
   { name: "footerResizable / defaultFooterHeight / footerHeight / onFooterHeightChange", type: "boolean / number / number / (height) => void", description: "WorkflowTrackerRail only. A pointer- and keyboard-dragged separator between steps and footer, bounded to 10-80 % of the steps/footer space. Needs `fillHeight` (or `cardScrollable`) and footer content." },
   { name: "footerLabel / footerResizeLabel / expandLabel / collapseLabel", type: "string", description: "WorkflowTrackerRail only: accessible names for the footer region, the separator and the collapse toggle. The composite never draws a footer or a toggle, so it has no way to name either." },
   { name: "renderStepPopover / stepPopoverProps", type: "(step) => ReactNode / Pick<PopoverProps, …>", description: "WorkflowTrackerRail only, and only while collapsed: hover or focus content for a status tile, with the popup's presentation overridable. Defaults to a `TooltipWrapper` reading `label - status`." },
+  { name: "scrollToActive", type: "(options?: { behavior?: \"auto\" | \"smooth\" }) => void", description: "The ref handle both the rail and the composite answer through, and the call `followActiveStep` makes on mount: the rail's steps viewport to the active step, then that step's nested box to its running sub-step. An explicit ask, so it moves the box even after a reader scrolled it - what it never does is move anything outside the rail's shell. A no-op when there is no active step, when a region has nothing to scroll or when the row is already wholly visible - never an error. `\"smooth\"` glides unless `prefers-reduced-motion` says otherwise." },
   { name: "cardClassName / cardScrollable", type: "string / boolean", description: "Advanced. The classes the composite writes for its grid mechanics (sticky rail, fill-mode stretch) and the scroll body it turns on in fill mode. Everyday styling belongs on `className`." },
 ];

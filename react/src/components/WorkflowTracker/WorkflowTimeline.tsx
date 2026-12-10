@@ -28,6 +28,7 @@ import type { WorkflowSurfaceTokens } from "./surfaces";
 import { getActiveTitleTint, getRowHover, resolveRowHue } from "./surfaces";
 import type { TrueColor } from "../../theme/Theme";
 import { getProgressTone, type WorkflowTallies } from "./derive";
+import { scrollLiveSubStepIntoView } from "./activeStepScroll";
 import type {
   WorkflowCustomStatusMap,
   WorkflowStatus,
@@ -46,6 +47,11 @@ const NESTED_INDENT = 32;
  * box is a few rows tall, so the `ActivityFeed`'s 320 lookahead would
  * pre-fetch nearly the whole list on the first paint. */
 const SUB_STEP_ROOT_MARGIN = 120;
+
+/** The statuses that mean "the run is here" on a sub-step row, most specific
+ *  first. The scroller aims at the first one it finds, so the marker this feeds
+ *  and the row it selects have to agree — one list, both places. */
+const LIVE_SUB_STATUSES: readonly string[] = ["running", "in_progress"];
 
 const LEGEND_ORDER: WorkflowStatus[] = [
   "done",
@@ -66,6 +72,9 @@ interface NestedSubStepsProps {
   loadMode?: "scroll" | "button";
   /** Which end the first page keeps. @default "reverse" */
   order?: "reverse" | "forward";
+  /** Bring the row the run is on into the box until the reader scrolls it.
+   *  @default true */
+  followActiveStep?: boolean;
   palette: WorkflowPalette;
   customStatuses?: WorkflowCustomStatusMap;
   surfaces: WorkflowSurfaceTokens;
@@ -106,6 +115,7 @@ const NestedSubSteps: React.FC<NestedSubStepsProps> = ({
   maxVisible,
   loadMode = "scroll",
   order = "reverse",
+  followActiveStep = true,
   palette,
   customStatuses,
   surfaces,
@@ -179,6 +189,51 @@ const NestedSubSteps: React.FC<NestedSubStepsProps> = ({
     }
   }, [scrolls, reverse, frozenMaxPx]);
 
+  // ── Following the run inside the box ───────────────────────────────────────
+  // The cap is measured on one commit and applied on the next, so a follower
+  // asking on the first one was told "this region cannot move" and did nothing —
+  // the silent failure the mount scroll exists to avoid. So the box re-asks when
+  // the answer changes, and stops the moment the reader takes the wheel: a
+  // reader who scrolled up into the past stays there. The pass is idempotent, so
+  // a live row already in view costs two rect reads and no movement.
+
+  // The row to aim at, as a dependency rather than a watchdog: when a live run
+  // appends one, or infinite scroll reveals the one hidden behind the cap, that
+  // is the moment worth re-asking at — not every render.
+  const liveRowId =
+    visible.find((s) => normalizeStatus(s.status, customStatuses) === "running")
+      ?.id ??
+    visible.find((s) =>
+      LIVE_SUB_STATUSES.includes(normalizeStatus(s.status, customStatuses)),
+    )?.id;
+
+  // The box belongs to the run until the reader reaches for it. Intent is what
+  // is watched, not `scroll`: the cap, the tail pin, the reveal anchor and this
+  // follower all move the box themselves, and a scroll listener cannot tell
+  // those apart from a reader — each would read as a handoff, and the box would
+  // end up following nothing.
+  const readerRef = useRef(false);
+  useEffect(() => {
+    if (!scrolls || !followActiveStep) return;
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const claim = () => {
+      readerRef.current = true;
+    };
+    const events = ["wheel", "pointerdown", "keydown", "touchstart"] as const;
+    events.forEach((type) => vp.addEventListener(type, claim, { passive: true }));
+    return () => {
+      events.forEach((type) => vp.removeEventListener(type, claim));
+    };
+  }, [scrolls, followActiveStep]);
+
+  useLayoutEffect(() => {
+    if (!followActiveStep || frozenMaxPx == null || readerRef.current) return;
+    // Contained by the step row that owns the box: the steps viewport has
+    // already had its turn, and nothing outside the row is ever scrolled.
+    scrollLiveSubStepIntoView(listRef.current?.closest("li") ?? null);
+  }, [frozenMaxPx, liveRowId, followActiveStep]);
+
   // Track whether the reader sits at the tail (within a few px)…
   const atBottomRef = useRef(true);
   useEffect(() => {
@@ -238,7 +293,7 @@ const NestedSubSteps: React.FC<NestedSubStepsProps> = ({
     <ul ref={listRef} className="space-y-2.5">
       {visible.map((subStep) => {
         const status = normalizeStatus(subStep.status, customStatuses);
-        const isActive = status === "running" || status === "in_progress";
+        const isActive = LIVE_SUB_STATUSES.includes(status);
         const content = (
           <>
             <WorkflowStatusNode status={status} palette={palette} customStatuses={customStatuses} size="sm" />
@@ -256,7 +311,14 @@ const NestedSubSteps: React.FC<NestedSubStepsProps> = ({
         );
 
         return (
-          <li key={subStep.id}>
+          <li
+            key={subStep.id}
+            // The row the run is on, marked for `activeStepScroll`: exactly the
+            // two statuses that make the label bold, so the bold reading and the
+            // scroll target are one decision made once. An attribute rather than
+            // a class — nothing for the CSS contract to police.
+            data-workflow-substep-live={isActive ? status : undefined}
+          >
             {onSubStepSelect ? (
               <button
                 type="button"
@@ -398,6 +460,9 @@ export interface WorkflowTimelineProps {
   subStepLoadMode?: "scroll" | "button";
   /** Which end of the list the first page keeps. @default "reverse" */
   subStepOrder?: "reverse" | "forward";
+  /** Follow the run inside the active step's box: bring its live sub-step into
+   *  view until the reader scrolls the box themselves. @default true */
+  followActiveStep?: boolean;
   palette: WorkflowPalette;
   customStatuses?: WorkflowCustomStatusMap;
   surfaces: WorkflowSurfaceTokens;
@@ -441,6 +506,7 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
   maxVisibleSubSteps,
   subStepLoadMode = "scroll",
   subStepOrder = "reverse",
+  followActiveStep = true,
   palette,
   customStatuses,
   surfaces,
@@ -808,6 +874,7 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
                       maxVisible={maxVisibleSubSteps}
                       loadMode={subStepLoadMode}
                       order={subStepOrder}
+                      followActiveStep={followActiveStep}
                       palette={palette}
                       customStatuses={customStatuses}
                       surfaces={surfaces}

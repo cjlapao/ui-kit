@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { useState } from "react";
+import { createRef, useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { WorkflowTrackerRail } from "./WorkflowTrackerRail";
+import type { WorkflowActiveScrollHandle } from "./WorkflowTrackerRail";
 import WorkflowTracker from "./WorkflowTracker";
 import { WorkflowTrackerStepDetails } from "./WorkflowTrackerStepDetails";
 import { WorkflowTrackerDetails } from "./WorkflowTrackerDetails";
@@ -1021,5 +1022,376 @@ describe("WorkflowTrackerRail — sub-step cap changes live", () => {
     // Dropping the cap shows everything again.
     rerender(<WorkflowTrackerRail data={longRunData} subStepLoadMode="button" />);
     expect(screen.getByText("Sub-step 1")).toBeInTheDocument();
+  });
+});
+
+/** A run six steps deep with the live one fifth of the way down: the rail's
+ *  own viewport is the scroller, and at rest the running row starts under its
+ *  fold — the situation the follower exists for. */
+const deepRunData: WorkflowData = {
+  title: "Deep run",
+  activeStepId: "attest",
+  steps: [
+    { id: "intake", label: "Intake", status: "done" },
+    { id: "scan", label: "Scan", status: "done" },
+    { id: "review", label: "Review", status: "done" },
+    { id: "sign", label: "Sign", status: "done" },
+    {
+      id: "attest",
+      label: "Attest",
+      status: "running",
+      subSteps: [
+        { id: "a1", label: "Draft attestation", status: "done" },
+        { id: "a2", label: "Legal countersign", status: "in_progress" },
+        { id: "a3", label: "Publish receipt", status: "running" },
+        { id: "a4", label: "Notify the requester", status: "done" },
+        { id: "a5", label: "Close the hold", status: "done" },
+      ],
+    },
+    { id: "archive", label: "Archive", status: "not_started" },
+  ],
+};
+
+// The same run one row on: the row the run is on changes identity, which is one
+// of the two things the box's follower keys on.
+const movedRunData: WorkflowData = {
+  ...deepRunData,
+  steps: deepRunData.steps.map((step) =>
+    step.id === "attest"
+      ? {
+          ...step,
+          subSteps: step.subSteps!.map((sub) =>
+            sub.id === "a3"
+              ? { ...sub, status: "done" as const }
+              : sub.id === "a4"
+                ? { ...sub, status: "running" as const }
+                : sub,
+          ),
+        }
+      : step,
+  ),
+};
+
+interface RailLayout {
+  viewportTop: number;
+  viewportBottom: number;
+  clientHeight: number;
+  scrollHeight: number;
+  rowTop: number;
+  rowBottom: number;
+  liveTop: number;
+  liveBottom: number;
+  /** What the nested box measures for itself before its cap is applied. */
+  offsetHeight: number;
+}
+
+const RAIL_VIEWPORT = "[data-slot='scrollarea-viewport']";
+
+const DEFAULT_RAIL_LAYOUT: RailLayout = {
+  viewportTop: 0,
+  viewportBottom: 200,
+  clientHeight: 200,
+  scrollHeight: 900,
+  // Below the fold by exactly 100px: enough to be a scroll, small enough that
+  // any other arithmetic the routine did would land on a different number.
+  rowTop: 260,
+  rowBottom: 300,
+  liveTop: 260,
+  liveBottom: 300,
+  offsetHeight: 120,
+};
+
+let restoreRailLayout: (() => void) | null = null;
+
+/**
+ * jsdom lays nothing out: every rect is 0×0 and no region reports any overflow,
+ * so the routine is right to refuse to move. What a browser reports is a 200px
+ * rail viewport with the running row hanging 100px below its fold — that is the
+ * geometry handed over here, on the prototypes, and read back off `scrollTop`:
+ * the one consequence that matters. `set` retunes mid-test, which is how the
+ * "the run moved on" case is written without mounting twice.
+ */
+const stubRailLayout = (overrides: Partial<RailLayout> = {}) => {
+  let layout: RailLayout = { ...DEFAULT_RAIL_LAYOUT, ...overrides };
+  const readRect = Element.prototype.getBoundingClientRect;
+  const clientHeight = Object.getOwnPropertyDescriptor(
+    Element.prototype,
+    "clientHeight",
+  )!;
+  const scrollHeight = Object.getOwnPropertyDescriptor(
+    Element.prototype,
+    "scrollHeight",
+  )!;
+  // Patched on whichever prototype owns it, or an `Element.prototype` stub
+  // would simply be shadowed by the one HTMLElement carries.
+  const offsetHeightOn = Object.prototype.hasOwnProperty.call(
+    HTMLElement.prototype,
+    "offsetHeight",
+  )
+    ? HTMLElement.prototype
+    : Element.prototype;
+  const offsetHeight = Object.getOwnPropertyDescriptor(
+    offsetHeightOn,
+    "offsetHeight",
+  )!;
+  const isViewport = (el: Element) => el.getAttribute("data-slot") === "scrollarea-viewport";
+
+  Element.prototype.getBoundingClientRect = function () {
+    const box = { left: 0, right: 320, width: 320, x: 0, y: 0, toJSON: () => ({}) };
+    if (isViewport(this)) {
+      return {
+        ...box,
+        top: layout.viewportTop,
+        bottom: layout.viewportBottom,
+        height: layout.viewportBottom - layout.viewportTop,
+      } as DOMRect;
+    }
+    if (this.matches('li[aria-current="step"]')) {
+      // Scrolling a region moves its content up, and a hand-written rect has to
+      // say so: without this the row would sit 100px out of view forever and no
+      // second pass could ever be the no-op it must be.
+      const shift =
+        (this.closest(RAIL_VIEWPORT) as HTMLElement | null)?.scrollTop ?? 0;
+      return {
+        ...box,
+        top: layout.rowTop - shift,
+        bottom: layout.rowBottom - shift,
+        height: layout.rowBottom - layout.rowTop,
+      } as DOMRect;
+    }
+    if (this.matches("[data-workflow-substep-live]")) {
+      const shift =
+        (this.closest(RAIL_VIEWPORT) as HTMLElement | null)?.scrollTop ?? 0;
+      return {
+        ...box,
+        top: layout.liveTop - shift,
+        bottom: layout.liveBottom - shift,
+        height: layout.liveBottom - layout.liveTop,
+      } as DOMRect;
+    }
+    return readRect.call(this);
+  };
+  Object.defineProperty(Element.prototype, "clientHeight", {
+    configurable: true,
+    get(this: Element) {
+      return isViewport(this)
+        ? layout.clientHeight
+        : (clientHeight.get as (this: Element) => number).call(this);
+    },
+  });
+  Object.defineProperty(Element.prototype, "scrollHeight", {
+    configurable: true,
+    get(this: Element) {
+      return isViewport(this)
+        ? layout.scrollHeight
+        : (scrollHeight.get as (this: Element) => number).call(this);
+    },
+  });
+  Object.defineProperty(offsetHeightOn, "offsetHeight", {
+    configurable: true,
+    get(this: Element) {
+      return layout.offsetHeight;
+    },
+  });
+
+  restoreRailLayout = () => {
+    Element.prototype.getBoundingClientRect = readRect;
+    Object.defineProperty(Element.prototype, "clientHeight", clientHeight);
+    Object.defineProperty(Element.prototype, "scrollHeight", scrollHeight);
+    Object.defineProperty(offsetHeightOn, "offsetHeight", offsetHeight);
+    restoreRailLayout = null;
+  };
+  return {
+    set: (next: Partial<RailLayout>) => {
+      layout = { ...layout, ...next };
+    },
+  };
+};
+
+/** The viewport that scrolls the steps: the one the active row lives in. */
+const stepsViewport = (scope: ParentNode) =>
+  Array.from(scope.querySelectorAll<HTMLElement>(RAIL_VIEWPORT)).find((vp) =>
+    vp.querySelector('li[aria-current="step"]'),
+  )!;
+
+/** The nested sub-step box: the viewport the active row itself contains. The
+ *  steps viewport holds the same rows by containment, so "the viewport with a
+ *  live row somewhere under it" answers with the wrong one. */
+const nestedBox = (scope: ParentNode) =>
+  scope.querySelector<HTMLElement>(`li[aria-current="step"] ${RAIL_VIEWPORT}`)!;
+
+describe("WorkflowTrackerRail — following the run", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    restoreRailLayout?.();
+    restoreRailLayout = null;
+  });
+
+  it("opens on the active step instead of under the fold", () => {
+    stubRailLayout();
+    const { container } = render(<WorkflowTrackerRail data={deepRunData} />);
+    // The tail's 100px past the bottom edge, and nothing more.
+    expect(stepsViewport(container).scrollTop).toBe(100);
+  });
+
+  it("leaves the rail where it is when the active step is already visible", () => {
+    stubRailLayout({ rowTop: 20, rowBottom: 60 });
+    const { container } = render(<WorkflowTrackerRail data={deepRunData} />);
+    expect(stepsViewport(container).scrollTop).toBe(0);
+  });
+
+  it("follows the run when the active step moves on", () => {
+    const layout = stubRailLayout({ rowTop: 20, rowBottom: 60 });
+    const { container, rerender } = render(<WorkflowTrackerRail data={deepRunData} />);
+    expect(stepsViewport(container).scrollTop).toBe(0);
+
+    // The run advances and the row the reader needs is now below the fold.
+    layout.set({ rowTop: 300, rowBottom: 340 });
+    rerender(
+      <WorkflowTrackerRail data={{ ...deepRunData, activeStepId: "archive" }} />,
+    );
+    expect(stepsViewport(container).scrollTop).toBe(140);
+  });
+
+  it("never reaches for the native escape hatch", () => {
+    // `scrollIntoView` and `window.scrollTo` would move the host's page, which
+    // is the one thing this feature may not do.
+    // jsdom does not define `scrollIntoView` at all, so it is installed rather
+    // than spied on — and taken back down either way.
+    const had = "scrollIntoView" in Element.prototype;
+    const intoView = vi.fn();
+    (Element.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView =
+      intoView;
+    const windowScroll = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+    stubRailLayout();
+    try {
+      const { container } = render(<WorkflowTrackerRail data={deepRunData} />);
+      expect(stepsViewport(container).scrollTop).toBe(100);
+      expect(intoView).not.toHaveBeenCalled();
+      expect(windowScroll).not.toHaveBeenCalled();
+    } finally {
+      if (!had) {
+        delete (Element.prototype as unknown as { scrollIntoView?: unknown })
+          .scrollIntoView;
+      }
+    }
+  });
+
+  it("opens on the running sub-step too, once the capped box can scroll", () => {
+    // Four of five rows show, so the box is a capped scroll region — and one
+    // that only learns its own height a commit after it mounts. The step row is
+    // already visible, so anything that moves here is the nested pass.
+    stubRailLayout({ rowTop: 20, rowBottom: 60 });
+    const { container } = render(
+      <WorkflowTrackerRail
+        data={deepRunData}
+        maxVisibleSubSteps={4}
+        subStepOrder="forward"
+      />,
+    );
+    // The step row was already visible: nothing above the box moved.
+    expect(stepsViewport(container).scrollTop).toBe(0);
+    // The running row is the target, not the merely in-progress one nearer the
+    // top: 300 (its stubbed bottom) − 200 (the box's bottom edge).
+    const box = nestedBox(container);
+    expect(
+      box.querySelector('[data-workflow-substep-live="running"]'),
+    ).toBeTruthy();
+    expect(box.scrollTop).toBe(100);
+  });
+
+  it("stands down when the host asks it not to follow", () => {
+    stubRailLayout();
+    const { container } = render(
+      <WorkflowTrackerRail data={deepRunData} followActiveStep={false} />,
+    );
+    expect(stepsViewport(container).scrollTop).toBe(0);
+  });
+
+  it("hands the box over as soon as the reader reaches for it", () => {
+    stubRailLayout({ rowTop: 20, rowBottom: 60 });
+    const { container, rerender } = render(
+      <WorkflowTrackerRail
+        data={deepRunData}
+        maxVisibleSubSteps={4}
+        subStepOrder="forward"
+      />,
+    );
+    const box = nestedBox(container);
+    expect(box.scrollTop).toBe(100);
+
+    // The reader takes the wheel: a wheel, a drag, a touch or an arrow key —
+    // intent, not the `scroll` event, because the cap, the tail pin and the
+    // follower move the box themselves and would each read as a handoff.
+    fireEvent(box, new Event("wheel"));
+    box.scrollTop = 20;
+
+    // The run moves to the next row, which is precisely when the follower would
+    // have dragged them back down. It leaves them where they are.
+    rerender(
+      <WorkflowTrackerRail
+        data={movedRunData}
+        maxVisibleSubSteps={4}
+        subStepOrder="forward"
+      />,
+    );
+    expect(box.scrollTop).toBe(20);
+  });
+
+  it("answers scrollToActive() on the rail ref whatever the follower says", () => {
+    stubRailLayout();
+    const handle = createRef<WorkflowActiveScrollHandle>();
+    const { container } = render(
+      <WorkflowTrackerRail
+        ref={handle}
+        data={deepRunData}
+        followActiveStep={false}
+      />,
+    );
+    expect(stepsViewport(container).scrollTop).toBe(0);
+
+    act(() => handle.current!.scrollToActive());
+    expect(stepsViewport(container).scrollTop).toBe(100);
+    // Idempotent: the same call again has nothing left to do.
+    act(() => handle.current!.scrollToActive());
+    expect(stepsViewport(container).scrollTop).toBe(100);
+  });
+
+  it("marks the live sub-step rows so the scroller can find them", () => {
+    render(<WorkflowTrackerRail data={deepRunData} />);
+    expect(
+      document.querySelectorAll("[data-workflow-substep-live]"),
+    ).toHaveLength(2);
+    expect(
+      screen.getByText("Legal countersign").closest("li"),
+    ).toHaveAttribute("data-workflow-substep-live", "in_progress");
+    expect(
+      screen.getByText("Publish receipt").closest("li"),
+    ).toHaveAttribute("data-workflow-substep-live", "running");
+    expect(
+      screen.getByText("Draft attestation").closest("li"),
+    ).not.toHaveAttribute("data-workflow-substep-live");
+  });
+
+  it("the composite follows the run as well", () => {
+    stubRailLayout();
+    const { container } = render(<WorkflowTracker data={deepRunData} />);
+    expect(stepsViewport(container).scrollTop).toBe(100);
+  });
+
+  it("the composite carries the same call, and survives a smooth ask without a scrollTo", () => {
+    // jsdom's elements have no `scrollTo`; the routine must fall back to the
+    // instant path rather than throw in a host whose environment is thin.
+    stubRailLayout();
+    const handle = createRef<WorkflowActiveScrollHandle>();
+    const { container } = render(
+      <WorkflowTracker ref={handle} data={deepRunData} followActiveStep={false} />,
+    );
+    expect(stepsViewport(container).scrollTop).toBe(0);
+
+    act(() => handle.current!.scrollToActive({ behavior: "smooth" }));
+    expect(stepsViewport(container).scrollTop).toBe(100);
   });
 });

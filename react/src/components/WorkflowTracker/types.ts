@@ -326,6 +326,18 @@ export interface WorkflowTrackerProps
    * @default "reverse"
    */
   subStepOrder?: "reverse" | "forward";
+  /**
+   * Bring the run's live position into view: on mount, and whenever
+   * `data.activeStepId` moves, the rail scrolls its own steps viewport to the
+   * active step — and that step's nested box to its running sub-step — but only
+   * where the region actually scrolls and the row is not already fully visible.
+   * The box follows only until the reader scrolls it — a wheel, a drag, a touch
+   * or an arrow key inside it hands the box over. The host's page never moves;
+   * the rail's ref carries the same call on demand (`scrollToActive()`),
+   * whatever this says.
+   * @default true
+   */
+  followActiveStep?: boolean;
   /** Replaces the built-in placeholder shown when `steps` is empty. */
   emptyState?: React.ReactNode;
   /** @default true */

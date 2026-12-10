@@ -505,6 +505,29 @@ describe("the rail's sub-step box", () => {
     expect(inRoot(view, SELECTORS.tableRow).length).toBe(total);
   });
 
+  it("marks the rows the run is on, and only those", () => {
+    // The marker is what the follower scrolls to, so it has to be the bold
+    // reading and nothing else: a row the data calls `done` may not carry it,
+    // and a row the data calls live may not go without it.
+    const view = open();
+    const subSteps =
+      rawWorkflowOf("onboarding").steps.find(
+        (step) => step.id === autoActiveId("onboarding"),
+      )?.subSteps ?? [];
+    const live = subSteps.filter(
+      (subStep) =>
+        subStep.status === "running" || subStep.status === "in_progress",
+    );
+    expect(live.length).toBeGreaterThan(0);
+    const marked = inRoot<HTMLElement>(view, SELECTORS.liveSubStep);
+    expect(marked).toHaveLength(live.length);
+    for (const row of marked) {
+      expect(["running", "in_progress"]).toContain(
+        row.getAttribute("data-workflow-substep-live") ?? "",
+      );
+    }
+  });
+
   it("folds the tail away at the cap and counts what went missing", async () => {
     const view = open();
     const activeId = autoActiveId("onboarding");

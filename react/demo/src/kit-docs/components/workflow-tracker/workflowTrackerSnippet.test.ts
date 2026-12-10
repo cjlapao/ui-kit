@@ -39,6 +39,7 @@ import releasePipelineCode from "./examples/ReleasePipeline.tsx?raw";
 import statesCode from "./examples/States.tsx?raw";
 import subStepCapCode from "./examples/SubStepCap.tsx?raw";
 import vendorOnboardingCode from "./examples/VendorOnboarding.tsx?raw";
+import scrollToActiveCode from "./examples/ScrollToActive.tsx?raw";
 import pageCode from "./WorkflowTrackerPage.tsx?raw";
 import stageCode from "./WorkflowTrackerPlayground.tsx?raw";
 
@@ -385,6 +386,7 @@ describe("the defaults the playground claims", () => {
       'loadingRows = 6',
       'subStepLoadMode = "scroll"',
       'subStepOrder = "reverse"',
+      'followActiveStep = true',
       'showHeader = true',
       'showLegend = true',
       'disableFutureSteps = false',
@@ -491,6 +493,7 @@ describe("the selectors the fixture claims are the component's own", () => {
       ["divide-y", "the step card's sub-step table"],
       ["gap-x-4", "the legend"],
       ['data-workflow-status-node', "the status glyph"],
+      ["data-workflow-substep-live", "the nested row the run is on"],
       ["animate-pulse", "the skeletons"],
     ];
     for (const [needle, why] of claimed) {
@@ -533,6 +536,7 @@ describe("nothing the reader reads carries a source citation", () => {
       States: statesCode,
       SubStepCap: subStepCapCode,
       VendorOnboarding: vendorOnboardingCode,
+      ScrollToActive: scrollToActiveCode,
     })) {
       expect(/\.tsx?:\d/.test(code), name).toBe(false);
       expect(code.includes("react/src"), name).toBe(false);
