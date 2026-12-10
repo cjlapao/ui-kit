@@ -487,6 +487,49 @@ describe("Popover", () => {
     expect(w.style.left).toBe("708px");
   });
 
+  it("flips a right popover to the left when its minWidth does not fit", async () => {
+    renderPopover({ placement: "right", minWidth: 400 });
+    const trigger = screen.getByRole("button", { name: /Toggle/ });
+    // Trigger at (700,400)–(800,440): only 1024 − 8 − 800 = 216 px to the
+    // right — under the 400 px floor plus its 8 px gap — so the side choice
+    // flips to the left, where 700 − 8 px is plenty: box left =
+    // 700 − 8 − 400 = 292. The panel keeps its floor instead of squeezing.
+    rects.set(trigger, makeRect({ top: 400, left: 700, width: 100, height: 40 }));
+    fireEvent.click(trigger);
+    const w = overlay();
+    expect(w).not.toBeNull();
+    await completeOverlayPhase(w as Element, "entering");
+    const positioned = overlay() as HTMLElement;
+    expect(positioned).toHaveAttribute("data-placement", "left");
+    expect(positioned.style.left).toBe("292px");
+    expect(positioned.style.minWidth).toBe("400px");
+  });
+
+  it("keeps a right popover on the right when its minWidth fits", async () => {
+    renderPopover({ placement: "right", minWidth: 400 });
+    const trigger = screen.getByRole("button", { name: /Toggle/ });
+    // Same floor, but the trigger sits left: 1024 − 8 − 200 = 816 px of
+    // room, so the preferred side wins — no flip. Box left = 200 + 8 = 208.
+    rects.set(trigger, makeRect({ top: 400, left: 100, width: 100, height: 40 }));
+    fireEvent.click(trigger);
+    const w = overlay();
+    expect(w).not.toBeNull();
+    await completeOverlayPhase(w as Element, "entering");
+    const positioned = overlay() as HTMLElement;
+    expect(positioned).toHaveAttribute("data-placement", "right");
+    expect(positioned.style.left).toBe("208px");
+    expect(positioned.style.minWidth).toBe("400px");
+  });
+
+  it("raises the maxWidth cap so the minWidth floor holds", async () => {
+    // Default maxWidth 320 vs a 400 px floor: the cap yields (the CSS
+    // min-width would win anyway — the maths must not pretend otherwise).
+    renderPopover({ minWidth: 400 });
+    const w = await openPopover();
+    expect(w.style.minWidth).toBe("400px");
+    expect(w.style.maxWidth).toBe("400px");
+  });
+
   /** Initiate the close (trigger re-click), then run the leave animation. */
   const closePopover = async () => {
     fireEvent.click(screen.getByRole("button", { name: /Toggle/ }));

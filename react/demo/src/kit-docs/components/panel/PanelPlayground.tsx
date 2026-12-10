@@ -78,6 +78,7 @@ const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
       hoverColor={hueOf(state.hoverColor)}
       borderColor={hueOf(state.borderColor)}
       backgroundColor={hueOf(state.backgroundColor)}
+      accentBar={hueOf(state.accentBar)}
       raisedSurface={state.raisedSurface === true}
       nestedSurface={state.nestedSurface !== false}
       scrollable={state.scrollable !== false}

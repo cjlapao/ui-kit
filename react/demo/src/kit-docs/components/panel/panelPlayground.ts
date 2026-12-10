@@ -458,6 +458,10 @@ export const panelConfig: PlaygroundConfig = {
       "Background colour",
       "Auto — the variant's fill for its tone",
     ),
+    // The bar's own hue, deliberately not the card's: `accentBar` is presence=on
+    // with no auto answer, so "no bar" is the empty choice (Panel.tsx, the
+    // `accentBar &&` branch of the decorative layers).
+    hueField("accentBar", "Accent bar", "No bar"),
     {
       id: "raisedSurface",
       label: "Raised surface",

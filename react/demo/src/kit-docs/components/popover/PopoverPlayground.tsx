@@ -57,6 +57,14 @@ const MAX_WIDTHS = [
   { label: "480px", value: "480" },
 ];
 
+const MIN_WIDTHS = [
+  { label: "Content", value: "none" },
+  { label: "240px", value: "240" },
+  { label: "320px", value: "320" },
+  { label: "400px", value: "400" },
+  { label: "480px", value: "480" },
+];
+
 const ARROW_OPTIONS = [
   { label: "Arrow (speech-bubble)", value: "arrow" },
   { label: "Bubble (detached dot)", value: "bubble" },
@@ -76,6 +84,7 @@ export const PopoverPlayground: React.FC = () => {
   const [raisedSurface, setRaisedSurface] = useState(false);
   const [placement, setPlacement] = useState<PopoverPlacement>("auto");
   const [maxWidth, setMaxWidth] = useState("320");
+  const [minWidth, setMinWidth] = useState("none");
   const [arrow, setArrow] = useState<boolean | "bubble">(true);
   const [dismissable, setDismissable] = useState(true);
   const [closeOnEscape, setCloseOnEscape] = useState(true);
@@ -144,6 +153,12 @@ export const PopoverPlayground: React.FC = () => {
                       options={MAX_WIDTHS}
                       value={maxWidth}
                       onChange={setMaxWidth}
+                    />
+                    <SelectControl
+                      label="Min width"
+                      options={MIN_WIDTHS}
+                      value={minWidth}
+                      onChange={setMinWidth}
                     />
                     <SelectControl
                       label="Indicator"
@@ -251,6 +266,7 @@ export const PopoverPlayground: React.FC = () => {
               raisedSurface={raisedSurface}
               placement={placement}
               maxWidth={Number(maxWidth)}
+              minWidth={minWidth === "none" ? undefined : Number(minWidth)}
               arrow={arrow}
               dismissable={dismissable}
               closeOnEscape={closeOnEscape}
@@ -279,7 +295,8 @@ export const PopoverPlayground: React.FC = () => {
               <Caption>Current settings</Caption>
               <p className="text-xs text-neutral-600 dark:text-neutral-300">
                 {variant} · {tone} · {corner} · {padding} · {placement} ·{" "}
-                {maxWidth}px
+                {minWidth === "none" ? "" : `${minWidth}px min · `}
+                {maxWidth}px max
                 {arrow === "bubble"
                   ? " · bubble"
                   : arrow

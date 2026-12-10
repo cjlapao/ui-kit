@@ -25,7 +25,7 @@ export const PopoverPage: React.FC = () => (
   <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
     <PageHeader
       name="Popover"
-      description="A floating panel anchored to any trigger — an arrow (or a detached bubble dot) that tracks the trigger through every clamp, all eight container surfaces with glass and liquid-glass (`raisedSurface` forces the panel's first nested-panels depth step — the tinted-card-on-matching-background fix), flip-aware placement, dismissable/Escape control, and the shared loader set."
+      description="A floating panel anchored to any trigger — an arrow (or a detached bubble dot) that tracks the trigger through every clamp, all eight container surfaces with glass and liquid-glass (`raisedSurface` forces the panel's first nested-panels depth step — the tinted-card-on-matching-background fix), flip-aware placement that sizes itself between `minWidth` and `maxWidth` (the side is chosen against the floor), dismissable/Escape control, and the shared loader set."
     />
     <PopoverPlayground />
     <section className="flex flex-col gap-5">
@@ -76,7 +76,7 @@ export const PopoverPage: React.FC = () => (
       </ExampleCard>
       <ExampleCard
         title="Placement & flip"
-        description="The explicit sides always land on that side. The auto trigger at the foot of the 85 vh card never has room below it, so it flips up — the arrow keeps pointing at the trigger through the flip."
+        description="The explicit sides always land on that side. The auto trigger at the foot of the 85 vh card never has room below it, so it flips up — the arrow keeps pointing at the trigger through the flip. The edge trigger asks for `right` with a `minWidth` floor: the side is chosen against the floor, so it flips to where the room is instead of opening squeezed."
         code={placementFlipCode}
         filename="PlacementFlip.tsx"
       >

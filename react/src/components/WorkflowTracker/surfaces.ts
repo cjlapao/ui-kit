@@ -110,9 +110,9 @@ export const getRowHover = (hue: TrueColor, translucent: boolean): string =>
  *
  * Selection is a state of the data, so it rides on the word that names the
  * step — bold, and in the hue — while the row behind it stays free for the
- * pointer. A panel-wide wash would put a second claim on the list the size of
- * the list itself, and a `failed` step opened for inspection would arrive
- * wearing its status twice over.
+ * pointer. A wash across the whole panel would put a second claim on the list
+ * the size of the list itself, and a `failed` step opened for inspection would
+ * arrive wearing its status twice over.
  *
  * The pair is Tree's `soft` selected copy, the kit's tested recipe for
  * hue-bearing words at 14px: `{c}-800` on a white card, `{c}-300` on a dark

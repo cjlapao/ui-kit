@@ -1,7 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { CONTROL_SIZES } from "../theme/Theme";
+import {
+  CONTROL_SIZES,
+  SURFACE_CORNERS,
+  getSurfaceEdgeAccentWidth,
+} from "../theme/Theme";
 import Button from "./Button";
 import ActionPanel from "./ActionPanel";
 
@@ -215,5 +219,20 @@ describe("ActionPanel", () => {
 
     expect(panel).toHaveAttribute("role", "status");
     expect(panel).toHaveAttribute("aria-labelledby", title.id);
+  });
+
+  it("takes its accent widths from the shared edge-accent scale", () => {
+    // The width column moved to `SURFACE_EDGE_ACCENT_WIDTH` in `common/` so
+    // `Panel`'s `accentBar` and this accent cannot drift apart; `auto` rides
+    // the same accessor, which is what its old `w-1` entry already was.
+    for (const corner of SURFACE_CORNERS) {
+      const { container } = render(<ActionPanel corner={corner} title={corner} />);
+      const accent = container.querySelector(
+        '[data-action-panel-part="accent"]',
+      )!;
+      expect(accent.className.split(/\s+/)).toContain(
+        getSurfaceEdgeAccentWidth(corner),
+      );
+    }
   });
 });

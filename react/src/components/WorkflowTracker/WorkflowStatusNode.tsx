@@ -10,10 +10,24 @@ import type { WorkflowCustomStatusMap, WorkflowStatus } from "./types";
 
 export type WorkflowNodeSize = "sm" | "md" | "lg";
 
-const sizeTokens: Record<WorkflowNodeSize, { node: string; glyph: string }> = {
-  sm: { node: "h-4 w-4", glyph: "h-2.5 w-2.5" },
-  md: { node: "h-5 w-5", glyph: "h-3 w-3" },
-  lg: { node: "h-9 w-9", glyph: "h-5 w-5" },
+/**
+ * The disc, its glyph, and the geometry of its attention swell.
+ *
+ * The blur and spread are sized against the disc's own radius rather than
+ * shared: a swell built for the 36px rail node would flood a 16px sub-step dot,
+ * and one sized for the dot would be invisible on the rail. Between them they
+ * have to reach the centre — `spread + blur/2 ≈ radius` — because a swell that
+ * stops short of it is just a thicker border: the core would keep wearing the
+ * disc's own fill (near-black in the dark theme) while the ring wore the hue,
+ * and the node would read as two colours instead of one.
+ */
+const sizeTokens: Record<
+  WorkflowNodeSize,
+  { node: string; glyph: string; glow: { blur: string; spread: string } }
+> = {
+  sm: { node: "h-4 w-4", glyph: "h-2.5 w-2.5", glow: { blur: "6px", spread: "5px" } },
+  md: { node: "h-5 w-5", glyph: "h-3 w-3", glow: { blur: "7px", spread: "7px" } },
+  lg: { node: "h-9 w-9", glyph: "h-5 w-5", glow: { blur: "12px", spread: "13px" } },
 };
 
 /** Dashed ring for `skipped` — drawn as SVG so the dashes stay even at 16px. */
@@ -54,6 +68,13 @@ export interface WorkflowStatusNodeProps {
  * The status glyph shared by the rail, the nested list, the sub-step table,
  * the summary cards and the legend. Purely decorative — the status is always
  * spelled out in adjacent text.
+ *
+ * A `running` node breathes: the accent swells inward from its own rim (the
+ * `.status-node-pulse` rules in styles.css, the dot-scale twin of the pill's
+ * and the panel's attention pulse). It used to be a sibling disc scaled to 2×
+ * behind the node — an outward ripple that the sub-step list's scroll viewport
+ * cut in half, because the rows sit flush against an `overflow-x: hidden`
+ * edge. Painted into the node instead, the swell has nothing to overflow.
  */
 export const WorkflowStatusNode: React.FC<WorkflowStatusNodeProps> = ({
   status,
@@ -63,7 +84,19 @@ export const WorkflowStatusNode: React.FC<WorkflowStatusNodeProps> = ({
   className,
 }) => {
   const tokens = getStatusTokens(status, palette, customStatuses);
-  const { node, glyph } = sizeTokens[size];
+  const { node, glyph, glow } = sizeTokens[size];
+
+  const pulsing = tokens.pulse;
+  const pulseStyle: React.CSSProperties | undefined = pulsing
+    ? ({
+        // The exact shade the disc's own border wears (`border-{c}-500` in both
+        // themes), so the swell and the rim are one colour — the alpha is the
+        // stylesheet's call, not a second colour picked here.
+        "--status-node-glow": `var(--color-${tokens.tone}-500)`,
+        "--status-node-blur": glow.blur,
+        "--status-node-spread": glow.spread,
+      } as React.CSSProperties)
+    : undefined;
 
   return (
     <span
@@ -71,19 +104,13 @@ export const WorkflowStatusNode: React.FC<WorkflowStatusNodeProps> = ({
       data-workflow-status-node
       className={classNames("relative inline-flex shrink-0", node, className)}
     >
-      {tokens.pulse && (
-        <span
-          className={classNames(
-            "absolute inset-0 origin-center animate-ping rounded-full opacity-60 motion-reduce:hidden",
-            `bg-${tokens.tone}-300 dark:bg-${tokens.tone}-400`,
-          )}
-        />
-      )}
       <span
         className={classNames(
           "absolute inset-0 inline-flex h-full w-full items-center justify-center rounded-full",
           tokens.node,
+          pulsing && "status-node-pulse",
         )}
+        style={pulseStyle}
       >
         {tokens.glyph === "check" && (
           <Check className={classNames(glyph, tokens.glyphClass)} />

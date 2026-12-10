@@ -44,7 +44,12 @@ export interface WorkflowStatusTokens {
   connector: string;
   /** Connector segments are dashed for skipped steps. */
   connectorDashed: boolean;
-  /** Pulsing halo behind the node (suppressed under reduced-motion). */
+  /**
+   * The node swells inward from its own rim while it runs — see the
+   * `.status-node-pulse` rules in styles.css. Inward is not a taste call: the
+   * sub-step list clips sideways, so an outward halo only ever reached the
+   * reader as a half-disc. Reduced-motion users keep a faint static glow.
+   */
   pulse: boolean;
   /** Tint + shape of the badge pill for this status. */
   pillTone: TrueColor;

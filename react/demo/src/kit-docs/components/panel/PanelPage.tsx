@@ -26,6 +26,8 @@ import Clickable from "./examples/Clickable";
 import clickableCode from "./examples/Clickable.tsx?raw";
 import Hues from "./examples/Hues";
 import huesCode from "./examples/Hues.tsx?raw";
+import AccentBar from "./examples/AccentBar";
+import accentBarCode from "./examples/AccentBar.tsx?raw";
 import NestedSurfaces from "./examples/NestedSurfaces";
 import nestedSurfacesCode from "./examples/NestedSurfaces.tsx?raw";
 
@@ -266,6 +268,14 @@ render the card's primary action as a real Button/Link.`}
         <Hues />
       </ExampleCard>
       <ExampleCard
+        title="The accent bar"
+        description="`accentBar` paints one of the 21 true colours across the card's left edge — a piece of the edge, not of the layout. Presence is the switch and the hue is the caller's: it never follows `tone`, so a card that wants its bar to match its surface writes `accentBar={tone}` (:296-315). The span is `inset-y-0 left-0 z-10` under the section's `overflow-hidden`, so the corner clips it, and its weight comes from the same `getSurfaceEdgeAccentWidth` scale `ActionPanel`'s accent reads (Theme.ts:1740-1750) — the wide radii buy wider bars because the rounding eats the strip's ends. It is `pointer-events-none`: a clickable card still answers a press through its own edge (:1379-1389). Being an overlay, it reserves nothing — at `padding=&quot;none&quot;` content can reach it, so bring your own inset there."
+        code={accentBarCode}
+        filename="AccentBar.tsx"
+      >
+        <AccentBar />
+      </ExampleCard>
+      <ExampleCard
         title="Liquid glass"
         description="The translucent variant over a photo-like backdrop. `specularMode` picks the highlight: `classic` is a 1px bright top edge plus a wash across the upper third, `halo` a full-bleed bloom with that same edge, `none` neither (:1431-1470). `vibrancy` and `glassOpacity` are read on this variant alone."
         code={glassCode}
@@ -319,6 +329,7 @@ export const PANEL_PROPS: PropDoc[] = [
   { name: "hoverColor", type: "TrueColor", default: "undefined", description: "Pins the hover wash and rim to a hue, outranking both the selection's hue and the tone (:857-861)." },
   { name: "borderColor", type: "TrueColor", default: "undefined", description: "The resting edge: the variant's border colour class, keeping whatever width the variant has (:865-868,973,979,986,1003,1013,1021,1035). Feeds the selection hue but deliberately not the hover (:844-850)." },
   { name: "backgroundColor", type: "TrueColor", default: "undefined", description: "The variant's fill slot in that hue — glassBg for glass, liquidBg for liquid-glass, tonalBg for tonal/simple, subtleBg otherwise (:874-886) — and neutral resolves to plain white/neutral-900 (:876). It outranks the selection fill (:898-903) and turns off the nested depth step (:718)." },
+  { name: "accentBar", type: "TrueColor", default: "undefined", description: "A true-colour bar across the card's left edge: presence is the switch, the fill is the canonical dot paint (Theme.ts:76-98), and the width follows corner through the scale shared with ActionPanel's accent (Theme.ts:1740-1750). The span is an aria-hidden, pointer-events-none overlay under the section's overflow-hidden (:1379-1389) — it reserves no layout, so at padding none content can reach it." },
   { name: "nestedSurface", type: "boolean", default: "true", description: "False keeps the original fill inside a matching parent panel (:718). The ladder is nestedPanel.ts:23-33: the same variant and the same tone as an eligible parent, one of the five tinted variants, one step up per level to a cap of three, the wash table at :36-41. A backgroundColor does the same thing without asking (:718)." },
   { name: "raisedSurface", type: "boolean", default: "false", description: "Floors the card at the first depth step even when no parent earned one (nestedPanel.ts:32-33) — the fix for a tinted card on a page that matches it. Same five tinted variants, and it never removes an earned step." },
   { name: "scrollable", type: "boolean", default: "true", description: "Off drops the body's overflow-auto and thin scrollbar (:1158); min-h-0 flex-1 stay, so the body still shrinks in a height-constrained parent." },

@@ -259,6 +259,13 @@ describe("the props whose absence is the interesting state", () => {
     expect(snippet({ transparency: "low" })).toContain('transparency="low"');
   });
 
+  it("prints the accent bar only once it has a hue", () => {
+    // Presence is the switch — there is no on-without-a-colour state to print,
+    // and no auto answer either: the empty choice is simply no bar.
+    expect(tagOf(snippet({ accentBar: "" }))).not.toContain("accentBar");
+    expect(snippet({ accentBar: "teal" })).toContain('accentBar="teal"');
+  });
+
   it("speaks the three-state props as booleans, not strings", () => {
     expect(tagOf(snippet({ hoverable: "auto", clickable: "auto" }))).not.toMatch(
       /hoverable|clickable/,

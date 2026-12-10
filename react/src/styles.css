@@ -391,6 +391,78 @@
   }
 }
 
+/* ---- Workflow status-node pulse ----
+   The dot-scale member of the family the pill and the panel started: the
+   attention swell is inset, so it is the node's own paint. The workflow
+   tracker is the case that forced the issue — a running SUB-STEPS row sits
+   flush against a `ScrollArea` viewport that clips sideways
+   (`overflow-x: hidden`), and the node's halo was a sibling disc scaled to 2×
+   *behind* it. Half of that ripple lay outside the viewport, so every live
+   sub-step rendered as a half-moon: only the inside of the pulse survived.
+   An inset shadow is clipped to the node's border-box by construction, so the
+   running node reads whole in the rail, in the nested box, in the detail table
+   and in the legend alike — nothing to give the host's padding, nothing for an
+   overflow context to shear.
+   `WorkflowStatusNode` sets `--status-node-glow` inline — the status hue at the
+   shade the node's own border wears (`{c}-500` in both themes, see
+   `statusTokens.hollow`) — plus the blur and spread its size needs. One colour
+    for rim and swell is the whole point of that wiring: a lighter rung, or a
+    thinner alpha, composited over the disc's dark fill came back as a grey
+    bloom inside a blue ring — two hues where the node should read as one. The
+    spread reaches the disc's radius so the core carries the hue too; a swell
+    that stops at the rim is just a thicker border. Same colour-agnostic contract as
+    the two above: no per-tone class shapes to safelist, the alpha lives in
+    `color-mix`. The Tailwind shadow variables are re-composited ahead of the
+    glow so a node that ever gains a utility shadow keeps it while resting. */
+.status-node-pulse {
+  --_status-node-glow: var(--status-node-glow, currentColor);
+  --_status-node-blur: var(--status-node-blur, 6px);
+  --_status-node-spread: var(--status-node-spread, 5px);
+  animation: status-node-pulse 2s ease-in-out infinite;
+}
+
+@keyframes status-node-pulse {
+  0%,
+  100% {
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 0 0 color-mix(in srgb, var(--_status-node-glow) 84%, transparent);
+  }
+  55% {
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 var(--_status-node-blur) var(--_status-node-spread)
+        color-mix(in srgb, var(--_status-node-glow) 84%, transparent);
+  }
+}
+
+/* No motion — the static inner glow stays, so reduced-motion users still see
+   *which* node is the live one, exactly as the pill and the panel promise. */
+@media (prefers-reduced-motion: reduce) {
+  .status-node-pulse {
+    animation: none;
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      /* The peak's geometry, softened rather than halved: shrinking the spread
+         pulled the colour back to the rim and left the core the fill's colour
+         again — the two-tone node the animation just fixed. */
+      inset 0 0 calc(var(--_status-node-blur) / 2) var(--_status-node-spread)
+        color-mix(in srgb, var(--_status-node-glow) 46%, transparent);
+  }
+}
+
 /* ---- CustomIcon hover colour ----
    An inline style cannot express `:hover`, so a caller-supplied hover colour
    travels as a custom property and this rule consumes it. The class is only

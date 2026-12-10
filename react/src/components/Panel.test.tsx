@@ -2,7 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactElement } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import Panel, { getPanelEdgeChrome } from "./Panel";
-import { getPanelToneStyles } from "../../../common/theme/Theme";
+import {
+  SURFACE_CORNERS,
+  TRUE_COLORS,
+  TRUE_COLOR_DOT_CLASSES,
+  getPanelToneStyles,
+  getSurfaceEdgeAccentWidth,
+} from "../../../common/theme/Theme";
 import { resetA11yWarned } from "../../../common/a11y/warn";
 
 const panelOf = (container: HTMLElement) => container.querySelector("section")!;
@@ -1509,5 +1515,123 @@ describe("Panel — the hues a panel can wear", () => {
     // An outline, not a colour alone: the state survives a colour-blind eye,
     // and ARIA for it stays the caller's to publish.
     expect(panel.className).toMatch(/(?:^|\s)-outline-offset-2(?:\s|$)/);
+  });
+});
+
+describe("Panel — the accentBar edge", () => {
+  /**
+   * `accentBar` is a piece of the card's left edge wearing one of the 21 true
+   * colours: a full-height overlay clipped by the corner, weighted by `corner`
+   * the way `ActionPanel`'s accent is, painted with the kit's canonical tone
+   * fill. Presence is the switch, and the hue is the caller's — unlike the
+   * rest of the card, the bar never follows `tone`.
+   */
+  const barOf = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>("[data-accent-bar]");
+  const tokens = (el: HTMLElement) => el.className.split(/\s+/);
+
+  it("draws no bar when accentBar is absent, whatever else the card wears", () => {
+    for (const ui of [
+      <Panel key="plain">Body</Panel>,
+      <Panel key="tinted" tone="emerald">Body</Panel>,
+      <Panel key="edges" tone="cyan" borderColor="rose" backgroundColor="amber">
+        Body
+      </Panel>,
+      <Panel key="active" tone="blue" active>
+        Body
+      </Panel>,
+      <Panel key="loading" loading>
+        Body
+      </Panel>,
+      <Panel key="glass" variant="glass" tone="teal">
+        Body
+      </Panel>,
+    ]) {
+      expect(barOf(render(ui).container)).toBeNull();
+    }
+  });
+
+  it.each(TRUE_COLORS)("paints the %s bar in the canonical tone fill", (tone) => {
+    const { container } = render(<Panel accentBar={tone}>Body</Panel>);
+    const bar = barOf(container)!;
+    expect(bar).toHaveAttribute("aria-hidden", "true");
+    const classes = tokens(bar);
+    expect(classes).toContain("pointer-events-none");
+    expect(classes).toContain("absolute");
+    expect(classes).toContain("inset-y-0");
+    expect(classes).toContain("left-0");
+    expect(classes).toContain("z-10");
+    expect(classes).toContain("rounded-l-[inherit]");
+    for (const cls of TRUE_COLOR_DOT_CLASSES[tone].split(/\s+/)) {
+      expect(classes).toContain(cls);
+    }
+  });
+
+  it("takes no part of the layout: nothing is reserved around it", () => {
+    const withBar = render(<Panel accentBar="teal">Body</Panel>).container;
+    const bare = render(<Panel>Body</Panel>).container;
+    // The section's own classes are identical — the bar is a painted edge, not
+    // an inset, so `padding` stays the only word on the body's room.
+    expect(panelOf(withBar).className).toBe(panelOf(bare).className);
+  });
+
+  it.each(SURFACE_CORNERS)("weights the bar for corner %s", (corner) => {
+    const { container } = render(
+      <Panel corner={corner} accentBar="blue">
+        Body
+      </Panel>,
+    );
+    expect(tokens(barOf(container)!)).toContain(
+      getSurfaceEdgeAccentWidth(corner),
+    );
+  });
+
+  it("gives the auto corner the default radius weight", () => {
+    const auto = barOf(
+      render(<Panel corner="auto" accentBar="blue">Body</Panel>).container,
+    )!;
+    const md = barOf(
+      render(<Panel corner="rounded-md" accentBar="blue">Body</Panel>).container,
+    )!;
+    expect(tokens(auto)).toEqual(tokens(md));
+  });
+
+  it("keeps its own hue beside borderColor, backgroundColor and active", () => {
+    const { container } = render(
+      <Panel tone="cyan" borderColor="rose" backgroundColor="amber" active accentBar="teal">
+        Body
+      </Panel>,
+    );
+    const bar = barOf(container)!;
+    for (const cls of TRUE_COLOR_DOT_CLASSES.teal.split(/\s+/)) {
+      expect(tokens(bar)).toContain(cls);
+    }
+    // No other hue the card wears leaks into the bar — and the card still
+    // wears its own: the rim took `borderColor`, the fill took `backgroundColor`.
+    expect(bar.className).not.toMatch(/cyan|rose|amber/);
+    expect(panelOf(container).className).toContain("rose");
+    expect(panelOf(container).className).toContain("amber");
+  });
+
+  it("keeps the bar while the skeleton is up and while the card is disabled", () => {
+    expect(
+      barOf(render(<Panel accentBar="teal" loading>Body</Panel>).container),
+    ).not.toBeNull();
+    expect(
+      barOf(render(<Panel accentBar="teal" disabled>Body</Panel>).container),
+    ).not.toBeNull();
+  });
+
+  it("takes no clicks — the card still answers through its own edge", () => {
+    const onClick = vi.fn();
+    const { container } = render(
+      <Panel accentBar="teal" onClick={onClick}>
+        Body
+      </Panel>,
+    );
+    const bar = barOf(container)!;
+    expect(tokens(bar)).toContain("pointer-events-none");
+    fireEvent.click(bar);
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });

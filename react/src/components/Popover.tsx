@@ -96,8 +96,21 @@ export interface PopoverProps {
   corner?: SurfaceCorner;
   /** Body inset, on the shared container scale. @default "sm" */
   padding?: SurfacePadding;
-  /** Content-sized below this cap, which is itself capped at the viewport. @default 320 */
+  /**
+   * Content-sized below this cap, which is itself capped at the viewport
+   * (and raised to `minWidth` when the two disagree, so the floor always
+   * holds). @default 320
+   */
   maxWidth?: number;
+  /**
+   * The width the panel never opens narrower than — capped at the viewport,
+   * and it wins over `maxWidth` and `width` where they disagree. The floor
+   * is what the side is chosen against: a `placement="right"` popover with
+   * `minWidth={400}` that cannot fit 400 px (plus its gap) to the trigger's
+   * right flips to the left, where the room is, instead of opening squeezed
+   * past its floor.
+   */
+  minWidth?: number;
   /**
    * Stretch the panel to the trigger's width instead of sizing it to its
    * content — the select-style dropdown. The `maxWidth` cap still clamps,
@@ -296,6 +309,7 @@ const Popover: React.FC<PopoverProps> = ({
   corner = DEFAULT_SURFACE_CORNER,
   padding = "sm",
   maxWidth = 320,
+  minWidth,
   matchTriggerWidth = false,
   width,
   align = "start",
@@ -466,14 +480,26 @@ const Popover: React.FC<PopoverProps> = ({
     if (!wrapper || !anchor) return;
     const anchorRect = anchor.getBoundingClientRect();
     const anchorCenterX = anchorRect.left + anchorRect.width / 2;
+    // The min-width floor, viewport-capped like every other width. It is
+    // decided BEFORE measuring: the side choice must be made against the
+    // width the panel will actually open at, or a `right` popover with a
+    // wide floor would "fit" at its measured content width and then render
+    // past the edge (or be squeezed past its floor by CSS min-width).
+    const minWidthFloor =
+      minWidth != null && minWidth > 0 && typeof window !== "undefined"
+        ? Math.max(0, Math.min(minWidth, window.innerWidth - VIEWPORT_MARGIN * 2))
+        : 0;
     // Set the width BEFORE measuring: measuring a content-sized panel and
     // stretching it afterwards would leave every edge/grow alignment
     // computed against the old, narrower box.
     if (matchTriggerWidth && typeof window !== "undefined") {
-      wrapper.style.width = `${Math.min(
-        anchorRect.width,
-        maxWidth,
-        window.innerWidth - VIEWPORT_MARGIN * 2,
+      wrapper.style.width = `${Math.max(
+        minWidthFloor,
+        Math.min(
+          anchorRect.width,
+          maxWidth,
+          window.innerWidth - VIEWPORT_MARGIN * 2,
+        ),
       )}px`;
     }
     // An explicit width is decided BEFORE measuring too — and it adapts:
@@ -492,8 +518,10 @@ const Popover: React.FC<PopoverProps> = ({
                 window.innerWidth - VIEWPORT_MARGIN - anchorCenterX,
               )
             : window.innerWidth - VIEWPORT_MARGIN - anchorRect.left;
+      // The floor wins over the narrowing: CSS `min-width` beats the
+      // inline width, so the maths must assume the width that gets painted.
       fixedWidth = Math.max(
-        0,
+        minWidthFloor,
         Math.min(width, roomOnSide, window.innerWidth - VIEWPORT_MARGIN * 2),
       );
       wrapper.style.width = `${fixedWidth}px`;
@@ -504,9 +532,13 @@ const Popover: React.FC<PopoverProps> = ({
     // see a 7 %-smaller panel and every grow alignment would miss its edge.
     // Read the layout size, which transforms don't touch; in jsdom there is
     // no layout (offsets are 0), and the mocked bbox is already untransformed,
-    // so the fallback is exact there.
-    const wrapperWidth =
-      fixedWidth ?? (wrapper.offsetWidth || wrapperRect.width);
+    // so the fallback is exact there. The floor is asserted even when
+    // measurement saw a narrower content box — the CSS will widen it anyway,
+    // and the side choice must match what gets painted.
+    const wrapperWidth = Math.max(
+      fixedWidth ?? (wrapper.offsetWidth || wrapperRect.width),
+      minWidthFloor,
+    );
     const wrapperHeight = wrapper.offsetHeight || wrapperRect.height;
     // Unlaid-out (jsdom) or zero-sized boxes would poison the maths.
     if (wrapperWidth === 0 || wrapperHeight === 0) return;
@@ -542,20 +574,23 @@ const Popover: React.FC<PopoverProps> = ({
       fixedWidth !== undefined &&
       (resolved.side === "top" || resolved.side === "bottom")
     ) {
+      // Pin against the PAINTED width (`wrapperWidth` — the fixed width with
+      // the min-width floor applied), not the raw `width` prop the CSS may
+      // have widened.
       const target =
         align === "end"
-          ? anchorRect.left + anchorRect.width - fixedWidth
+          ? anchorRect.left + anchorRect.width - wrapperWidth
           : align === "center"
-            ? anchorRect.left + (anchorRect.width - fixedWidth) / 2
+            ? anchorRect.left + (anchorRect.width - wrapperWidth) / 2
             : anchorRect.left;
       boxLeft = Math.max(
         VIEWPORT_MARGIN,
-        Math.min(target, window.innerWidth - fixedWidth - VIEWPORT_MARGIN),
+        Math.min(target, window.innerWidth - wrapperWidth - VIEWPORT_MARGIN),
       );
       const caretInset = cornerRadiusPx(corner) + 8;
       caret = Math.min(
         Math.max(anchorCenterX - boxLeft, caretInset),
-        Math.max(caretInset, fixedWidth - caretInset),
+        Math.max(caretInset, wrapperWidth - caretInset),
       );
     }
     // The dot floats in the ACTUAL gap, not the nominal offset — clamping
@@ -590,7 +625,16 @@ const Popover: React.FC<PopoverProps> = ({
       placement: { ...resolved, left: boxLeft, caret },
       bubbleGap,
     });
-  }, [placement, corner, arrowMode, matchTriggerWidth, width, align, maxWidth]);
+  }, [
+    placement,
+    corner,
+    arrowMode,
+    matchTriggerWidth,
+    width,
+    minWidth,
+    align,
+    maxWidth,
+  ]);
 
   useLayoutEffect(() => {
     if (!overlayVisible || position) return;
@@ -744,15 +788,32 @@ const Popover: React.FC<PopoverProps> = ({
     typeof window === "undefined"
       ? (width ?? maxWidth)
       : Math.min(width ?? maxWidth, window.innerWidth - VIEWPORT_MARGIN * 2);
+  // The same viewport guard on the floor; the cap then yields to it, so the
+  // panel never renders (or is measured) narrower than it was promised.
+  const cappedMinWidth =
+    minWidth != null && minWidth > 0
+      ? typeof window === "undefined"
+        ? minWidth
+        : Math.max(0, Math.min(minWidth, window.innerWidth - VIEWPORT_MARGIN * 2))
+      : undefined;
+  const renderedMaxWidth =
+    cappedMinWidth != null
+      ? Math.max(cappedMaxWidth, cappedMinWidth)
+      : cappedMaxWidth;
 
   const overlayStyle: CSSProperties = position
-    ? { ...position.style, maxWidth: cappedMaxWidth }
+    ? {
+        ...position.style,
+        maxWidth: renderedMaxWidth,
+        minWidth: cappedMinWidth,
+      }
     : {
         position: "fixed",
         top: 0,
         left: 0,
         visibility: "hidden",
-        maxWidth: cappedMaxWidth,
+        maxWidth: renderedMaxWidth,
+        minWidth: cappedMinWidth,
       };
 
   /**

@@ -9,6 +9,7 @@ import {
   getCompactSurfacePaddingClass,
   getControlSizeTokens,
   getPanelToneStyles,
+  getSurfaceEdgeAccentWidth,
   getSurfaceTextTokens,
   type ControlSize,
   type SurfaceCorner,
@@ -85,58 +86,51 @@ type ActionPanelSizeTokens = {
   actionGap: string;
 };
 
+/**
+ * The per-corner chrome for the content behind the edge strip. The width is
+ * not carried here: `SURFACE_EDGE_ACCENT_WIDTH` is the single source, shared
+ * with `Panel`'s `accentBar` so the two cannot drift, resolved by
+ * `getSurfaceEdgeAccentWidth` — which folds `auto` to the theme's default
+ * corner exactly as the old `auto: w-1` entry did.
+ */
 type AccentGeometry = {
-  width: string;
   inset: string;
   reserve: string;
   peel: string;
 };
 
-/**
- * The accent is a piece of the panel's edge, so its weight follows the real
- * radius rather than staying a fixed 4px beside every corner. The two largest
- * container radii need enough colour to remain visible after the rounded
- * clipping removes the top and bottom of the strip.
- */
 const ACCENT_GEOMETRY: Record<SurfaceCorner, AccentGeometry> = {
   auto: {
-    width: "w-1",
     inset: "ml-1",
     reserve: "mr-1",
     peel: "group-hover/action-panel:translate-x-1 group-focus-within/action-panel:translate-x-1",
   },
   none: {
-    width: "w-0.5",
     inset: "ml-0.5",
     reserve: "mr-0.5",
     peel: "group-hover/action-panel:translate-x-0.5 group-focus-within/action-panel:translate-x-0.5",
   },
   rounded: {
-    width: "w-0.5",
     inset: "ml-0.5",
     reserve: "mr-0.5",
     peel: "group-hover/action-panel:translate-x-0.5 group-focus-within/action-panel:translate-x-0.5",
   },
   "rounded-sm": {
-    width: "w-[3px]",
     inset: "ml-[3px]",
     reserve: "mr-[3px]",
     peel: "group-hover/action-panel:translate-x-[3px] group-focus-within/action-panel:translate-x-[3px]",
   },
   "rounded-md": {
-    width: "w-1",
     inset: "ml-1",
     reserve: "mr-1",
     peel: "group-hover/action-panel:translate-x-1 group-focus-within/action-panel:translate-x-1",
   },
   "rounded-lg": {
-    width: "w-1.5",
     inset: "ml-1.5",
     reserve: "mr-1.5",
     peel: "group-hover/action-panel:translate-x-1.5 group-focus-within/action-panel:translate-x-1.5",
   },
   "rounded-xl": {
-    width: "w-2",
     inset: "ml-2",
     reserve: "mr-2",
     peel: "group-hover/action-panel:translate-x-2 group-focus-within/action-panel:translate-x-2",
@@ -239,8 +233,10 @@ const ActionPanel = React.forwardRef<HTMLElement, ActionPanelProps>(
     const surfaceText = getSurfaceTextTokens(variant);
     const sizeTokens = SIZE_TOKENS[size] ?? SIZE_TOKENS.sm;
     const iconTokens = getControlSizeTokens(iconSize);
-    const accentGeometry =
-      ACCENT_GEOMETRY[corner] ?? ACCENT_GEOMETRY[DEFAULT_SURFACE_CORNER];
+    const accentGeometry = {
+      ...(ACCENT_GEOMETRY[corner] ?? ACCENT_GEOMETRY[DEFAULT_SURFACE_CORNER]),
+      width: getSurfaceEdgeAccentWidth(corner),
+    };
     const actionNodes = React.Children.toArray(actions);
     const showsTitle = hasContent(title);
     const showsSubtitle = hasContent(subtitle);

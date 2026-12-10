@@ -736,14 +736,57 @@ describe("WorkflowTrackerRail — collapse toggle matches SidePanel's", () => {
 
 
 describe("Workflow status pulse", () => {
-  it.each([true, false])("animates only running steps with compact=%s", (compact) => {
-    const palette = { accent: "blue", attention: "rose", blocked: "amber", failed: "red", muted: "neutral", translucent: false } as const;
+  const palette = { accent: "blue", attention: "rose", blocked: "amber", failed: "red", muted: "neutral", translucent: false } as const;
+  const RESTING = ["done", "in_progress", "blocked", "attention", "failed", "skipped", "not_started"] as const;
+  const disc = (container: HTMLElement) =>
+    container.querySelector("[data-workflow-status-node] > span") as HTMLElement;
+
+  /**
+   * The swell is inward — `.status-node-pulse` in styles.css, the dot-scale
+   * twin of the pill's and the panel's attention pulse — because the surface
+   * it lives on clips: a running SUB-STEPS row sits flush against a ScrollArea
+   * viewport with `overflow-x: hidden`, and the halo this replaced was a
+   * sibling disc scaled to 2× *behind* the node, so every live row arrived as
+   * a half-moon. Nothing here may leave the node's box, which is why these
+   * assert the absence of a ripple as hard as the presence of the glow.
+   */
+  it.each([true, false])("swells inward only for running steps with compact=%s", (compact) => {
     const { container, rerender } = render(<WorkflowStatusNode status="running" palette={palette} size={compact ? "sm" : "md"} />);
-    expect(container.querySelector(".animate-ping")).toHaveClass("dark:bg-blue-400", "motion-reduce:hidden");
-    for (const status of ["done", "in_progress", "blocked", "attention", "failed", "skipped", "not_started"] as const) {
+    expect(disc(container)).toHaveClass("status-node-pulse");
+    expect(container.querySelector(".animate-ping")).toBeNull();
+    for (const status of RESTING) {
       rerender(<WorkflowStatusNode status={status} palette={palette} size={compact ? "sm" : "md"} />);
+      expect(disc(container)).not.toHaveClass("status-node-pulse");
+      // No glow custom properties either: a resting node carries nothing for
+      // the stylesheet to animate.
+      expect(disc(container).getAttribute("style") ?? "").not.toContain("--status-node-glow");
       expect(container.querySelector(".animate-ping")).toBeNull();
     }
+  });
+
+  it("hands the stylesheet the status hue and the swell its own size needs", () => {
+    const styleOf = (size: "sm" | "md" | "lg") => {
+      const { container } = render(<WorkflowStatusNode status="running" palette={palette} size={size} />);
+      return disc(container).getAttribute("style") ?? "";
+    };
+    const sm = styleOf("sm");
+    // The hue travels as custom properties — the pill/panel contract — so the
+    // rule stays colour-agnostic and no per-tone class shape needs safelisting.
+    // And it is the one shade the disc's own border wears (`border-{c}-500`):
+    // a second, lighter blue under the rim came back as two colours, the ring
+    // wearing the hue and the core wearing the disc's near-black fill.
+    expect(sm).toContain("--status-node-glow: var(--color-blue-500)");
+    expect(sm).not.toContain("--status-node-glow-dark");
+    // Geometry per size, with `spread + blur/2` at the disc's radius: a swell
+    // that stops short of the centre is just a thicker border, and the core
+    // keeps the fill's colour instead of the status's.
+    expect(sm).toContain("--status-node-blur: 6px");
+    expect(sm).toContain("--status-node-spread: 5px");
+    expect(styleOf("md")).toContain("--status-node-blur: 7px");
+    // A swell sized for the rail would flood a 16px sub-step dot, and one
+    // sized for the dot would be lost on the rail.
+    expect(sm).not.toEqual(styleOf("lg"));
+    expect(styleOf("lg")).toContain("--status-node-blur: 12px");
   });
 });
 

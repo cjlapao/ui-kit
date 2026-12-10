@@ -1727,6 +1727,29 @@ export const getSurfaceCornerRem = (corner: SurfaceCorner): string =>
   surfaceCornerRem[corner === "auto" ? DEFAULT_SURFACE_CORNER : corner];
 
 /**
+ * The width of a leading-edge accent bar at each container corner. The accent
+ * is a piece of the panel's edge, so its weight follows the real radius rather
+ * than staying a fixed 4px beside every corner; the two largest container
+ * radii need enough colour to remain visible after the rounded clipping
+ * removes the top and bottom of the strip. Shared by `ActionPanel`'s accent
+ * and `Panel`'s `accentBar` so the two cannot drift.
+ *
+ * Literal classes only, never interpolated — the Tailwind scanner has to see
+ * every one of them, the same rule `TRUE_COLOR_DOT_CLASSES` obeys.
+ */
+export const SURFACE_EDGE_ACCENT_WIDTH = {
+  none: "w-0.5",
+  rounded: "w-0.5",
+  "rounded-sm": "w-[3px]",
+  "rounded-md": "w-1",
+  "rounded-lg": "w-1.5",
+  "rounded-xl": "w-2",
+} as const satisfies Record<Exclude<SurfaceCorner, "auto">, string>;
+
+export const getSurfaceEdgeAccentWidth = (corner: SurfaceCorner): string =>
+  SURFACE_EDGE_ACCENT_WIDTH[corner === "auto" ? DEFAULT_SURFACE_CORNER : corner];
+
+/**
  * Container padding, on the same scale every control uses plus a `none` step,
  * so a Panel's padding and the Button inside it are described in one language.
  */
