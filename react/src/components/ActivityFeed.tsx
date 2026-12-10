@@ -42,6 +42,20 @@ export interface ActivityFeedItem {
   timestamp: string;
   /** Status dot tone. @default "neutral" */
   tone?: TrueColor;
+  /**
+   * Paint a true-colour bar across the row's left edge — the row's Panel's own
+   * `accentBar`, so the same piece of edge a card wears: full height, clipped
+   * by `rowCorner`, weighted by it too (`rounded` 2px … `rounded-xl` 8px), and
+   * an overlay that shifts no layout.
+   *
+   * It is the dot's neighbour, never its replacement: the dot keeps drawing,
+   * and the two hues are independent, because this one is the caller's to name
+   * and never follows `tone`. A row that wants its edge to match its dot writes
+   * `accentBar: item.tone`. Unset draws no bar, so every feed that names no bar
+   * renders exactly as it did. Sub-rows carry no bar — they are not Panels, and
+   * the stepped sub-dot already says *one level in*.
+   */
+  accentBar?: TrueColor;
   /** Group this entry belongs to. Filters match it (falling back to `tone`). */
   category?: string;
   /** Entries this one aggregates — rendered as a count badge. */
@@ -648,6 +662,13 @@ const FeedRow = ({
       tone={rowTone ?? cardSurfaceTone}
       corner={rowCorner}
       raisedSurface={rowRaisedSurface}
+      // The row's own edge, and nothing about it is the feed's to invent: the
+      // bar is Panel's element, so its weight follows `rowCorner` above, its
+      // fill is the kit's canonical tone paint, and its `z-10` + clip come from
+      // the same root that clips the row's rim. `undefined` renders no element
+      // at all. The dot keeps drawing regardless — this is the edge, not the
+      // status, and the `borderColor` further down is a third thing again.
+      accentBar={item.accentBar}
       padding="xs"
       scrollable={false}
       onClick={item.onClick ?? (hasSubs ? onToggle : undefined)}

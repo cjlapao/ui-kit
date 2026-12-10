@@ -2434,3 +2434,36 @@ things the props table does not tell you:
 The spec and plan for the feature are
 `docs/superpowers/specs/2026-12-08-filetree-search-design.md` and
 `docs/superpowers/plans/2026-12-08-filetree-search.md`.
+
+## A docs page stacks feeds, so a probe that scans the document credits the wrong instance (2026-12-08)
+
+`.qa/feed-row-accent-preview.mjs` asked the playground to give one row an
+`accentBar`, then counted `[data-accent-bar]` under `li > section` and reported
+**three**. Nothing was wrong with the feature: the other two belong to the
+AuditLog `ExampleCard` two screens below, which wears edges on its own two
+entries. A docs page stacks several instances of the very component under test —
+often over the same fixture, so even the row text matches — and a document-wide
+`querySelectorAll` silently merges them.
+
+What this cost, and what fixes it:
+
+- Scope to the stage the playground owns. Walk up from a control-column label to
+  the *first* ancestor containing `li > section`; that is the grid holding the
+  controls and the preview together, and nothing under an `ExampleCard` is in it.
+  Assert the count inside that root, not on `document`.
+- The scope has to be computed **inside** `page.evaluate`. Handing it in from Node
+  passes a serialised `undefined` and the first `querySelectorAll` throws
+  `Cannot read properties of undefined` three frames into the page.
+- A control that exists only while a toggle is on — here `Accent hue` under
+  **accent bar** — needs its own `waitForFunction` on the label after the click.
+  `networkidle` settles long before React re-renders the conditional row, and
+  `selectOption` then fails as "no <select> under …", which reads like a wrong
+  label and is really a missing render.
+- The measurements that made the feature trustworthy at 4× DPR: bar `width: 2` at
+  `rowCorner: rounded`, `height` equal to the row, `top/bottom/left` offsets of
+  `0` (it is the row's edge, not an inset decoration), `toDot: 10` (edge and dot
+  read as two marks), the dot's own class still `bg-blue-500` under a violet
+  edge (the bar never inherits `tone`), and `overflow: hidden` on the row — the
+  clip that keeps the bar inside the corner.
+
+The feature and its spec: `docs/superpowers/specs/2026-12-07-activityfeed-item-accent-bar-design.md`.

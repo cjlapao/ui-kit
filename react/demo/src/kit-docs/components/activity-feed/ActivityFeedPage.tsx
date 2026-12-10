@@ -21,7 +21,7 @@ export const ActivityFeedPage: React.FC = () => (
     <ActivityFeedPlayground />
     <section className="flex flex-col gap-5">
       <h2 className="text-xs font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">Examples</h2>
-      <ExampleCard title="Audit Log" description="The full trail — filterable, counted, with a door to the long form." code={auditLogCode} filename="AuditLog.tsx"><AuditLog /></ExampleCard>
+      <ExampleCard title="Audit Log" description="The full trail — filterable, counted, with a door to the long form. Two entries also wear a left edge (`accentBar`) beside their dot, which is where the eye lands first on a long list." code={auditLogCode} filename="AuditLog.tsx"><AuditLog /></ExampleCard>
       <ExampleCard title="Deploy Stream" description="No filters, no link, just events and a tail — the leanest the component gets." code={deployStreamCode} filename="DeployStream.tsx"><DeployStream /></ExampleCard>
       <ExampleCard title="Custom Rows" description="An item's body replaces the row's whole content — the feed keeps drawing the row itself, so complex UI sits in the same rhythm as the default rows." code={customRowsCode} filename="CustomRows.tsx"><CustomRows /></ExampleCard>
       <ExampleCard title="Sub-items" description="Some events have a story under them: subItems opens a row into a disclosure — one level — each entry either the feed's own row template or a custom body. A sub may carry its own onClick: the hover wash becomes a real button and its click fires alone, folding nothing and never reaching the row's action, while a plain sub stays the row's context. Sub-row dots sit one step off the parent's in both themes, each sub rests on the nested panels' depth step so the rows read as unique, and every sub-row washes under the pointer in its own tone or a hoverTone of its own. The row itself is the toggle when it has no onClick; with one, the chevron becomes a separate button." code={subItemsCode} filename="SubItems.tsx"><SubItems /></ExampleCard>
@@ -185,6 +185,12 @@ export const ActivityFeedPage: React.FC = () => (
           default: '"neutral"',
           description:
             "The status dot's tone; unset inherits the card's `tone`, so a toned card dots in its own hue.",
+        },
+        {
+          name: "accentBar",
+          type: "TrueColor",
+          description:
+            "A true-colour bar across the row's left edge — the row's own Panel `accentBar`, so it is an overlay that costs no layout, clipped by `rowCorner` and weighed by it too (`rounded` 2px … `rounded-xl` 8px). It lands *beside* the status dot, never in its place, and its hue is yours to name: the bar never follows `tone`, so a row whose edge should match its dot writes `accentBar: item.tone`. Sub-items carry no bar — they are context rows, and the stepped sub-dot already says *one level in*.",
         },
         {
           name: "category",

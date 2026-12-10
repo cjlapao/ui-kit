@@ -792,6 +792,132 @@ describe("ActivityFeed", () => {
     });
   });
 
+  describe("item accent bar", () => {
+    /**
+     * `accentBar` is `Panel`'s prop, handed to the row's own Panel: the feed adds
+     * no element of its own, so these pin the *wiring* — who gets a bar, and what
+     * the bar still lets the row keep. `Panel.test.tsx`'s "the accentBar edge"
+     * suite owns the bar's internals.
+     */
+    const barsOf = (scope: ParentNode, row?: Element | null) =>
+      [...(row ?? scope).querySelectorAll("[data-accent-bar]")];
+    const dotOf = (row: Element | null) =>
+      row?.querySelector('span[class*="size-2"][class*="rounded-full"]') ?? null;
+    const rowAt = (container: HTMLElement, index: number) =>
+      container.querySelectorAll("li > section")[index] ?? null;
+
+    it("names nothing by default, so no row carries a bar", () => {
+      // The byte-identical guarantee: a feed whose items name no edge renders the
+      // tree it always did — and the element appears nowhere, not even on the
+      // rows that are clickable, active or pulsing.
+      const { container } = render(<ActivityFeed items={items} />);
+      expect(barsOf(container)).toHaveLength(0);
+
+      const states = render(
+        <ActivityFeed
+          items={[
+            { ...items[0], onClick: () => {}, active: true },
+            { ...items[1], attention: true },
+            items[2],
+          ]}
+        />,
+      );
+      expect(barsOf(states.container)).toHaveLength(0);
+    });
+
+    it("hands the bar to its own row's Panel, and to nobody else's", () => {
+      const { container } = render(
+        <ActivityFeed
+          items={[items[0], { ...items[1], accentBar: "emerald" }, items[2]]}
+        />,
+      );
+      const bars = barsOf(container);
+      expect(bars).toHaveLength(1);
+
+      const bar = bars[0];
+      // The bar is the row's, not the feed's: it hangs off that row's Panel, and
+      // `closest` proves it rather than assuming the document order.
+      expect(bar.closest("li > section")).toBe(rowAt(container, 1));
+      expect(bar).toHaveAttribute("aria-hidden", "true");
+      const cls = bar.className.split(/\s+/);
+      for (const c of ["pointer-events-none", "absolute", "inset-y-0", "left-0", "z-10"]) {
+        expect(cls).toContain(c);
+      }
+      // The kit's canonical tone paint, from the value the item named — never a
+      // shade of the row's `tone`, which for this item is `amber`.
+      expect(cls).toContain("bg-emerald-500");
+      expect(cls).toContain("dark:bg-emerald-400");
+      expect(bar.className).not.toMatch(/bg-amber/);
+    });
+
+    it("is the edge, not the status: the dot keeps drawing", () => {
+      // The whole point of the ask — the bar arrives *beside* the circle, so a
+      // row that grows an edge loses the one glyph that already says its status.
+      const { container } = render(
+        <ActivityFeed items={[items[0], { ...items[1], accentBar: "emerald" }, items[2]]} />,
+      );
+      const row = rowAt(container, 1);
+      expect(barsOf(container, row)).toHaveLength(1);
+      const dot = dotOf(row);
+      expect(dot).not.toBeNull();
+      expect(dot!.className).toContain("size-2");
+      expect(dot!.className).toContain("rounded-full");
+      // The dot stays on the tone ladder: this item's own `amber`.
+      expect(dot!.className).toContain("bg-amber-500");
+    });
+
+    it("still paints the edge of a row whose content is replaced", () => {
+      // `body` swaps the row's content; the bar belongs to the Panel around it,
+      // so a custom row is never the exception that quietly loses the feature.
+      const { container } = render(
+        <ActivityFeed
+          items={[{ ...items[0], body: <span>entirely custom</span>, accentBar: "violet" }]}
+        />,
+      );
+      const row = rowAt(container, 0);
+      expect(row?.textContent).toContain("entirely custom");
+      expect(dotOf(row)).toBeNull(); // the custom body owns the content, dot included
+      expect(barsOf(container, row)).toHaveLength(1);
+      expect(barsOf(container, row)[0].className).toContain("bg-violet-500");
+    });
+
+    it("stops at the row — a sub-row never grows an edge", () => {
+      // Sub-rows are wash divs, not Panels, and the stepped sub-dot is their own
+      // nesting grammar. The parent's bar must not leak into the region.
+      const { container } = render(
+        <ActivityFeed
+          items={[
+            {
+              ...items[0],
+              accentBar: "rose",
+              subItems: [
+                { title: "retry 1", description: "on the runner" },
+                { title: "retry 2", description: "on the runner" },
+              ],
+            },
+          ]}
+        />,
+      );
+      expect(barsOf(container)).toHaveLength(1); // the row's, and only the row's
+      const region = container.querySelector('[role="region"]');
+      expect(region).not.toBeNull();
+      expect(barsOf(container, region)).toHaveLength(0);
+    });
+
+    it("lets rowCorner weigh the bar, which is how we know the width is not hardcoded", () => {
+      // 2px at the rows' `rounded` step, 6px at `rounded-lg`: the weight is
+      // Panel's `getSurfaceEdgeAccentWidth(corner)` reading the row's corner, so
+      // the bar and the row's radius cannot drift apart.
+      const thin = render(<ActivityFeed items={[{ ...items[0], accentBar: "rose" }]} />);
+      expect(barsOf(thin.container)[0].className).toContain("w-0.5");
+
+      const heavy = render(
+        <ActivityFeed items={[{ ...items[0], accentBar: "rose" }]} rowCorner="rounded-lg" />,
+      );
+      expect(barsOf(heavy.container)[0].className).toContain("w-1.5");
+    });
+  });
+
   describe("full height", () => {
     /**
      * The Panel's own body wrappers, read up from the feed's card column:

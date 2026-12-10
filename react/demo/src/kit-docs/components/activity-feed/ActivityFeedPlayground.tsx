@@ -215,6 +215,14 @@ export const ActivityFeedPlayground: React.FC = () => {
   // tone`, blue floor). The same split `attentionTone` performs for the glow,
   // so one row can rim in one colour and demand in another.
   const [activeTone, setActiveTone] = useState("");
+  // The row's own edge. `accentBar` is the row Panel's own prop, so the bar's
+  // weight follows `rowCorner` and its hue is the caller's to name — the bar
+  // never follows `tone`, which is exactly why CI keeps its blue dot and gains a
+  // violet edge by default: the dot is the status, the edge is the thing the eye
+  // finds at the far left. Presence is the switch, so the hue has no "off" entry
+  // — the toggle is the off.
+  const [accentBar, setAccentBar] = useState(false);
+  const [accentHue, setAccentHue] = useState("violet");
   const [loading, setLoading] = useState(false);
   // The three loading styles the feed speaks, like the Table: skeleton
   // rewrites the body, spinner/progress pin a Loader over the real rows.
@@ -324,6 +332,13 @@ export const ActivityFeedPlayground: React.FC = () => {
       activeTone: (activeRow && item.id === "1"
         ? activeTone || undefined
         : undefined) as ActivityFeedItem["activeTone"],
+      // The bar rides the same single-row pattern as the two states, on the deploy
+      // row (id 3 — CI, its dot blue). The disclosure also speaks for that row, and
+      // the two coexist: the bar stays above the sub-rows, which are context, not
+      // Panels, and whose stepped sub-dot is their own grammar.
+      accentBar: (accentBar && item.id === "3"
+        ? accentHue || undefined
+        : undefined) as ActivityFeedItem["accentBar"],
       // The disclosure is independent of the content override: a row may
       // carry a custom body and still fold open.
       ...(subItems
@@ -347,7 +362,7 @@ export const ActivityFeedPlayground: React.FC = () => {
         : {}),
       ...(customBody ? { body: override(item) } : {}),
     }));
-  }, [items, customBody, bodyVariant, bodyTone, activeRow, activeTone, attentionRow, attentionTone, subItems, subsExpanded]);
+  }, [items, customBody, bodyVariant, bodyTone, activeRow, activeTone, attentionRow, attentionTone, accentBar, accentHue, subItems, subsExpanded]);
 
   // The feed resting on a host surface rather than the docs page's own ground.
   // A function, not a component: defined here, a component would be a fresh
@@ -433,6 +448,11 @@ export const ActivityFeedPlayground: React.FC = () => {
                     {attentionRow && (
                       <SelectControl label="Attention tone" options={[{ value: "", label: "(follow row tone)" }, ...trueColorOptions]} value={attentionTone}
                         onChange={setAttentionTone} />
+                    )}
+                    <ToggleRow label="accent bar" checked={accentBar} onChange={setAccentBar} />
+                    {accentBar && (
+                      <SelectControl label="Accent hue" options={trueColorOptions} value={accentHue}
+                        onChange={setAccentHue} />
                     )}
                     <ToggleRow label="loading" checked={loading} onChange={setLoading} />
                     <SelectControl label="Loader type" options={[{ value: "skeleton", label: "Skeleton (default)" }, { value: "spinner", label: "Spinner" }, { value: "progress", label: "Progress" }]} value={loaderType}
