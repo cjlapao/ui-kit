@@ -1345,6 +1345,24 @@ describe("WorkflowTrackerRail — following the run", () => {
     expect(box.scrollTop).toBe(100);
   });
 
+  it.each(["forward", "reverse"] as const)("reveals a running sub-step outside the first %s page", (order) => {
+    stubRailLayout({ rowTop: 20, rowBottom: 60 });
+    const { container } = render(
+      <WorkflowTrackerRail data={deepRunData} maxVisibleSubSteps={1} subStepOrder={order} />,
+    );
+    const box = nestedBox(container);
+    expect(box.querySelector('[data-workflow-substep-live="running"]')).toBeTruthy();
+    expect(box.scrollTop).not.toBe(0);
+  });
+
+  it("keeps the initial page when following is disabled", () => {
+    stubRailLayout({ rowTop: 20, rowBottom: 60 });
+    const { container } = render(
+      <WorkflowTrackerRail data={deepRunData} maxVisibleSubSteps={1} followActiveStep={false} />,
+    );
+    expect(nestedBox(container).querySelector('[data-workflow-substep-live="running"]')).toBeNull();
+  });
+
   it("stands down when the host asks it not to follow", () => {
     stubRailLayout();
     const { container } = render(

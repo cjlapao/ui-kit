@@ -201,11 +201,12 @@ const NestedSubSteps: React.FC<NestedSubStepsProps> = ({
   // appends one, or infinite scroll reveals the one hidden behind the cap, that
   // is the moment worth re-asking at — not every render.
   const liveRowId =
-    visible.find((s) => normalizeStatus(s.status, customStatuses) === "running")
+    subSteps.find((s) => normalizeStatus(s.status, customStatuses) === "running")
       ?.id ??
-    visible.find((s) =>
+    subSteps.find((s) =>
       LIVE_SUB_STATUSES.includes(normalizeStatus(s.status, customStatuses)),
     )?.id;
+  const liveIndex = subSteps.findIndex((s) => s.id === liveRowId);
 
   // The box belongs to the run until the reader reaches for it. Intent is what
   // is watched, not `scroll`: the cap, the tail pin, the reveal anchor and this
@@ -228,11 +229,12 @@ const NestedSubSteps: React.FC<NestedSubStepsProps> = ({
   }, [scrolls, followActiveStep]);
 
   useLayoutEffect(() => {
-    if (!followActiveStep || frozenMaxPx == null || readerRef.current) return;
-    // Contained by the step row that owns the box: the steps viewport has
-    // already had its turn, and nothing outside the row is ever scrolled.
-    scrollLiveSubStepIntoView(listRef.current?.closest("li") ?? null);
-  }, [frozenMaxPx, liveRowId, followActiveStep]);
+    if (!scrolls || !followActiveStep || frozenMaxPx == null || readerRef.current || liveIndex < 0) return;
+    // The live row may be outside the initial page. Reveal through it only
+    // after measuring the cap, so the box keeps its original viewport height.
+    const needed = reverse ? total - liveIndex : liveIndex + 1;
+    setVisibleCount((count) => Math.max(count, needed));
+  }, [scrolls, followActiveStep, frozenMaxPx, liveIndex, reverse, total]);
 
   // Track whether the reader sits at the tail (within a few px)…
   const atBottomRef = useRef(true);
@@ -269,6 +271,12 @@ const NestedSubSteps: React.FC<NestedSubStepsProps> = ({
     const vp = viewportRef.current;
     if (vp && atBottomRef.current) vp.scrollTop = vp.scrollHeight;
   }, [total, reverse, maxVisible]);
+
+  useLayoutEffect(() => {
+    if (!followActiveStep || frozenMaxPx == null || readerRef.current || !visible.some((s) => s.id === liveRowId)) return;
+    // Keep the scroll inside the owning step, after the tail pin and reveal.
+    scrollLiveSubStepIntoView(listRef.current?.closest("li") ?? null);
+  }, [frozenMaxPx, liveRowId, followActiveStep, shownCount, total]);
 
   const scroll = useInfiniteScroll({
     rootRef: viewportRef,

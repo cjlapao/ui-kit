@@ -196,13 +196,14 @@ const CLOSED_SUBSTEPS: WorkflowSubStep[] = [
   subStep("continuity", "Business continuity plan", "done", { badge: "Accepted", duration: "19m" }),
 ];
 
-/** The six workflows the playground can put on screen. */
+/** The workflows the playground can put on screen. */
 export type WorkflowId =
   | "onboarding"
   | "release"
   | "incident"
   | "complete"
   | "single"
+  | "long_substeps"
   | "empty";
 
 const RAW_WORKFLOWS: Record<WorkflowId, RawWorkflow> = {
@@ -382,6 +383,22 @@ const RAW_WORKFLOWS: Record<WorkflowId, RawWorkflow> = {
       },
     ],
   },
+  long_substeps: {
+    eyebrow: "BATCH PROCESSING - SCROLL TEST",
+    title: "Long sub-step run",
+    live: true,
+    activeStepId: "process",
+    steps: [{
+      id: "process",
+      label: "Process records",
+      status: "running",
+      subSteps: Array.from({ length: 30 }, (_, index) => ({
+        id: `record_${index + 1}`,
+        label: `Process record ${index + 1}${index === 14 ? " (active)" : ""}`,
+        status: index < 14 ? "done" : index === 14 ? "running" : "not_started",
+      })),
+    }],
+  },
   empty: {
     eyebrow: "ONBOARDING - NOT STARTED",
     title: "Acme Robotics Ltd",
@@ -396,6 +413,7 @@ export const WORKFLOW_LABELS: Record<WorkflowId, string> = {
   incident: "Incident response - mitigation needs attention, comms is blocked",
   complete: "Every step closed - the completion bar greens itself, whatever the accent is",
   single: "One long-running step with sub-steps",
+  long_substeps: "30 sub-steps, active in the middle - set sub-step cap to test scrolling",
   empty: "No steps yet - the built-in placeholder",
 };
 
