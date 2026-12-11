@@ -7,6 +7,7 @@ import Panel from "../Panel";
 import ScrollArea from "../ScrollArea";
 import { buildKnowledgeScene } from "../../../../common/knowledge/model";
 import type { KnowledgeScenePoint, KnowledgeRelationship } from "../../../../common/knowledge/model";
+import { labelMaxWidth, labelPalette, parseColor, paintLabelPanel, placeLabels, type KeepOut, type LabelEntry } from "../../../../common/labels";
 import { resolveControlChain, useKnowledgeCopy, useKnowledgeState } from "./shared";
 import type { KnowledgeMapHandle, KnowledgeMapProps } from "./types";
 import type { TrueColor } from "../../theme";
@@ -19,9 +20,15 @@ const TONES: TrueColor[] = ["cyan", "amber", "emerald", "rose", "indigo", "viole
 const NO_RELATIONSHIPS: readonly KnowledgeRelationship[] = [];
 interface Camera { x: number; y: number; zoom: number }
 const INITIAL_CAMERA: Camera = { x: 0, y: 0, zoom: 1 };
+// One chip font for every canvas label in the kit, so zoom graduates text identically.
+const LABEL_FONT = "12px Inter, system-ui, sans-serif";
+// A computed background counts as no surface only when it is truly empty — the shared
+// parser knows every notation Chrome answers with, alpha zero included.
+const noSurface = (value: string) => !value || value === "transparent" || parseColor(value)?.[3] === 0;
 
 export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(function KnowledgeMap({ memories, points, relationships = NO_RELATIONSHIPS, selectedId, defaultSelectedId = null,
   onSelectionChange, highlightedIds = [], selectedTopic, onTopicSelect, legendPosition = "auto", showLegend = true, showTitleDivider = false, height = 360, fullHeight = false, glow = true, showControls = true, onShowLibrary, hoverHighlight = true, grid = true, gridTone = "auto",
+  showLabels = true,
   autoRevealSelected = true, autoCenterSelected = true, autoFitOnInspector = false, onViewportChange,
   size: controlSize = "sm", controlsTone = "auto",
   onDiagnostics, labels, className = "", loading = false, loaderType = "skeleton", loaderMessage, disabled = false, ...surface }, ref) {
@@ -52,14 +59,19 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
   const hasTopicGate = selectedTopic != null;
   const topicFilter = useMemo(() => new Set(selectedTopic ?? []), [selectedTopic]);
   const clusters = useMemo(() => {
-    const groups = new Map<string, { x: number; y: number; count: number; color: string; tone: TrueColor }>();
+    const groups = new Map<string, { x: number; y: number; count: number; radius: number; color: string; tone: TrueColor }>();
     const names = [...new Set(scene.points.map(point => point.clusterId))].sort();
     const colors = new Map(names.map((name, index) => [name, { color: COLORS[index % COLORS.length]!, tone: TONES[index % TONES.length]! }]));
     for (const point of scene.points) {
-      const group = groups.get(point.clusterId) ?? { x: 0, y: 0, count: 0, ...colors.get(point.clusterId)! };
+      const group = groups.get(point.clusterId) ?? { x: 0, y: 0, count: 0, radius: 0, ...colors.get(point.clusterId)! };
       group.x += point.x; group.y += point.y; group.count++; groups.set(point.clusterId, group);
     }
     for (const group of groups.values()) { group.x /= group.count; group.y /= group.count; }
+    // The blob's reach decides the label's pad, second pass now the centre is known.
+    for (const point of scene.points) {
+      const group = groups.get(point.clusterId);
+      if (group) group.radius = Math.max(group.radius, Math.hypot(point.x - group.x, point.y - group.y));
+    }
     return groups;
   }, [scene]);
   // Legend placement, the NetworkGraph way: an observed 600px fit decides
@@ -106,13 +118,26 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = size.width * ratio; canvas.height = size.height * ratio;
     ctx.scale(ratio, ratio); ctx.clearRect(0, 0, size.width, size.height);
+    // The playbook's surface pair: the theme-aware text colour off the canvas,
+    // and the first real background up the ancestor chain — the docs card rides
+    // an oklch wash, so transparency is parseColor's answer, never a regex.
     const textColor = getComputedStyle(canvas).color;
+    let background = "#ffffff";
+    for (let el: HTMLElement | null = canvas; el; el = el.parentElement) {
+      const value = getComputedStyle(el).backgroundColor;
+      if (!noSurface(value)) { background = value; break; }
+    }
     for (const edge of geometry.edges) {
       const a = transform(edge.source), b = transform(edge.target);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
       ctx.strokeStyle = textColor; ctx.globalAlpha = .22; ctx.setLineDash([3, 5]); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
-    const labelBoxes: { x: number; y: number; width: number }[] = [];
+    // Hot chips claim their corners first as priority labels; cluster names then
+    // walk every corner that is clear of dots and chips alike — the four corners
+    // around a centroid rarely all fall, and a legend checkbox still names any
+    // cluster whose chip the crowding dropped.
+    const hotLabels: LabelEntry[] = [], clusterLabels: LabelEntry[] = [], keepOuts: KeepOut[] = [];
+    const fades = new Map<string, number>();
     for (const [name, cluster] of clusters) {
       const center = transform(cluster);
       if (center.x < -160 || center.x > size.width + 160 || center.y < -160 || center.y > size.height + 160) continue;
@@ -122,20 +147,21 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
         gradient.addColorStop(0, `${cluster.color}25`); gradient.addColorStop(1, `${cluster.color}00`);
         ctx.fillStyle = gradient; ctx.fillRect(center.x - radius, center.y - radius, radius * 2, radius * 2);
       }
-      ctx.fillStyle = textColor; ctx.globalAlpha = hasTopicGate && !topicFilter.has(name) ? .35 : .7;
-      ctx.font = "600 11px sans-serif"; ctx.textAlign = "center";
-      const label = name || copy("ungrouped"), width = Math.min(ctx.measureText(label).width, size.width - 24);
-      const x = Math.max(width / 2 + 12, Math.min(size.width - width / 2 - 12, center.x));
-      let y = Math.max(20, Math.min(size.height - 16, center.y - 65));
-      for (let attempt = 0; attempt < 8 && labelBoxes.some(box => Math.abs(box.y - y) < 16 && Math.abs(box.x - x) < (box.width + width) / 2 + 8); attempt++) y += 18;
-      labelBoxes.push({ x, y, width });
-      ctx.fillText(label, x, Math.min(size.height - 12, y), size.width - 24);
-      ctx.globalAlpha = 1;
+      if (showLabels) {
+        // The centroid is the anchor, not the old −65 px guess, and the blob is
+        // the fat anchor: its on-screen reach plus the keep-out recipe becomes
+        // the pad, so the first corner already stands outside the dots.
+        clusterLabels.push({ id: `cluster:${name}`, x: center.x, y: center.y, text: (name || copy("ungrouped")).slice(0, 80), pad: Math.max(12, cluster.radius * fitZoom * camera.zoom + 15) });
+        if (hasTopicGate && !topicFilter.has(name)) fades.set(`cluster:${name}`, .35);
+      }
     }
     for (const point of scene.points) {
       const position = transform(point);
       if (position.x < -20 || position.x > size.width + 20 || position.y < -20 || position.y > size.height + 20) continue;
       const selected = point.memoryId === selection, marked = highlighted.has(point.memoryId), preview = !selected && !marked && point.memoryId === hoverId;
+      // Every painted dot is a keep-out at its true screen radius — the rim, not
+      // just the disc, keeps chips from landing on the ring the map draws.
+      keepOuts.push({ x: position.x, y: position.y, radius: selected ? 10 : marked ? 8 : preview ? 7 : 3 });
       ctx.globalAlpha = hasTopicGate && !topicFilter.has(point.memory.topic ?? "") && !selected && !marked && !preview ? .2 : 1;
       ctx.fillStyle = clusters.get(point.clusterId)!.color;
       ctx.beginPath(); ctx.arc(position.x, position.y, selected ? 6 : marked ? 5 : 3, 0, Math.PI * 2); ctx.fill();
@@ -147,10 +173,23 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
         ctx.beginPath(); ctx.arc(position.x, position.y, 7, 0, Math.PI * 2); ctx.stroke();
         ctx.globalAlpha = 1;
       }
-      if (selected || preview) { ctx.fillStyle = textColor; ctx.font = "600 12px sans-serif"; const label = point.memory.title.length > 38 ? `${point.memory.title.slice(0, 37)}…` : point.memory.title;
-        const labelWidth = Math.min(ctx.measureText(label).width, size.width - 24);
-        const labelX = Math.max(labelWidth / 2 + 12, Math.min(size.width - labelWidth / 2 - 12, position.x));
-        ctx.fillText(label, labelX, Math.min(size.height - 12, position.y + 26), size.width - 24); }
+      if (showLabels && (selected || preview)) {
+        // The hot point's title is a chip too, with pad past its own rim so the
+        // first corner candidate already clears the ring.
+        hotLabels.push({ id: `node:${point.memoryId}`, x: position.x, y: position.y, text: point.memory.title.slice(0, 80), priority: true, pad: Math.max(12, (selected ? 10 : preview ? 7 : 3) + 5) });
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (showLabels && (hotLabels.length || clusterLabels.length)) {
+      // Labels paint last, in screen space: priority-first, dots are keep-outs,
+      // the palette from the walked surface — the canvas label playbook's order.
+      const entries = [...hotLabels, ...clusterLabels];
+      const panel = labelPalette(background, textColor);
+      ctx.font = LABEL_FONT;
+      for (const placed of placeLabels(entries, { width: size.width, height: size.height, maxWidth: labelMaxWidth(camera.zoom), measure: text => ctx.measureText(text).width, keepOuts })) {
+        ctx.globalAlpha = fades.get(placed.id) ?? 1;
+        paintLabelPanel(ctx, placed, panel, { font: LABEL_FONT });
+      }
       ctx.globalAlpha = 1;
     }
   }); // Paint on React updates only; idle maps have no animation loop. Theme changes also repaint below.

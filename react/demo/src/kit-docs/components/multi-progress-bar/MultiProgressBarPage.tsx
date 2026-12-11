@@ -16,8 +16,11 @@ import SeriesExample from "./examples/Series";
 import seriesCode from "./examples/Series.tsx?raw";
 import Meter from "./examples/Meter";
 import meterCode from "./examples/Meter.tsx?raw";
+import LongLegend from "./examples/LongLegend";
+import longLegendCode from "./examples/LongLegend.tsx?raw";
 import {
   CATALOG_EXCERPTS,
+  CAP_EXCERPTS,
   CYCLE_EXCERPTS,
   ENGLISH_ONLY,
   LEGEND_EXCERPTS,
@@ -106,6 +109,14 @@ export const MultiProgressBarPage = () => (
       >
         <Meter />
       </ExampleCard>
+      <ExampleCard
+        title="A legend that reads on"
+        description="More shares than anybody can read at once. maxVisibleLabels opens the window at that many rows and caps it at the height those rows measured, so the control under it costs the legend none of its space; each press brings another page and leaves the reading position alone."
+        code={longLegendCode}
+        filename="LongLegend.tsx"
+      >
+        <LongLegend />
+      </ExampleCard>
     </section>
 
     <A11ySection>
@@ -143,6 +154,7 @@ export const MultiProgressBarPage = () => (
         <A11yCode code={SUMMARY_EXCERPTS.join("\n")} filename="MultiProgressBar.tsx" />
         <A11yCode code={UPPER_EXCERPTS.join("\n")} filename="MultiProgressBar.tsx" />
         <A11yCode code={LEGEND_EXCERPTS.join("\n")} filename="MultiProgressBar.tsx" />
+        <A11yCode code={CAP_EXCERPTS.join("\n")} filename="MultiProgressBar.tsx" />
         <A11yCode code={STATES_EXCERPTS.join("\n")} filename="MultiProgressBar.tsx" />
       </A11yTopic>
 
@@ -155,6 +167,14 @@ export const MultiProgressBarPage = () => (
           is the right reason for that — but it also means the slices and the legend
           rows, both styled with <C>cursor-pointer</C>, are not controls, and a
           reader cannot walk the stack to read one slice at a time.
+        </p>
+        <p>
+          One prop changes that sentence, and it changes it in the reader's favour. With{" "}
+          <C>maxVisibleLabels</C> the folded rows sit behind a scroll window whose
+          viewport joins the tab order while they overflow — a window that fits is
+          never one tab deep — and under it stands the component's only button, which
+          opens the next page of rows and takes them back. Those two are the whole
+          focus ring this component has ever had.
         </p>
         <KeyboardSupportTable bindings={[...METER_KEYS]} />
         <p>
@@ -203,15 +223,24 @@ export const MultiProgressBarPage = () => (
           every series label and value.
         </p>
         <p>
-          Four strings are the component's own and stay English in every locale. Two
-          of them are the fallback name, <em>{KIT_COPY.fallbackName}</em>, used for
-          the meter when the page passed neither a name nor a heading and for the
+          Six strings are the component's own and stay English in every locale. One is
+          the fallback name, <em>{KIT_COPY.fallbackName}</em>, printed in two places —
+          the meter's name when the page passed neither a name nor a heading, and the
           legend's list label; one is the empty block's title,{" "}
           <em>{KIT_COPY.empty}</em>, which the page may replace wholesale through{" "}
           <C>emptyMessage</C> or <C>emptyState</C>; and the error block always
           announces itself as <em>{KIT_COPY.errorTitle}</em>, with{" "}
           <em>{KIT_COPY.errorBody}</em> as its subtitle unless the page handed{" "}
           <C>error</C> a string to print.
+        </p>
+        <p>
+          The last two belong to the control a capped legend grows:{" "}
+          <em>{KIT_COPY.loadMore}</em> while rows are still folded away,{" "}
+          <em>{KIT_COPY.showLess}</em> once the last of them is on screen. They are the
+          only two of the six a locale need not live with, because the page can simply
+          reword them through <C>loadMoreLabel</C> and <C>showLessLabel</C> — and the
+          rows they open are named by the meter's own sentence either way, folded or
+          not, so nothing is announced differently at one page than at another.
         </p>
         <p>
           The punctuation of the announced sentence is the kit's too: labels and

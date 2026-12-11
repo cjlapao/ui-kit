@@ -465,6 +465,7 @@ export const legendShownOf = (state: PlaygroundState): boolean => boolOf(state, 
 export const controlsShownOf = (state: PlaygroundState): boolean =>
   boolOf(state, "showControls", true);
 export const hoverOf = (state: PlaygroundState): boolean => boolOf(state, "hoverHighlight", true);
+export const labelsShownOf = (state: PlaygroundState): boolean => boolOf(state, "showLabels", true);
 export const revealOf = (state: PlaygroundState): boolean =>
   boolOf(state, "autoRevealSelected", true);
 export const dividerOf = (state: PlaygroundState): boolean => boolOf(state, "showTitleDivider");
@@ -978,6 +979,13 @@ export const MAP_PROPS: PropRow[] = [
     default: "true",
     description:
       "The passive hover preview: the point under the pointer gets a cluster-tone rim, its title and full opacity. It never selects and fires nothing (KnowledgeMap.tsx:46, 336, 352-358).",
+  },
+  {
+    name: "showLabels",
+    type: "boolean",
+    default: "true",
+    description:
+      "The canvas label playbook, the same one the network graph&rsquo;s labels use: cluster names and the selected or hovered point&rsquo;s title paint as themed chips that follow the card&rsquo;s surface in either theme, walk around every dot &mdash; rims included &mdash; and never cover one; long titles ellipsize until you zoom (KnowledgeMap.tsx, `common/labels`).",
   },
   {
     name: "autoRevealSelected",

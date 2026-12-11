@@ -154,8 +154,8 @@ export const LITERALS_EXCERPTS: string[] = [
  */
 export const PAINT_EXCERPTS: string[] = [
   "if (!priority && (!paint.labels || view.zoom < .6)) continue;",
-  "const text = (node.label ?? node.id).slice(0, 80)",
-  "if (occupied.length >= 160) break;",
+  "entries.push({ id: node.id, x: p.x, y: p.y, text: (node.label ?? node.id).slice(0, 80), priority });",
+  "maxWidth: labelMaxWidth(view.zoom)",
   'get backend() { return this.gl && this.program ? "webgl2" : "canvas2d"; }',
 ];
 
@@ -302,7 +302,7 @@ export const TRACE_DATA_PROPS: PropDoc[] = [
     name: "edges",
     type: "readonly TraceGraphEdge[]",
     description:
-      "The connections — required with the points — each naming a source and a target by id. An edge whose endpoints are not both in the array is dropped and reported by onDiagnostics rather than drawn, and a duplicate id is dropped the same way.",
+      "The connections — required with the points — each naming a source and a target by id. An edge whose endpoints are not both in the array is dropped and reported by onDiagnostics rather than drawn, and a duplicate id is dropped the same way. A style of solid, dashed, dotted or dash-dot paints the line itself, and what each pattern means is the app's call; a connection that runs backwards in time and names no style draws dashed and dimmed, and an explicit style outranks that default.",
   },
   {
     name: "layout",
@@ -533,7 +533,7 @@ export const TRACE_EFFECT_PROPS: PropDoc[] = [
     type: 'boolean | "hover"',
     default: "true",
     description:
-      "Labels are painted text on a canvas, not DOM. True draws them at readable zoom with collision avoidance — below 60% zoom they stop, and the list is capped at 160 — hover reveals only what the pointer touches, and false hides all of them. The selected and focused points keep theirs in every mode.",
+      "Labels are theme-aware panels painted around each point on a canvas, not DOM — they walk to another corner rather than pile up or smother another point's dot, and a label too wide for its panel ends in an ellipsis that zooming in reveals. True draws them at readable zoom — below 60% zoom they stop, and the list is capped at 160 — hover reveals only what the pointer touches, and false hides all of them. The selected and focused points keep theirs in every mode.",
   },
   {
     name: "hoverHighlight",

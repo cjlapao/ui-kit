@@ -27,6 +27,7 @@ import {
   gridToneOf,
   groupedOf,
   hoverOf,
+  labelsShownOf,
   inspectorOnOf,
   inspectorTitleOf,
   inspectorToneOf,
@@ -372,6 +373,7 @@ const Workspace = ({ state }: PlaygroundPreviewProps) => {
           );
         if (dividerOf(state)) parts.push("a rule sits under the title");
         if (hoverOf(state) === false) parts.push("hovering a point no longer previews it");
+        if (labelsShownOf(state) === false) parts.push("the canvas no longer paints cluster and title chips");
         if (revealOf(state) === false) parts.push("a selection no longer pans the camera");
         mapRef.current.textContent = parts.join("; ");
       }
@@ -563,6 +565,7 @@ const Workspace = ({ state }: PlaygroundPreviewProps) => {
               ...(legendShownOf(state) ? {} : { showLegend: false }),
               ...(controlsShownOf(state) ? {} : { showControls: false }),
               ...(hoverOf(state) ? {} : { hoverHighlight: false }),
+              ...(labelsShownOf(state) ? {} : { showLabels: false }),
               ...(revealOf(state) ? {} : { autoRevealSelected: false }),
               ...(dividerOf(state) ? { showTitleDivider: true } : {}),
               ...(mapHeightOf(state) !== 360 ? { height: mapHeightOf(state) } : {}),

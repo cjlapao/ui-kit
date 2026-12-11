@@ -795,7 +795,7 @@ const GRAPH_ROWS: PropDoc[] = [
     description:
       "Auto docks right at 600px of component width or more, measured on the component rather than the window, and stacks below otherwise.",
   },
-  { name: "showLabels", type: "boolean", default: "false", description: "Draw each node's label beside it." },
+  { name: "showLabels", type: "boolean", default: "false", description: "Paint each node's label as a themed chip that walks around its neighbours and never covers a dot; long labels ellipsize until you zoom." },
   {
     name: "showControls",
     type: "boolean",

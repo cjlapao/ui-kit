@@ -2,6 +2,8 @@ import type { SurfacePadding, SurfaceTone, SurfaceVariant } from "../theme/Theme
 
 export type TraceGraphLayout = "timeline" | "dependency";
 export type TraceGraphStatus = "idle" | "running" | "done" | "error" | "blocked";
+/** How a connection's line is painted; the app decides what each style means. */
+export type TraceLineStyle = "solid" | "dashed" | "dotted" | "dash-dot";
 export interface TraceGraphNode {
   id: string;
   label?: string;
@@ -20,6 +22,8 @@ export interface TraceGraphEdge {
   target: string;
   status?: TraceGraphStatus;
   tone?: string;
+  /** Line pattern for edge types; unset back edges default to dashed. */
+  style?: TraceLineStyle;
   metadata?: unknown;
 }
 export interface TracePoint { x: number; y: number }

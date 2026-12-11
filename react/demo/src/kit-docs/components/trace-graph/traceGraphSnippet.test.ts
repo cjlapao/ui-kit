@@ -61,6 +61,7 @@ import {
 
 import agentFlowCode from "./examples/AgentFlow.tsx?raw";
 import brokenRunCode from "./examples/BrokenRun.tsx?raw";
+import edgeStylesCode from "./examples/EdgeStyles.tsx?raw";
 import followRunCode from "./examples/FollowRun.tsx?raw";
 import lockedViewerCode from "./examples/LockedViewer.tsx?raw";
 import namedButtonsCode from "./examples/NamedButtons.tsx?raw";
@@ -228,6 +229,7 @@ const barrel = (): string => read("../../../../../../react/src/components/index.
 const rendererFile = (): string =>
   read("../../../../../../react/src/components/TraceGraph/renderer.ts");
 const cameraFile = (): string => read("../../../../../../common/traceGraph/camera.ts");
+const labelsFile = (): string => read("../../../../../../common/labels/placement.ts");
 const themeFile = (): string => read("../../../../../../common/theme/Theme.ts");
 const folderIndex = (): string => read("../../../../../../react/src/components/TraceGraph/index.ts");
 
@@ -241,6 +243,7 @@ const declaredSomewhere = (name: string): boolean =>
 const EXAMPLES: [string, string][] = [
   ["SinglePath.tsx", singlePathCode],
   ["AgentFlow.tsx", agentFlowCode],
+  ["EdgeStyles.tsx", edgeStylesCode],
   ["FollowRun.tsx", followRunCode],
   ["QuietTrace.tsx", quietTraceCode],
   ["NamedButtons.tsx", namedButtonsCode],
@@ -958,8 +961,8 @@ describe("the page, the stage and the schema files", () => {
     }
   });
 
-  it("gives the reader seven worked examples, all of them compiling props", () => {
-    expect(EXAMPLES).toHaveLength(7);
+  it("gives the reader eight worked examples, all of them compiling props", () => {
+    expect(EXAMPLES).toHaveLength(8);
     for (const [name, code] of EXAMPLES) {
       const tags = tagsIn(code);
       expect(tags.length, `${name} draws no graph`).toBeGreaterThan(0);
@@ -1016,7 +1019,10 @@ describe("the page, the stage and the schema files", () => {
     const paint = rendererFile();
     expect(paint).toContain("slice(0, 80)");
     expect(paint).toContain(".6");
-    expect(paint).toContain("160");
+    // The 160-label cap the prose promises lives with the placement maths now.
+    expect(labelsFile()).toContain("160");
+    // So does the graduated-width formula every adopter shares.
+    expect(labelsFile()).toContain("40 + 130 * zoom");
     expect(pageCode).toContain("live region");
   });
 

@@ -132,6 +132,23 @@ export interface PanelProps {
    * Override the default background color.
    */
   backgroundColor?: TrueColor;
+  /**
+   * Paint a true-colour bar across the card's left edge, full height and
+   * clipped by the corner — the card wears the hue as a piece of its edge.
+   *
+   * The value is one of the 21 true colours, and the bar is independent of
+   * `tone`: a card whose bar matches its own tint writes `accentBar={tone}`.
+   * Presence is the switch, so there is no "on with no colour" state. The
+   * fill is the kit's canonical tone paint (500 light, 400 dark) and the
+   * weight follows `corner` exactly as `ActionPanel`'s accent does, through
+   * the shared `getSurfaceEdgeAccentWidth`.
+   *
+   * The bar is an overlay: it shifts no layout, and every `padding` step
+   * above `none` leaves clear room beside it. At `padding="none"` content
+   * can reach it — supply your own inset there.
+   * @default undefined — no bar
+   */
+  accentBar?: TrueColor;
   /** Set false to keep the normal fill inside a matching parent panel. */
   nestedSurface?: boolean;
   /**
@@ -241,11 +258,15 @@ import {
   getPanelToneStyles,
   getSurfaceActiveTokens,
   getSurfaceCornerClass,
+  DEFAULT_SURFACE_CORNER,
+  DEFAULT_SURFACE_PADDING,
   getSurfaceHoverTokens,
   getSurfacePaddingClass,
   getSurfacePaddingClasses,
   getSurfaceTransparencyClasses,
+  getSurfaceEdgeAccentWidth,
   SURFACE_NEUTRAL_HOVER,
+  TRUE_COLOR_DOT_CLASSES,
   THIN_SCROLLBAR,
 } from "../theme/Theme";
 import Loader from "./Loader.vue";
@@ -264,8 +285,8 @@ const props = withDefaults(defineProps<PanelProps>(), {
   nestedSurface: true,
   raisedSurface: false,
 
-  padding: "md",
-  corner: "rounded-sm",
+  padding: DEFAULT_SURFACE_PADDING,
+  corner: DEFAULT_SURFACE_CORNER,
   loading: false,
   disabled: false,
   flexBody: false,
@@ -701,6 +722,18 @@ const resolvedSpecularMode = computed<PanelSpecularMode>(() => {
     v-bind="restAttrs"
     :style="resolvedStyle"
   >
+    <span
+      v-if="accentBar"
+      aria-hidden="true"
+      data-accent-bar=""
+      :class="
+        classNames(
+          'pointer-events-none absolute inset-y-0 left-0 z-10 rounded-l-[inherit]',
+          getSurfaceEdgeAccentWidth(corner),
+          TRUE_COLOR_DOT_CLASSES[accentBar],
+        )
+      "
+    />
     <div v-if="nestedPanel.depth > 0 && !isOverlay" aria-hidden="true" data-nested-panel-wash="" :class="classNames('pointer-events-none absolute inset-0', NESTED_PANEL_WASH[nestedPanel.depth])" />
     <template v-if="isOverlay">
       <div class="absolute inset-0 overflow-hidden">

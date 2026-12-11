@@ -4,7 +4,7 @@ import type { GridBackgroundProps } from "../GridBackground";
 import type { TrueColor } from "../../theme/Theme";
 import type { TraceDiagnostic, TraceGraphEdge, TraceGraphLayout, TraceGraphNode } from "../../../../common/traceGraph/model";
 import type { TraceFollowMode, TraceGraphViewport } from "../../../../common/traceGraph/camera";
-export type { TraceDiagnostic, TraceGraphEdge, TraceGraphLayout, TraceGraphNode, TraceGraphStatus } from "../../../../common/traceGraph/model";
+export type { TraceDiagnostic, TraceGraphEdge, TraceGraphLayout, TraceGraphNode, TraceGraphStatus, TraceLineStyle } from "../../../../common/traceGraph/model";
 export type { TraceFollowMode, TraceGraphViewport } from "../../../../common/traceGraph/camera";
 
 export interface TraceGraphHandle {

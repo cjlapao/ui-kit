@@ -1102,6 +1102,15 @@ export const DOC_COMPONENTS: DocComponent[] = [
     ),
   },
   {
+    slug: "panel-list",
+    name: "Panel List",
+    description:
+      "Drag-and-drop reorderable list of panels — grip handles, tone-tinted drop ghost, and edge auto-scrolling.",
+    icon: "Drag",
+    category: "Layout",
+    Page: lazy(() => import("./components/panel-list/PanelListPage")),
+  },
+  {
     slug: "side-panel",
     name: "Side Panel",
     description:

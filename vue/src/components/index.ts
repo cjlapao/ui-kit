@@ -327,6 +327,12 @@ export {
   type PanelSpecularMode,
 } from "./Panel.vue";
 export {
+  default as PanelList,
+  type PanelListProps,
+  type PanelListItem,
+  type PanelListGap,
+} from "./PanelList.vue";
+export {
   default as CollapsiblePanel,
   type CollapsiblePanelProps,
 } from "./CollapsiblePanel.vue";

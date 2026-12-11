@@ -75,10 +75,13 @@ function frontier(nodes: readonly TraceGraphNode[], edges: readonly TraceGraphEd
   return nodes.filter((node) => !consumed.has(node.id)).map((node) => node.id);
 }
 
+/** Connections draw their kind as a line style, not only as a colour. */
+export const edgeStylesOf = (state: PlaygroundState): boolean => on(state, "edgeStyles");
+
 /** The run as the stage draws it and the snippet names it — one call, one truth. */
 export function traceOf(state: PlaygroundState) {
   const shown = pointsOf(state);
-  const built = createTraceFixture(turnsOf(state));
+  const built = createTraceFixture(turnsOf(state), edgeStylesOf(state));
   const nodes: TraceGraphNode[] = built.nodes.slice(0, shown).map((node) => ({
     ...node,
     status: "done" as TraceGraphStatus,
@@ -180,6 +183,14 @@ export const TRACE_FIELDS: PlaygroundField[] = [
   {
     id: "play",
     label: "Stream new points in",
+    group: "run",
+    prop: null,
+    kind: "toggle",
+    default: false,
+  },
+  {
+    id: "edgeStyles",
+    label: "Vary line styles by what the edge connects",
     group: "run",
     prop: null,
     kind: "toggle",
@@ -656,7 +667,7 @@ function nodeLiteral(node: TraceGraphNode): string {
 
 function edgeLiteral(edge: TraceGraphEdge): string {
   const record = edge as unknown as Record<string, unknown>;
-  const parts = ["id", "source", "target", "tone", "status"]
+  const parts = ["id", "source", "target", "tone", "status", "style"]
     .filter((key) => record[key] !== undefined)
     .map((key) => `${key}: ${JSON.stringify(record[key])}`);
   return `{ ${parts.join(", ")} },`;
@@ -777,6 +788,9 @@ export function hintFor(state: PlaygroundState): string {
   }
   if (playingOf(state)) {
     return "The stream is running. Drag the canvas while it does — following pauses by itself, and the report says so.";
+  }
+  if (edgeStylesOf(state)) {
+    return "Connections speak with their lines now: retrieval dashed, tool work dotted, merges dash-dot, and the turn spine solid.";
   }
   if (str(state, "glow", "all") === "none") {
     return "Halo-free: active work still moves, but nothing around it glows, and the pulse levers are hidden with it.";

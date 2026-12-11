@@ -365,6 +365,35 @@ export const FIELDS: PlaygroundField[] = [
     group: "legend",
     default: false,
   },
+  {
+    kind: "number",
+    id: "maxVisibleLabels",
+    label: "Rows open before the control",
+    group: "legend",
+    default: 0,
+    docDefault: 0,
+    prop: "maxVisibleLabels",
+    min: 0,
+    max: 5,
+  },
+  {
+    kind: "text",
+    id: "loadMoreLabel",
+    label: "What opening the rest says",
+    group: "legend",
+    default: "",
+    prop: "loadMoreLabel",
+    placeholder: KIT_COPY.loadMore,
+  },
+  {
+    kind: "text",
+    id: "showLessLabel",
+    label: "What folding it back says",
+    group: "legend",
+    default: "",
+    prop: "showLessLabel",
+    placeholder: KIT_COPY.showLess,
+  },
 
   {
     kind: "choice",
@@ -498,6 +527,14 @@ export function multiProgressBarPropsOf(
   props.labelPosition = state.labelPosition ?? "end";
   props.labelOrientation = state.labelOrientation ?? "horizontal";
   if (state.showPercent === true) props.showPercent = true;
+  /* Zero rows open is no window at all: the list renders the way it always
+     did, with no scroller around it and nothing measured. */
+  const rowsOpen = numberOf(state, "maxVisibleLabels", 0);
+  if (rowsOpen > 0) props.maxVisibleLabels = rowsOpen;
+  const loadMoreLabel = textOf(state, "loadMoreLabel", "");
+  const showLessLabel = textOf(state, "showLessLabel", "");
+  if (loadMoreLabel) props.loadMoreLabel = loadMoreLabel;
+  if (showLessLabel) props.showLessLabel = showLessLabel;
 
   if (loading(state)) props.loading = true;
   // An emptied box prints no prop at all, and an empty string is not an error, so
@@ -544,6 +581,9 @@ export function hintFor(state: PlaygroundState): string {
   }
   if (state.overflow === true) {
     return "The shares overflow the track, so they are scaled down together rather than the last one falling off the end.";
+  }
+  if (numberOf(state, "maxVisibleLabels", 0) > 0) {
+    return "The window was capped at the height the first page of rows measured, so the control under it costs the legend none of its space; each press brings another page and leaves the reading position where it was.";
   }
   if ((state.toning ?? "auto") === "raw") {
     return "A raw class still wins over a tone, which is exactly why it is leaving: a class from outside the palette cannot be dimmed or safelisted with the rest.";

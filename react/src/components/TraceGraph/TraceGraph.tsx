@@ -6,6 +6,7 @@ import IconButton from "../IconButton";
 import { useKitT } from "../../i18n";
 import { layoutTraceGraph, TraceHitIndex, type TracePoint, type TraceScene } from "../../../../common/traceGraph/model";
 import { fitTrace, screenPoint, traceNeedsFollow, worldPoint, zoomTraceAt, type TraceFollowMode, type TraceGraphViewport } from "../../../../common/traceGraph/camera";
+import { parseColor } from "../../../../common/labels";
 import { TraceRenderer, type TracePaint } from "./renderer";
 import type { TraceGraphHandle, TraceGraphProps } from "./types";
 
@@ -142,11 +143,22 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
     const update = () => setReduced(media.matches); update();
     media.addEventListener("change", update); return () => media.removeEventListener("change", update);
   }, []);
-  const [textColor, setTextColor] = useState("#737373");
+  // The label palette reads the surface behind the transparent canvas: body text colors
+  // are mid-greys in both themes, so only the background can say which side we are on.
+  const [ink, setInk] = useState({ text: "#737373", background: "#ffffff" });
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const update = () => { setTextColor(getComputedStyle(host).color); schedule(); };
+    const transparent = (value: string) => !value || value === "transparent" || parseColor(value)?.[3] === 0;
+    const update = () => {
+      let background = "";
+      for (let el: HTMLElement | null = host; el; el = el.parentElement) {
+        const value = getComputedStyle(el).backgroundColor;
+        if (!transparent(value)) { background = value; break; }
+      }
+      setInk({ text: getComputedStyle(host).color, background: background || "#ffffff" });
+      schedule();
+    };
     update();
     const observer = new MutationObserver(update);
     let parent: HTMLElement | null = host;
@@ -160,7 +172,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
     const edge = hoveredEdge ? scene.edges.find(item => item.id === hoveredEdge) : undefined;
     return { nodes: edge ? new Set([edge.source, edge.target]) : EMPTY_NODES as ReadonlySet<string>, edge: edge?.id ?? null as string | null };
   }, [hoverHighlight, hovered, hoveredEdge, scene]);
-  const paint: TracePaint = useMemo(() => ({ tone: tone === "none" ? "blue" : tone, text: textColor, selected: selection ?? null, selectedEdge, focused,
+  const paint: TracePaint = useMemo(() => ({ tone: tone === "none" ? "blue" : tone, text: ink.text, background: ink.background, selected: selection ?? null, selectedEdge, focused,
     hoveredNodes: hoverEmphasis.nodes, hoveredEdge: hoverEmphasis.edge, hoverLabels: hoverHighlight && showLabels !== false,
     activeNodes, activeEdges, glow: typeof glow === "boolean" ? glow ? "all" : "none" : glow, labels: showLabels === true,
     sparkles: sparkles && animation && !reduced,
@@ -168,7 +180,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
     sparkleSpeed: Number.isFinite(sparkleSpeed) ? clamp(sparkleSpeed, 0, 4) : 1,
     pulseScale: Number.isFinite(pulseScale) ? clamp(pulseScale!, 0, 6) : Number.isFinite(flareSize) ? clamp(flareSize! / 4, 0, 6) : 2.5,
     junctionGlowIntensity: Number.isFinite(junctionGlowIntensity) ? clamp(junctionGlowIntensity, 0, 3) : 1,
-  }), [tone, textColor, selection, selectedEdge, focused, hoverEmphasis, hoverHighlight, showLabels, activeNodes, activeEdges, glow, sparkles, animation, reduced, sparkleIntensity, sparkleSpeed, flareSize, pulseScale, junctionGlowIntensity]);
+  }), [tone, ink, selection, selectedEdge, focused, hoverEmphasis, hoverHighlight, showLabels, activeNodes, activeEdges, glow, sparkles, animation, reduced, sparkleIntensity, sparkleSpeed, flareSize, pulseScale, junctionGlowIntensity]);
   const latestPaint = useRef(paint);
   useLayoutEffect(() => { latestPaint.current = paint; });
   useLayoutEffect(() => { latest.current = { size, scene, animation, reduced }; });

@@ -548,6 +548,12 @@ export {
   type PanelMediaPlacement,
 } from "./Panel";
 export {
+  default as PanelList,
+  type PanelListProps,
+  type PanelListItem,
+  type PanelListGap,
+} from "./PanelList";
+export {
   default as CollapsiblePanel,
   type CollapsiblePanelProps,
 } from "./CollapsiblePanel";

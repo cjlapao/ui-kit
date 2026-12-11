@@ -267,6 +267,15 @@ export const KNOWLEDGE_EXPLORER_FIELDS: PlaygroundField[] = [
   },
   {
     kind: "toggle",
+    id: "showLabels",
+    label: "Canvas labels",
+    group: "map",
+    prop: null,
+    default: true,
+    when: atMap,
+  },
+  {
+    kind: "toggle",
     id: "autoRevealSelected",
     label: "Pan to the selected point",
     group: "map",
@@ -588,6 +597,8 @@ export const mapAttribute = (state: PlaygroundState): string | null => {
     entries.push("showControls: false");
   if (shown("hoverHighlight", state) && state.hoverHighlight === false)
     entries.push("hoverHighlight: false");
+  if (shown("showLabels", state) && state.showLabels === false)
+    entries.push("showLabels: false");
   if (shown("autoRevealSelected", state) && state.autoRevealSelected === false)
     entries.push("autoRevealSelected: false");
   if (shown("showTitleDivider", state) && state.showTitleDivider === true)

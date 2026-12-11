@@ -1,4 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  labelMaxWidth,
+  labelPalette,
+  parseColor,
+  paintLabelPanel,
+  placeLabels,
+  type KeepOut,
+  type LabelEntry,
+} from "../../../../common/labels";
 import { TRUE_COLOR_HEX } from "../chart/engine/theme";
 import type { TrueColor } from "../../theme/Theme";
 import {
@@ -8,6 +17,12 @@ import {
   type PositionedNode,
 } from "./model";
 import type { NetworkGraphViewport } from "./types";
+
+// One chip font for every canvas label in the kit, so zoom graduates text identically.
+const LABEL_FONT = "12px Inter, system-ui, sans-serif";
+// A computed background counts as no surface only when it is truly empty — the shared
+// parser knows every notation Chrome answers with, alpha zero included.
+const noSurface = (value: string) => !value || value === "transparent" || parseColor(value)?.[3] === 0;
 
 interface CanvasOptions {
   active: boolean;
@@ -33,6 +48,7 @@ export function useNetworkCanvas(options: CanvasOptions) {
   const [zoom, setZoom] = useState(1);
   const colors = useRef(new Map<string, string>());
   const textColor = useRef("#737373");
+  const backgroundColor = useRef("#ffffff");
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -153,23 +169,49 @@ export function useNetworkCanvas(options: CanvasOptions) {
         ctx.stroke();
         ctx.globalAlpha = active ? 1 : 0.22;
       }
-      if (
-        node.id === selected ||
-        node.id === focused ||
-        node.id === hovered ||
-        (showLabels && v.zoom >= 0.8 && nodes.length <= 250)
-      ) {
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = textColor.current;
-        ctx.font = `${12 / v.zoom}px sans-serif`;
-        ctx.fillText(
-          node.label ?? node.id,
-          node.x + node.radius + 7 / v.zoom,
-          node.y + 4 / v.zoom,
-        );
-      }
     }
     ctx.globalAlpha = 1;
+    // Screen-space label chips, painted last so nothing covers them and their
+    // keep-outs protect every dot. Hot nodes place first and never drop.
+    const hot = (id: string) => id === selected || id === focused || id === hovered;
+    const keepOuts: KeepOut[] = [];
+    const entries: LabelEntry[] = [];
+    for (const node of nodes) {
+      const sx = node.x * v.zoom + v.x,
+        sy = node.y * v.zoom + v.y;
+      if (sx < -50 || sx > width + 50 || sy < -50 || sy > height + 50) continue;
+      // Disc plus its selection ring; the pad pushes the corners outside it, so
+      // a hub never blocks its own label while neighbours still keep their dots clear.
+      const radius = Math.max(node.radius * v.zoom, 1.5) + 4;
+      keepOuts.push({ x: sx, y: sy, radius });
+      const priority = hot(node.id);
+      if (
+        priority ||
+        (showLabels && v.zoom >= 0.8 && nodes.length <= 250)
+      )
+        entries.push({
+          id: node.id,
+          x: sx,
+          y: sy,
+          text: (node.label ?? node.id).slice(0, 80),
+          priority,
+          pad: Math.max(12, radius + 5),
+        });
+    }
+    if (entries.length) {
+      entries.sort((a, b) => Number(b.priority ?? false) - Number(a.priority ?? false));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.font = LABEL_FONT;
+      const panel = labelPalette(backgroundColor.current, textColor.current);
+      for (const placed of placeLabels(entries, {
+        width,
+        height,
+        maxWidth: labelMaxWidth(v.zoom),
+        measure: (text) => ctx.measureText(text).width,
+        keepOuts,
+      }))
+        paintLabelPanel(ctx, placed, panel, { font: LABEL_FONT });
+    }
   }, []);
   const requestDraw = useCallback(() => {
     if (frame.current !== null) return;
@@ -346,6 +388,21 @@ export function useNetworkCanvas(options: CanvasOptions) {
         ]),
       );
       textColor.current = style.color;
+      // The chip follows the surface behind the transparent canvas: walk up from the
+      // canvas for the first element that actually paints a background.
+      let background = "";
+      for (
+        let element: HTMLElement | null = canvas;
+        element;
+        element = element.parentElement
+      ) {
+        const fill = getComputedStyle(element).backgroundColor;
+        if (!noSurface(fill)) {
+          background = fill;
+          break;
+        }
+      }
+      backgroundColor.current = background || "#ffffff";
       requestDraw();
     };
     const resize = new ResizeObserver(measure);
@@ -360,7 +417,7 @@ export function useNetworkCanvas(options: CanvasOptions) {
     )
       theme.observe(element, {
         attributes: true,
-        attributeFilter: ["class", "style"],
+        attributeFilter: ["class", "style", "data-color-scheme"],
       });
     window.addEventListener("resize", measure);
     return () => {

@@ -432,6 +432,7 @@ describe("the Knowledge Explorer snippet", () => {
       "showLegend",
       "showControls",
       "hoverHighlight",
+      "showLabels",
       "autoRevealSelected",
       "showTitleDivider",
       "grid:",
@@ -636,6 +637,7 @@ describe("the Knowledge Explorer snippet", () => {
         showLegend: false,
         showControls: false,
         hoverHighlight: false,
+        showLabels: false,
         autoRevealSelected: false,
         legendPosition: "right",
         mapHeight: 480,
@@ -646,6 +648,7 @@ describe("the Knowledge Explorer snippet", () => {
     expect(tag).toContain("showLegend: false");
     expect(tag).toContain("showControls: false");
     expect(tag).toContain("hoverHighlight: false");
+    expect(tag).toContain("showLabels: false");
     expect(tag).toContain("autoRevealSelected: false");
     expect(tag).toContain('legendPosition: "right"');
     expect(tag).toContain("height: 480");

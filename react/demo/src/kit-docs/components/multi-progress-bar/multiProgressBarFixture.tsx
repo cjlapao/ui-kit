@@ -32,6 +32,8 @@ export const SELECTORS = {
   legend: 'ol[aria-label="Breakdown"]',
   legendRow: 'ol[aria-label="Breakdown"] > li',
   heading: '[data-mpb-heading]',
+  /** The kit's `ScrollArea` frame — the window a capped legend reads through. */
+  capFrame: '[data-slot="scrollarea"]',
 } as const;
 
 /* ------------------------------------------------------------------ the copy */
@@ -112,6 +114,10 @@ export const KIT_COPY = {
   errorBody: "An unexpected error occurred.",
   /** The character between a tooltip's value and its share. */
   separator: "·",
+  /** The control that opens a capped legend while rows are still folded. */
+  loadMore: "Load more",
+  /** The same control, once the last row is on screen. */
+  showLess: "Show less",
 } as const;
 
 /** Keys that would be in every catalog if the component asked for a translation. */
@@ -143,6 +149,17 @@ export const ENGLISH_ONLY = [
     owner: "MultiProgressBar.tsx",
     usedFor: "the error block's subtitle when `error` is not a string",
   },
+  {
+    text: KIT_COPY.loadMore,
+    owner: "MultiProgressBar.tsx",
+    usedFor:
+      "the control under a capped legend, while rows are still folded away",
+  },
+  {
+    text: KIT_COPY.showLess,
+    owner: "MultiProgressBar.tsx",
+    usedFor: "that control, once every row of the legend is on screen",
+  },
 ] as const;
 
 /** Names a locale could look for and will not find. */
@@ -172,6 +189,19 @@ export interface LegendRowFact {
   dotRaised: boolean;
   /** Whether an icon stands where the dot would have been. */
   hasIcon: boolean;
+}
+
+export interface LegendCapFact {
+  /** Whether a `ScrollArea` frame stands where the whole legend used to. */
+  windowed: boolean;
+  /** The control's own words, or the empty string when there is none. */
+  control: string;
+  /** `aria-expanded`, read as the attribute the component wrote. */
+  expanded: string;
+  /** The id the control claims to open, or the empty string. */
+  controls: string;
+  /** The `max-height` on the frame, as it was frozen, or the empty string. */
+  maxHeight: string;
 }
 
 export interface MeterFacts {
@@ -206,6 +236,8 @@ export interface MeterFacts {
   pulse: number;
   /** Whether the spread of leftover attributes landed on the meter. */
   idOnMeter: string;
+  /** What the legend's window looks like, if `maxVisibleLabels` opened one. */
+  cap: LegendCapFact;
 }
 
 export const EMPTY_FACTS: MeterFacts = {
@@ -226,6 +258,13 @@ export const EMPTY_FACTS: MeterFacts = {
   block: "none",
   pulse: 0,
   idOnMeter: "",
+  cap: {
+    windowed: false,
+    control: "",
+    expanded: "",
+    controls: "",
+    maxHeight: "",
+  },
 };
 
 /** The inline size the component wrote, in the order the reader would say it. */
@@ -288,6 +327,14 @@ export function meterFactsOf(scope: HTMLElement | null): MeterFacts {
     ? (meter.firstElementChild?.textContent?.trim() ?? "")
     : "";
 
+  /* A capped legend puts the list inside the kit's own ScrollArea frame and
+     the control beside it, never inside it — so the control is read from the
+     frame's parent, which is the only place it can be. */
+  const capFrame = meter.querySelector<HTMLElement>(SELECTORS.capFrame);
+  const capButton =
+    capFrame?.parentElement?.querySelector<HTMLButtonElement>("button") ??
+    null;
+
   const pulse = meter.querySelectorAll(".animate-pulse").length;
   const hasTrack = track !== null;
   const hasSkeletonTrack = Array.from(meter.querySelectorAll("div")).some(
@@ -328,6 +375,13 @@ export function meterFactsOf(scope: HTMLElement | null): MeterFacts {
     block,
     pulse,
     idOnMeter: meter.getAttribute("id") ?? "",
+    cap: {
+      windowed: capFrame !== null,
+      control: capButton?.textContent?.trim() ?? "",
+      expanded: capButton?.getAttribute("aria-expanded") ?? "",
+      controls: capButton?.getAttribute("aria-controls") ?? "",
+      maxHeight: capFrame?.style.maxHeight ?? "",
+    },
   };
 }
 
@@ -348,7 +402,12 @@ export function sameFacts(a: MeterFacts, b: MeterFacts): boolean {
     a.track !== b.track ||
     a.legendClass !== b.legendClass ||
     a.header !== b.header ||
-    a.idOnMeter !== b.idOnMeter
+    a.idOnMeter !== b.idOnMeter ||
+    a.cap.windowed !== b.cap.windowed ||
+    a.cap.control !== b.cap.control ||
+    a.cap.expanded !== b.cap.expanded ||
+    a.cap.controls !== b.cap.controls ||
+    a.cap.maxHeight !== b.cap.maxHeight
   ) {
     return false;
   }
@@ -395,7 +454,12 @@ export function captionOf(facts: MeterFacts): string {
   const named = facts.published
     ? `naming ${facts.published}`
     : `publishing no value text at all`;
-  return `${drawn}, ${named}, on a ${facts.orientation} track of ${facts.track}.`;
+  /* The rows read here are the ones standing in the document, which under a
+     cap is a page of the legend rather than all of it. */
+  const windowed = facts.cap.windowed
+    ? `, ${facts.rows.length} of them open in a window with a “${facts.cap.control}” control`
+    : "";
+  return `${drawn}${windowed}, ${named}, on a ${facts.orientation} track of ${facts.track}.`;
 }
 
 /* ------------------------------------------------------------------ tables */
@@ -529,6 +593,26 @@ export const METER_TABLES: PropDoc[][] = [
         "Adds each share, rounded, in brackets to the legend row. The published value text carries the unrounded one, so the two never read identically.",
     },
     {
+      name: "maxVisibleLabels",
+      type: "number",
+      description:
+        "Opens the legend at this many rows and hands the rest to the control under the window, which brings them a page at a time and turns into the folding control once the last row is in. The window is capped at the height the first page measured, so the control stands outside it and costs the legend none of its space — four rows' height plus a control, never three rows plus a control. The control carries `aria-expanded` and names the list with `aria-controls`. Left out, or zero or less, every row renders as it always did: no wrapper, no scroller, nothing measured.",
+    },
+    {
+      name: "loadMoreLabel",
+      type: "string",
+      default: '"Load more"',
+      description:
+        "The words on the control while rows are still folded away. English in every locale, like the four the error and empty blocks print — this component asks the dictionary for nothing.",
+    },
+    {
+      name: "showLessLabel",
+      type: "string",
+      default: '"Show less"',
+      description:
+        "The same control once every row is on screen. Folding is not the mirror of opening: the rows below the reader go away, so the window is sent back to the top of its first page rather than left holding an offset into rows that no longer exist.",
+    },
+    {
       name: "ariaLabel",
       type: "string",
       description:
@@ -659,14 +743,15 @@ export interface KeyboardBinding {
 }
 
 /**
- * The one honest row. Neither file contains a key handler, a tabIndex or a
- * focusable element, so the bar is not a control and no key is bound to it.
+ * The one honest row. Neither file contains a key handler, so the bar is not a
+ * control and no key is bound to it. `maxVisibleLabels` is the single case in
+ * which anything inside the meter takes focus at all.
  */
 export const METER_KEYS: KeyboardBinding[] = [
   {
     keys: ["Tab"],
     action:
-      "Goes straight past the bar. Nothing inside the meter takes focus — no slice, no legend row, no tooltip — so the reader moves from whatever precedes it to whatever follows.",
+      "Goes straight past the bar while the whole legend is on screen: no slice, no legend row, no tooltip takes focus, so the reader moves from whatever precedes it to whatever follows. The one exception is maxVisibleLabels — the control that opens the rest of the legend is a real button, and the window its rows scroll through joins the tab order while they overflow.",
   },
 ];
 
@@ -675,17 +760,17 @@ export const METER_KEYLESS: KeyboardBinding[] = [
   {
     keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
     action:
-      "Nothing. The stack cannot be walked, so the only route to a single slice's figure is the value text the meter publishes.",
+      "Nothing on the bar, and the stack cannot be walked, so the only route to a single slice's figure is the value text the meter publishes. A capped legend answers them the browser's own way when the window holds focus: arrows, Page Up and Page Down move the folded rows.",
   },
   {
     keys: ["Enter", "Space"],
     action:
-      "Nothing, and there is nothing to activate: the slices answer the pointer alone, and the legend rows are list items styled to look clickable rather than controls.",
+      "Nothing to activate on the bar: the slices answer the pointer alone, and the legend rows are list items styled to look clickable rather than controls. The one control this component owns is the capped legend's, and pressing it brings the next page of rows.",
   },
   {
     keys: ["Home", "End"],
     action:
-      "Nothing. A meter reports a range; it does not let the reader move along it.",
+      "Nothing on the bar. A meter reports a range; it does not let the reader move along it. A focused legend window scrolls to its first and last open row, which is the scroller behaving, not the meter.",
   },
   {
     keys: ["Esc"],
@@ -808,11 +893,40 @@ export const SKELETON_EXCERPTS: string[] = excerpt("MultiProgressBar.tsx", [
 ]);
 
 export const CATALOG_EXCERPTS: string[] = excerpt("MultiProgressBar.tsx", [
-  'import React, { useMemo, useRef, useState } from "react";',
+  "import React, {",
+  "  useLayoutEffect,",
   'import { createPortal } from "react-dom";',
+  'import ScrollArea from "./ScrollArea";',
+  'import Button from "./Button";',
   'import { getColorPaletteNames } from "../theme";',
   'import { useSurfaceText } from "../contexts/SurfaceContext";',
   'import EmptyState from "./EmptyState";',
+]);
+
+/**
+ * The capped legend: what opens it, what holds the window open at one height,
+ * and what the control does to each.
+ */
+export const CAP_EXCERPTS: string[] = excerpt("MultiProgressBar.tsx", [
+  "  const totalRows = resolvedSeries.length;",
+  "  const firstPage = Math.min(maxVisibleLabels ?? 0, totalRows);",
+  "  const shownCount = capped",
+  "    ? Math.min(Math.max(visibleCount, firstPage), totalRows)",
+  "    : totalRows;",
+  "  const hasMore = capped && shownCount < totalRows;",
+  "    if (!capped) return;",
+  "    if (!node || node.children.length !== firstPage) return;",
+  "    const height = node.offsetHeight;",
+  "    if (height > 0) setFrozenMaxPx(height);",
+  "    ? resolvedSeries.slice(0, shownCount)",
+  '          variant="hover"',
+  "          horizontal={false}",
+  "            frozenMaxPx != null ? { maxHeight: frozenMaxPx } : undefined",
+  "            aria-expanded={!hasMore}",
+  "            aria-controls={listId}",
+  "                  Math.min(count + (maxVisibleLabels ?? 0), totalRows),",
+  "              if (viewportRef.current) viewportRef.current.scrollTop = 0;",
+  "            {hasMore ? loadMoreLabel : showLessLabel}",
 ]);
 
 /* ------------------------------------------------------------- the report */
@@ -830,6 +944,7 @@ export const FACT_LABELS = {
   widths: "Slice widths",
   fills: "Fills",
   legend: "Legend rows",
+  cap: "Legend window",
   header: "Heading block",
   block: "Block in place",
   hover: "Hover",
@@ -911,6 +1026,12 @@ export function factRowsOf(facts: MeterFacts): FactRow[] {
         facts.rows.length === 0
           ? "No legend"
           : facts.rows.map((row) => row.text).join(", "),
+    },
+    {
+      label: FACT_LABELS.cap,
+      read: facts.cap.windowed
+        ? `${facts.rows.length} open rows in a ${facts.cap.maxHeight || "unmeasured"} window, under a “${facts.cap.control}” control`
+        : "Every row stands in the document — nothing folded, nothing to open",
     },
     {
       label: FACT_LABELS.header,

@@ -459,6 +459,134 @@ describe("the legend, which is not the same list as the stack", { timeout: 30000
   });
 });
 
+/* ------------------------------------------------ the legend that reads on */
+
+/**
+ * The five-series breakdown, opened at a page of three: the one shape the
+ * playground can reach in which rows exist in the data and not in the document.
+ */
+describe("the legend that reads on", { timeout: 30000 }, () => {
+  const openCapped = async (rowsOpen = "3"): Promise<View> => {
+    const view = open();
+    await settle();
+    await chooseTo(view, "seriesCount", "5");
+    await typeInto(view, "maxVisibleLabels", rowsOpen);
+    return view;
+  };
+
+  const pane = (view: View): HTMLElement | null =>
+    mount(view).querySelector<HTMLElement>(SELECTORS.capFrame);
+
+  const control = (view: View): HTMLElement => {
+    const node = mount(view).querySelector<HTMLElement>("button");
+    if (!node) throw new Error("no control under the legend");
+    return node;
+  };
+
+  it("opens at the page the knob set and leaves the rest out of the document", async () => {
+    const view = await openCapped("3");
+    expect(rowNodes(view).map((row) => row.textContent?.trim())).toEqual([
+      "12Running",
+      "4Paused",
+      "3Stopped",
+    ]);
+    // The bar is uncapped: every share is drawn, folded or not.
+    expect(sliceNodes(view)).toHaveLength(5);
+    expect(pane(view)).not.toBeNull();
+  });
+
+  it("keeps the folded rows in the sentence the meter publishes", async () => {
+    const view = await openCapped("3");
+    // The window is a sight, not a filter: what is folded is still announced.
+    expect(facts(view).published.split(", ")).toHaveLength(5);
+    expect(facts(view).published).toContain("Queued: 2");
+    expect(facts(view).rows.map((row) => row.text)).not.toContain("2Queued");
+  });
+
+  it("puts the control outside the window, so the page keeps all of its height", async () => {
+    const view = await openCapped("3");
+    const box = pane(view);
+    if (!box) throw new Error("no legend window");
+    // Inside the frame: the list. Beside it: the control. Never the reverse.
+    expect(box.querySelector(SELECTORS.legend)).not.toBeNull();
+    expect(box.querySelector("button")).toBeNull();
+    expect(box.parentElement?.querySelector("button")?.textContent?.trim()).toBe(
+      KIT_COPY.loadMore,
+    );
+    expect(control(view).textContent?.trim()).toBe(KIT_COPY.loadMore);
+    expect(control(view).getAttribute("aria-expanded")).toBe("false");
+    expect(control(view).getAttribute("aria-controls")).toBe(
+      mount(view).querySelector(SELECTORS.legend)?.id,
+    );
+    expect(facts(view).cap.windowed).toBe(true);
+  });
+
+  it("opens the next page under the same window, and renames its own control", async () => {
+    const view = await openCapped("3");
+    fireEvent.click(control(view));
+    await settle();
+    expect(rowNodes(view).map((row) => row.textContent?.trim())).toEqual([
+      "12Running",
+      "4Paused",
+      "3Stopped",
+      "1Failed",
+      "2Queued",
+    ]);
+    expect(control(view).textContent?.trim()).toBe(KIT_COPY.showLess);
+    expect(control(view).getAttribute("aria-expanded")).toBe("true");
+    // Still a window, not the bare list: four at a time was the ask, not three.
+    expect(pane(view)).not.toBeNull();
+  });
+
+  it("folds back to the first page, which is the one place the window moves", async () => {
+    const view = await openCapped("2");
+    fireEvent.click(control(view));
+    await settle();
+    expect(rowNodes(view)).toHaveLength(4);
+    // Two at a time against five series: the second press is the last page,
+    // and only a third one has anything to fold.
+    fireEvent.click(control(view));
+    await settle();
+    expect(rowNodes(view)).toHaveLength(5);
+    expect(control(view).textContent?.trim()).toBe(KIT_COPY.showLess);
+    fireEvent.click(control(view));
+    await settle();
+    expect(rowNodes(view)).toHaveLength(2);
+    expect(control(view).textContent?.trim()).toBe(KIT_COPY.loadMore);
+  });
+
+  it("says in the report what is open, in the same words the caption uses", async () => {
+    const view = await openCapped("3");
+    expect(report(view, FACT_LABELS.cap)).toContain("3 open rows");
+    expect(caption(view)).toContain("3 of them open in a window");
+    expect(caption(view)).toContain(KIT_COPY.loadMore);
+    expect(caption(view)).toBe(captionOf(facts(view)));
+  });
+
+  it("takes the control's words from the page when the page has its own", async () => {
+    const view = await openCapped("3");
+    await typeInto(view, "loadMoreLabel", "Read on");
+    expect(control(view).textContent?.trim()).toBe("Read on");
+    expect(mount(view).textContent).not.toContain(KIT_COPY.loadMore);
+  });
+
+  it("renders the whole legend, and no control at all, when the cap is not a cap", async () => {
+    const view = open();
+    await settle();
+    await chooseTo(view, "seriesCount", "5");
+    // Four open of five is not a page: the list stands as it always did.
+    await typeInto(view, "maxVisibleLabels", "5");
+    expect(pane(view)).toBeNull();
+    expect(mount(view).querySelector("button")).toBeNull();
+    expect(rowNodes(view)).toHaveLength(5);
+    expect(report(view, FACT_LABELS.cap)).toContain("nothing folded");
+
+    await typeInto(view, "maxVisibleLabels", "0");
+    expect(pane(view)).toBeNull();
+    expect(rowNodes(view)).toHaveLength(5);
+  });
+});
+
 /* ------------------------------------------------------------------ the bar */
 
 describe("the bar itself", { timeout: 30000 }, () => {

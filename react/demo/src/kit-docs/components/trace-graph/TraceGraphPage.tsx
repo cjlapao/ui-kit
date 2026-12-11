@@ -27,6 +27,8 @@ import AgentFlow from "./examples/AgentFlow";
 import agentFlowCode from "./examples/AgentFlow.tsx?raw";
 import BrokenRun from "./examples/BrokenRun";
 import brokenRunCode from "./examples/BrokenRun.tsx?raw";
+import EdgeStyles from "./examples/EdgeStyles";
+import edgeStylesCode from "./examples/EdgeStyles.tsx?raw";
 import FollowRun from "./examples/FollowRun";
 import followRunCode from "./examples/FollowRun.tsx?raw";
 import LockedViewer from "./examples/LockedViewer";
@@ -87,6 +89,16 @@ export default function TraceGraphPage() {
           the floor to the level where everything fits, and the pill's zoom-out button
           disables itself there.
         </p>
+        <p className="text-sm leading-6 text-neutral-700 dark:text-neutral-300">
+          A connection's line is a channel of its own: each edge may carry a <C>style</C>{" "}
+          of <C>"solid"</C>, <C>"dashed"</C>, <C>"dotted"</C> or <C>"dash-dot"</C>, and the
+          app decides what each one means — a call, a retry, a side channel — because the
+          graph only knows the pattern. A connection that runs backwards in time and names
+          no style already draws dashed and dimmed, so a feedback loop reads as one; an
+          explicit style outranks that default, and a selected or hovered connection keeps
+          its pattern as it thickens. Both renderers paint the same pattern from the same
+          table, so the WebGL canvas and the Canvas 2D fallback cannot drift apart.
+        </p>
         <A11yCode code={MODEL_EXCERPTS.join("\n")} filename="common/traceGraph/model.ts" />
         <A11yCode code={CAMERA_EXCERPTS.join("\n")} filename="common/traceGraph/camera.ts" />
       </section>
@@ -106,6 +118,14 @@ export default function TraceGraphPage() {
         code={agentFlowCode}
       >
         <AgentFlow />
+      </ExampleCard>
+      <ExampleCard
+        title="Four line styles, four kinds of connection"
+        description="The spine of the run is solid, the human detour is dashed, what telemetry overhears is dotted and a retry is dash-dot — four meanings on the line itself, beside the tone the lane already owns. The retry loops back in time on purpose, and its explicit style outranks the dashed back-edge default."
+        filename="EdgeStyles.tsx"
+        code={edgeStylesCode}
+      >
+        <EdgeStyles />
       </ExampleCard>
       <ExampleCard
         title="A run that is still arriving"
@@ -157,8 +177,9 @@ export default function TraceGraphPage() {
             and the only one an app can name is the label, through <C>ariaLabel</C>. Below
             it are two canvases, both <C>aria-hidden=&#123;"true"&#125;</C> and{" "}
             <C>tabIndex=&#123;-1&#125;</C>, and there is no DOM per point: the points and
-            connections are geometry, and the labels are text painted onto the second
-            canvas, so a reader looking for the run in the document finds one element. What
+            connections are geometry, and the labels are small theme-aware panels painted
+            onto the second canvas, so a reader looking for the run in the document finds
+            one element. What
             is announced instead is the <C>role="status"</C> line, whose text is the focused
             point's label, or the selected one's, or the two array lengths — which is why a
             run of a thousand points is still only ever one sentence.

@@ -260,6 +260,17 @@ describe("TraceGraph", () => {
     fireEvent.click(screen.getByRole("button", { name: "Second" }));
     expect(screen.getByRole("status")).toHaveTextContent("Second");
   });
+  it("hands the renderer the line styles the edges carried, back edge included", () => {
+    const styled = [{ id: "ab", source: "a", target: "b", style: "dotted" as const }, { id: "ba", source: "b", target: "a", style: "solid" as const }];
+    render(<TraceGraph nodes={nodes} edges={styled} />);
+    const scene = spies.setScene.mock.calls[spies.setScene.mock.calls.length - 1][0] as {
+      edges: { id: string; back: boolean; style?: string }[];
+    };
+    expect(scene.edges.find(edge => edge.id === "ab")?.style).toBe("dotted");
+    const loop = scene.edges.find(edge => edge.id === "ba")!;
+    expect(loop.back).toBe(true);
+    expect(loop.style).toBe("solid");
+  });
   it("keeps an empty frontier stable and releases renderer resources", () => {
     const { unmount } = render(<TraceGraph nodes={[]} edges={[]} defaultFollowMode="following" />);
     expect(screen.getByText("No activity yet")).toBeInTheDocument();

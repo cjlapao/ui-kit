@@ -27,7 +27,12 @@ defineOptions({ name: "ScrollArea", inheritAttrs: false });
  * `scroll` while scrolling and briefly after, `always` whenever the axis
  * overflows, `hidden` never.
  */
-type ScrollAreaVariant = "auto" | "hover" | "scroll" | "always" | "hidden";
+export type ScrollAreaVariant =
+  | "auto"
+  | "hover"
+  | "scroll"
+  | "always"
+  | "hidden";
 
 interface ScrollAreaProps {
   /** @default "auto" */

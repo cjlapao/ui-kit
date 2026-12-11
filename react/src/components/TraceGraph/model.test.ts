@@ -40,6 +40,10 @@ describe("TraceGraph layout", () => {
     expect(a.diagnostics.some(item => item.kind === "cycle")).toBe(true);
     expect(a.edges.some(edge => edge.back)).toBe(true);
   });
+  it("carries each connection's line style into the scene", () => {
+    const scene = layoutTraceGraph(nodes.slice(0, 2), [{ id: "s", source: "root", target: "a", style: "dotted" }]);
+    expect(scene.edges[0].style).toBe("dotted");
+  });
   it("hits nodes before edges and curves between endpoints", () => {
     const scene = layoutTraceGraph(nodes, edges), index = new TraceHitIndex(scene);
     expect(index.pick(scene.nodes[0], 10).node?.id).toBe("root");

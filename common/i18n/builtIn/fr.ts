@@ -369,6 +369,15 @@ export const FR_KIT_CATALOG: MessageCatalog = {
     notificationmodal: {
       action: "Fermer",
     },
+    panellist: {
+      item: "élément {position}",
+      reorderItem: "Réordonner {label}",
+      pickUp: "{label} saisi, ligne {position} sur {total}",
+      position: "Ligne {position} sur {total}",
+      dropped: "{label} déplacé vers la ligne {position} sur {total}",
+      cancelled: "Réordonnancement annulé",
+      edgeOfList: "Bord de la liste",
+    },
     pagedpanel: {
       empty: "Aucune donnée disponible.",
       previousPage: "Page précédente",

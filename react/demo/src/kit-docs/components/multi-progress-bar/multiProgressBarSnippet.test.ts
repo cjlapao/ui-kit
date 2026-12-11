@@ -23,6 +23,7 @@ import { PT_KIT_CATALOG } from "../../../../../../common/i18n/builtIn/pt";
 import {
   APP_COPY,
   CATALOG_EXCERPTS,
+  CAP_EXCERPTS,
   CYCLE_EXCERPTS,
   ENGLISH_ONLY,
   FACT_LABELS,
@@ -75,6 +76,7 @@ const EXAMPLES = [
   "States",
   "Series",
   "Meter",
+  "LongLegend",
 ] as const;
 
 const exampleCode = (name: string): string => read(`./examples/${name}.tsx`);
@@ -196,6 +198,29 @@ describe("the props tables are the source file", { timeout: 30000 }, () => {
     expect(colors?.description).toContain("tone");
   });
 
+  it("documents the legend's window and the two words on its control", () => {
+    for (const name of ["maxVisibleLabels", "loadMoreLabel", "showLessLabel"]) {
+      expect(
+        OWN_PROPS.some((row) => row.name === name),
+        `the table forgets ${name}`,
+      ).toBe(true);
+    }
+    const window = OWN_PROPS.find((row) => row.name === "maxVisibleLabels");
+    const said = (window?.description ?? "").toLowerCase();
+    // The two claims a reader cannot get from the type: where the control
+    // stands, and what decides the window's height.
+    expect(said).toContain("height");
+    expect(said).toContain("aria-expanded");
+    expect(said).toContain("no wrapper");
+    expect(window?.default, "the cap has no default to print").toBeUndefined();
+    expect(OWN_PROPS.find((row) => row.name === "loadMoreLabel")?.default).toBe(
+      '"Load more"',
+    );
+    expect(OWN_PROPS.find((row) => row.name === "showLessLabel")?.default).toBe(
+      '"Show less"',
+    );
+  });
+
   it("prints a default only where the source documents one", () => {
     const tidy = (value: string): string => value.replace(/["'{}\s]/g, "");
     const documented = new Set<string>();
@@ -249,6 +274,7 @@ describe("the excerpts are verbatim", { timeout: 30000 }, () => {
     ["states", STATES_EXCERPTS, meterFile],
     ["skeleton", SKELETON_EXCERPTS, meterFile],
     ["catalog", CATALOG_EXCERPTS, meterFile],
+    ["cap", CAP_EXCERPTS, meterFile],
     ["cycle", CYCLE_EXCERPTS, paletteFile],
   ];
 
@@ -286,6 +312,19 @@ describe("the keyboard table only lists what answers", { timeout: 30000 }, () =>
     expect(meterFile).not.toMatch(/tabIndex/);
     expect(meterFile).not.toMatch(/role="(button|slider|progressbar)"/);
     expect(meterFile).toContain('role="meter"');
+  });
+
+  it("says the capped legend is the one thing inside that takes focus", () => {
+    // The tables were written before the window existed; they have to name it
+    // now, because a button and a scrollable viewport are both tab stops.
+    expect(METER_KEYS[0]?.action).toContain("maxVisibleLabels");
+    expect(METER_KEYS[0]?.action).toContain("button");
+    const arrows = METER_KEYLESS.find((row) => row.keys.includes("ArrowLeft"));
+    expect(arrows?.action).toContain("window");
+    const activation = METER_KEYLESS.find((row) => row.keys.includes("Enter"));
+    expect(activation?.action).toContain("page");
+    expect(pageCode).toContain("maxVisibleLabels");
+    expect(pageCode).toContain("tab order");
   });
 
   it("says in prose that the bar cannot be walked slice by slice", () => {
@@ -326,6 +365,11 @@ describe("what is translated, which is nothing", { timeout: 30000 }, () => {
     expect(KIT_COPY.errorTitle).toBe("Something went wrong");
     expect(KIT_COPY.errorBody).toBe("An unexpected error occurred.");
     expect(KIT_COPY.separator).toBe("·");
+    expect(KIT_COPY.loadMore).toBe("Load more");
+    expect(KIT_COPY.showLess).toBe("Show less");
+    // The page tells the reader the two control labels are the page's to change.
+    expect(pageCode).toContain("loadMoreLabel");
+    expect(pageCode).toContain("showLessLabel");
   });
 
   it("keeps the application's copy out of the kit's mouth", () => {
@@ -494,6 +538,18 @@ describe("the Code view prints what the state says", { timeout: 30000 }, () => {
     expect(codeOf({ showPercent: true })).toContain("showPercent");
     expect(codeOf({ labelPosition: "start" })).toContain('labelPosition="start"');
     expect(codeOf({ labelOrientation: "vertical" })).toContain('labelOrientation="vertical"');
+  });
+
+  it("prints the legend window only once the reader opens one", () => {
+    // Zero rows open is not a window, and the snippet says so by saying nothing.
+    expect(codeOf({})).not.toContain("maxVisibleLabels");
+    expect(codeOf({ maxVisibleLabels: 3 })).toContain("maxVisibleLabels={3}");
+    expect(codeOf({ maxVisibleLabels: 0 })).not.toContain("maxVisibleLabels");
+    expect(codeOf({ loadMoreLabel: "Read on" })).toContain('loadMoreLabel="Read on"');
+    expect(codeOf({ showLessLabel: "Fold it back" })).toContain(
+      'showLessLabel="Fold it back"',
+    );
+    expect(codeOf({ loadMoreLabel: "" })).not.toContain("loadMoreLabel");
   });
 
   it("prints the attributes the page adds to the meter", () => {

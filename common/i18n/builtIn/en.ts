@@ -21,6 +21,7 @@
 //   tagpanel   TagPanel.tsx            (group aria, show/collapse aria, empty copy)
 //   progressspinner ProgressSpinner     (aria-label "Loading")
 //   pagedpanel PagedPanel.tsx/.vue      (emptyMessage, prev/next page aria, error title)
+//   panellist  PanelList.tsx/.vue       (grip aria, reorder narration)
 //   tagpicker  TagPicker.tsx           (defaults, create row, pills, aria labels)
 //   picker     Picker.tsx               (defaults, search labels, aria labels, "N selected")
 //   searchbar  SearchBar.tsx/.vue       (aria "Clear search")
@@ -399,6 +400,15 @@ export const EN_KIT_CATALOG: MessageCatalog = {
     },
     notificationmodal: {
       action: "Close",
+    },
+    panellist: {
+      item: "item {position}",
+      reorderItem: "Reorder {label}",
+      pickUp: "Picked up {label}, row {position} of {total}",
+      position: "Row {position} of {total}",
+      dropped: "{label} moved to row {position} of {total}",
+      cancelled: "Reorder cancelled",
+      edgeOfList: "Edge of the list",
     },
     pagedpanel: {
       empty: "No data available.",

@@ -234,6 +234,13 @@ export interface KnowledgeMapProps extends KnowledgeSurfaceProps, MemorySelectio
    * @default false
    */
   showTitleDivider?: boolean;
+  /**
+   * Paints the map's text — each cluster name and the selected or hovered
+   * point's title — as a themed chip that walks around the dots and never
+   * covers one; long titles ellipsize until you zoom. True by default.
+   * @default true
+   */
+  showLabels?: boolean;
   height?: number;
   /**
    * Fill the height of a parent with a defined height (overrides `height`).
@@ -339,6 +346,11 @@ export interface KnowledgeMapSurfaceProps {
    * @default false
    */
   showTitleDivider?: boolean;
+  /**
+   * @default true — cluster names and the selected or hovered point's title
+   * paint as themed chips that dodge the dots; false keeps the canvas pure.
+   */
+  showLabels?: boolean;
   /**
    * Decorative lattice behind the canvas, NetworkGraph's own: a dot pattern
    * tinted by `gridTone`. Set false to hide it; pass an object to override
