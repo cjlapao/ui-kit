@@ -685,6 +685,19 @@ describe("AgentMap — agent icons", () => {
     expect(within(orbs[1] as HTMLElement).getByTestId("fallback-icon")).toBeTruthy();
   });
 
+  it("renders a special agent as its icon while its neighbours keep their robots", () => {
+    const fleet: AgentMapProject[] = [{ id: "atlas", name: "Atlas", agents: [{ id: "builder", name: "Builder", activity: "Writing code", status: "working", icon: "Bug" }, { id: "reviewer", name: "Reviewer", activity: "Waiting for approval", status: "attention" }] }];
+    const { container } = render(<AgentMap projects={fleet} defaultExpandedProjectId="atlas" defaultSelectedAgentId="builder" />);
+    const orbs = container.querySelectorAll(".cj-agent-map__orb");
+    expect(orbs[0]!.querySelector(".cj-ai-robot")).toBeNull();
+    expect(orbs[0]!.querySelector("svg")).toBeTruthy();
+    expect((orbs[0]!.querySelector("span") as HTMLElement).style.width).toBe("24px");
+    expect(orbs[1]!.querySelector(".cj-ai-robot")).toBeTruthy();
+    // The chosen special agent's inspector avatar shows the icon too.
+    expect(container.querySelector(".cj-agent-map__details-name .cj-ai-robot")).toBeNull();
+    expect(container.querySelector(".cj-agent-map__details-name svg")).toBeTruthy();
+  });
+
   it("resolves per-agent icon names through the registry separately from the fallback", () => {
     const fleet: AgentMapProject[] = [{ id: "atlas", name: "Atlas", agents: [{ id: "builder", name: "Builder", activity: "Writing code", status: "working", icon: "Rocket" }, { id: "reviewer", name: "Reviewer", activity: "Waiting for approval", status: "attention" }] }];
     const { container } = render(<AgentMap projects={fleet} defaultExpandedProjectId="atlas" agentIcon="Bug" />);

@@ -30,7 +30,7 @@ export interface AgentMapAgent {
   activity: string;
   /** AiRobot character shown for this agent. Defaults to bop. */
   identity?: AiRobotIdentity;
-  /** Glyph drawn for this agent when the map is in icon mode (`agentIcon` set). Falls back to `agentIcon`. Ignored in robot mode. */
+  /** Glyph for this agent, making it a special agent: it draws this icon even in robot mode, while its neighbours keep their robots. In icon mode it overrides the map-wide `agentIcon`. Same sizes either way. */
   icon?: IconName | ReactElement;
 }
 export interface AgentMapProject { id: string; name: string; agents: readonly AgentMapAgent[]; }
@@ -89,8 +89,9 @@ export interface AgentMapProps extends InspectorSizingProps {
    * Set to draw every agent as an icon instead of a robot — orbs, roster avatars,
    * inspector avatar and the built-in empty state, each at the very same pixel size
    * the robot uses. Each agent may override with its own `icon`; agents without one
-   * draw `agentIcon`. Unset keeps the AiRobots — `robotVariant` and `identity` are
-   * then the live knobs; in icon mode they are ignored.
+   * draw `agentIcon`. Unset keeps the AiRobots — except for agents carrying their
+   * own `icon`, those special ones always draw it. In map-wide icon mode
+   * `robotVariant` and `identity` are ignored; robots pause when the agent is idle.
    */
   agentIcon?: IconName | ReactElement;
   /** Show a loading treatment while the fleet is fetched. */
@@ -373,13 +374,16 @@ export function AgentMap({ projects: allProjects, singleProjectId, expandedProje
   }, [zoomable, narrow, loading, showSkeleton, projects.length]);
   function toggle(project: AgentMapProject) { if (singleProject) return; const next = expanded === project.id ? null : project.id; if (selection) { if (selectedAgentId === undefined) setInternalSelected(null); onSelectionClear?.(); } if (expandedProjectId === undefined) setInternalExpanded(next); onExpandedProjectChange?.(next); }
   function select(agent: AgentMapAgent, project: AgentMapProject) { if (selectedAgentId === undefined) setInternalSelected(agent.id); onAgentSelect?.(agent, project); }
-  // The agent glyph for every robot position — the AiRobot of robot mode, or the
-  // `agentIcon`-mode icon at the very same pixel size, tinted with the status tone.
-  // `agent` is absent only for the built-in empty state, which draws the fallback;
-  // the renderer is the kit's own, so registered and custom icons both resolve.
+  // The agent glyph for every robot position — the AiRobot of robot mode, or an
+  // icon at the very same pixel size, tinted with the status tone. An icon paints
+  // when the map is in icon mode (`agentIcon`) or when the agent opts in on its
+  // own with `icon` — a special agent among robots. `agent` is absent only for
+  // the built-in empty state, which follows the map mode alone; the renderer is
+  // the kit's own, so registered and custom icons both resolve.
   function agentGlyph(agent: AgentMapAgent | undefined, size: number, tone: TrueColor): ReactElement {
-    if (agentIcon === undefined) return <AiRobot identity={agent?.identity} size={size} tone={tone} variant={robotVariant} paused={agent ? agent.status !== "working" : true} />;
-    return <span className={["inline-flex shrink-0 items-center justify-center", getTrueColorTextClass(tone)].filter(Boolean).join(" ")} style={{ width: size, height: size }} aria-hidden="true">{renderIcon(agent?.icon ?? agentIcon, undefined, "h-full w-full")}</span>;
+    const icon = agentIcon !== undefined ? (agent?.icon ?? agentIcon) : agent?.icon;
+    if (icon === undefined) return <AiRobot identity={agent?.identity} size={size} tone={tone} variant={robotVariant} paused={agent ? agent.status !== "working" : true} />;
+    return <span className={["inline-flex shrink-0 items-center justify-center", getTrueColorTextClass(tone)].filter(Boolean).join(" ")} style={{ width: size, height: size }} aria-hidden="true">{renderIcon(icon, undefined, "h-full w-full")}</span>;
   }
   function agentList(project: AgentMapProject) { return <Panel variant={listVariant} tone={listTone} padding="sm" scrollable={false} flexBody className="cj-agent-map__agent-list"><div className="cj-agent-map__list-heading"><strong>{project.name} agents</strong><span>{project.agents.length} total</span></div><ScrollArea variant="auto" horizontal={false} className="cj-agent-map__list-scroll" aria-label={`${project.name} agents`}><div className="cj-agent-map__list-rows">{project.agents.length === 0 && <p className="cj-agent-map__list-empty">No agents assigned to this project.</p>}{project.agents.map(agent => <button type="button" className="cj-agent-map__list-agent" key={agent.id} data-agent-map-id={agent.id} aria-pressed={selected === agent.id} onClick={() => select(agent, project)}><span className={["cj-agent-map__list-avatar", (agent.status === "attention" || agent.status === "blocked") && "cj-agent-map__attention-ring"].filter(Boolean).join(" ")} style={{ "--agent-color": COLORS[agent.status] } as CSSProperties}>{agentGlyph(agent, 26, TONES[agent.status])}</span><span className="cj-agent-map__list-content"><strong>{agent.name}</strong><small>{agent.activity}</small></span><span className="cj-agent-map__list-status"><i style={{ background: COLORS[agent.status] }} />{LABELS[agent.status]}</span></button>)}</div></ScrollArea></Panel>; }
   const inactiveMessage = noActiveAgentsMessage === undefined ? (agents.length === 0 ? "No agents are assigned to these projects yet." : "No agents are currently working.") : noActiveAgentsMessage;

@@ -522,7 +522,8 @@ export const caption = (state: Record<string, unknown>): string => {
   );
   parts.push(zoomableOf(state) ? "the zoom pill is offered over the map" : "the zoom pill is switched off");
   const glyph = agentIconOf(state);
-  if (glyph) parts.push(`every robot is drawn as the ${glyph} icon instead, at the same sizes`);
+  if (glyph) parts.push(`every robot is drawn as the ${glyph} icon instead, at the same sizes — special agents with their own icon still draw that one`);
+  else parts.push("the Reviewer and the Tester are special agents, drawn as their own icons while the rest of the fleet keeps its robots");
   parts.push(
     loadingOf(state)
       ? "the inspector is not drawn until the fleet arrives"

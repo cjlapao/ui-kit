@@ -150,3 +150,21 @@ the existing suite):
 | `react/demo/src/kit-docs/components/agent-map/AgentMapPlayground.tsx` | thread `agentIcon` |
 | `react/demo/src/kit-docs/components/agent-map/agentMapSnippet.test.ts` | prop coverage lists |
 | `react/demo/src/kit-docs/components/agent-map/AgentMapPage.tsx` | PropsTable row + `robotVariant` amendment |
+
+## Amendment — special agents (same day)
+
+The "never mixed" rule relaxed one notch at the user's request: `AgentMapAgent.icon` alone
+makes that agent a **special agent** — it draws its icon even in robot mode, while every
+other agent keeps its robot. `agentGlyph`'s single decision line covers both modes:
+
+```tsx
+const icon = agentIcon !== undefined ? (agent?.icon ?? agentIcon) : agent?.icon;
+```
+
+- Robot mode: only agents with their own `icon` draw icons; the built-in empty state (no
+  agent) stays a robot. Sizing, tone and decoration rules are the ones above.
+- Icon mode (`agentIcon` set): unchanged — `icon` overrides the map-wide fallback.
+
+The demo fleet's Reviewer (`Rocket`) and Tester (`Bug`) are special agents, visible in the
+default playground state; the robot-mode caption says so. Two extra test cases cover the
+mixed render (neighbours keep robots; the special agent's inspector avatar follows it).
