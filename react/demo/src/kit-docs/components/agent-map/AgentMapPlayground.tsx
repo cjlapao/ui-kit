@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AgentMap, AiRobot, EmptyState } from "@cjlapao/ui-kit";
+import { AgentMap, AiRobot, CustomIcon, EmptyState } from "@cjlapao/ui-kit";
 import type {
   AgentMapAgent,
   AgentMapProps,
@@ -25,6 +25,7 @@ import {
   ROOT_ATTR,
   STAGE_CLASS,
   ariaLabelOf,
+  agentIconOf,
   caption,
   customEmptyOf,
   detailsToneOf,
@@ -160,6 +161,7 @@ const Board = ({ state }: PlaygroundPreviewProps) => {
     scattered: scatteredOf(state),
     live: liveOf(state),
     robotVariant: robotVariantOf(state) as AiRobotVariant,
+    agentIcon: agentIconOf(state) as AgentMapProps["agentIcon"],
     zoomable: zoomableOf(state),
     fullHeight: fullHeightOf(state),
     fullWidth: fullWidthOf(state),
@@ -195,12 +197,13 @@ const Board = ({ state }: PlaygroundPreviewProps) => {
     renderAgentDetails?: (agent: AgentMapAgent, project: AgentMapProject) => ReactNode;
   } = {};
   if (customEmptyOf(state)) {
+    const glyph = agentIconOf(state);
     extras.emptyProjects = (
       <EmptyState
         variant="plain"
         dashed={false}
         iconBackground={false}
-        icon={<AiRobot size="md" variant={robotVariantOf(state)} paused />}
+        icon={glyph ? <CustomIcon icon={glyph} customSize={64} tone="blue" /> : <AiRobot size="md" variant={robotVariantOf(state)} paused />}
         title={emptyTitleOf(state)}
         subtitle={emptySubtitleOf(state)}
       />

@@ -659,3 +659,62 @@ describe("AgentMap blocked status", () => {
     expect(screen.getAllByText("Blocked").length).toBeGreaterThan(1); // legend + agent label
   });
 });
+
+describe("AgentMap — agent icons", () => {
+  const fallbackIcon = <svg data-testid="fallback-icon" />;
+  const customIcon = <svg data-testid="custom-icon" />;
+
+  it("draws robots when agentIcon is unset", () => {
+    const { container } = render(<AgentMap projects={projects} defaultExpandedProjectId="atlas" defaultSelectedAgentId="builder" />);
+    expect(container.querySelectorAll(".cj-agent-map__orb .cj-ai-robot")).toHaveLength(2);
+    expect(container.querySelector(".cj-agent-map__details-name .cj-ai-robot")).toBeTruthy();
+  });
+
+  it("replaces every robot with the map-wide icon name", () => {
+    const { container } = render(<AgentMap projects={projects} defaultExpandedProjectId="atlas" defaultSelectedAgentId="builder" agentIcon="Robot" />);
+    expect(container.querySelector(".cj-ai-robot")).toBeNull();
+    expect(container.querySelectorAll(".cj-agent-map__orb svg")).toHaveLength(2);
+    expect(container.querySelector(".cj-agent-map__details-name svg")).toBeTruthy();
+  });
+
+  it("prefers the agent's own element icon over the map fallback element", () => {
+    const fleet: AgentMapProject[] = [{ id: "atlas", name: "Atlas", agents: [{ id: "builder", name: "Builder", activity: "Writing code", status: "working", icon: customIcon }, { id: "reviewer", name: "Reviewer", activity: "Waiting for approval", status: "attention" }] }];
+    const { container } = render(<AgentMap projects={fleet} defaultExpandedProjectId="atlas" agentIcon={fallbackIcon} />);
+    const orbs = container.querySelectorAll(".cj-agent-map__orb");
+    expect(within(orbs[0] as HTMLElement).getByTestId("custom-icon")).toBeTruthy();
+    expect(within(orbs[1] as HTMLElement).getByTestId("fallback-icon")).toBeTruthy();
+  });
+
+  it("resolves per-agent icon names through the registry separately from the fallback", () => {
+    const fleet: AgentMapProject[] = [{ id: "atlas", name: "Atlas", agents: [{ id: "builder", name: "Builder", activity: "Writing code", status: "working", icon: "Rocket" }, { id: "reviewer", name: "Reviewer", activity: "Waiting for approval", status: "attention" }] }];
+    const { container } = render(<AgentMap projects={fleet} defaultExpandedProjectId="atlas" agentIcon="Bug" />);
+    const orbs = container.querySelectorAll(".cj-agent-map__orb");
+    const firstPath = (orb: Element) => orb.querySelector("svg path")?.getAttribute("d");
+    expect(orbs).toHaveLength(2);
+    expect(firstPath(orbs[0])).toBeTruthy();
+    expect(firstPath(orbs[0])).not.toBe(firstPath(orbs[1]));
+  });
+
+  it("keeps the icon sizes equal to the robots they replace", () => {
+    const { container } = render(<AgentMap projects={projects} defaultExpandedProjectId="atlas" defaultSelectedAgentId="builder" agentIcon="Robot" />);
+    expect((container.querySelector(".cj-agent-map__orb > span") as HTMLElement).style.width).toBe("24px");
+    expect((container.querySelector(".cj-agent-map__details-name > span") as HTMLElement).style.width).toBe("24px");
+    const many = Array.from({ length: 21 }, (_, i) => ({ id: `a${i}`, name: `Agent ${i}`, activity: "Working", status: "working" as const }));
+    const roster = render(<AgentMap projects={[{ id: "big", name: "Big", agents: many }]} defaultExpandedProjectId="big" agentIcon="Robot" />);
+    expect((roster.container.querySelector(".cj-agent-map__list-avatar > span") as HTMLElement).style.width).toBe("26px");
+  });
+
+  it("swaps the built-in empty-state robot for the fallback icon at robot size", () => {
+    const { container } = render(<AgentMap projects={[]} agentIcon="Robot" />);
+    expect(container.querySelector(".cj-ai-robot")).toBeNull();
+    expect(container.querySelectorAll(".cj-agent-map__empty [style*='width: 64px']")).toHaveLength(1);
+  });
+
+  it("keeps the glyph decorative while the orb button carries the accessible name", () => {
+    const { container } = render(<AgentMap projects={projects} defaultExpandedProjectId="atlas" agentIcon="Robot" />);
+    const orb = screen.getByRole("button", { name: /Builder, Atlas/ });
+    expect(orb.getAttribute("aria-label")).toBe("Builder, Atlas, Working: Writing code");
+    expect(orb.querySelector("[aria-hidden='true']")).toBeTruthy();
+    expect(container.querySelector(".cj-agent-map__orb svg")?.getAttribute("aria-hidden")).toBe("true");
+  });
+});

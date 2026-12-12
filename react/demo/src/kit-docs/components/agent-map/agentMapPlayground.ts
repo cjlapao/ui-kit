@@ -15,6 +15,7 @@ import {
   ROLES,
   ALWAYS_STACK_BELOW,
   agentCount,
+  agentIconOf,
   caption,
   customEmptyOf,
   emptySubtitleOf,
@@ -162,6 +163,20 @@ export const AGENT_MAP_FIELDS: PlaygroundField[] = [
     options: [
       { label: "Solid", value: "solid" },
       { label: "Outline", value: "outline" },
+    ],
+  },
+  {
+    id: "agentIcon",
+    label: "Agent glyph",
+    group: "fleet",
+    kind: "choice",
+    default: "robots",
+    options: [
+      { label: "Robots (default)", value: "robots" },
+      { label: "Robot", value: "Robot" },
+      { label: "Rocket", value: "Rocket" },
+      { label: "AiBrain", value: "AiBrain" },
+      { label: "Bug", value: "Bug" },
     ],
   },
   { id: "zoomable", label: "Zoom controls", group: "fleet", kind: "toggle", default: true },
@@ -524,6 +539,7 @@ function fleetLiteral(state: PlaygroundState): string {
         `status: ${JSON.stringify(agent.status)}`,
         `activity: ${JSON.stringify(agent.activity)}`,
         ...(agent.identity ? [`identity: ${JSON.stringify(agent.identity)}`] : []),
+        ...(typeof agent.icon === "string" ? [`icon: ${JSON.stringify(agent.icon)}`] : []),
       ];
       return `    { ${entries.join(", ")} },`;
     });
@@ -571,14 +587,17 @@ export function agentMapCode({ state, h }: { state: PlaygroundState; h: EmitHelp
   const chosenId = startSelectedOf(state) ? firstAgentId(state) : null;
   const wantsDetails = withDetailsOf(state) && shown("withDetails", state);
   const wantsEmpty = customEmptyOf(state) && shown("customEmpty", state);
+  const glyph = agentIconOf(state);
 
   const emptyNode = h.element("EmptyState", [
     'variant="plain"',
     "dashed={false}",
     "iconBackground={false}",
-    `icon={<AiRobot size="md" variant=${JSON.stringify(
+    // The custom empty card mirrors what the built-in one draws: a robot in robot
+    // mode, the chosen glyph at robot size in icon mode.
+    `icon={${glyph ? `<CustomIcon icon=${JSON.stringify(glyph)} customSize={64} tone="blue" />` : `<AiRobot size="md" variant=${JSON.stringify(
       state.robotVariant === "outline" ? "outline" : "solid",
-    )} paused />}`,
+    )} paused />`}}`,
     `title=${JSON.stringify(emptyTitleOf(state))}`,
     `subtitle=${JSON.stringify(emptySubtitleOf(state))}`,
   ]);
@@ -616,7 +635,7 @@ export function agentMapCode({ state, h }: { state: PlaygroundState; h: EmitHelp
   ];
 
   const imports = ["AgentMap"];
-  if (wantsEmpty) imports.push("AiRobot", "EmptyState");
+  if (wantsEmpty) { imports.push("EmptyState"); imports.push(glyph ? "CustomIcon" : "AiRobot"); }
   const typeImports = new Set<string>(["AgentMapProject"]);
   // Only the names that actually appear in the printed snippet.
   if (usesRoster(state) || wantsDetails) typeImports.add("AgentMapAgent");

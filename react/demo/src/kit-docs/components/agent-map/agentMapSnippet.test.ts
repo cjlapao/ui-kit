@@ -163,6 +163,7 @@ const REAL_PROPS = [
   "emptyProjects",
   "noActiveAgentsMessage",
   "robotVariant",
+  "agentIcon",
   "loading",
   "loaderType",
   "loadingMessage",
@@ -255,6 +256,7 @@ describe("the Agent Map snippet", () => {
       "narrowBelow",
       "inspectorMinMainWidth",
       "robotVariant",
+      "agentIcon",
       "loading",
       "loaderType",
     ]) {
@@ -335,6 +337,21 @@ describe("the Agent Map snippet", () => {
     expect(text).not.toContain("pattern:");
     expect(text).not.toContain("size: 96");
     expect(text).not.toContain("opacity:");
+  });
+
+  it("swaps every robot for the chosen glyph only when one is chosen", () => {
+    expect(tagText(snippet())).not.toContain("agentIcon");
+    expect(tagText(snippet({ agentIcon: "Robot" }))).toContain('agentIcon="Robot"');
+    // The per-agent overrides ride inside the fleet literal, where they belong.
+    expect(snippet()).toContain('icon: "Rocket"');
+    expect(snippet()).toContain('icon: "Bug"');
+  });
+
+  it("draws the custom empty card with the glyph when the map is in icon mode", () => {
+    const text = snippet({ fleet: "empty", customEmpty: true, agentIcon: "Rocket" });
+    expect(text).toContain('import { AgentMap, CustomIcon, EmptyState } from "@cjlapao/ui-kit";');
+    expect(text).toContain('icon={<CustomIcon icon="Rocket" customSize={64} tone="blue" />}');
+    expect(text).not.toContain("<AiRobot");
   });
 
   it("names a hue only when the reader picked one", () => {

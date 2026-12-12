@@ -35,7 +35,7 @@ export const AgentMapPage: React.FC = () => (
           name: "projects",
           type: "readonly AgentMapProject[]",
           description:
-            "Required, and the only thing the card truly needs. A project is `{ id, name, agents }` and an agent is `{ id, name, status, activity, identity? }` — `status` is one of working, attention, blocked, idle or completed, and `activity` is the one-line sentence the orb and the inspector both print (AgentMap.tsx:21-29). Both ids must be unique across the fleet, because selection is keyed by agent id alone.",
+            "Required, and the only thing the card truly needs. A project is `{ id, name, agents }` and an agent is `{ id, name, status, activity, identity?, icon? }` — `status` is one of working, attention, blocked, idle or completed, and `activity` is the one-line sentence the orb and the inspector both print (AgentMap.tsx:21-29). Both ids must be unique across the fleet, because selection is keyed by agent id alone.",
         },
         {
           name: "singleProjectId",
@@ -47,7 +47,13 @@ export const AgentMapPage: React.FC = () => (
           type: "AiRobotIdentity",
           default: '"bop"',
           description:
-            "Which robot character stands for this agent, in the orb, in the roster row and in the inspector avatar (AgentMap.tsx:26-27, 329).",
+            "Which robot character stands for this agent, in the orb, in the roster row and in the inspector avatar (AgentMap.tsx:26-27, 329). Ignored while `agentIcon` is set.",
+        },
+        {
+          name: "projects[].agents[].icon",
+          type: "IconName | ReactElement",
+          description:
+            "Which icon stands for this agent while the map is in icon mode (`agentIcon` set) — the per-agent counterpart of `identity`, drawn at the same sizes (AgentMap.tsx:33-34, 380-383). Agents without one draw the map-wide `agentIcon`; ignored in robot mode.",
         },
         {
           name: "expandedProjectId / defaultExpandedProjectId / onExpandedProjectChange",
@@ -187,7 +193,13 @@ export const AgentMapPage: React.FC = () => (
           type: '"outline" | "solid"',
           default: '"solid"',
           description:
-            "The robot style for every robot in the map — orbs, roster avatars, inspector avatar and the built-in empty state (AgentMap.tsx:65-66, 329, 338). Robots idle and pause themselves when the agent is not working, so movement means work rather than decoration.",
+            "The robot style for every robot in the map — orbs, roster avatars, inspector avatar and the built-in empty state (AgentMap.tsx:65-66, 329, 338). Robots idle and pause themselves when the agent is not working, so movement means work rather than decoration. Ignored while `agentIcon` is set.",
+        },
+        {
+          name: "agentIcon",
+          type: "IconName | ReactElement",
+          description:
+            "Set to draw every agent as an icon instead of a robot — orbs, roster avatars, inspector avatar and the built-in empty state, each at the very same pixel size the robot uses (AgentMap.tsx:88-94, 380-383). Each agent may override with its own `icon` field in the fleet data; agents without one draw `agentIcon`. Unset keeps the AiRobots, and `robotVariant` and `identity` stay the live knobs; in icon mode they are ignored.",
         },
         {
           name: "inspectorTitle",

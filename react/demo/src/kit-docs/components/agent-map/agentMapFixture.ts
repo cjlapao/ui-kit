@@ -142,9 +142,9 @@ export const roster = (project: string, count: number, status: AgentMapStatus): 
 /** Atlas, spelled out: the fleet that shows every status, identity and count clause. */
 const ATLAS_AGENTS: readonly AgentMapAgent[] = [
   { id: "atlas-1", name: "Builder", status: "working", activity: "Implementing checkout" },
-  { id: "atlas-2", name: "Reviewer", identity: "bip", status: "attention", activity: "Waiting for approval" },
+  { id: "atlas-2", name: "Reviewer", identity: "bip", icon: "Rocket", status: "attention", activity: "Waiting for approval" },
   { id: "atlas-3", name: "Researcher", identity: "bit", status: "working", activity: "Checking sources" },
-  { id: "atlas-4", name: "Tester", identity: "hex", status: "blocked", activity: "Blocked on failing CI" },
+  { id: "atlas-4", name: "Tester", identity: "hex", icon: "Bug", status: "blocked", activity: "Blocked on failing CI" },
   { id: "atlas-5", name: "Planner", identity: "io", status: "working", activity: "Planning the release" },
   { id: "atlas-6", name: "Analyst", status: "idle", activity: "Waiting for results" },
   { id: "atlas-7", name: "Writer", status: "completed", activity: "Documentation complete" },
@@ -280,6 +280,12 @@ export const scatteredOf = (s: Record<string, unknown>): boolean => boolOf(s, "s
 export const liveOf = (s: Record<string, unknown>): boolean => boolOf(s, "live");
 export const robotVariantOf = (s: Record<string, unknown>): "outline" | "solid" =>
   pickOf(s, "robotVariant") === "outline" ? "outline" : "solid";
+
+/** The chosen map-wide glyph, or `undefined` — which is robot mode, the component's own default. */
+export const agentIconOf = (s: Record<string, unknown>): string | undefined => {
+  const value = pickOf(s, "agentIcon");
+  return value === "" || value === "robots" ? undefined : value;
+};
 export const zoomableOf = (s: Record<string, unknown>): boolean => boolOf(s, "zoomable");
 export const fullHeightOf = (s: Record<string, unknown>): boolean => boolOf(s, "fullHeight");
 export const fullWidthOf = (s: Record<string, unknown>): boolean => boolOf(s, "fullWidth");
@@ -515,6 +521,8 @@ export const caption = (state: Record<string, unknown>): string => {
     }`,
   );
   parts.push(zoomableOf(state) ? "the zoom pill is offered over the map" : "the zoom pill is switched off");
+  const glyph = agentIconOf(state);
+  if (glyph) parts.push(`every robot is drawn as the ${glyph} icon instead, at the same sizes`);
   parts.push(
     loadingOf(state)
       ? "the inspector is not drawn until the fleet arrives"
