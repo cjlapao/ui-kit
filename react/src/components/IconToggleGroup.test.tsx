@@ -211,7 +211,7 @@ describe("IconToggleGroup", () => {
       }
       // …and none of the selected option's solid tile may leak onto them.
       expect(tokens).not.toContain("bg-blue-700");
-      expect(tokens).not.toContain("dark:bg-blue-400");
+      expect(tokens).not.toContain("dark:bg-blue-600");
       expect(tokens).not.toContain("text-white");
     });
 

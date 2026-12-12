@@ -96,6 +96,14 @@ export interface MultiToggleOption {
    */
   tone?: TrueColor;
   /**
+   * Set the permanent tone dot off. The option keeps its `tone` — while it
+   * is the selected one the pill, the active label ink and the focus ring
+   * still resolve through it — but nothing queues before the icon: the hue
+   * is spent on selection instead of announced all the time. Only meaningful
+   * together with `tone`; the default is `true`.
+   */
+  showToneDot?: boolean;
+  /**
    * `"separator"` draws a vertical hairline at this position instead of a
    * segment. As many as you like; they are not radios, take no part in
    * selection or arrow-key navigation, and sit outside the indicator maths.
@@ -426,9 +434,11 @@ const MultiToggle: React.FC<MultiToggleProps> = ({
    * the kit's shared `TrueColor` dot vocabulary (500 light / 400 dark), no
    * halo: the meaning is queued, not shouted. `data-multi-toggle-dot` is the
    * DOM fact the docs stage reads, parallel to `data-multi-toggle-label`.
+   * `showToneDot: false` takes the dot away while leaving the tone itself
+   * intact — the hue is then spent only while the option is selected.
    */
   const renderToneDot = (option: MultiToggleOption): ReactNode =>
-    option.tone ? (
+    option.tone && option.showToneDot !== false ? (
       <span
         data-multi-toggle-dot={option.tone}
         className={classNames(

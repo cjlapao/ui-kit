@@ -733,6 +733,125 @@ describe("the permission row and its tones", () => {
   });
 });
 
+// ── The per-item tone picker ─────────────────────────────────────────────────
+
+describe("toning any segment from the picker", () => {
+  const toneRow = (view: View, value: string): HTMLElement => {
+    const node = view.container.querySelector<HTMLElement>(
+      `[data-option-tone="${value}"]`,
+    );
+    if (!node) throw new Error(`no tone row for "${value}"`);
+    return node;
+  };
+
+  const pickTone = (view: View, value: string, tone: string): void => {
+    const button = Array.from(toneRow(view, value).querySelectorAll("button")).find(
+      (each) => each.getAttribute("aria-label") === tone,
+    );
+    if (!button) throw new Error(`no ${tone} swatch in the "${value}" row`);
+    fireEvent.click(button);
+  };
+
+  const clearTone = (view: View, value: string, label: string): void => {
+    const button = toneRow(view, value).querySelector<HTMLElement>(
+      `[aria-label="no tone for ${label}"]`,
+    );
+    if (!button) throw new Error(`no none button in the "${value}" row`);
+    fireEvent.click(button);
+  };
+
+  const dotOf = (view: View, label: string): Element | null =>
+    segment(view, label).querySelector<HTMLElement>("[data-multi-toggle-dot]");
+
+  const dotButton = (view: View, label: string): HTMLElement | null =>
+    toneRow(view, label.toLowerCase()).querySelector<HTMLElement>(
+      `[aria-label="dot for ${label}"]`,
+    );
+
+  it("hides the permanent dot with the row's switch while the tone still spends on selection", () => {
+    const view = open();
+    pickTone(view, "day", "red");
+    expect(dotOf(view, "Day")?.getAttribute("data-multi-toggle-dot")).toBe("red");
+    const toggle = dotButton(view, "Day");
+    expect(toggle).not.toBeNull();
+    fireEvent.click(toggle!);
+    // The dot is gone from the segment — and the queue line says so.
+    expect(dotOf(view, "Day")).toBeNull();
+    expect(captionOf(view)).toContain("“Day” queues red with its dot hidden");
+    // The tone itself is untouched: checking the segment still spends it.
+    clickSegment(view, "Day");
+    expect(checkedLabel(view)).toBe("Day");
+    expect(pillFace(view).className).toContain("border-red-300");
+    // Switching it back queues the dot again — same state, no reload.
+    fireEvent.click(dotButton(view, "Day")!);
+    expect(dotOf(view, "Day")?.getAttribute("data-multi-toggle-dot")).toBe("red");
+  });
+
+  it("offers the dot switch only to rows that carry a tone, and forgets it with the tone", () => {
+    const view = open();
+    // No tone, no dot to hide: the row is just label, none and swatches.
+    expect(dotButton(view, "Day")).toBeNull();
+    pickTone(view, "day", "teal");
+    expect(dotButton(view, "Day")).not.toBeNull();
+    fireEvent.click(dotButton(view, "Day")!);
+    // Clearing the tone takes the switch with it — and the stale suppression,
+    // so a fresh hue arrives with its dot, not silently muted.
+    clearTone(view, "day", "Day");
+    expect(dotButton(view, "Day")).toBeNull();
+    pickTone(view, "day", "teal");
+    expect(dotOf(view, "Day")?.getAttribute("data-multi-toggle-dot")).toBe("teal");
+  });
+
+  it("queues a permanent dot on the segment alone, not on the row", () => {
+    const view = open();
+    expect(toneRow(view, "day")).not.toBeNull();
+    expect(toneRow(view, "year")).not.toBeNull();
+    expect(dotOf(view, "Day")).toBeNull();
+    pickTone(view, "day", "red");
+    expect(dotOf(view, "Day")?.getAttribute("data-multi-toggle-dot")).toBe("red");
+    // The queue is the segment's own and permanent: its neighbours stay bare,
+    // and the checked segment is still Month, so the pill stays on the group.
+    expect(dotOf(view, "Week")).toBeNull();
+    expect(dotOf(view, "Month")).toBeNull();
+    expect(checkedLabel(view)).toBe("Month");
+    expect(pillFace(view).className).toContain("border-blue-300");
+    // The stage says so in the indicator's own report, read off the DOM.
+    expect(report(view, INDICATOR_REPORT)).toContain("segments queue a dot");
+    expect(report(view, INDICATOR_REPORT)).toContain("“Day” in red");
+  });
+
+  it("spends the tone the moment its segment is the checked one", () => {
+    const view = open();
+    pickTone(view, "day", "red");
+    clickSegment(view, "Day");
+    expect(checkedLabel(view)).toBe("Day");
+    expect(pillFace(view).className).toContain("border-red-300");
+    expect(pillFace(view).className).not.toMatch(/border-blue-\d{3}/);
+    expect(report(view, INDICATOR_REPORT)).toContain("the chosen option’s own");
+    expect(captionOf(view)).toContain("“Day” queues red");
+  });
+
+  it("hands the hue back when none is clicked, dot and pill alike", () => {
+    const view = open();
+    pickTone(view, "day", "teal");
+    expect(dotOf(view, "Day")?.getAttribute("data-multi-toggle-dot")).toBe("teal");
+    clearTone(view, "day", "Day");
+    expect(dotOf(view, "Day")).toBeNull();
+    clickSegment(view, "Day");
+    expect(pillFace(view).className).toContain("border-blue-300");
+    expect(captionOf(view)).not.toContain("“Day” queues");
+  });
+
+  it("keeps the free picker out of the permission row, whose tones are its meaning", () => {
+    const view = open();
+    choose(view, "shape", "split");
+    expect(toneRow(view, "month")).not.toBeNull();
+    choose(view, "shape", "permission");
+    expect(has(view, "optionTones")).toBe(false);
+    expect(view.container.querySelector("[data-option-tone]")).toBeNull();
+  });
+});
+
 // ── The page's own account of itself ─────────────────────────────────────────
 
 

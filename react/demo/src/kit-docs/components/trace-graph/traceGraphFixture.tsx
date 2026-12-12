@@ -296,7 +296,7 @@ export const TRACE_DATA_PROPS: PropDoc[] = [
     name: "nodes",
     type: "readonly TraceGraphNode[]",
     description:
-      "The points — one of the component's two required props. id is the identity everything else — selection, activity, diagnostics — is keyed by; label is what the canvas paints and the live region speaks, and the canvas falls back to id when it is absent; time, order and lane place the point; status and tone colour it; popoverPanel re-skins its detail panel; metadata is yours.",
+      "The points — one of the component's two required props. id is the identity everything else — selection, activity, diagnostics — is keyed by; label is what the canvas paints and the live region speaks, and the canvas falls back to id when it is absent; time, order and lane place the point; a skipped status draws a hollow dot and dashes unstyled incoming connections; tone colours it; popoverPanel re-skins its detail panel; metadata is yours.",
   },
   {
     name: "edges",
@@ -310,6 +310,13 @@ export const TRACE_DATA_PROPS: PropDoc[] = [
     default: '"dependency"',
     description:
       "Dependency puts a point one column right of its deepest parent; timeline sorts by time, then order, then the order you passed, and uses that rank as the column. Both place points on the same 112 × 72 lattice, and both keep existing positions when you append.",
+  },
+  {
+    name: "backEdgeRoute",
+    type: '"rounded" | "arc"',
+    default: '"rounded"',
+    description:
+      "Sets the shape of return connections. Rounded uses a shallow route with a straight middle; arc uses the original curve. Same-column connections use an arc.",
   },
   {
     name: "height",
@@ -534,6 +541,13 @@ export const TRACE_EFFECT_PROPS: PropDoc[] = [
     default: "true",
     description:
       "Labels are theme-aware panels painted around each point on a canvas, not DOM — they walk to another corner rather than pile up or smother another point's dot, and a label too wide for its panel ends in an ellipsis that zooming in reveals. True draws them at readable zoom — below 60% zoom they stop, and the list is capped at 160 — hover reveals only what the pointer touches, and false hides all of them. The selected and focused points keep theirs in every mode.",
+  },
+  {
+    name: "labelPosition",
+    type: '"top" | "right" | "left"',
+    default: '"top"',
+    description:
+      "Preferred position of the node label: centered above, to the right or to the left. When that position is blocked, collision handling tries other sides.",
   },
   {
     name: "hoverHighlight",

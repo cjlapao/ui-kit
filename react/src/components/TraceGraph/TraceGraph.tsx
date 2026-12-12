@@ -37,11 +37,11 @@ const LABEL_KEYS = {
 } as const satisfies Record<keyof NonNullable<TraceGraphProps["labels"]>, string>;
 
 export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function TraceGraph({
-  nodes, edges, layout = "dependency", height = 480, fullHeight = false, fullWidth = true, activeNodeIds, activeEdgeIds,
+  nodes, edges, layout = "dependency", backEdgeRoute = "rounded", height = 480, fullHeight = false, fullWidth = true, activeNodeIds, activeEdgeIds,
   selectedNodeId, defaultSelectedNodeId = null, onNodeSelect, onEdgeSelect,
   renderNodeTooltip, renderNodePopover, followMode, defaultFollowMode = "off", onFollowModeChange,
   onViewportChange, onDiagnostics, onRendererChange, renderer = "auto", minZoom = .001, maxZoom = 8, disableZoomOutWhenFitted = false,
-  animation = true, glow = "all", showLabels = true, hoverHighlight = true, showControls = true, ariaLabel, emptyState, labels,
+  animation = true, glow = "all", showLabels = true, labelPosition = "top", hoverHighlight = true, showControls = true, ariaLabel, emptyState, labels,
   grid = true, gridTone = "auto",
   sparkles = true, sparkleIntensity = 1, sparkleSpeed = 1, flareSize, pulseScale, junctionGlowIntensity = 1,
   tone = "none", variant = "outlined", corner = "auto", padding = "none", loading = false, disabled = false, ...panelProps
@@ -62,7 +62,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
   const current = useRef({ ...neutralView }), target = useRef({ ...neutralView });
   const cameraFrom = useRef({ ...neutralView }), cameraStart = useRef(-Infinity), sceneStart = useRef(-Infinity);
   const previousScene = useRef<TraceScene | undefined>(undefined), previousMode = useRef(layout);
-  const scene = useMemo(() => layoutTraceGraph(nodes, edges, layout, previousMode.current === layout ? previousScene.current : undefined), [nodes, edges, layout]);
+  const scene = useMemo(() => layoutTraceGraph(nodes, edges, layout, previousMode.current === layout ? previousScene.current : undefined, backEdgeRoute), [nodes, edges, layout, backEdgeRoute]);
   const hitIndex = useMemo(() => new TraceHitIndex(scene), [scene]);
   const [size, setSize] = useState({ width: 1, height });
   const [internalSelected, setInternalSelected] = useState<string | null>(defaultSelectedNodeId);
@@ -174,13 +174,13 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
   }, [hoverHighlight, hovered, hoveredEdge, scene]);
   const paint: TracePaint = useMemo(() => ({ tone: tone === "none" ? "blue" : tone, text: ink.text, background: ink.background, selected: selection ?? null, selectedEdge, focused,
     hoveredNodes: hoverEmphasis.nodes, hoveredEdge: hoverEmphasis.edge, hoverLabels: hoverHighlight && showLabels !== false,
-    activeNodes, activeEdges, glow: typeof glow === "boolean" ? glow ? "all" : "none" : glow, labels: showLabels === true,
+    activeNodes, activeEdges, glow: typeof glow === "boolean" ? glow ? "all" : "none" : glow, labels: showLabels === true, labelPosition,
     sparkles: sparkles && animation && !reduced,
     sparkleIntensity: Number.isFinite(sparkleIntensity) ? clamp(sparkleIntensity, 0, 3) : 1,
     sparkleSpeed: Number.isFinite(sparkleSpeed) ? clamp(sparkleSpeed, 0, 4) : 1,
     pulseScale: Number.isFinite(pulseScale) ? clamp(pulseScale!, 0, 6) : Number.isFinite(flareSize) ? clamp(flareSize! / 4, 0, 6) : 2.5,
     junctionGlowIntensity: Number.isFinite(junctionGlowIntensity) ? clamp(junctionGlowIntensity, 0, 3) : 1,
-  }), [tone, ink, selection, selectedEdge, focused, hoverEmphasis, hoverHighlight, showLabels, activeNodes, activeEdges, glow, sparkles, animation, reduced, sparkleIntensity, sparkleSpeed, flareSize, pulseScale, junctionGlowIntensity]);
+  }), [tone, ink, selection, selectedEdge, focused, hoverEmphasis, hoverHighlight, showLabels, labelPosition, activeNodes, activeEdges, glow, sparkles, animation, reduced, sparkleIntensity, sparkleSpeed, flareSize, pulseScale, junctionGlowIntensity]);
   const latestPaint = useRef(paint);
   useLayoutEffect(() => { latestPaint.current = paint; });
   useLayoutEffect(() => { latest.current = { size, scene, animation, reduced }; });

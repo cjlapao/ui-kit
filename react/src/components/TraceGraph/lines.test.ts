@@ -11,6 +11,12 @@ describe("trace line styles", () => {
     expect(resolveTraceEdgeStyle({ back: true })).toBe("dashed");
     expect(resolveTraceEdgeStyle({ back: false })).toBe("solid");
   });
+  it("dashes skipped connections unless an explicit style overrides them", () => {
+    expect(resolveTraceEdgeStyle({ back: false }, true)).toBe("dashed");
+    expect(resolveTraceEdgeStyle({ back: false, status: "skipped" })).toBe("dashed");
+    expect(resolveTraceEdgeStyle({ back: false, style: "solid" }, true)).toBe("solid");
+    expect(resolveTraceEdgeStyle({ back: false, status: "skipped", style: "dotted" })).toBe("dotted");
+  });
   it("codes the four presets and paints everything unknown solid", () => {
     expect([traceStyleCode("solid"), traceStyleCode("dashed"), traceStyleCode("dotted"), traceStyleCode("dash-dot")]).toEqual([0, 1, 2, 3]);
     expect(traceStyleCode(undefined)).toBe(0);

@@ -401,6 +401,7 @@ function Stage({ state, set }: PlaygroundPreviewProps) {
             nodes={built.nodes}
             edges={edges}
             layout={state.layout === "timeline" ? "timeline" : "dependency"}
+            backEdgeRoute={state.backEdgeRoute === "arc" ? "arc" : "rounded"}
             height={Number(state.height ?? 480)}
             fullHeight={state.fullHeight === true}
             fullWidth={state.fullWidth !== false}
@@ -423,6 +424,7 @@ function Stage({ state, set }: PlaygroundPreviewProps) {
             showLabels={
               state.showLabels === "hover" ? "hover" : state.showLabels === "off" ? false : true
             }
+            labelPosition={state.labelPosition === "left" || state.labelPosition === "right" ? state.labelPosition : "top"}
             hoverHighlight={state.hoverHighlight !== false}
             variant={textOf(state, "variant", "outlined") as PanelProps["variant"]}
             tone={textOf(state, "tone", "none") as SurfaceTone}

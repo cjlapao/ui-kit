@@ -4,6 +4,7 @@ import { screenPoint, type TraceGraphViewport } from "../../../../common/traceGr
 import { TRACE_DASH, resolveTraceEdgeStyle, traceLineDash, traceStyleCode } from "../../../../common/traceGraph/lines";
 import { labelMaxWidth, labelPalette, placeLabels, paintLabelPanel, type LabelEntry } from "../../../../common/labels";
 import { tracePulseRadius } from "./effects";
+import type { TraceGraphLabelPosition } from "./types";
 
 export interface TracePaint {
   tone: string;
@@ -22,6 +23,7 @@ export interface TracePaint {
   activeEdges: ReadonlySet<string>;
   glow: "all" | "active" | "none";
   labels: boolean;
+  labelPosition: TraceGraphLabelPosition;
   sparkles: boolean;
   sparkleIntensity: number;
   sparkleSpeed: number;
@@ -79,6 +81,7 @@ float dashMask(){
 void main(){
  float alpha=1.; vec3 rgb=v_color.rgb;
  if(u_halo>.5){
+  if(u_points>.5 && v_style>.5) discard;
   if(u_activeGlow>.5 && v_active<.5) discard;
   float r=u_points>.5?length(gl_PointCoord-vec2(.5))*2.:abs(v_cross);
   alpha=exp(-r*r*5.)*(1.-smoothstep(.7,1.,r))*(u_points>.5?.46:.26);
@@ -87,7 +90,7 @@ void main(){
  }else if(u_points>.5){
   float r=length(gl_PointCoord-vec2(.5))*2.;
   float core=v_active>.5?.28:v_t>.5?.36:.58;
-  alpha=1.-smoothstep(core-.08,core,r);
+  alpha=v_style>.5 ? (1.-smoothstep(.52,.62,r))*smoothstep(.30,.40,r) : 1.-smoothstep(core-.08,core,r);
   if(v_t>.5) alpha=max(alpha,(1.-smoothstep(.08,.13,abs(r-.78)))*.8);
   if(v_active>.5){
    float pulse=fract(u_time*.65);
@@ -160,7 +163,7 @@ export class TraceRenderer {
       // An unstyled back edge is dashed and dim; an explicit style owns both.
       const c = color(edge.tone, paint.tone, emphasized ? 1 : edge.back && !edge.style ? .3 : .65);
       const active = paint.activeEdges.has(edge.id) ? 1 : 0;
-      const style = traceStyleCode(resolveTraceEdgeStyle(edge));
+      const style = traceStyleCode(resolveTraceEdgeStyle(edge, scene.byId.get(edge.target)?.status === "skipped"));
       const old = oldEdges.get(edge.id);
       const arc: number[] = [0];
       for (let i = 1; i < edge.points.length; i++) arc.push(arc[i - 1] + Math.hypot(edge.points[i].x - edge.points[i - 1].x, edge.points[i].y - edge.points[i - 1].y));
@@ -176,7 +179,7 @@ export class TraceRenderer {
     for (const node of scene.nodes) {
       const c = color(node.tone ?? (node.status === "error" ? "rose" : node.status === "blocked" ? "amber" : undefined), paint.tone);
       const old = this.starts.get(node.id)!;
-      dots.push(node.x, node.y, old.x, old.y, 0, 0, ...c, node.id === paint.selected || node.id === paint.focused || paint.hoveredNodes.has(node.id) ? 1 : 0, paint.activeNodes.has(node.id) ? 1 : 0, 0, 0);
+      dots.push(node.x, node.y, old.x, old.y, 0, 0, ...c, node.id === paint.selected || node.id === paint.focused || paint.hoveredNodes.has(node.id) ? 1 : 0, paint.activeNodes.has(node.id) ? 1 : 0, 0, node.status === "skipped" ? 1 : 0);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.nodeBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(dots), gl.DYNAMIC_DRAW);
@@ -236,7 +239,7 @@ export class TraceRenderer {
       ctx.font = LABEL_FONT;
       // Graduated panels: zooming in reveals the text the cap ellipsized away.
       const panel = labelPalette(paint.background, paint.text);
-      for (const placed of placeLabels(entries, { width, height, maxWidth: labelMaxWidth(view.zoom), measure: text => ctx.measureText(text).width, keepOuts: dots }))
+      for (const placed of placeLabels(entries, { width, height, maxWidth: labelMaxWidth(view.zoom), measure: text => ctx.measureText(text).width, keepOuts: dots, preferredPosition: paint.labelPosition }))
         paintLabelPanel(ctx, placed, panel, { font: LABEL_FONT });
     }
   }
@@ -246,7 +249,7 @@ export class TraceRenderer {
     for (const edge of scene.edges) {
       const points = edge.points.map((p, i) => screenPoint(lerp(oldEdges.get(edge.id)?.points[i] ?? this.previous?.byId.get(edge.source) ?? p, p, mix), view));
       if (!points.some(p => p.x > -100 && p.x < width + 100 && p.y > -100 && p.y < height + 100)) continue;
-      const style = resolveTraceEdgeStyle(edge);
+      const style = resolveTraceEdgeStyle(edge, scene.byId.get(edge.target)?.status === "skipped");
       // The same table the shader masks with; an unstyled back edge is dashed and dim, matching the GPU.
       ctx.strokeStyle = css(color(edge.tone, paint.tone, edge.back && !edge.style ? .3 : .65)); ctx.lineWidth = paint.selectedEdge === edge.id || paint.hoveredEdge === edge.id ? 2.5 : 1.5;
       ctx.lineCap = style === "dotted" || style === "dash-dot" ? "round" : "butt";
@@ -267,14 +270,16 @@ export class TraceRenderer {
       const p = screenPoint(lerp(this.starts.get(node.id) ?? node, node, mix), view);
       if (p.x < -30 || p.x > width + 30 || p.y < -30 || p.y > height + 30) continue;
       const c = color(node.tone ?? (node.status === "error" ? "rose" : node.status === "blocked" ? "amber" : undefined), paint.tone);
-      if (paint.glow === "all" || (paint.glow === "active" && paint.activeNodes.has(node.id))) {
+      if (node.status !== "skipped" && (paint.glow === "all" || (paint.glow === "active" && paint.activeNodes.has(node.id)))) {
         const radius = tracePulseRadius(paint.activeNodes.has(node.id) ? 30 : 22, 1, view.zoom);
         const intensity = paint.junctionGlowIntensity;
         const halo = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
         halo.addColorStop(0, css([c[0], c[1], c[2], Math.min(1, .5 * intensity)])); halo.addColorStop(.35, css([c[0], c[1], c[2], Math.min(1, .16 * intensity)])); halo.addColorStop(1, css([c[0], c[1], c[2], 0]));
         ctx.fillStyle = halo; ctx.fillRect(p.x - radius, p.y - radius, radius * 2, radius * 2);
       }
-      ctx.fillStyle = css(c); ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      if (node.status === "skipped") { ctx.strokeStyle = css(c); ctx.lineWidth = 1.5; ctx.stroke(); }
+      else { ctx.fillStyle = css(c); ctx.fill(); }
       if (node.id === paint.selected || node.id === paint.focused || paint.activeNodes.has(node.id) || paint.hoveredNodes.has(node.id)) {
         const active = paint.activeNodes.has(node.id), phase = time * .65 % 1;
         ctx.strokeStyle = css([c[0], c[1], c[2], active ? 1 - phase : .9]); ctx.lineWidth = 1.5;

@@ -8,6 +8,7 @@ import type {
   PlaygroundState,
   PlaygroundValue,
 } from "../../shared/playground/schema";
+import { ColorSwatches } from "@cjlapao/ui-kit";
 import type { MultiToggleOption, TrueColor } from "@cjlapao/ui-kit";
 import { controlSizeOptions, surfaceVariantOptions } from "../../shared/options";
 import {
@@ -16,9 +17,14 @@ import {
   PERMISSION_LABELS,
   PERMISSION_VALUES,
   SHAPE_LABELS,
+  TONE_PICKER_ROWS,
   hasSeparator,
   isPermissionShape,
+  optionToneDotsOf,
+  optionTonesOf,
   optionsOf,
+  setOptionTone,
+  setOptionToneDot,
   shapeOf,
   valueOf,
 } from "./multiToggleFixture";
@@ -29,10 +35,13 @@ import {
  * `options` is the prop that decides everything here, and it is a list rather than
  * a value, so the page drives it as a *shape*: the four day-row shapes share one
  * value vocabulary, which means the `value` control can always name a segment that
- * exists — until `hidden` takes one away, which is the case worth watching. The
- * fifth shape is the permission row, and it lives in its own Allow / Deny / Ask
- * vocabulary with a `tone` on every segment — which is exactly why its selection
- * control, and not the day-row one, is what shows while it is up.
+ * exists — until `hidden` takes one away, which is the case worth watching. A
+ * day-row segment's `tone` is likewise an *entry of the list*, so the per-item
+ * picker edits one JSON map and the printer writes it back into each option
+ * object — never as a group attribute. The fifth shape is the permission row, and
+ * it lives in its own Allow / Deny / Ask vocabulary with a fixed `tone` on every
+ * segment — which is exactly why its selection control, and not the day-row one,
+ * is what shows while it is up, and why the free picker is gated out there.
  */
 
 /** The shared surfaces, with what each one is made of. */
@@ -164,6 +173,115 @@ export const multiToggleConfig: PlaygroundConfig = {
       prop: null,
       default: false,
       when: (state) => !isPermissionShape(state),
+    },
+    {
+      // One control, one state key, every segment: the map it holds is the
+      // only source of a day-row option's `tone`, so the stage, the caption
+      // and the printed `options={[…]}` all read the same answer.
+      id: "optionTones",
+      label: "tone on each option — queue a segment’s meaning",
+      group: "members",
+      kind: "custom",
+      prop: null,
+      default: "",
+      // The permission row's tones *are* its meaning — green yes, red no,
+      // amber maybe — so the free picker stays out of it. Here the caller is
+      // the one deciding what each hue stands for.
+      when: (state) => !isPermissionShape(state),
+      render: ({ state, set }) => {
+        const tones = optionTonesOf(state);
+        const dotsOff = optionToneDotsOf(state);
+        return createElement(
+          "div",
+          { className: "space-y-3" },
+          TONE_PICKER_ROWS.map(({ value, label }) =>
+            createElement(
+              "div",
+              {
+                key: value,
+                "data-option-tone": value,
+                className: "flex flex-col gap-1",
+              },
+              createElement(
+                "div",
+                { className: "flex items-center justify-between gap-2" },
+                createElement(
+                  "span",
+                  {
+                    className:
+                      "text-xs font-medium text-neutral-700 dark:text-neutral-200",
+                  },
+                  label,
+                ),
+                createElement(
+                  "div",
+                  { className: "flex items-center gap-1.5" },
+                  // The dot toggle belongs to a row that *has* a tone — the
+                  // option-level `showToneDot` it prints is only ever
+                  // meaningful next to one, so it appears with the hue.
+                  tones[value] !== undefined &&
+                    createElement(
+                      "button",
+                      {
+                        type: "button",
+                        "aria-label": `dot for ${label}`,
+                        "aria-pressed": dotsOff[value] !== true,
+                        onClick: () =>
+                          setOptionToneDot(state, set, value, dotsOff[value] === true),
+                        title:
+                          dotsOff[value] === true
+                            ? "The dot is hidden — click to queue the tone permanently"
+                            : "The dot is permanent — click to hide it and spend the tone on selection only",
+                        className: `rounded-md border px-2 py-0.5 text-[11px] ${
+                          dotsOff[value] === true
+                            ? "border-neutral-300 dark:border-neutral-700"
+                            : "border-neutral-500 bg-neutral-100 dark:bg-neutral-800"
+                        }`,
+                      },
+                      "dot",
+                    ),
+                  createElement(
+                    "button",
+                    {
+                      type: "button",
+                      "aria-label": `no tone for ${label}`,
+                      "aria-pressed": tones[value] === undefined,
+                      onClick: () => setOptionTone(state, set, value, undefined),
+                      className: `rounded-md border px-2 py-0.5 text-[11px] ${
+                        tones[value] === undefined
+                          ? "border-neutral-500 bg-neutral-100 dark:bg-neutral-800"
+                          : "border-neutral-300 dark:border-neutral-700"
+                      }`,
+                    },
+                    "none",
+                  ),
+                ),
+              ),
+              createElement(ColorSwatches, {
+                selectable: true,
+                size: "xs",
+                defaultExpanded: true,
+                value: tones[value],
+                onSelect: (hue: TrueColor) => setOptionTone(state, set, value, hue),
+              }),
+            ),
+          ),
+        );
+      },
+    },
+    {
+      // The per-row `dot` toggles above edit this map, and it is what prints
+      // `showToneDot: false`. It renders no control of its own — the switch
+      // lives inside the row it belongs to — but it must still be a declared
+      // field for `set` to accept it, for Reset to clear it, and for the diff
+      // to count it.
+      id: "optionToneDots",
+      label: "option tone dots — switched off per segment",
+      group: "members",
+      kind: "custom",
+      prop: null,
+      default: "",
+      when: () => false,
     },
 
     // ── The track. ──────────────────────────────────────────────────────────
@@ -400,6 +518,8 @@ const BUILDER_OWNED = new Set([
   "permissionValue",
   "hideQuarter",
   "disableMonth",
+  "optionTones",
+  "optionToneDots",
 ]);
 
 /** One option object, printed the way the caller would write it. */
@@ -411,6 +531,10 @@ const optionLiteral = (option: MultiToggleOption): string => {
   }
   if (option.icon) parts.push(`icon: ${JSON.stringify(option.icon)}`);
   if (option.tone) parts.push(`tone: ${JSON.stringify(option.tone)}`);
+  // The default is `true`, so only the suppression is a fact worth printing.
+  if (option.tone && option.showToneDot === false) {
+    parts.push("showToneDot: false");
+  }
   if (option.width !== undefined) parts.push(`width: ${JSON.stringify(option.width)}`);
   if (option.disabled) parts.push("disabled: true");
   if (option.hidden) parts.push("hidden: true");

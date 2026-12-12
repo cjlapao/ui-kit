@@ -76,6 +76,14 @@ export interface MultiToggleOption {
    */
   tone?: TrueColor;
   /**
+   * Set the permanent tone dot off. The option keeps its `tone` — while it
+   * is the selected one the pill, the active label ink and the focus ring
+   * still resolve through it — but nothing queues before the icon: the hue
+   * is spent on selection instead of announced all the time. Only meaningful
+   * together with `tone`; the default is `true`.
+   */
+  showToneDot?: boolean;
+  /**
    * `"separator"` draws a vertical hairline at this position instead of a
    * segment. As many as you like; they are not radios, take no part in
    * selection or arrow-key navigation, and sit outside the indicator maths.
@@ -1013,7 +1021,7 @@ const handleSelect = (option: MultiToggleOption) => {
             "
           >
             <span
-              v-if="option.tone"
+              v-if="option.tone && option.showToneDot !== false"
               :data-multi-toggle-dot="option.tone"
               :class="toneDotClass(option) ?? ''"
             />
@@ -1071,7 +1079,7 @@ const handleSelect = (option: MultiToggleOption) => {
           "
         >
           <span
-            v-if="option.tone"
+            v-if="option.tone && option.showToneDot !== false"
             :data-multi-toggle-dot="option.tone"
             :class="toneDotClass(option) ?? ''"
           />

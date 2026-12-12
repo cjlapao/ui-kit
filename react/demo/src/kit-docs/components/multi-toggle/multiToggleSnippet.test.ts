@@ -139,11 +139,13 @@ describe("Multi Toggle snippet — the smallest honest call", () => {
 });
 
 describe("Multi Toggle snippet — the row is a list, not an attribute", () => {
-  it("leaves the five shape controls out of the tag entirely", () => {
+  it("leaves the seven row controls out of the tag entirely", () => {
     const shapes = MULTI_TOGGLE_FIELDS.filter((field) => field.prop === null);
     expect(shapes.map((field) => field.id).sort()).toEqual([
       "disableMonth",
       "hideQuarter",
+      "optionToneDots",
+      "optionTones",
       "permissionValue",
       "shape",
       "value",
@@ -152,9 +154,69 @@ describe("Multi Toggle snippet — the row is a list, not an attribute", () => {
     expect(attributesOf(element({ hideQuarter: true }))).toEqual(AT_REST);
     expect(attributesOf(element({ disableMonth: true }))).toEqual(AT_REST);
     expect(attributesOf(element({ shape: "icons" }))).toEqual(AT_REST);
+    expect(attributesOf(element({ optionTones: '{"day":"red"}' }))).toEqual(AT_REST);
+    expect(
+      attributesOf(element({ optionTones: '{"day":"red"}', optionToneDots: '{"day":true}' })),
+    ).toEqual(AT_REST);
     expect(
       attributesOf(element({ shape: "permission", permissionValue: "deny" })),
     ).toEqual(AT_REST);
+  });
+
+  it("writes a picked tone into the option it belongs to, not onto the group", () => {
+    const text = element({ optionTones: '{"day":"red","week":"teal"}' });
+    expect(text).toContain('{ value: "day", label: "Day", tone: "red" }');
+    expect(text).toContain('{ value: "week", label: "Week", tone: "teal" }');
+    // Untouched segments print without a tone, and the group never grows a
+    // `tone=` attribute from a per-segment decision.
+    expect(text).toContain('{ value: "month", label: "Month" }');
+    expect(text).not.toMatch(/\stone=/);
+    // Handing every hue back clears the array of tones entirely.
+    expect(element({ optionTones: "" })).not.toMatch(/\btone:/);
+  });
+
+  it("prints the dot switch inside the toned option, never bare", () => {
+    const suppressed = element({
+      optionTones: '{"day":"red"}',
+      optionToneDots: '{"day":true}',
+    });
+    expect(suppressed).toContain(
+      '{ value: "day", label: "Day", tone: "red", showToneDot: false }',
+    );
+    // Dot on is the component's default, so it prints nothing; and a
+    // suppression on an untoned segment is noise an option cannot carry,
+    // so it stays unprinted too.
+    const shown = element({ optionTones: '{"day":"red"}' });
+    expect(shown).toContain('{ value: "day", label: "Day", tone: "red" }');
+    expect(shown).not.toContain("showToneDot");
+    expect(element({ optionToneDots: '{"week":true}' })).not.toContain(
+      "showToneDot",
+    );
+  });
+
+  it("keeps the free picker off the permission row, whose tones are its meaning", () => {
+    const picker = MULTI_TOGGLE_FIELDS.find(
+      (field) => field.id === "optionTones",
+    ) as PlaygroundField;
+    // The control is hidden on the row whose tones are fixed, and a hidden
+    // control cannot emit: stale day-row hues never leak into its options.
+    expect(picker.when).toBeTypeOf("function");
+    const visible = (state: PlaygroundState): string[] =>
+      MULTI_TOGGLE_FIELDS.filter((field) => !field.when || field.when(state)).map(
+        (field) => field.id,
+      );
+    expect(visible({ shape: "plain" })).toContain("optionTones");
+    expect(visible({ shape: "permission" })).not.toContain("optionTones");
+    // The dot map never renders a control of its own — its switch lives
+    // inside the row it belongs to — but it stays a declared field.
+    expect(visible({ shape: "plain" })).not.toContain("optionToneDots");
+    expect(visible({ shape: "permission" })).not.toContain("optionToneDots");
+    // Stale day-row hues can never leak into the permission row: with the
+    // picker hidden, its printed array is byte-identical to the untouched one
+    // — green, red and amber belong to the fixture, not to the caller.
+    expect(element({ shape: "permission", optionTones: '{"day":"red"}' })).toEqual(
+      element({ shape: "permission" }),
+    );
   });
 
   it("writes the hidden option into the array rather than onto the group", () => {
@@ -253,6 +315,51 @@ describe("Multi Toggle snippet — the permission row and its tones", () => {
     expect(caption).toContain("“Ask” is checked the pill, its label and the focus ring all wear amber");
     // …while a day row talks about none of this.
     expect(multiToggleCaption(seeds())).not.toContain("queues");
+  });
+});
+
+describe("Multi Toggle snippet — a day row's own queued tones", () => {
+  it("says what the picker queued and what the selection spends", () => {
+    const caption = multiToggleCaption(
+      Object.assign(seeds(), {
+        optionTones: '{"day":"red","week":"teal"}',
+        value: "day",
+      }) as PlaygroundState,
+    );
+    expect(caption).toContain("segments queue meaning of their own");
+    expect(caption).toContain("“Day” queues red");
+    expect(caption).toContain("“Week” queues teal");
+    expect(caption).toContain(
+      "“Day” is checked the pill, its label and the focus ring all wear red",
+    );
+    // An untoned day row — the shape the page opens with — says none of this,
+    // beyond the permission row's own fixed queue.
+    expect(multiToggleCaption(seeds())).not.toContain("queues");
+  });
+
+  it("claims nothing about the pill when the toned segment is not the checked one", () => {
+    const caption = multiToggleCaption(
+      Object.assign(seeds(), { optionTones: '{"day":"red"}' }) as PlaygroundState,
+    );
+    expect(caption).toContain("“Day” queues red");
+    // Month is checked and untoned: the stage reads the pill's hue off the
+    // DOM; the caption may only state what the state itself proves.
+    expect(caption).not.toContain("is checked the pill");
+  });
+
+  it("says when a queued tone keeps its dot hidden — and still spends the hue", () => {
+    const caption = multiToggleCaption(
+      Object.assign(seeds(), {
+        optionTones: '{"day":"red"}',
+        optionToneDots: '{"day":true}',
+        value: "day",
+      }) as PlaygroundState,
+    );
+    expect(caption).toContain("“Day” queues red with its dot hidden");
+    // The switch owns the dot only: the spend clause is the tone's as ever.
+    expect(caption).toContain(
+      "“Day” is checked the pill, its label and the focus ring all wear red",
+    );
   });
 });
 

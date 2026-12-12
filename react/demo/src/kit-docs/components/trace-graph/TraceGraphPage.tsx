@@ -98,6 +98,11 @@ export default function TraceGraphPage() {
           explicit style outranks that default, and a selected or hovered connection keeps
           its pattern as it thickens. Both renderers paint the same pattern from the same
           table, so the WebGL canvas and the Canvas 2D fallback cannot drift apart.
+          Return connections have a shallow, rounded route with a straight middle by
+          default. Set <C>backEdgeRoute="arc"</C> to use the original arc; connections
+          in the same column always use an arc to keep the loop visible.
+          A node with <C>status: "skipped"</C> is hollow, and its unstyled incoming
+          connections are dashed. Explicit line styles take precedence.
         </p>
         <A11yCode code={MODEL_EXCERPTS.join("\n")} filename="common/traceGraph/model.ts" />
         <A11yCode code={CAMERA_EXCERPTS.join("\n")} filename="common/traceGraph/camera.ts" />

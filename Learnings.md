@@ -2467,3 +2467,78 @@ What this cost, and what fixes it:
   clip that keeps the bar inside the corner.
 
 The feature and its spec: `docs/superpowers/specs/2026-12-07-activityfeed-item-accent-bar-design.md`.
+
+## An AA-passing ink can still not read as ink — the dark solid's copy left its fill's hue (2026-12-11)
+
+The report from a consumer app: three dark-theme solid `Button`s (blue, amber,
+purple) whose labels read muddy, "too dark, make it easier to read". Pixel
+analysis of the screenshots showed fills near the `-400` steps carrying
+near-black text at 6–10:1 — *above* AA — and yet blue and purple were the
+complaint while amber read fine. The numbers were right and the pair was
+wrong: `{c}-950` on `{c}-400` is the fill's own hue taken two hundred steps
+down, a duotone, and a duotone at 400-weight label size reads as bleed rather
+than glyph. The contrast gate's own matrix said it, once read by tone instead
+of by minimum: the cool tones clustered on the gate (indigo 5.14, violet 5.36,
+purple 5.39, sky 6.37, blue 5.58) while amber sat at 8.73. A minimum that
+passes says the worst tone clears a legal bar; it does not say the set reads
+consistently.
+
+What changed, and what did not:
+
+- The dark-side ink of the solid family is now a neutral `black`:
+  `dark:bg-{c}-400 dark:text-black` base, `-300` hover, `-300` active, `-200`
+  active-hover (the gated `icon` active follows `solid` verbatim, per its own
+  comment). Measured minima: 6.73 base (indigo — a third better at the worst
+  pair), 10.45 and 14.07 on the transient fills. The kit's fill rule — step
+  out of the mid-luminance band, `-700`/`-400` under white — is untouched;
+  only the ink moved, from the fill's hue to the page's other absolute.
+- Deliberately **not** swept: `Stepper`'s active number, `Checkbox`'s tick,
+  `Alert` solid, the tree row's selected fill — all still `{c}-950` on
+  `-400`. A tick is a 3:1 graphic; the others were not in the report. If the
+  same complaint arrives about one of them, the measurement here already
+  covers it.
+- `dark:text-black` is a *static* literal inside the same template string as
+  the dynamic `bg-${color}-400`s, so the `@source` scan of `common/**/*.ts`
+  emits it — no safelist shape was needed, but the published `dist/index.css`
+  is generated, not written: a token-string change is only really shipped
+  after the Tailwind CLI step runs (`onSuccess` in `tsup.config.ts` /
+  `build:css`), and `themeSafelist.test.ts` is only green against a rebuilt
+  stylesheet.
+- Environment trap, worth one line each: the harness's `TMPDIR` pointed at
+  `~/.cache/go-tmp`, outside the sandbox, which turned every browser-launching
+  suite into a phantom failure (75 red tests that went green with
+  `TMPDIR=<workspace>/.tmp/...`); and running the whole jsdom suite under full
+  parallelism flaked the animation-timing previews (42 gaugePreview cases at
+  one point) — `--maxWorkers=2`, and re-run failures serially before
+  believing them.
+
+The before/after sheet is `.tmp/ink-check.png` (three tones × new ink / old
+ink / active state, rendered against the rebuilt `react/dist/index.css`).
+
+**Round two — it was the fill, not the ink.** The follow-up report, a
+screenshot of a compact solid button inside an otherwise-dark banner: the
+black-ink fix measured 4.85:1 in the consumer's own pixels and *still* "felt
+a bit off" at small size on a dark page. The vivid `-400` fill was the
+outlier all along: on dark chrome a bright chip reads as a highlight someone
+pasted on, whichever ink sits on it — `{c}-950` (5.14 min), `black` (6.73
+min), both AA, both chips. The dark solid now mirrors the light one, the
+dark-UI primary idiom: **deep saturated fill + white ink**, with the fill
+pinned by a per-tone table (`DARK_SOLID_FILL_STEP` in `common/theme/Theme.ts`)
+at the lightest step of `-500/-600/-700` that keeps white at AA — the most
+vibrancy white tolerates per hue (indigo -500 at 4.58, purple/violet/blue
+-600 at 5.3–5.9, red/fuchsia/rose -600 at 4.5–4.8, warm and mid tones -700
+at 4.92–5.85, neutrals -500). Hover steps exactly one deeper, min 6.06, so
+the hover-rules-in-the-improving-direction invariant holds by construction.
+The active state stays the light tile (`-300` + `black`, 10.45): selection is
+still a tile, not a hint, and now flips against a dark base instead of
+matching one. The gated `icon` active follows `solid` verbatim as its comment
+promises. Two new safelist shapes were genuinely required this time
+(`dark:hover:bg-{c}-{600,700,800}` + the matching `dark:aria-expanded:`
+steps), and `IconToggleGroup.test.tsx`'s leak-check pinned the old literal
+(`not.toContain("dark:bg-blue-400")`) — a pin must name the *current* fill
+to keep meaning anything. A `not.toContain` on a class the token set no
+longer emits is a green tautology.
+
+The general rule this drills in: when a reported pair passes AA but still
+"feels off," stop tuning the ink — audit which of the two colors is foreign
+to the surface it sits on, and move *that* one.

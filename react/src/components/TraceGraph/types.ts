@@ -2,9 +2,9 @@ import type React from "react";
 import type { PanelProps } from "../Panel";
 import type { GridBackgroundProps } from "../GridBackground";
 import type { TrueColor } from "../../theme/Theme";
-import type { TraceDiagnostic, TraceGraphEdge, TraceGraphLayout, TraceGraphNode } from "../../../../common/traceGraph/model";
+import type { TraceBackEdgeRoute, TraceDiagnostic, TraceGraphEdge, TraceGraphLayout, TraceGraphNode } from "../../../../common/traceGraph/model";
 import type { TraceFollowMode, TraceGraphViewport } from "../../../../common/traceGraph/camera";
-export type { TraceDiagnostic, TraceGraphEdge, TraceGraphLayout, TraceGraphNode, TraceGraphStatus, TraceLineStyle } from "../../../../common/traceGraph/model";
+export type { TraceBackEdgeRoute, TraceDiagnostic, TraceGraphEdge, TraceGraphLayout, TraceGraphNode, TraceGraphStatus, TraceLineStyle } from "../../../../common/traceGraph/model";
 export type { TraceFollowMode, TraceGraphViewport } from "../../../../common/traceGraph/camera";
 
 export interface TraceGraphHandle {
@@ -16,12 +16,15 @@ export interface TraceGraphHandle {
   getViewport: () => TraceGraphViewport;
 }
 export type TraceGraphGlow = "all" | "active" | "none";
+export type TraceGraphLabelPosition = "top" | "right" | "left";
 export interface TraceGraphProps extends Omit<PanelProps, "children" | "tone"> {
   /** Untinted neutral panel chrome; node and edge tones are preserved. */
   tone?: PanelProps["tone"] | "none";
   nodes: readonly TraceGraphNode[];
   edges: readonly TraceGraphEdge[];
   layout?: TraceGraphLayout;
+  /** Shape of return connections. Same-column connections always use an arc. @default "rounded" */
+  backEdgeRoute?: TraceBackEdgeRoute;
   height?: number;
   /** Fill the height of a parent with a defined height (overrides `height`). */
   fullHeight?: boolean;
@@ -73,6 +76,8 @@ export interface TraceGraphProps extends Omit<PanelProps, "children" | "tone"> {
    * The selected and keyboard-focused nodes keep their labels in every mode.
    */
   showLabels?: boolean | "hover";
+  /** Preferred side for node labels; collision handling may choose another. @default "top" */
+  labelPosition?: TraceGraphLabelPosition;
   /** Passive hover preview: hovering a node emphasizes it; hovering a line gives the line and both endpoints the selected treatment. @default true */
   hoverHighlight?: boolean;
   showControls?: boolean;

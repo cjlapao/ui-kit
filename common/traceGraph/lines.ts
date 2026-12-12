@@ -1,4 +1,4 @@
-import type { TraceLineStyle } from "./model";
+import type { TraceGraphStatus, TraceLineStyle } from "./model";
 
 /**
  * The single pattern table behind every dashed connection. Lengths are screen
@@ -30,11 +30,11 @@ export function traceStyleCode(style: TraceLineStyle | undefined): 0 | 1 | 2 | 3
 
 /**
  * The style a connection paints with: an explicit one always wins — over the
- * back-edge default too — and an unstyled edge that runs backwards in time is
- * dashed so a feedback loop reads as one on both backends.
+ * back-edge and skipped defaults too. Unstyled return connections and edges
+ * marked skipped or leading into skipped nodes are dashed on both backends.
  */
-export function resolveTraceEdgeStyle(edge: { style?: TraceLineStyle; back: boolean }): TraceLineStyle {
-  return edge.style ?? (edge.back ? "dashed" : "solid");
+export function resolveTraceEdgeStyle(edge: { style?: TraceLineStyle; back: boolean; status?: TraceGraphStatus }, targetSkipped = false): TraceLineStyle {
+  return edge.style ?? (edge.back || edge.status === "skipped" || targetSkipped ? "dashed" : "solid");
 }
 
 /** The canvas `setLineDash` array for a style; solid and unknown get `[]`. */

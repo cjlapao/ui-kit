@@ -1,5 +1,5 @@
 import type { MultiToggleOption } from "@cjlapao/ui-kit";
-import type { PlaygroundState } from "../../shared/playground/schema";
+import type { PlaygroundState, PlaygroundValue } from "../../shared/playground/schema";
 import type {
   ControlSize,
   MultiToggleIndicator,
@@ -149,6 +149,111 @@ export const toneOf = (state: PlaygroundState): TrueColor | undefined =>
 export const accentToneOf = (state: PlaygroundState): TrueColor | undefined =>
   hue<TrueColor>(state, "accentTone");
 
+/** The segments the per-item tone picker offers: the shared day vocabulary. */
+export const TONE_PICKER_ROWS = VALUES.map((value) => ({
+  value,
+  label: SHORT_LABELS[value],
+}));
+
+/**
+ * The queued tones: `optionTones` holds one JSON map of segment value → tone,
+ * so a single state key owns every dot and Reset clears them all at once.
+ * Parsing is defensive — a malformed value is data, never a crash.
+ */
+export const optionTonesOf = (
+  state: PlaygroundState,
+): Record<string, TrueColor> => {
+  const raw = state.optionTones;
+  if (typeof raw !== "string" || raw === "") return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    const tones: Record<string, TrueColor> = {};
+    for (const [value, tone] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof tone === "string" && tone !== "") tones[value] = tone as TrueColor;
+    }
+    return tones;
+  } catch {
+    return {};
+  }
+};
+
+/** The shared encoder: sorted keys, so one map is one deterministic string. */
+const encodeToneMap = (map: Record<string, unknown>): string => {
+  const keys = Object.keys(map).sort();
+  return keys.length === 0
+    ? ""
+    : JSON.stringify(Object.fromEntries(keys.map((key) => [key, map[key]])));
+};
+
+/**
+ * Write one segment's tone — or hand it back, which is what removes its dot.
+ * The map prints sorted and collapses to `""` when empty, so the field reads
+ * untouched exactly when no segment queues anything. Clearing the tone also
+ * clears the segment's dot suppression: the row is back to having nothing to
+ * say, and a stale `showToneDot` must not wait to resurface under a new hue.
+ */
+export const setOptionTone = (
+  state: PlaygroundState,
+  set: (id: string, value: PlaygroundValue) => void,
+  value: string,
+  tone: TrueColor | undefined,
+): void => {
+  const next = { ...optionTonesOf(state) };
+  if (tone === undefined) {
+    delete next[value];
+    const dots = { ...optionToneDotsOf(state) };
+    if (value in dots) {
+      delete dots[value];
+      set("optionToneDots", encodeToneMap(dots));
+    }
+  } else {
+    next[value] = tone;
+  }
+  set("optionTones", encodeToneMap(next));
+};
+
+/**
+ * Segments whose permanent dot the caller has switched off — `showToneDot:
+ * false` in the printed object, the tone itself still spent on selection.
+ */
+export const optionToneDotsOf = (
+  state: PlaygroundState,
+): Record<string, true> => {
+  const raw = state.optionToneDots;
+  if (typeof raw !== "string" || raw === "") return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    const dots: Record<string, true> = {};
+    for (const [value, off] of Object.entries(parsed as Record<string, unknown>)) {
+      if (off === true) dots[value] = true;
+    }
+    return dots;
+  } catch {
+    return {};
+  }
+};
+
+export const setOptionToneDot = (
+  state: PlaygroundState,
+  set: (id: string, value: PlaygroundValue) => void,
+  value: string,
+  show: boolean,
+): void => {
+  const next = { ...optionToneDotsOf(state) };
+  if (show) {
+    delete next[value];
+  } else {
+    next[value] = true;
+  }
+  set("optionToneDots", encodeToneMap(next));
+};
+
 export const sizeOf = (state: PlaygroundState): ControlSize =>
   (text(state, "size") || "md") as ControlSize;
 export const fullWidthOf = (state: PlaygroundState): boolean =>
@@ -199,6 +304,8 @@ export const optionsOf = (state: PlaygroundState): MultiToggleOption[] => {
     }));
   }
   const list: MultiToggleOption[] = [];
+  const queued = optionTonesOf(state);
+  const dotsOff = optionToneDotsOf(state);
   for (const value of VALUES) {
     const label =
       shape === SHAPES.long ? LONG_LABELS[value] : SHORT_LABELS[value];
@@ -206,6 +313,15 @@ export const optionsOf = (state: PlaygroundState): MultiToggleOption[] => {
     if (shape === SHAPES.icons) option.icon = ICONS[value];
     if (value === DISABLED_VALUE && disablesOne(state)) option.disabled = true;
     if (value === HIDDEN_VALUE && hidesOne(state)) option.hidden = true;
+    // The tone the picker handed this segment: a permanent dot that queues
+    // what it does, and — while it is the checked one — the hue the pill, the
+    // active ink and the focus ring wear. `showToneDot: false` keeps the
+    // spending and drops the queueing; it is only ever meaningful on a toned
+    // segment, so a stale dot-off on an untoned one stays unprinted.
+    if (queued[value]) {
+      option.tone = queued[value];
+      if (dotsOff[value]) option.showToneDot = false;
+    }
     list.push(option);
     if (hasSeparator(state) && value === SEPARATOR_AFTER) {
       list.push({ type: "separator" });
@@ -261,6 +377,40 @@ const permissionSentence = (state: PlaygroundState): string => {
   return `each segment queues what it does — ${queue} — and while ${quote(
     chosen,
   )} is checked the pill, its label and the focus ring all wear ${worn}, while the track stays on the group’s`;
+};
+
+/**
+ * The day-row counterpart of `permissionSentence`: the tone picker lets the
+ * caller queue a meaning on *any* segment, so the caption names the queue and
+ * what the selection spends. The permission row says the same thing from its
+ * fixed fixture vocabulary, and never reaches here.
+ */
+const queueSentence = (state: PlaygroundState): string => {
+  if (isPermissionShape(state)) return "";
+  const tones = optionTonesOf(state);
+  const dotsOff = optionToneDotsOf(state);
+  const queued = VALUES.filter((value) => tones[value]);
+  if (queued.length === 0) return "";
+  const queue = queued
+    .map(
+      (value) =>
+        `${quote(SHORT_LABELS[value])} queues ${tones[value]}${
+          dotsOff[value] ? " with its dot hidden" : ""
+        }`,
+    )
+    .join(", ");
+  const chosen = valueOf(state);
+  const worn = tones[chosen];
+  // Nothing is claimed about the pill when the checked segment is an untoned
+  // one, or a toned one hidden away — the stage reads those answers off the
+  // DOM, and only the stage may state them.
+  const spent =
+    worn && !(chosen === HIDDEN_VALUE && hidesOne(state))
+      ? `, and while ${quote(
+          SHORT_LABELS[chosen],
+        )} is checked the pill, its label and the focus ring all wear ${worn}, while the track stays on the group’s`
+      : "";
+  return `segments queue meaning of their own — ${queue}${spent}`;
 };
 
 const trackSentence = (state: PlaygroundState): string => {
@@ -327,6 +477,7 @@ export const multiToggleCaption = (state: PlaygroundState): string =>
     trackSentence(state),
     labelsSentence(state),
     permissionSentence(state),
+    queueSentence(state),
     wordsSentence(state),
   ]
     .filter(Boolean)

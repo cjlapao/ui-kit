@@ -375,6 +375,24 @@ describe("the snippet the Code view prints", () => {
     expect(tagOf({ layout: "timeline" })).toContain('layout="timeline"');
   });
 
+  it("prints non-default label positions", () => {
+    expect(tagOf()).not.toContain("labelPosition");
+    expect(tagOf({ labelPosition: "right" })).toContain('labelPosition="right"');
+    expect(tagOf({ labelPosition: "left" })).toContain('labelPosition="left"');
+  });
+
+  it("includes a skipped node in the sample when requested", () => {
+    expect(snippet({ skippedExample: true })).toContain('status: "skipped"');
+    expect(snippet()).not.toContain('status: "skipped"');
+  });
+
+  it("prints the chosen return path and its sample connection", () => {
+    expect(tagOf()).not.toContain("backEdgeRoute");
+    expect(tagOf({ backEdgeRoute: "arc" })).toContain('backEdgeRoute="arc"');
+    expect(snippet()).toContain("planner-1:turn-1:return");
+    expect(snippet({ returnEdge: false })).not.toContain("planner-1:turn-1:return");
+  });
+
   it("prints the run's size as a number, not as a string", () => {
     expect(tagOf()).not.toContain("height");
     expect(tagOf({ height: 600 })).toContain("height={600}");

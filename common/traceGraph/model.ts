@@ -1,7 +1,8 @@
 import type { SurfacePadding, SurfaceTone, SurfaceVariant } from "../theme/Theme";
 
 export type TraceGraphLayout = "timeline" | "dependency";
-export type TraceGraphStatus = "idle" | "running" | "done" | "error" | "blocked";
+export type TraceBackEdgeRoute = "rounded" | "arc";
+export type TraceGraphStatus = "idle" | "running" | "done" | "error" | "blocked" | "skipped";
 /** How a connection's line is painted; the app decides what each style means. */
 export type TraceLineStyle = "solid" | "dashed" | "dotted" | "dash-dot";
 export interface TraceGraphNode {
@@ -22,7 +23,7 @@ export interface TraceGraphEdge {
   target: string;
   status?: TraceGraphStatus;
   tone?: string;
-  /** Line pattern for edge types; unset back edges default to dashed. */
+  /** Line pattern for edge types; unset back and skipped connections default to dashed. */
   style?: TraceLineStyle;
   metadata?: unknown;
 }
@@ -41,7 +42,17 @@ export interface TraceScene {
   diagnostics: TraceDiagnostic[];
 }
 
-export function traceCurve(from: TracePoint, to: TracePoint, back = false): TracePoint[] {
+export function traceCurve(from: TracePoint, to: TracePoint, back = false, backEdgeRoute: TraceBackEdgeRoute = "rounded"): TracePoint[] {
+  if (back && backEdgeRoute === "rounded" && from.x !== to.x) {
+    const top = Math.min(from.y, to.y) - 30;
+    const smooth = (t: number) => t * t * (3 - 2 * t);
+    return Array.from({ length: 25 }, (_, i) => {
+      const t = i / 24;
+      const y = t < .25 ? from.y + (top - from.y) * smooth(t * 4)
+        : t > .75 ? top + (to.y - top) * smooth((t - .75) * 4) : top;
+      return { x: from.x + (to.x - from.x) * t, y };
+    });
+  }
   const reach = Math.max(36, Math.abs(to.x - from.x) * 0.5);
   const c1 = back ? { x: from.x + reach, y: Math.min(from.y, to.y) - 70 } : { x: from.x + reach, y: from.y };
   const c2 = back ? { x: to.x - reach, y: Math.min(from.y, to.y) - 70 } : { x: to.x - reach, y: to.y };
@@ -53,7 +64,7 @@ export function traceCurve(from: TracePoint, to: TracePoint, back = false): Trac
 }
 
 /** Deterministic lanes, preserving previous positions during append updates. */
-export function layoutTraceGraph(nodes: readonly TraceGraphNode[], edges: readonly TraceGraphEdge[], mode: TraceGraphLayout = "dependency", previous?: TraceScene): TraceScene {
+export function layoutTraceGraph(nodes: readonly TraceGraphNode[], edges: readonly TraceGraphEdge[], mode: TraceGraphLayout = "dependency", previous?: TraceScene, backEdgeRoute: TraceBackEdgeRoute = "rounded"): TraceScene {
   const diagnostics: TraceDiagnostic[] = [];
   const input = new Map<string, TraceGraphNode>();
   for (const node of nodes) {
@@ -110,7 +121,7 @@ export function layoutTraceGraph(nodes: readonly TraceGraphNode[], edges: readon
     edges: valid.map(edge => {
       const from = byId.get(edge.source)!, to = byId.get(edge.target)!;
       const back = to.x <= from.x;
-      return { ...edge, back, points: traceCurve(from, to, back) };
+      return { ...edge, back, points: traceCurve(from, to, back, backEdgeRoute) };
     }) };
 }
 

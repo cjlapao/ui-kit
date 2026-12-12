@@ -40,6 +40,24 @@ describe("TraceGraph layout", () => {
     expect(a.diagnostics.some(item => item.kind === "cycle")).toBe(true);
     expect(a.edges.some(edge => edge.back)).toBe(true);
   });
+  it("routes back edges with a shallow straight section or the original arc", () => {
+    const graphNodes = [{ id: "a" }, { id: "b" }];
+    const graphEdges = [{ id: "forward", source: "a", target: "b" }, { id: "back", source: "b", target: "a" }];
+    const rounded = layoutTraceGraph(graphNodes, graphEdges);
+    const arc = layoutTraceGraph(graphNodes, graphEdges, "dependency", undefined, "arc");
+    const points = rounded.edges[1].points;
+    expect(points[0]).toEqual({ x: rounded.byId.get("b")!.x, y: rounded.byId.get("b")!.y });
+    expect(points[24]).toEqual({ x: rounded.byId.get("a")!.x, y: rounded.byId.get("a")!.y });
+    expect(new Set(points.slice(6, 19).map(point => point.y)).size).toBe(1);
+    expect(points[12].y).toBe(-30);
+    expect(arc.edges[1].points[12].y).toBe(-52.5);
+    expect(arc.edges[0].points).toEqual(rounded.edges[0].points);
+    expect(new TraceHitIndex(rounded).pick(points[12], 5).edge?.id).toBe("back");
+  });
+  it("keeps same-column return connections visible", () => {
+    const scene = layoutTraceGraph([{ id: "a" }], [{ id: "loop", source: "a", target: "a" }]);
+    expect(scene.edges[0].points.some(point => point.x !== 0)).toBe(true);
+  });
   it("carries each connection's line style into the scene", () => {
     const scene = layoutTraceGraph(nodes.slice(0, 2), [{ id: "s", source: "root", target: "a", style: "dotted" }]);
     expect(scene.edges[0].style).toBe("dotted");

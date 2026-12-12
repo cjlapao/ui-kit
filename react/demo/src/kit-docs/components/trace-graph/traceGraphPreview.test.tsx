@@ -383,6 +383,16 @@ describe("the stage is an app, not a box", () => {
     expect(line).toContain(`${DEFAULT_RUN.edges.length} ${APP_CONNECTIONS}`);
   });
 
+  it("lets the reader compare return paths and hide the sample connection", async () => {
+    const view = open();
+    expect(DEFAULT_RUN.edges.some((edge) => edge.id === "planner-1:turn-1:return")).toBe(true);
+    await chooseTo(view, "backEdgeRoute", "arc");
+    expect(hasControl(view, "backEdgeRoute")).toBe(true);
+    flip(view, "returnEdge");
+    await settle();
+    expect(strip(view)).toContain(`${DEFAULT_RUN.edges.length - 1} ${APP_CONNECTIONS}`);
+  });
+
   it("gives the reader the whole set of app buttons", () => {
     const view = open();
     for (const label of [

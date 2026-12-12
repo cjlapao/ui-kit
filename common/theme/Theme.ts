@@ -2767,6 +2767,20 @@ interface ThemeDefinition {
   buttonSelector: ButtonSelectorTheme;
 }
 
+/**
+ * The dark-mode solid fill step per tone: the lightest of -500/-600/-700
+ * that keeps a white label at WCAG AA's 4.5:1 against Tailwind v4's palette
+ * (measured; react/src/theme/contrast.test.ts re-asserts every rendered
+ * pair, so a stale entry here fails the gate by tone). Hover sits exactly
+ * one step deeper — always more contrast under white ink, never less.
+ */
+const DARK_SOLID_FILL_STEP: Record<TrueColor, 500 | 600 | 700> = {
+  red: 600, orange: 700, amber: 700, yellow: 700, lime: 700, green: 700,
+  emerald: 700, teal: 700, cyan: 700, sky: 700, blue: 600, indigo: 500,
+  violet: 600, purple: 600, fuchsia: 600, rose: 600, slate: 500, gray: 500,
+  zinc: 500, neutral: 500, stone: 500,
+};
+
 const createTheme = (): ThemeDefinition => {
   const empty = () => ({}) as Record<TrueColor, string>;
   const theme: ThemeDefinition = {
@@ -2839,12 +2853,26 @@ const createTheme = (): ThemeDefinition => {
     //   old text variants {c}-600 on white  2.94 (yellow) – 5.9+ (indigo) — 9/21 under 4.5:1
     //
     //   new solid light  white on {c}-700   min 4.93 (yellow)
-    //   new solid dark   {c}-950 on {c}-400 min 5.12 (indigo)
+    //   new solid dark   white on {c}-{500|600|700} per tone, min 4.51 (rose)
     //   new text variants {c}-700 on white  min 4.93 (yellow)
     //
+    // The dark solid mirrors the light one — deep saturated fill + white
+    // ink, the dark-UI primary idiom. The vibrant {c}-400 fill was the
+    // outlier, not the ink: under {c}-950 it measured min 5.14 (a duotone
+    // wash), under neutral black min 6.73 — both AA, both still read as a
+    // chip pasted onto dark chrome at button size on a dark page. So the
+    // fill steps down, not the ink: each tone keeps white copy and drops
+    // to the lightest step of -500/-600/-700 that clears AA (see
+    // DARK_SOLID_FILL_STEP) — the most vibrant white tolerates per hue.
+    // Cool tones ride high (indigo -500 at 4.58, violet/purple/blue -600
+    // at 5.3–5.9, red/fuchsia/rose -600 at 4.5–4.8), warm and mid tones
+    // sit at -700 (4.92–5.85), neutrals at -500. Hover steps one deeper
+    // (min 6.06). The persistent active state stays the light tile
+    // ({c}-300 + black, min 10.45): selection is a tile, not a hint.
+    //
     // Hover follows the same rule in the direction that *improves* contrast
-    // (dark fills darken, light tints stay one step in), so no transient
-    // state regresses below 4.5:1 either.
+    // (dark fills darken under the white label), so no transient state
+    // regresses below 4.5:1 either.
     //
     // Light-mode text on a *tinted* fill: -700 clears WCAG AA for 20 of the
     // 21 tones, but green-700 on the green-100 hover/active tint measures
@@ -2855,7 +2883,7 @@ const createTheme = (): ThemeDefinition => {
     // are deliberately left at -700.
     const lightText = color === "green" ? "green-800" : `${color}-700`;
     theme.button.solid[color] =
-      `bg-${color}-700 text-white shadow-sm hover:bg-${color}-800 focus-visible:ring-2 focus-visible:ring-${color}-500 focus-visible:ring-offset-2 dark:bg-${color}-400 dark:text-${color}-950 dark:hover:bg-${color}-300`;
+      `bg-${color}-700 text-white shadow-sm hover:bg-${color}-800 focus-visible:ring-2 focus-visible:ring-${color}-500 focus-visible:ring-offset-2 dark:bg-${color}-${DARK_SOLID_FILL_STEP[color]} dark:hover:bg-${color}-${DARK_SOLID_FILL_STEP[color] + 100}`;
     theme.button.soft[color] =
       `bg-${color}-50 text-${lightText} ring-1 ring-inset ring-${color}-200 hover:bg-${color}-100 focus-visible:ring-2 focus-visible:ring-${color}-400 focus-visible:ring-offset-2 dark:bg-${color}-500/10 dark:text-${color}-200 dark:ring-${color}-500/40 dark:hover:bg-${color}-500/20`;
     theme.button.outline[color] =
@@ -2871,7 +2899,7 @@ const createTheme = (): ThemeDefinition => {
 
     // Button hover classes (accent override — matches the hover portion of each button variant above)
     theme.buttonHover.solid[color] =
-      `hover:bg-${color}-800 dark:hover:bg-${color}-300`;
+      `hover:bg-${color}-800 dark:hover:bg-${color}-${DARK_SOLID_FILL_STEP[color] + 100}`;
     theme.buttonHover.soft[color] =
       `hover:bg-${color}-100 dark:hover:bg-${color}-500/20`;
     theme.buttonHover.outline[color] =
@@ -2889,12 +2917,13 @@ const createTheme = (): ThemeDefinition => {
     // `icon` is the deliberate exception: an icon button is the selection
     // paint of IconToggleGroup, where a 15–20% alpha wash on a tone-tinted
     // track vanished entirely. Its on-state is the solid button's own gated
-    // fill (`{c}-700` + white, `{c}-400` + 950 in dark) — the MultiToggle
+    // fill (`{c}-700` + white, `{c}-{500|600|700}` + white in dark per
+    // DARK_SOLID_FILL_STEP) — the MultiToggle
     // indicator's grammar: the selection is a tile, not a hint. `ghost`
     // deliberately keeps the lighter wash: Tabs paints its active actions
     // through the ghost slot and must not gain a saturated tile.
     theme.buttonActive.solid[color] =
-      `bg-${color}-200 text-${color}-900 shadow-sm dark:bg-${color}-300 dark:text-${color}-900`;
+      `bg-${color}-200 text-${color}-900 shadow-sm dark:bg-${color}-300 dark:text-black`;
     theme.buttonActive.soft[color] =
       `bg-${color}-100 text-${lightText} ring-1 ring-inset ring-${color}-300 dark:bg-${color}-500/20 dark:text-${color}-100 dark:ring-${color}-400/50`;
     theme.buttonActive.outline[color] =
@@ -2906,7 +2935,7 @@ const createTheme = (): ThemeDefinition => {
     theme.buttonActive.clear[color] =
       `text-${color}-800 dark:text-${color}-300`;
     theme.buttonActive.icon[color] =
-      `bg-${color}-700 text-white shadow-sm dark:bg-${color}-400 dark:text-${color}-950`;
+      `bg-${color}-700 text-white shadow-sm dark:bg-${color}-${DARK_SOLID_FILL_STEP[color]}`;
 
     // Button active-hover classes (hover within the active state).
     // Light-mode soft/ghost/icon step the *text* out to -800 because their
@@ -2926,7 +2955,7 @@ const createTheme = (): ThemeDefinition => {
     theme.buttonActiveHover.clear[color] =
       `hover:text-${color}-900 dark:hover:text-${color}-200`;
     theme.buttonActiveHover.icon[color] =
-      `hover:bg-${color}-800 dark:hover:bg-${color}-300`;
+      `hover:bg-${color}-800 dark:hover:bg-${color}-${DARK_SOLID_FILL_STEP[color] + 100}`;
 
     // Toggle
     theme.toggle[color] =

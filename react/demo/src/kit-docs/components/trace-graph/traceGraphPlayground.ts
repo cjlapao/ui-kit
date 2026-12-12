@@ -91,11 +91,18 @@ export function traceOf(state: PlaygroundState) {
   const edges: TraceGraphEdge[] = built.edges
     .filter((edge) => ids.has(edge.source) && ids.has(edge.target))
     .map((edge) => ({ ...edge, status: "done" as TraceGraphStatus }));
+  if (on(state, "returnEdge") && ids.has("planner-1") && ids.has("turn-1")) {
+    edges.push({ id: "planner-1:turn-1:return", source: "planner-1", target: "turn-1", tone: "red", status: "done" });
+  }
   // Nothing is running until the stream has a frontier to point at: the newest
   // points are the ones the graph would animate, and only once there is a run.
   const active = shown === 0 ? [] : frontier(nodes, edges).slice(-2);
   const activeSet = new Set(active);
   for (const node of nodes) if (activeSet.has(node.id)) node.status = "running";
+  if (on(state, "skippedExample")) {
+    const skipped = nodes.find((node) => node.id === "planner-1");
+    if (skipped) skipped.status = "skipped";
+  }
   const working = new Set(active);
   for (const edge of edges) {
     if (working.has(edge.target) && !working.has(edge.source)) edge.status = "running";
@@ -154,6 +161,35 @@ export const TRACE_FIELDS: PlaygroundField[] = [
       { label: "By depth", value: "dependency" },
       { label: "By time", value: "timeline" },
     ],
+  },
+  {
+    id: "backEdgeRoute",
+    label: "Return path",
+    group: "run",
+    prop: "backEdgeRoute",
+    kind: "choice",
+    default: "rounded",
+    control: "segments",
+    options: [
+      { label: "Rounded", value: "rounded" },
+      { label: "Arc", value: "arc" },
+    ],
+  },
+  {
+    id: "returnEdge",
+    label: "Show sample return connection",
+    group: "run",
+    prop: null,
+    kind: "toggle",
+    default: true,
+  },
+  {
+    id: "skippedExample",
+    label: "Show a skipped node",
+    group: "run",
+    prop: null,
+    kind: "toggle",
+    default: false,
   },
   {
     id: "turns",
@@ -504,6 +540,20 @@ export const TRACE_FIELDS: PlaygroundField[] = [
       if (mode === "off") return "showLabels={false}";
       return 'showLabels="hover"';
     },
+  },
+  {
+    id: "labelPosition",
+    label: "Preferred label position",
+    group: "effects",
+    prop: "labelPosition",
+    kind: "choice",
+    default: "top",
+    control: "segments",
+    options: [
+      { label: "Top", value: "top" },
+      { label: "Right", value: "right" },
+      { label: "Left", value: "left" },
+    ],
   },
   {
     id: "hoverHighlight",

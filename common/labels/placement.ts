@@ -51,6 +51,8 @@ export interface LabelOptions {
   padX?: number;
   /** Chip height; the default is 12 px font plus 3 px padding above and below. */
   labelHeight?: number;
+  /** Preferred side; other sides remain available when a collision occurs. */
+  preferredPosition?: "top" | "right" | "left";
   keepOuts?: readonly KeepOut[];
 }
 
@@ -152,6 +154,8 @@ export function placeLabels(labels: readonly LabelEntry[], options: LabelOptions
     const shown = ellipsizeLabel(label.text, maxWidth, measure);
     const panel = { width: measureOf(measure, shown.text) + geometry.padX * 2, height: geometry.height };
     const candidates = corners(label.x, label.y, panel.width, panel.height, label.pad ?? geometry.pad);
+    const preferred = options.preferredPosition === "top" ? 1 : options.preferredPosition === "left" ? 2 : 0;
+    if (preferred) candidates.unshift(...candidates.splice(preferred, 1));
     const box = label.priority
       ? candidates.find(candidate => visible(candidate) && !smothersAnAnchor(candidate))
         ?? candidates.find(candidate => visible(candidate))

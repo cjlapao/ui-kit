@@ -447,6 +447,42 @@ describe("MultiToggle option tone", () => {
     w.unmount();
   });
 
+  it("suppresses the queue dot with `showToneDot` while the tone owns the active state", () => {
+    const w = mountToggle({
+      tone: "blue",
+      modelValue: "b",
+      options: [
+        { value: "a", label: "Alpha" },
+        { value: "b", label: "Beta", tone: "green", showToneDot: false },
+        { value: "c", label: "Gamma", tone: "red" },
+      ],
+    });
+    // The dot is the only thing the switch owns: Beta draws no queue dot,
+    // Gamma's dot is untouched.
+    const buttons = radios(w);
+    expect(
+      (buttons[1].element as HTMLElement).querySelector("[data-multi-toggle-dot]"),
+    ).toBeNull();
+    expect(
+      (buttons[2].element as HTMLElement).querySelector("[data-multi-toggle-dot]"),
+    ).not.toBeNull();
+    // The tone itself is fully alive: the selected Beta still lends it to
+    // the pill exactly as it would with the dot on.
+    const pill = w.get(".pointer-events-none > span").classes().join(" ");
+    expect(pill).toMatch(/border-green-\d{3}/);
+    expect(pill).not.toMatch(/border-blue-\d{3}/);
+    w.unmount();
+  });
+
+  it("makes `showToneDot: false` a no-op next to no tone", () => {
+    // An untoned option has no dot to hide — the switch cannot invent one.
+    const w = mountToggle({
+      options: [{ value: "a", label: "Alpha", showToneDot: false }],
+    });
+    expect(w.findAll("[data-multi-toggle-dot]")).toHaveLength(0);
+    w.unmount();
+  });
+
   it("paints every indicator mode with the selected option's own tone", () => {
     for (const indicator of ["solid", "soft", "tonal"] as const) {
       const w = mountToggle({

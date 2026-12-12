@@ -7,6 +7,20 @@ const options = { width: 800, height: 400, maxWidth: 2000, measure };
 const label = (id: string, priority = false) => ({ id, x: 100, y: 100, text: "aaa", priority });
 
 describe("canvas label placement", () => {
+  it.each([
+    ["top", 79, 70], ["right", 112, 91], ["left", 46, 91],
+  ] as const)("prefers the %s position while keeping other sides for collisions", (preferredPosition, x, y) => {
+    const placed = placeLabels([label("a"), label("b")], { ...options, preferredPosition, keepOuts: [{ x: 100, y: 100 }] });
+    expect(placed).toHaveLength(2);
+    expect(placed[0]).toMatchObject({ x, y });
+    expect(placed[1]).not.toMatchObject({ x, y });
+  });
+  it("falls back from the preferred position when a node or viewport edge blocks it", () => {
+    const [blocked] = placeLabels([label("a")], { ...options, preferredPosition: "top", keepOuts: [{ x: 100, y: 78 }] });
+    expect(blocked).toMatchObject({ x: 112, y: 91 });
+    const [edge] = placeLabels([{ ...label("a"), y: 5 }], { ...options, preferredPosition: "top" });
+    expect(edge).toMatchObject({ x: 112, y: -4 });
+  });
   it("walks the corners — right, above, left, below — before dropping", () => {
     const placed = placeLabels(["a", "b", "c", "d", "e"].map(id => label(id)), options);
     expect(placed.map(({ id, x, y }) => [id, x, y])).toEqual([

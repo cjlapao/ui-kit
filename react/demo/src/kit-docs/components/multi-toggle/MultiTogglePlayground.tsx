@@ -394,10 +394,16 @@ export function MultiTogglePlayground() {
           segment and watch the two answers separate — the value stays{" "}
           <C>quarter</C> in the Code view, while <C>--mt-opacity</C> drops to 0 because
           the component will not park the pill over a segment that has left the row.
-          Then switch <C>options</C> to <C>Allow / Deny / Ask, each toned</C>: every
-          segment keeps a permanent dot of its own <C>tone</C>, and whichever answer is
-          checked lends that tone to the pill, its label and the focus ring — while the
-          track and every other segment&rsquo;s hover stay on the group&rsquo;s tone.
+          Then hand any segment its own <C>tone</C> from the picker: its dot queues the
+          meaning permanently, and while that segment is checked the pill, its label and
+          the focus ring wear the same hue — the track and every other segment&rsquo;s
+          hover stay on the group&rsquo;s tone, and the Code view prints the hue inside
+          that one option object, not as a group attribute. A toned row also grows a{" "}
+          <C>dot</C> switch: switch the permanent queue off and the tone speaks only
+          while that segment is checked — <C>showToneDot: false</C> in the printed
+          object. The canned shape of the same
+          trick is <C>Allow / Deny / Ask, each toned</C>, where the hues are the meaning
+          itself — green yes, red no, amber maybe.
         </p>
       }
     />

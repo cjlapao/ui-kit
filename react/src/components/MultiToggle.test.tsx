@@ -117,6 +117,41 @@ describe("MultiToggle", () => {
       expect(dot?.parentElement?.firstElementChild).toBe(dot);
     });
 
+    it("suppresses the queue dot with `showToneDot` while the tone owns the active state", () => {
+      const { container } = setup({
+        tone: "blue",
+        value: "b",
+        options: [
+          { value: "a", label: "Alpha" },
+          { value: "b", label: "Beta", tone: "green", showToneDot: false },
+          { value: "c", label: "Gamma", tone: "red" },
+        ],
+      });
+      // The dot is the only thing the switch owns: Beta draws no queue dot,
+      // Gamma's dot is untouched, and nothing else about the row shifts.
+      const radios = screen.getAllByRole("radio");
+      expect(radios[1].querySelector("[data-multi-toggle-dot]")).toBeNull();
+      expect(radios[2].querySelector("[data-multi-toggle-dot]")).not.toBeNull();
+      // The tone itself is fully alive: the selected Beta still lends it to
+      // the pill exactly as it would with the dot on.
+      const pill = container.querySelector<HTMLElement>(
+        ".pointer-events-none > span",
+      )!;
+      expect(pill.className).toMatch(/border-green-\d{3}/);
+      expect(pill.className).not.toMatch(/border-blue-\d{3}/);
+    });
+
+    it("makes `showToneDot: false` a no-op next to no tone", () => {
+      // An untoned option has no dot to hide — the switch cannot invent one,
+      // and it must not disturb the byte-identical untoned render.
+      const { container } = setup({
+        options: [{ value: "a", label: "Alpha", showToneDot: false }],
+      });
+      expect(container.querySelectorAll("[data-multi-toggle-dot]").length).toBe(
+        0,
+      );
+    });
+
     it("paints every indicator mode with the selected option's own tone", () => {
       for (const indicator of MULTI_TOGGLE_INDICATORS) {
         const { container, unmount } = setup({

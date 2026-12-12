@@ -27,6 +27,14 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("TraceGraph", () => {
+  it("updates the renderer when the preferred label position changes", () => {
+    const { rerender } = render(<TraceGraph nodes={nodes} edges={edges} />);
+    expect(spies.setScene.mock.lastCall?.[1]).toEqual(expect.objectContaining({ labelPosition: "top" }));
+    rerender(<TraceGraph nodes={nodes} edges={edges} labelPosition="left" />);
+    expect(spies.setScene.mock.lastCall?.[1]).toEqual(expect.objectContaining({ labelPosition: "left" }));
+    rerender(<TraceGraph nodes={nodes} edges={edges} labelPosition="right" />);
+    expect(spies.setScene.mock.lastCall?.[1]).toEqual(expect.objectContaining({ labelPosition: "right" }));
+  });
   it.each([[0, 0], [2, 2], [8, 3], [-1, 0], [NaN, 1]])("normalizes junction glow intensity %s", (value, expected) => {
     render(<TraceGraph nodes={nodes} edges={edges} junctionGlowIntensity={value} />);
     expect(spies.setScene.mock.calls[spies.setScene.mock.calls.length - 1][1]).toEqual(expect.objectContaining({ junctionGlowIntensity: expected }));
