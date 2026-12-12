@@ -637,7 +637,15 @@ describe("the keyboard table is the whole keyboard", () => {
 describe("the language claim, checked against every catalogue", () => {
   it("finds no translated string behind the panel", () => {
     expect(COMPONENT).not.toMatch(/useTranslation|from "[^"]*i18n|formatMessage|t\("kit\./);
-    expect(PANEL).not.toMatch(/useTranslation|from "[^"]*i18n|formatMessage|t\("kit\./);
+    /*
+     * Panel speaks exactly one translated word — the kebab's accessible name,
+     * `kit.panel.moreOptions` — and ActionPanel never mounts a kebab, so
+     * nothing behind this panel is translated. The claim holds only as long as
+     * that call stays Panel's sole reach into the catalogue.
+     */
+    expect(COMPONENT).not.toMatch(/\bmenu=\{/);
+    const panelCalls = PANEL.match(/t\("kit\.[^"]*"\)/g) ?? [];
+    expect(new Set(panelCalls)).toEqual(new Set(['t("kit.panel.moreOptions")']));
   });
 
   it("finds no key of its own in any of the five catalogues", () => {
@@ -666,7 +674,10 @@ describe("the language claim, checked against every catalogue", () => {
   });
 
   it("keeps the loading state free of anything to translate", () => {
-    expect(PANEL).not.toMatch(/aria-label=|aria-live=/);
+    // The card's only aria-label is the kebab's trigger — chrome, not copy,
+    // and ActionPanel mounts no kebab. The loading path still writes no label
+    // and no live region: the Loader keeps that by role.
+    expect(PANEL.replace(/aria-label=\{kebabLabel\}/g, "")).not.toMatch(/aria-label=|aria-live=/);
     expect(PANEL).toContain("aria-busy");
     expect(pageCode).toContain('aria-busy="false"');
   });

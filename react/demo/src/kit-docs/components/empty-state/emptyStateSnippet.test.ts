@@ -692,11 +692,16 @@ describe("what the page claims about keys and language", () => {
   });
 
   it("leaves the words to the app, which is why no locale file holds them", () => {
-    // The card and the panel it delegates to do not import a translation hook at
-    // all, so every word inside them is the caller's.
-    for (const source of [EMPTY_STATE_SOURCE, PANEL_SOURCE]) {
-      expect(source).not.toMatch(/useKitT|useTranslation|translate\(/);
-    }
+    // The card does not import a translation hook at all, so every word inside
+    // it is the caller's. The panel behind it owns exactly one translated
+    // word — the kebab's accessible name — and the card never passes `menu`,
+    // so nothing it can reach through the panel is translated either.
+    expect(EMPTY_STATE_SOURCE).not.toMatch(/useKitT|useTranslation|translate\(/);
+    expect(EMPTY_STATE_SOURCE).not.toMatch(/\bmenu=\{/);
+    expect(PANEL_SOURCE).not.toMatch(/useTranslation|translate\(/);
+    expect(PANEL_SOURCE).toMatch(/const t = useKitT\(\);/);
+    const panelCalls = PANEL_SOURCE.match(/t\("kit\.[^"]*"\)/g) ?? [];
+    expect(new Set(panelCalls)).toEqual(new Set(['t("kit.panel.moreOptions")']));
     const catalogue = JSON.stringify(EN_KIT_CATALOG);
     for (const text of [TITLE_TEXT, SUBTITLE_TEXT, ACTION_LABEL_TEXT]) {
       expect(catalogue).not.toContain(text);
@@ -715,9 +720,11 @@ describe("what the page claims about keys and language", () => {
     for (const key of ["spinner", "table", "toast", "button"]) {
       expect(inventory, `${key} is the contrast the page draws`).toContain(key);
     }
-    for (const key of ["panel", "emptystate"]) {
-      expect(inventory, `${key} does read the catalogue after all`).not.toContain(key);
-    }
+    // `panel` joined that inventory the day the card grew its own control: the
+    // kebab reads `kit.panel.moreOptions` — one word, and the only one. The
+    // card itself is still absent from it.
+    expect(inventory, "panel reads the catalogue after all — for the kebab alone").toContain("panel");
+    expect(inventory, "emptystate is not in it").not.toContain("emptystate");
   });
 
   it("keeps the one word Button does own out of a card's reach", () => {

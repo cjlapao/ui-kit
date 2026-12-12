@@ -1,5 +1,5 @@
 import React from "react";
-import type { SurfaceTone, TrueColor } from "@cjlapao/ui-kit";
+import type { MenuItem, PanelMenu, SurfaceTone, TrueColor } from "@cjlapao/ui-kit";
 import { HueSwatches } from "../../shared/HueControl";
 import { SurfaceToneSwatches } from "../../shared/SurfaceToneControl";
 import type { PlaygroundState, PlaygroundValue } from "../../shared/playground/schema";
@@ -103,3 +103,41 @@ export const HueLever: React.FC<{
   />
 );
 
+/**
+ * The kebab's rows. Icons are registry names, so the preview paints them and
+ * the Code view can print the whole object as a literal — the same reason
+ * `mediaFor` returns an element instead of describing one: what the card
+ * mounts and what the snippet says are built from this one array.
+ */
+export const MENU_ITEMS: MenuItem[] = [
+  { id: "edit", label: "Edit", icon: "Edit" },
+  { id: "copy", label: "Copy", icon: "Copy" },
+  { id: "divider", type: "separator" },
+  { id: "archive", label: "Archive", icon: "Archive" },
+  { id: "remove", label: "Delete", icon: "Trash", danger: true },
+];
+
+/**
+ * The `menu` object, from the Menu group's levers.
+ *
+ * Only knobs away from `Menu`'s own destructured defaults print — an
+ * untouched reader gets `menu={{ items: MENU_ITEMS }}` and nothing more,
+ * because writing `variant: "outlined"` into the snippet would describe a
+ * decision nobody made, the same rule `triEmit` enforces for the card's own
+ * three-state props.
+ */
+export const menuFor = (state: PlaygroundState): PanelMenu => {
+  const menu: PanelMenu = {};
+  if ((state.menuVariant ?? "outlined") !== "outlined")
+    menu.variant = state.menuVariant as PanelMenu["variant"];
+  if ((state.menuTone ?? "none") !== "none")
+    menu.tone = state.menuTone as PanelMenu["tone"];
+  if ((state.menuSize ?? "md") !== "md")
+    menu.size = state.menuSize as PanelMenu["size"];
+  if ((state.menuPadding ?? "xs") !== "xs")
+    menu.padding = state.menuPadding as PanelMenu["padding"];
+  if ((state.menuCorner ?? "rounded-sm") !== "rounded-sm")
+    menu.corner = state.menuCorner as PanelMenu["corner"];
+  menu.items = MENU_ITEMS;
+  return menu;
+};

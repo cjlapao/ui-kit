@@ -182,6 +182,33 @@ describe("props the component cannot see on their own", () => {
     expect(tagOf(snippet({ showActions: false }))).not.toContain("actionLayout");
   });
 
+  it("keeps the kebab with the toggle that mounts it", () => {
+    // `menu` is absent in PanelProps: no toggle, no attribute, no const.
+    expect(tagOf(snippet())).not.toContain("menu=");
+    expect(snippet()).not.toContain("const MENU");
+    const code = snippet({ showMenu: true });
+    expect(tagOf(code)).toContain("menu={MENU}");
+    const menuBlock = (source: string): string => {
+      const start = source.indexOf("const MENU = {");
+      return source.slice(start, source.indexOf("};", start) + 2);
+    };
+    // The rows travel inside the object — one literal, not per-row attributes.
+    expect(menuBlock(code)).toContain('label: "Delete"');
+    // Untouched knobs print nothing: Menu's own defaults need no words. The
+    // check is scoped to the literal — the card's own ACTIONS wear a `variant`
+    // of their own, and that is a different prop's business.
+    expect(menuBlock(code)).not.toContain("variant");
+    expect(menuBlock(code)).not.toContain("padding");
+    // …and the levers shape the object, never the attribute list.
+    expect(tagOf(code)).not.toContain("menuVariant");
+    // Pulled off their rests, the knobs appear — in the object, not on the tag.
+    const styled = snippet({ showMenu: true, menuTone: "blue", menuSize: "sm" });
+    expect(menuBlock(styled)).toContain('tone: "blue"');
+    expect(menuBlock(styled)).toContain('size: "sm"');
+    expect(tagOf(styled)).toContain("menu={MENU}");
+    expect(tagOf(styled)).not.toContain("menuTone");
+  });
+
   it("keeps decoration out of the overlay that suppresses it", () => {
     // Panel.tsx:927-930 — overlay hides decoration entirely.
     const overlay = snippet({ mediaPlacement: "overlay", decoration: "shapes" });
@@ -334,7 +361,19 @@ describe("the guard", () => {
   it("keeps the playground's own vocabulary out of the source", () => {
     const code = snippet({ loading: true, showMedia: false, showBadge: false });
     // Levers, not props: they must never appear as attributes or consts.
-    for (const lever of ["showMedia", "showBadge", "showActions"]) {
+    for (const lever of [
+      "showMedia",
+      "showBadge",
+      "showActions",
+      "showMenu",
+      // The whole Menu group: the popup prints as one object through MENU,
+      // so no lever id has any business appearing in the reader's code.
+      "menuVariant",
+      "menuTone",
+      "menuSize",
+      "menuPadding",
+      "menuCorner",
+    ]) {
       expect(code).not.toContain(lever);
     }
     // The docs' captions are not strings in the reader's code.

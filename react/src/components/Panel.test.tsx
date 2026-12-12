@@ -1635,3 +1635,183 @@ describe("Panel — the accentBar edge", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("Panel — kebab menu", () => {
+  /** The kit's built-in English is the resting name — `useKitT` resolves to
+   * the built-in engine without a provider (`I18nContext.tsx:119-135`), so
+   * the name the reader sees is the name the suite can query by. */
+  const kebab = () => screen.getByRole("button", { name: "More options" });
+  const KEBAB_ABSENT = () =>
+    expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
+  const ITEMS = [
+    { id: "edit", label: "Edit" },
+    { id: "divider", type: "separator" as const },
+    { id: "delete", label: "Delete", danger: true },
+  ];
+
+  it("writes no kebab when the prop is absent", () => {
+    render(<Panel title="Card">Body</Panel>);
+    KEBAB_ABSENT();
+  });
+
+  it("hangs the kebab in the header with Menu's disclosure ARIA", () => {
+    render(<Panel title="Card" menu={{ items: ITEMS }}>Body</Panel>);
+    const trigger = kebab();
+    // Disclosure belongs to Menu (`Menu.tsx:344-348`) — Panel only supplies
+    // the trigger; a hand-written aria here would mean the wiring drifted.
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger.closest("div[data-panel-menu]")).not.toBeNull();
+  });
+
+  it("shares the title row: copy left, kebab right, one visual line", () => {
+    render(<Panel title="Card" menu={{ items: ITEMS }}>Body</Panel>);
+    const row = kebab().closest("div[data-panel-menu]")!.parentElement!;
+    expect(row.className).toContain("items-start");
+    expect(row.className).toContain("justify-between");
+    const heading = row.querySelector("h3");
+    expect(heading).not.toBeNull();
+    expect(heading!.parentElement!.className).toContain("min-w-0");
+    expect(heading!.parentElement!.className).toContain("flex-1");
+  });
+
+  it("rides the header top when there is no title to share a row with", () => {
+    render(<Panel subtitle="A subtitle" menu={{ items: ITEMS }}>Body</Panel>);
+    const row = kebab().closest("div[data-panel-menu]")!.parentElement!;
+    expect(row.className).toContain("items-start");
+    expect(row.className).toContain("justify-between");
+    // The copy keeps the left column; the kebab the right one.
+    const column = row.firstElementChild!;
+    expect(column.className).toContain("min-w-0");
+    expect(column.className).toContain("flex-1");
+    expect(column.contains(row.querySelector("p")!)).toBe(true);
+  });
+
+  it("still draws the kebab alone in the corner with no header at all", () => {
+    render(<Panel menu={{ items: ITEMS }}>Body</Panel>);
+    const row = kebab().closest("div[data-panel-menu]")!.parentElement!;
+    expect(row.className).toContain("justify-between");
+  });
+
+  it("opens the popup on click and dismisses on Escape and outside press", () => {
+    render(<Panel title="Card" menu={{ items: ITEMS }}>Body</Panel>);
+    fireEvent.click(kebab());
+    expect(kebab()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Edit" }), {
+      key: "Escape",
+    });
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(kebab());
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("routes row activation through onSelect and dismisses a plain row", () => {
+    const onSelect = vi.fn();
+    render(<Panel title="Card" menu={{ items: ITEMS, onSelect }}>Body</Panel>);
+    fireEvent.click(kebab());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "delete" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("never activates a clickable card through the kebab", () => {
+    const onClick = vi.fn();
+    render(
+      <Panel title="Card" onClick={onClick} menu={{ items: ITEMS }}>
+        Body
+      </Panel>,
+    );
+    fireEvent.click(kebab());
+    // The click guard (`:798`, descendant-owned) swallows the card's answer;
+    // the popup still opens — the two never compete.
+    expect(onClick).not.toHaveBeenCalled();
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("inerts the kebab with the card", () => {
+    render(<Panel title="Card" disabled menu={{ items: ITEMS }}>Body</Panel>);
+    const trigger = kebab();
+    expect(trigger).toBeDisabled();
+    fireEvent.click(trigger);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("omits the kebab from the skeleton and keeps it under the spinner", () => {
+    render(<Panel title="Card" loading menu={{ items: ITEMS }}>Body</Panel>);
+    // The skeleton replaces the header, kebab included — a placeholder card
+    // whose only real control is a menu would invite a press on nothing.
+    KEBAB_ABSENT();
+    render(
+      <Panel title="Card" loading loaderType="spinner" menu={{ items: ITEMS }}>
+        Body
+      </Panel>,
+    );
+    expect(kebab()).toBeInTheDocument();
+  });
+
+  it("hands triggerProps to the IconButton and keeps Menu's disclosure on top", () => {
+    render(
+      <Panel
+        title="Card"
+        menu={{
+          items: ITEMS,
+          triggerProps: {
+            className: "custom-kebab",
+            "aria-label": "Card actions",
+            tooltip: undefined,
+          },
+        }}
+      >
+        Body
+      </Panel>,
+    );
+    const trigger = screen.getByRole("button", { name: "Card actions" });
+    expect(trigger.className).toContain("custom-kebab");
+    fireEvent.click(trigger);
+    // `triggerLabel` is Panel's; disclosure is Menu's and its clone lands
+    // last, so a triggerProps of yours can never silence the popup.
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("hands the card's vocabulary to the popup surface", () => {
+    render(
+      <Panel
+        title="Card"
+        menu={{ items: ITEMS, variant: "tonal", tone: "blue", padding: "sm" }}
+      >
+        Body
+      </Panel>,
+    );
+    fireEvent.click(kebab());
+    // The popup is a portal on document.body, so `screen` reaches it even
+    // though `container` cannot.
+    const surface = screen.getByRole("menu").closest("section")!;
+    expect(surface).toHaveAttribute("data-variant", "tonal");
+    expect(surface).toHaveAttribute("data-tone", "blue");
+    // The menu's own inset rides the `data-menu-padding` div the surface
+    // puts inside the Panel — the section stays flush (`padding="none"`).
+    expect(
+      surface.querySelector("div[data-menu-padding]")!.className,
+    ).toContain("p-2");
+  });
+
+  it("takes disclosure from the caller when open is controlled", () => {
+    render(<Panel title="Card" menu={{ items: ITEMS, open: true }}>Body</Panel>);
+    expect(kebab()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
+  });
+
+  it("passes disclosure callbacks through to Menu untouched", () => {
+    const onOpenChange = vi.fn();
+    render(
+      <Panel title="Card" menu={{ items: ITEMS, onOpenChange }}>
+        Body
+      </Panel>,
+    );
+    fireEvent.click(kebab());
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+  });
+});

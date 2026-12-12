@@ -30,6 +30,8 @@ import AccentBar from "./examples/AccentBar";
 import accentBarCode from "./examples/AccentBar.tsx?raw";
 import NestedSurfaces from "./examples/NestedSurfaces";
 import nestedSurfacesCode from "./examples/NestedSurfaces.tsx?raw";
+import KebabMenu from "./examples/KebabMenu";
+import kebabMenuCode from "./examples/KebabMenu.tsx?raw";
 
 export const PanelPage: React.FC = () => (
   <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
@@ -91,7 +93,11 @@ render the card's primary action as a real Button/Link.`}
           it announces <C>loaderTitle</C> and <C>loaderMessage</C> as they change. <C>actions</C> entries are real
           Buttons, with <C>aria-pressed</C> when you pass <C>pressed</C> (:1190-1199)
           — give each a label a screen reader can say, since nothing here supplies
-          one.
+          one. The <C>menu</C> kebab is the one Button the card supplies itself:{" "}
+          <C>Menu</C> names it (<C>kit.panel.moreOptions</C> — &quot;More
+          options&quot; built-in) and owns the popup&apos;s <C>role=&quot;menu&quot;</C>,{" "}
+          <C>aria-haspopup</C> and <C>aria-expanded</C>; the rows bring their
+          own labels.
         </p>
       </A11yTopic>
 
@@ -137,19 +143,29 @@ render the card's primary action as a real Button/Link.`}
           <C>cursor-not-allowed</C> (:1301-1302), and not the focus ring, which{" "}
           <C>isClickable &amp;&amp; !disabled</C> requires (:1306).
         </p>
+        <p>
+          The <C>menu</C> kebab adds one tab stop, and the keyboard belongs to{" "}
+          <C>Menu</C> from there: the button opens on click and on{" "}
+          <C>ArrowDown</C>/<C>ArrowUp</C> (Menu.tsx:347), the popup takes the
+          roving focus, arrows and typeahead walk the rows, <C>Escape</C>
+          dismisses and restores focus to the kebab — none of it Panel&apos;s
+          code, all of it arriving for free with the prop.
+        </p>
       </A11yTopic>
 
       <A11yTopic title="Internationalization">
         <p>
-          Panel has nothing to translate. It imports no i18n helper and writes no
-          word of its own: the title, subtitle, description, badge, loader title and
-          loader message are all props, and an all-English catalog contains no Panel
-          key — the <C>smartgrid.*</C> and flow-editor <C>align: &quot;Align to
-          grid&quot;</C> strings that match a grep for &quot;grid&quot; belong to
-          other components. The loading copy travels as <C>loaderTitle</C> and{" "}
-          <C>loaderMessage</C> too (:1487-1494), and the skeleton draws bars rather
-          than words. With no provider in the tree nothing changes, because there is
-          nothing to provide.
+          Panel writes exactly one word of its own, and only when you pass{" "}
+          <C>menu</C>: the kebab&apos;s tooltip and accessible name resolve{" "}
+          <C>kit.panel.moreOptions</C> through <C>useKitT</C> — &quot;More
+          options&quot; in the built-in English, and a translation in every
+          catalog. Everything else the card shows travels as props: title,
+          subtitle, description, badge, loader title and loader message, the
+          rows of your <C>menu</C> included. The loading copy travels as{" "}
+          <C>loaderTitle</C> and <C>loaderMessage</C> too (:1487-1494), and the
+          skeleton draws bars rather than words. With no provider in the tree
+          the built-in engine answers — so the one word Panel owns is
+          translated or English, never missing.
         </p>
         <p>
           The layout is mostly logical and follows <C>dir</C> for free: media on the
@@ -208,6 +224,14 @@ render the card's primary action as a real Button/Link.`}
         filename="MediaHeader.tsx"
       >
         <MediaHeader />
+      </ExampleCard>
+      <ExampleCard
+        title="The kebab in the corner"
+        description={`\`menu\` puts the kit's own kebab in the card's top-right corner: a \`DotsVertical\` ghost IconButton sharing the title row (the header's top without a title, the corner alone without a header), opening \`Menu\` as a popup with \`placement="bottom"\`, \`align="end"\` — flush-right under the dots. The object is \`MenuProps\`: \`variant\`, \`tone\`, \`size\`, \`padding\` and \`corner\` are the popup's own decisions, independent of the card's; disclosure — \`aria-haspopup\`, \`aria-expanded\`, outside-press, Escape, typeahead — is \`Menu\`'s, never re-implemented. The kebab is chrome, not body content: a clickable card's guard reads it as a descendant control, so pressing it opens the menu and activates nothing; \`disabled\` inerts it with the card and the skeleton omits it with the rest of the header. Its name is the kit's one word, \`kit.panel.moreOptions\`, overruled by \`triggerLabel\`; \`triggerProps\` reaches the IconButton for everything else.`}
+        code={kebabMenuCode}
+        filename="KebabMenu.tsx"
+      >
+        <KebabMenu />
       </ExampleCard>
       <ExampleCard
         title="All surfaces"
@@ -309,6 +333,7 @@ export const PANEL_PROPS: PropDoc[] = [
   { name: "mediaPlacement", type: "PanelMediaPlacement", default: '"top"', description: "top | start | end | overlay. overlay additionally forces white text (:1057-1063), suppresses decoration (:927-930), and is the one placement whose media bar the skeleton skips (:1222,1362)." },
   { name: "actions", type: "PanelAction[]", description: "Rendered as Buttons in a wrapper marked data-panel-actions (:1166-1203): each entry is ButtonProps plus id, label, pressed and className; color defaults to neutral and size to md (:1192-1193). pressed is passed through as aria-pressed, including false (:1194). Their clicks never activate the card (:775-784)." },
   { name: "actionLayout", type: "PanelActionLayout", default: '"auto"', description: "auto is a wrapping row with w-full sm:w-auto per button, stacked is w-full, inline is w-auto (Panel.tsx:502-512). Nothing reads how many actions there are; the count only shapes the skeleton's placeholder bars (:562,618-627)." },
+  { name: "menu", type: "PanelMenu", default: "undefined", description: "The card's own kebab: a DotsVertical ghost IconButton (sm, in the card's tone — slate when untinted) in the top-right corner, sharing the title row, riding the header's top without a title and keeping the corner alone without a header. The object is MenuProps — variant, tone, size, padding, corner and the glass pair are the popup's, separate from the card's; Panel opens it placement=\"bottom\" align=\"end\" and the defaults rest at outlined/none/md/xs/rounded-sm — plus items, triggerLabel and triggerProps. Disclosure is Menu's (aria-haspopup/aria-expanded/aria-controls, outside-press, Escape); the kebab is chrome, so a clickable card's guard swallows its press and disabled inerts it with the card. Its tooltip and name are kit.panel.moreOptions unless triggerLabel overrules." },
   { name: "children", type: "ReactNode", description: "The body, in a div carrying bodyClassName and bodyStyle (:1135-1151), inside the scroll container (:1153-1164). Replaced entirely by the skeleton while loading (:1234-1237)." },
   { name: "bodyClassName / bodyStyle", type: "string / CSSProperties", description: "On the body div — not the section (:1145,1147). classnames again: width, padding and border utilities will collide with the component's own, and order decides." },
   { name: "loading", type: "boolean", default: "false", description: "Writes aria-busy either way (:1328) and switches the content for the skeleton (:1217) or the Loader overlay (:1487-1494)." },

@@ -2,6 +2,9 @@ import React from "react";
 import classNames from "classnames";
 import Button, { type ButtonProps } from "./Button";
 import Loader, { type LoaderProps } from "./Loader";
+import IconButton, { type IconButtonProps } from "./IconButton";
+import Menu, { type MenuItem, type MenuProps } from "./Menu";
+import { useKitT } from "../i18n";
 import {
   DEFAULT_SURFACE_CORNER,
   DEFAULT_SURFACE_PADDING,
@@ -85,6 +88,29 @@ export interface PanelAction extends Pick<
   className?: string;
 }
 
+/**
+ * The card's own kebab, as one object: `PanelMenu` is `MenuProps` — the
+ * popup speaks the card's own vocabulary (`variant`, `tone`, `size`,
+ * `padding`, `corner`, the glass pair, row knobs, selection, submenu mode,
+ * controlled disclosure), plus the two things that belong to the trigger
+ * rather than to the popup (`triggerLabel`, `triggerProps`) and `items`,
+ * optional here because a kebab with no rows is still a kebab.
+ */
+export interface PanelMenu extends Omit<MenuProps, "items"> {
+  /** Rows for the popup. Omitted or empty, the kebab still renders. */
+  items?: MenuItem[];
+  /** Tooltip and accessible name of the kebab.
+   * @default kit i18n "More options" (`kit.panel.moreOptions`) */
+  triggerLabel?: string;
+  /**
+   * Escape hatch onto the kebab's `IconButton` — `className`, `iconColor`,
+   * an explicit `size`… Disclosure stays `Menu`'s: it clones the trigger
+   * last, so its `aria-haspopup`/`aria-expanded`/`aria-controls` win, and a
+   * `triggerProps.onClick` of yours is chained before the popup opens.
+   */
+  triggerProps?: Partial<IconButtonProps>;
+}
+
 export interface PanelProps extends Omit<
   React.HTMLAttributes<HTMLElement>,
   "title"
@@ -100,6 +126,24 @@ export interface PanelProps extends Omit<
   mediaPlacement?: PanelMediaPlacement;
   actions?: PanelAction[];
   actionLayout?: PanelActionLayout;
+  /**
+   * The card's own kebab: a `DotsVertical` ghost IconButton pinned to the
+   * top-right corner, sharing the title row — or the header's top while no
+   * title was passed, or its own first row when the card has no header at
+   * all — opening the kit's `Menu` as a popup. Flush-right by default
+   * (`placement: "bottom"`, `align: "end"`), so the tip hangs off the kebab
+   * it belongs to.
+   *
+   * The object is {@link PanelMenu} — `MenuProps` plus `items`,
+   * `triggerLabel` and `triggerProps`. Disclosure ARIA
+   * (`aria-haspopup`/`aria-expanded`/`aria-controls`), outside-dismiss,
+   * Escape and the popup itself are `Menu`'s and are never re-implemented
+   * here; the kebab is chrome, not body content, so the clickable-card a11y
+   * warning cannot fire on it and the card's click guard already swallows
+   * its press as a descendant control's. A `disabled` card inerts the kebab
+   * with it; the skeleton omits it along with the rest of the header.
+   */
+  menu?: PanelMenu;
   /**
    * The surface treatment.
    *
@@ -670,6 +714,7 @@ const Panel = React.forwardRef<HTMLElement, PanelProps>(function Panel(
     mediaPlacement = "top",
     actions,
     actionLayout = "auto",
+    menu,
     variant = "elevated",
     transparency,
     tone,
@@ -735,6 +780,7 @@ const Panel = React.forwardRef<HTMLElement, PanelProps>(function Panel(
   // The deprecated `color` prop is honoured as an alias of `tone`.
   const resolvedTone = resolvePanelTone(tone, color);
   const parentPanel = React.useContext(NestedPanelContext);
+  const t = useKitT();
   const nestedPanel = nestedPanelSurface(parentPanel, variant, resolvedTone, nestedSurface && !backgroundColor, raisedSurface);
   const palette = getPanelToneStyles(resolvedTone);
   // A translucent card composites over whatever the app puts behind it, so the
@@ -1142,14 +1188,83 @@ const Panel = React.forwardRef<HTMLElement, PanelProps>(function Panel(
       description
     );
 
-  const headerSection =
-    badgeNode || titleNode || subtitleNode || descriptionNode ? (
-      <div className={`space-y-3${flexBody ? " flex flex-col" : ""}`}>
-        {badge && <div>{badgeNode}</div>}
-        {title && <div className="space-y-2">{titleNode}</div>}
-        {subtitle && <div>{subtitleNode}</div>}
-        {description && <div>{descriptionNode}</div>}
+  // The kebab is chrome, not body content: it lives beside the header
+  // stack, never inside `bodyRef` — so the clickable-card a11y warning
+  // (body-scoped) cannot fire on it, and the card's click guard already
+  // swallows its press as a descendant control's. Disclosure is entirely
+  // `Menu`'s: it clones the trigger element below with
+  // `aria-haspopup`/`aria-expanded`/`aria-controls`, the click that opens
+  // and the ArrowUp/ArrowDown that open from the keyboard; `IconButton`
+  // forwards them to its button, and the tooltip stands down while the
+  // popup is open on its own (TooltipWrapper watches `data-menu-open`).
+  let kebabChrome: React.ReactNode = null;
+  if (menu) {
+    // The trigger's own two fields are Panel's to read; everything else is
+    // `Menu`'s to receive — defaults first, the caller's spread over them,
+    // and `items` last so an absent list normalises to empty, not undefined.
+    const { triggerLabel, triggerProps, ...menuConfig } = menu;
+    const kebabLabel = triggerLabel ?? t("kit.panel.moreOptions");
+    kebabChrome = (
+      <div className="shrink-0" data-panel-menu="">
+        <Menu
+          trigger={
+            <IconButton
+              icon="DotsVertical"
+              variant="ghost"
+              color={resolvedTone === "none" ? "slate" : resolvedTone}
+              size="sm"
+              disabled={disabled}
+              tooltip={kebabLabel}
+              tooltipPosition="bottom"
+              aria-label={kebabLabel}
+              {...triggerProps}
+            />
+          }
+          placement="bottom"
+          align="end"
+          {...menuConfig}
+          items={menuConfig.items ?? []}
+        />
       </div>
+    );
+  }
+
+  const headerSection =
+    badgeNode || titleNode || subtitleNode || descriptionNode || kebabChrome ? (
+      kebabChrome && !title ? (
+        // No title to share a row with: the kebab rides the header block's
+        // top-right, still the card's top-right corner.
+        <div className="flex items-start justify-between gap-3">
+          <div
+            className={classNames(
+              "min-w-0 flex-1 space-y-3",
+              flexBody && "flex flex-col",
+            )}
+          >
+            {badge && <div>{badgeNode}</div>}
+            {subtitle && <div>{subtitleNode}</div>}
+            {description && <div>{descriptionNode}</div>}
+          </div>
+          {kebabChrome}
+        </div>
+      ) : (
+        <div className={classNames("space-y-3", flexBody && "flex flex-col")}>
+          {badge && <div>{badgeNode}</div>}
+          {title &&
+            (kebabChrome ? (
+              // The kebab shares the title row: copy left, kebab right, the
+              // `leading-7` heading and the sm icon button on one visual line.
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-2">{titleNode}</div>
+                {kebabChrome}
+              </div>
+            ) : (
+              <div className="space-y-2">{titleNode}</div>
+            ))}
+          {subtitle && <div>{subtitleNode}</div>}
+          {description && <div>{descriptionNode}</div>}
+        </div>
+      )
     ) : null;
 
   const bodyContent = children ? (

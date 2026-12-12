@@ -543,6 +543,7 @@ export {
   type PanelDecoration,
   type PanelSpecularMode,
   type PanelAction,
+  type PanelMenu,
   type PanelActionLayout,
   type PanelLoaderType,
   type PanelMediaPlacement,

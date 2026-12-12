@@ -22,6 +22,7 @@
 //   progressspinner ProgressSpinner     (aria-label "Loading")
 //   pagedpanel PagedPanel.tsx/.vue      (emptyMessage, prev/next page aria, error title)
 //   panellist  PanelList.tsx/.vue       (grip aria, reorder narration)
+//   panel      Panel.tsx                 (kebab menu tooltip + aria name)
 //   tagpicker  TagPicker.tsx           (defaults, create row, pills, aria labels)
 //   picker     Picker.tsx               (defaults, search labels, aria labels, "N selected")
 //   searchbar  SearchBar.tsx/.vue       (aria "Clear search")
@@ -481,6 +482,9 @@ export const EN_KIT_CATALOG: MessageCatalog = {
       collapseDetails: "Collapse details",
       noSelection: "No item selected",
       noSelectionSubtitle: "Select an item from the list to view its details.",
+    },
+    panel: {
+      moreOptions: "More options",
     },
     sidepanel: {
       closeAria: "Close panel",

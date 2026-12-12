@@ -730,7 +730,12 @@ describe("the loading state", () => {
   });
 
   it("has no text of its own to announce", () => {
-    expect(PANEL_SOURCE).not.toMatch(/aria-label=|aria-live=/);
+    // The kebab's trigger is the card's one aria-label (chrome, and this
+    // page never mounts a kebab); the loading path stays label-free — the
+    // Loader announces itself by role.
+    expect(
+      PANEL_SOURCE.replace(/aria-label=\{kebabLabel\}/g, ""),
+    ).not.toMatch(/aria-label=|aria-live=/);
     expect(COMPONENT_SOURCE).not.toMatch(/aria-label=|aria-live=/);
   });
 });

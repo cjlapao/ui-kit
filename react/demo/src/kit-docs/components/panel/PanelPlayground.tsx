@@ -7,6 +7,7 @@ import type {
   PanelCorner,
   PanelDecoration,
   PanelLoaderType,
+  PanelMenu,
   PanelMediaPlacement,
   PanelPadding,
   PanelSpecularMode,
@@ -57,6 +58,7 @@ const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
       description={String(state.description)}
       actions={state.showActions === true ? (data.actions as PanelAction[]) : undefined}
       actionLayout={String(state.actionLayout) as "auto" | "stacked" | "inline"}
+      menu={state.showMenu === true ? (data.menu as PanelMenu) : undefined}
       loading={loading}
       loaderType={loaderType}
       skeletonLines={Number(state.skeletonLines ?? 3)}

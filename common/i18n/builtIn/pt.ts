@@ -455,6 +455,9 @@ export const PT_KIT_CATALOG: MessageCatalog = {
       noSelection: "Nenhum item selecionado",
       noSelectionSubtitle: "Selecione um item da lista para ver os detalhes.",
     },
+    panel: {
+      moreOptions: "Mais opções",
+    },
     sidepanel: {
       closeAria: "Fechar painel",
       resize: "Redimensionar painel",

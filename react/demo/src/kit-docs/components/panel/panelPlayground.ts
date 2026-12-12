@@ -6,6 +6,7 @@ import type {
   PlaygroundState,
 } from "../../shared/playground/schema";
 import {
+  controlSizeOptions,
   glassOpacityOptions,
   glassVibrancyOptions,
   panelActionLayoutOptions,
@@ -23,6 +24,7 @@ import {
   HueLever,
   ToneLever,
   actionsFor,
+  menuFor,
   mediaFor,
   triEmit,
 } from "./panelStage";
@@ -56,6 +58,9 @@ const isLiquid = (state: PlaygroundState): boolean => state.variant === "liquid-
 const hasMedia = (state: PlaygroundState): boolean => (state.showMedia ?? true) === true;
 const hasActions = (state: PlaygroundState): boolean => (state.showActions ?? true) === true;
 const hasBadge = (state: PlaygroundState): boolean => (state.showBadge ?? true) === true;
+// Off is the component's own resting state: `menu` is absent in `PanelProps`
+// and an absent `menu` writes no trigger at all.
+const hasMenu = (state: PlaygroundState): boolean => (state.showMenu ?? false) === true;
 const isLoading = (state: PlaygroundState): boolean => (state.loading ?? false) === true;
 const loaderShown = (state: PlaygroundState): boolean =>
   isLoading(state) && (state.loaderType ?? "skeleton") !== "skeleton";
@@ -90,6 +95,7 @@ export const panelConfig: PlaygroundConfig = {
   groups: [
     { id: "surface", title: "Surface", defaultOpen: true },
     { id: "content", title: "Content", defaultOpen: true },
+    { id: "menu", title: "Menu", defaultOpen: true },
     { id: "states", title: "States", defaultOpen: true },
     { id: "glass", title: "Glass" },
   ],
@@ -347,6 +353,82 @@ export const panelConfig: PlaygroundConfig = {
       alwaysEmit: true,
     },
 
+    /* ------------------------------------------------------------------ menu */
+    {
+      id: "showMenu",
+      label: "Kebab menu",
+      group: "menu",
+      kind: "toggle",
+      // The lever, not the prop: `menu` itself is a data source, so the rows
+      // and the attribute that mounts them come from one place.
+      prop: null,
+      default: false,
+    },
+    {
+      id: "menuVariant",
+      label: "Popup variant",
+      group: "menu",
+      kind: "choice",
+      // `prop: null` throughout the group: the whole popup prints as one
+      // object through the `menu` data source, never as per-knob attributes.
+      prop: null,
+      // Menu.tsx's own default, not the card's — the popup and the card are
+      // two surfaces and each answers to its own resting value.
+      default: "outlined",
+      when: hasMenu,
+      control: "select",
+      options: options(surfaceVariantOptions),
+    },
+    {
+      id: "menuTone",
+      label: "Popup tone",
+      group: "menu",
+      kind: "custom",
+      prop: null,
+      default: "none",
+      when: hasMenu,
+      render: ({ state, set }) =>
+        createElement(ToneLever, {
+          value: String(state.menuTone ?? "none"),
+          onSelect: (hue: string) => set("menuTone", hue),
+        }),
+    },
+    {
+      id: "menuSize",
+      label: "Row size",
+      group: "menu",
+      kind: "choice",
+      prop: null,
+      // The menu's row scale — xs…xl, `md` at rest — not the card's padding.
+      default: "md",
+      when: hasMenu,
+      control: "select",
+      options: options(controlSizeOptions),
+    },
+    {
+      id: "menuPadding",
+      label: "Popup padding",
+      group: "menu",
+      kind: "choice",
+      prop: null,
+      // The inset around the whole popup — Menu's own table, `xs` at rest.
+      default: "xs",
+      when: hasMenu,
+      options: options(panelPaddingOptions),
+    },
+    {
+      id: "menuCorner",
+      label: "Popup corner",
+      group: "menu",
+      kind: "choice",
+      prop: null,
+      // One step tighter than the card's `rounded-md`: the popup is a leaf.
+      default: "rounded-sm",
+      when: hasMenu,
+      control: "select",
+      options: options(panelCornerOptions),
+    },
+
     /* ----------------------------------------------------------------- states */
     {
       id: "onClick",
@@ -573,6 +655,17 @@ export const panelConfig: PlaygroundConfig = {
       value: () => actionsFor(),
       when: hasActions,
       source: (_state, h) => h.jsx(actionsFor(), { replace: { onClick: "onAction" } }),
+    },
+    {
+      id: "menu",
+      prop: "menu",
+      constName: "MENU",
+      label: "The kebab's menu",
+      note: "MenuProps — the popup takes the card's vocabulary; Panel opens it bottom-end, flush-right",
+      emit: "source",
+      value: (state) => menuFor(state),
+      when: hasMenu,
+      source: (state, h) => h.lit(menuFor(state)),
     },
     {
       id: "content",
