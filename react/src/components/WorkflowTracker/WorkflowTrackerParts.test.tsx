@@ -772,21 +772,27 @@ describe("Workflow status pulse", () => {
     const sm = styleOf("sm");
     // The hue travels as custom properties — the pill/panel contract — so the
     // rule stays colour-agnostic and no per-tone class shape needs safelisting.
-    // And it is the one shade the disc's own border wears (`border-{c}-500`):
-    // a second, lighter blue under the rim came back as two colours, the ring
-    // wearing the hue and the core wearing the disc's near-black fill.
-    expect(sm).toContain("--status-node-glow: var(--color-blue-500)");
-    expect(sm).not.toContain("--status-node-glow-dark");
-    // Geometry per size, with `spread + blur/2` at the disc's radius: a swell
-    // that stops short of the centre is just a thicker border, and the core
-    // keeps the fill's colour instead of the status's.
-    expect(sm).toContain("--status-node-blur: 6px");
-    expect(sm).toContain("--status-node-spread: 5px");
-    expect(styleOf("md")).toContain("--status-node-blur: 7px");
-    // A swell sized for the rail would flood a 16px sub-step dot, and one
+    // One hue, two rungs, chosen against the border the disc actually wears
+    // (`border-{c}-500` in both themes): one step *darker* than the rim for the
+    // light theme, where a lighter band vanishes into the white core, and one
+    // step *lighter* for the dark theme, where a 500 band flattens into the
+    // near-black fill. That offset off the rim is what reads as movement; the
+    // stylesheet picks the rung per theme, so this only names the pair.
+    expect(sm).toContain("--status-node-glow: var(--color-blue-600)");
+    expect(sm).toContain("--status-node-glow-dark: var(--color-blue-400)");
+    // Geometry per size, with `spread + blur` short of the disc's radius: the
+    // band has to die out before the centre, because a swell that reaches it
+    // turns the hollow running node into a filled disc at the peak of every
+    // cycle — and blur is what does the reaching, so shrinking it instead trades
+    // the flood for a hard-rimmed border.
+    expect(sm).toContain("--status-node-blur: 4px");
+    expect(sm).toContain("--status-node-spread: 1px");
+    expect(styleOf("md")).toContain("--status-node-blur: 6px");
+    expect(styleOf("md")).toContain("--status-node-spread: 1.5px");
+    // A swell sized for the rail would swamp a 16px sub-step dot, and one
     // sized for the dot would be lost on the rail.
     expect(sm).not.toEqual(styleOf("lg"));
-    expect(styleOf("lg")).toContain("--status-node-blur: 12px");
+    expect(styleOf("lg")).toContain("--status-node-blur: 11px");
   });
 });
 
@@ -1454,5 +1460,286 @@ describe("WorkflowTrackerRail — following the run", () => {
 
     act(() => handle.current!.scrollToActive({ behavior: "smooth" }));
     expect(stepsViewport(container).scrollTop).toBe(100);
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Row text — where the badge sits, and how much room the words get
+ * ------------------------------------------------------------------ */
+
+const ROW_LABEL = "Provision the ephemeral environment";
+const ROW_META = "Ephemeral runner · eu-west-1";
+const ROW_BADGE = "2 retries";
+const SUB_LABEL = "Attach the volume";
+const SUB_NOTE = "nvme0n1 mounted at /var/lib/postgres";
+const SUB_BADGE = "cached";
+
+const rowTextData: WorkflowData = {
+  title: "Row text",
+  eyebrow: "CI",
+  live: true,
+  activeStepId: "provision",
+  steps: [
+    {
+      id: "provision",
+      label: ROW_LABEL,
+      status: "running",
+      badge: ROW_BADGE,
+      meta: ROW_META,
+      subSteps: [
+        {
+          id: "attach",
+          label: SUB_LABEL,
+          status: "done",
+          note: SUB_NOTE,
+          badge: SUB_BADGE,
+          duration: "3s",
+        },
+      ],
+    },
+    { id: "suite", label: "Run the suite", status: "not_started" },
+  ],
+};
+
+/** A pill root — `max-w-full` is `Pill`'s own and nothing else in a row wears it. */
+const pillIn = (scope: HTMLElement, text: string): HTMLElement => {
+  const pill = Array.from(
+    scope.querySelectorAll<HTMLElement>('[class*="max-w-full"]'),
+  ).find((node) => (node.textContent ?? "").trim() === text);
+  if (!pill) throw new Error(`no pill for ${text}`);
+  return pill;
+};
+
+/** The text block of a sub-step row — the flex child between the node and the duration. */
+const subRowOf = (container: HTMLElement, label: string): HTMLElement => {
+  const row = Array.from(
+    container.querySelectorAll<HTMLElement>("li [class*='items-center']"),
+  ).find((node) => (node.textContent ?? "").includes(label));
+  if (!row) throw new Error(`no sub-step row for ${label}`);
+  return row;
+};
+
+describe("Workflow row text — statusPillPlacement", () => {
+  it("gives the badge its own line, between the title and the meta", () => {
+    const { container } = render(<WorkflowTrackerRail data={rowTextData} />);
+    const title = titleOf(container, ROW_LABEL);
+    const block = title.parentElement as HTMLElement;
+    const badge = pillIn(block, ROW_BADGE);
+
+    expect(block.className).toContain("flex-col");
+    expect(block.className).toContain("gap-1");
+    // One fact per line, in reading order: words, then what the run says about
+    // them, then the note. The badge no longer shares the title's line.
+    expect(Array.from(block.children)).toEqual([title, badge, block.lastElementChild]);
+    expect(block.lastElementChild?.tagName).toBe("P");
+    expect(block.lastElementChild?.textContent).toBe(ROW_META);
+  });
+
+  it("returns the badge to the title's line under side", () => {
+    const { container } = render(
+      <WorkflowTrackerRail data={rowTextData} statusPillPlacement="side" />,
+    );
+    const title = titleOf(container, ROW_LABEL);
+    const row = rowOf(container, ROW_LABEL);
+    const badge = pillIn(row, ROW_BADGE);
+    const line = title.parentElement as HTMLElement;
+
+    expect(line).toBe(badge.parentElement);
+    expect(line.className).toContain("flex-wrap");
+    expect(line.className).toContain("gap-2");
+    // Meta stays under the line, not inside it — the pair's rhythm is the
+    // part's, so both row surfaces keep the spacing they had.
+    const meta = row.querySelector("p") as HTMLElement;
+    expect(meta.textContent).toBe(ROW_META);
+    expect(meta.parentElement?.className).toContain("mt-1");
+  });
+});
+
+describe("Workflow row text — rowTextFitting", () => {
+  it("holds one line per fact under clamp", () => {
+    const { container } = render(
+      <WorkflowTrackerRail data={rowTextData} rowTextFitting="clamp" />,
+    );
+    const title = titleOf(container, ROW_LABEL);
+    const row = rowOf(container, ROW_LABEL);
+    const badge = pillIn(row, ROW_BADGE);
+    const meta = row.querySelector("p") as HTMLElement;
+
+    expect(title.className).toContain("truncate");
+    expect(meta.className).toContain("truncate");
+    // The badge is subordinate to the words it labels: capped, ellipsizing
+    // inside, and never the reason the line grew.
+    expect(badge.style.maxWidth).toBe("10rem");
+    expect(badge.querySelector("span")?.className).toContain("truncate");
+  });
+
+  it("clamps the badge on the title's line too", () => {
+    const { container } = render(
+      <WorkflowTrackerRail
+        data={rowTextData}
+        statusPillPlacement="side"
+        rowTextFitting="clamp"
+      />,
+    );
+    const title = titleOf(container, ROW_LABEL);
+    const line = title.parentElement as HTMLElement;
+
+    // Two axes, four answers: `side` kept the badge's place, `clamp` took the
+    // wrap out of the line it shares with the title.
+    expect(line.className).toContain("flex");
+    expect(line.className).not.toContain("flex-wrap");
+    expect(title.className).toContain("truncate");
+    expect(pillIn(line, ROW_BADGE).style.maxWidth).toBe("10rem");
+  });
+
+  it("leaves the words free to grow the row under wrap", () => {
+    const { container } = render(
+      <WorkflowTrackerRail data={rowTextData} rowTextFitting="wrap" />,
+    );
+    const title = titleOf(container, ROW_LABEL);
+    const row = rowOf(container, ROW_LABEL);
+
+    expect(title.className).not.toContain("truncate");
+    expect((row.querySelector("p") as HTMLElement).className).not.toContain("truncate");
+    expect(pillIn(row, ROW_BADGE).style.maxWidth).toBe("");
+  });
+
+  it("reserves no line the data has no answer for", () => {
+    const data: WorkflowData = {
+      title: "Sparse",
+      activeStepId: "only",
+      steps: [{ id: "only", label: "Only a title", status: "running" }],
+    };
+    const { container } = render(<WorkflowTrackerRail data={data} />);
+    const title = titleOf(container, "Only a title");
+
+    expect(title.parentElement?.children).toHaveLength(1);
+  });
+
+  it("trains a 120-character word on the card's width, not its own", () => {
+    const word = "unbreakable".repeat(12);
+    const data: WorkflowData = {
+      title: "Long word",
+      activeStepId: "long",
+      steps: [{ id: "long", label: word, status: "running", badge: ROW_BADGE }],
+    };
+    const { container } = render(
+      <WorkflowTrackerRail data={data} rowTextFitting="clamp" />,
+    );
+    const title = titleOf(container, word);
+
+    // truncate alone cannot win: a flex item's min-width is `auto`, so the word
+    // would push the row out of the card. `table-fixed w-full` is the other
+    // half — the content table sizes to the viewport, never the widest row.
+    expect(title.className).toContain("min-w-0");
+    expect(title.className).toContain("truncate");
+    const list = container.querySelector('[class*="table-fixed"]') as HTMLElement;
+    expect(list.className).toContain("table-fixed");
+    expect(list.className).toContain("w-full");
+  });
+});
+
+describe("Workflow sub-step rows — the same two axes", () => {
+  it("keeps the badge at the end of the row under side", () => {
+    const { container } = render(
+      <WorkflowTrackerStepDetails data={rowTextData} statusPillPlacement="side" />,
+    );
+    const row = subRowOf(container, SUB_LABEL);
+    const badge = pillIn(row, SUB_BADGE);
+    const block = row.querySelector("[class*='flex-1']") as HTMLElement;
+
+    // The panel's badge has always trailed the words rather than sat beside the
+    // label; `side` is that row, and `below` is what moves it.
+    expect(badge.parentElement).toBe(row);
+    expect(block.contains(badge)).toBe(false);
+    expect(row.lastElementChild?.textContent).toBe("3s");
+  });
+
+  it("lifts the badge under its own label by default", () => {
+    const { container } = render(<WorkflowTrackerStepDetails data={rowTextData} />);
+    const row = subRowOf(container, SUB_LABEL);
+    const title = Array.from(row.querySelectorAll("span")).find(
+      (node) => (node.textContent ?? "").trim() === SUB_LABEL,
+    ) as HTMLElement;
+    const block = title.parentElement as HTMLElement;
+    const badge = pillIn(row, SUB_BADGE);
+
+    expect(block.className).toContain("flex-col");
+    expect(badge.parentElement).toBe(block);
+    expect(Array.from(block.children)).toEqual([
+      title,
+      badge,
+      block.lastElementChild,
+    ]);
+    expect(block.lastElementChild?.textContent).toBe(SUB_NOTE);
+    // The duration is the row's, not the part's: it keeps its column.
+    expect(row.lastElementChild?.textContent).toBe("3s");
+  });
+});
+
+describe("Workflow header — the live pill follows the same axes", () => {
+  it("joins the text column under the title by default", () => {
+    const { container } = render(<WorkflowTracker data={rowTextData} />);
+    const header = container.querySelector("header") as HTMLElement;
+    const title = header.querySelector("h2") as HTMLElement;
+
+    const pill = pillIn(header, "LIVE · read-only view");
+
+    // Same column as the title, on a line of its own beneath it — not the
+    // header's far edge, which is what `side` keeps.
+    expect(pill.parentElement?.parentElement).toBe(title.parentElement);
+  });
+
+  it("holds the far edge of the header under side", () => {
+    const { container } = render(
+      <WorkflowTracker data={rowTextData} statusPillPlacement="side" />,
+    );
+    const header = container.querySelector("header") as HTMLElement;
+    const badge = pillIn(header, "LIVE · read-only view");
+
+    expect(badge.parentElement).toBe(header);
+  });
+
+  it("keeps a long title to one line under clamp", () => {
+    const long = { ...rowTextData, title: "Deployment".repeat(12) };
+    const { container } = render(
+      <WorkflowTracker data={long} rowTextFitting="clamp" />,
+    );
+    const header = container.querySelector("header") as HTMLElement;
+    const title = header.querySelector("h2") as HTMLElement;
+
+    expect(title.className).toContain("truncate");
+    expect(pillIn(header, "LIVE · read-only view").style.maxWidth).toBe("10rem");
+  });
+});
+
+describe("Workflow rail — the lane the overlay bar already reserves", () => {
+  afterEach(() => {
+    restoreRailLayout?.();
+    restoreRailLayout = null;
+  });
+
+  /** `px-5` trails the expanded list, `px-2` the collapsed one — and the
+   *  overlay bar reserves its own 10px lane on top of whichever it is. Paying
+   *  both is what ate a twentieth of every row once the footer grew tall enough
+   *  to scroll. The lane is a padding class on the content, next to the caller's. */
+  it("refunds the trailing padding the expanded list already pays, and not the collapsed one", async () => {
+    stubRailLayout();
+    const expanded = render(<WorkflowTrackerRail data={rowTextData} />);
+    await waitFor(() => expect(stepsViewport(expanded.container)).toBeTruthy());
+    const wide = stepsViewport(expanded.container).querySelector(
+      '[class*="table-fixed"]',
+    ) as HTMLElement;
+    expect(wide.className).toContain("px-5");
+    expect(wide.className).not.toContain("pr-2.5");
+
+    const collapsed = render(<WorkflowTrackerRail data={rowTextData} collapsible collapsed />);
+    await waitFor(() => expect(stepsViewport(collapsed.container)).toBeTruthy());
+    const narrow = stepsViewport(collapsed.container).querySelector(
+      '[class*="table-fixed"]',
+    ) as HTMLElement;
+    // 8px is no lane: the collapsed rail keeps paying for the bar itself.
+    expect(narrow.className).toContain("px-2");
+    expect(narrow.className).toContain("pr-2.5");
   });
 });

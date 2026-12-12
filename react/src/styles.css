@@ -403,23 +403,43 @@
    running node reads whole in the rail, in the nested box, in the detail table
    and in the legend alike — nothing to give the host's padding, nothing for an
    overflow context to shear.
-   `WorkflowStatusNode` sets `--status-node-glow` inline — the status hue at the
-   shade the node's own border wears (`{c}-500` in both themes, see
-   `statusTokens.hollow`) — plus the blur and spread its size needs. One colour
-    for rim and swell is the whole point of that wiring: a lighter rung, or a
-    thinner alpha, composited over the disc's dark fill came back as a grey
-    bloom inside a blue ring — two hues where the node should read as one. The
-    spread reaches the disc's radius so the core carries the hue too; a swell
-    that stops at the rim is just a thicker border. Same colour-agnostic contract as
-    the two above: no per-tone class shapes to safelist, the alpha lives in
-    `color-mix`. The Tailwind shadow variables are re-composited ahead of the
-    glow so a node that ever gains a utility shadow keeps it while resting. */
-.status-node-pulse {
-  --_status-node-glow: var(--status-node-glow, currentColor);
-  --_status-node-blur: var(--status-node-blur, 6px);
-  --_status-node-spread: var(--status-node-spread, 5px);
-  animation: status-node-pulse 2s ease-in-out infinite;
-}
+
+   It is a *glow*, not a fill. An earlier cut drove the spread out to the
+   disc's own radius so the core carried the hue too; at the peak of the swell
+   that left nothing of the node but a solid disc of the status colour — the
+   hollow running node flashed into a filled one every 2s and stopped matching
+   every other hollow status beside it. So the spread now stays a band against
+   the rim (`spread + blur ≲ radius`) and the blur, not the spread, does the
+   reaching: the colour leaves the rim at full strength, where it is the same
+   hue as the border, and fades out before the centre so the disc's own fill
+   survives as the core. Blur holds its value across the whole cycle while the
+   alpha breathes — at rest a zero-blur shadow is a hard ring, which is exactly
+   the thick-border look this family keeps being asked to avoid.
+
+   One hue for rim and swell still holds — the *rung* answers the theme instead.
+   `WorkflowStatusNode` sets `--status-node-glow` to `{c}-600` and
+   `--status-node-glow-dark` to `{c}-400`, the pair this component's glyphs
+   already use (`text-{c}-600 dark:text-{c}-400`), while the border stays
+   `{c}-500` in both themes (`statusTokens.hollow`). That one step is what makes
+   the swell read as movement rather than as paint: on the near-black dark fill a
+   band matching the rim simply flattens into it, so the dark theme takes a rung
+   *lighter* than the rim — emitted light; on the white light fill a lighter band
+   disappears into the core, so it takes one *darker* — a travelling shade. Still
+   one hue chosen by rung from one scale, never by hand, so the same
+   colour-agnostic contract as the two above holds: no per-tone class shapes to
+   safelist, the alpha lives in `color-mix`, a host setting `--status-node-glow`
+   overrides both themes and `--status-node-glow-dark` stays the dark-only knob.
+   The Tailwind shadow variables are re-composited ahead of the glow so a node
+   that ever gains a utility shadow keeps it while resting. */
+ .status-node-pulse {
+   --_status-node-glow: var(--status-node-glow, currentColor);
+   --_status-node-blur: var(--status-node-blur, 5px);
+   --_status-node-spread: var(--status-node-spread, 1px);
+   animation: status-node-pulse 2s ease-in-out infinite;
+ }
+ :where(.dark) .status-node-pulse {
+   --_status-node-glow: var(--status-node-glow-dark, var(--status-node-glow, currentColor));
+ }
 
 @keyframes status-node-pulse {
   0%,
@@ -430,7 +450,8 @@
       var(--tw-ring-offset-shadow, 0 0 #0000),
       var(--tw-ring-shadow, 0 0 #0000),
       var(--tw-shadow, 0 0 #0000),
-      inset 0 0 0 0 color-mix(in srgb, var(--_status-node-glow) 84%, transparent);
+      inset 0 0 var(--_status-node-blur) 0
+        color-mix(in srgb, var(--_status-node-glow) 0%, transparent);
   }
   55% {
     box-shadow:
@@ -440,12 +461,14 @@
       var(--tw-ring-shadow, 0 0 #0000),
       var(--tw-shadow, 0 0 #0000),
       inset 0 0 var(--_status-node-blur) var(--_status-node-spread)
-        color-mix(in srgb, var(--_status-node-glow) 84%, transparent);
+        color-mix(in srgb, var(--_status-node-glow) 90%, transparent);
   }
 }
 
 /* No motion — the static inner glow stays, so reduced-motion users still see
-   *which* node is the live one, exactly as the pill and the panel promise. */
+   *which* node is the live one, exactly as the pill and the panel promise.
+   Same soft band, quieter alpha: the point is to mark the node, not to fill
+   it in. */
 @media (prefers-reduced-motion: reduce) {
   .status-node-pulse {
     animation: none;
@@ -455,10 +478,7 @@
       var(--tw-ring-offset-shadow, 0 0 #0000),
       var(--tw-ring-shadow, 0 0 #0000),
       var(--tw-shadow, 0 0 #0000),
-      /* The peak's geometry, softened rather than halved: shrinking the spread
-         pulled the colour back to the rim and left the core the fill's colour
-         again — the two-tone node the animation just fixed. */
-      inset 0 0 calc(var(--_status-node-blur) / 2) var(--_status-node-spread)
+      inset 0 0 var(--_status-node-blur) var(--_status-node-spread)
         color-mix(in srgb, var(--_status-node-glow) 46%, transparent);
   }
 }

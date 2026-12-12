@@ -14,20 +14,23 @@ export type WorkflowNodeSize = "sm" | "md" | "lg";
  * The disc, its glyph, and the geometry of its attention swell.
  *
  * The blur and spread are sized against the disc's own radius rather than
- * shared: a swell built for the 36px rail node would flood a 16px sub-step dot,
+ * shared: a swell built for the 36px rail node would swamp a 16px sub-step dot,
  * and one sized for the dot would be invisible on the rail. Between them they
- * have to reach the centre — `spread + blur/2 ≈ radius` — because a swell that
- * stops short of it is just a thicker border: the core would keep wearing the
- * disc's own fill (near-black in the dark theme) while the ring wore the hue,
- * and the node would read as two colours instead of one.
+ * have to cover most of the radius — `spread + blur ≈ radius` — without crossing
+ * it: the band leaves the rim at full strength, where it is indistinguishable
+ * from the border's own hue, and the blur fades it out before the centre so the
+ * disc keeps its own fill as a core. A spread that reaches the centre instead
+ * turns the hollow running node into a solid disc of the status colour at the
+ * peak of every cycle, and a blur too small for the radius reads as a thick
+ * border rather than as glow.
  */
 const sizeTokens: Record<
   WorkflowNodeSize,
   { node: string; glyph: string; glow: { blur: string; spread: string } }
 > = {
-  sm: { node: "h-4 w-4", glyph: "h-2.5 w-2.5", glow: { blur: "6px", spread: "5px" } },
-  md: { node: "h-5 w-5", glyph: "h-3 w-3", glow: { blur: "7px", spread: "7px" } },
-  lg: { node: "h-9 w-9", glyph: "h-5 w-5", glow: { blur: "12px", spread: "13px" } },
+  sm: { node: "h-4 w-4", glyph: "h-2.5 w-2.5", glow: { blur: "4px", spread: "1px" } },
+  md: { node: "h-5 w-5", glyph: "h-3 w-3", glow: { blur: "6px", spread: "1.5px" } },
+  lg: { node: "h-9 w-9", glyph: "h-5 w-5", glow: { blur: "11px", spread: "2.5px" } },
 };
 
 /** Dashed ring for `skipped` — drawn as SVG so the dashes stay even at 16px. */
@@ -89,10 +92,15 @@ export const WorkflowStatusNode: React.FC<WorkflowStatusNodeProps> = ({
   const pulsing = tokens.pulse;
   const pulseStyle: React.CSSProperties | undefined = pulsing
     ? ({
-        // The exact shade the disc's own border wears (`border-{c}-500` in both
-        // themes), so the swell and the rim are one colour — the alpha is the
-        // stylesheet's call, not a second colour picked here.
-        "--status-node-glow": `var(--color-${tokens.tone}-500)`,
+        // The rim's own hue, on the theme's side of it. The border stays
+        // `border-{c}-500` in both themes, so the swell steps one rung away from
+        // it: *lighter* than the rim in the dark theme, where the disc's fill is
+        // near-black and a 500 band flattens into it, and *darker* in the light
+        // theme, where a lighter band simply vanishes into the white core. The
+        // pair the glyphs already use (`text-{c}-600 dark:text-{c}-400`); the
+        // stylesheet picks the rung per theme and owns the alpha.
+        "--status-node-glow": `var(--color-${tokens.tone}-600)`,
+        "--status-node-glow-dark": `var(--color-${tokens.tone}-400)`,
         "--status-node-blur": glow.blur,
         "--status-node-spread": glow.spread,
       } as React.CSSProperties)

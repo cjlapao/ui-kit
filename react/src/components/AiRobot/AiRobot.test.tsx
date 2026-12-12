@@ -283,6 +283,16 @@ describe("AiRobot", () => {
     expect(Boolean(robot.querySelector("mask"))).toBe(variant === "solid");
   });
 
+  it.each(["outline", "solid"] as const)("renders the Routing icon and a separate moving signal in %s style", (variant) => {
+    render(<AiRobot identity="routing" variant={variant} label="Routing" tone="teal" paused />);
+    const robot = screen.getByRole("img", { name: "Routing" });
+    expect(robot.getAttribute("viewBox")).toBe("0 0 24 24");
+    expect(robot.classList.contains("text-teal-500")).toBe(true);
+    expect(robot.querySelectorAll(".cj-ai-robot-routing-pin")).toHaveLength(2);
+    expect(robot.querySelector(".cj-ai-robot-routing-track")).toBeTruthy();
+    expect(robot.querySelector(".cj-ai-robot-routing-signal")?.getAttribute("opacity")).toBe("0");
+  });
+
   it.each(["scout", "merit"] as const)("renders %s in both styles with its animated role symbol", (identity) => {
     const { container, rerender } = render(<AiRobot identity={identity} label={identity} tone="blue" />);
     const robot = screen.getByRole("img", { name: identity });

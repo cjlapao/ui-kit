@@ -15,7 +15,7 @@ import WorkflowQuickActions from "./WorkflowQuickActions";
 import {
   SectionTitle,
   Tally,
-  WorkflowBadge,
+  WorkflowRowText,
   WorkflowPlaceholder,
 } from "./parts";
 import {
@@ -31,6 +31,8 @@ import { getProgressTone, type WorkflowTallies } from "./derive";
 import { scrollLiveSubStepIntoView } from "./activeStepScroll";
 import type {
   WorkflowCustomStatusMap,
+  WorkflowPillPlacement,
+  WorkflowRowFitting,
   WorkflowStatus,
   WorkflowStep,
   WorkflowSubStep,
@@ -484,6 +486,10 @@ export interface WorkflowTimelineProps {
   stepHoverColor?: TrueColor | "auto";
   /** Hue of the active step's title. `"auto"` follows the accent. @default "auto" */
   stepActiveColor?: TrueColor | "auto";
+  /** Where a step row's badge sits against its title. @default "below" */
+  statusPillPlacement?: WorkflowPillPlacement;
+  /** Whether a row's copy may wrap or holds one line. @default "wrap" */
+  rowTextFitting?: WorkflowRowFitting;
   loading: boolean;
   loadingRows: number;
   emptyState?: React.ReactNode;
@@ -525,6 +531,8 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
   autoProgressTone = true,
   stepHoverColor = "auto",
   stepActiveColor = "auto",
+  statusPillPlacement = "below",
+  rowTextFitting = "wrap",
   loading,
   loadingRows,
   emptyState,
@@ -652,6 +660,11 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
         className={fillHeight ? "min-h-0 flex-1" : undefined}
         style={fillHeight ? { flex: `${hasFooter ? 100 - footer.percentage : 100} 1 0%` } : undefined}
         viewportClassName="overscroll-contain"
+          // The expanded list trails 20px inside the scroller — wider than the
+          // lane the overlay bar reserves — so paying both shaves a twentieth of
+          // a row off every label the moment the footer grows tall enough to
+          // scroll. Collapsed trails 8px, which is no lane at all: keep paying there.
+        gutter={collapsed}
         contentClassName={classNames(
           // The rail is a vertical list: the content table must size to the
           // viewport, never to the widest row. Without this, one long
@@ -714,42 +727,28 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
                         : "flex-1 opacity-100",
                     )}
                   >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={classNames(
-                          "text-sm",
-                          // Selection is a state of the data, so the step's own
-                          // word carries it: bold, and in `stepActiveColor`. The
-                          // row stays free for the pointer's wash alone.
-                          isActive ? "font-semibold" : "font-medium",
-                          isActive
-                            ? activeTitle
-                            : "text-neutral-700 dark:text-neutral-200",
-                        )}
-                      >
-                        {step.label}
-                      </span>
-                      {step.badge && (
-                        <WorkflowBadge
-                          status={status}
-                          palette={palette}
-                          customStatuses={customStatuses}
-                          tone={step.badgeTone}
-                        >
-                          {step.badge}
-                        </WorkflowBadge>
+                    <WorkflowRowText
+                      title={step.label}
+                      // Selection is a state of the data, so the step's own
+                      // word carries it: bold, and in `stepActiveColor`. The
+                      // row stays free for the pointer's wash alone.
+                      titleClassName={classNames(
+                        isActive ? "font-semibold" : "font-medium",
+                        isActive
+                          ? activeTitle
+                          : "text-neutral-700 dark:text-neutral-200",
                       )}
-                    </div>
-                    {step.meta && (
-                      <p
-                        className={classNames(
-                          "mt-1 text-xs leading-5",
-                          surfaces.mutedText,
-                        )}
-                      >
-                        {step.meta}
-                      </p>
-                    )}
+                      meta={step.meta}
+                      metaClassName={surfaces.mutedText}
+                      badge={step.badge}
+                      badgeTone={step.badgeTone}
+                      status={status}
+                      palette={palette}
+                      customStatuses={customStatuses}
+                      placement={statusPillPlacement}
+                      fitting={rowTextFitting}
+                      badgeSlot="title"
+                    />
                   </div>
                 </>
               );
@@ -919,6 +918,9 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
           horizontal={false}
           className={fillHeight ? "min-h-0 flex-1" : undefined}
           viewportClassName="overscroll-contain"
+          // Same refund as the step list: `px-5` inside the scroller expanded,
+          // `px-2` collapsed — the latter is no lane, so it keeps its own.
+          gutter={collapsed}
           contentClassName={classNames("table-fixed w-full", collapsed ? "px-2 pb-4" : "px-5 pb-4", !hasFooterHeader && "pt-4")}
         >
           {controls}

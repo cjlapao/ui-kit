@@ -63,5 +63,7 @@ export type {
   WorkflowTrackerVariant,
   WorkflowTrackerCorner,
   WorkflowTrackerPadding,
+  WorkflowPillPlacement,
+  WorkflowRowFitting,
 } from "./types";
 export type { WorkflowTrackerStyleProps } from "./chrome";

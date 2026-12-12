@@ -8,6 +8,7 @@ import { Spark } from "./Spark";
 import { Maestro } from "./Maestro";
 import { Switch } from "./Switch";
 import { Relay } from "./Relay";
+import { Routing } from "./Routing";
 import { Specialists, type SpecialistIdentity } from "./Specialists";
 import { NewRobots, type NewRobotIdentity } from "./NewRobots";
 import { getTrueColorTextClass, type ControlSize, type TrueColor } from "../../theme/Theme";
@@ -15,7 +16,7 @@ import { getTrueColorTextClass, type ControlSize, type TrueColor } from "../../t
 export type AiRobotSize = ControlSize;
 export type AiRobotTone = TrueColor;
 export type AiRobotVariant = "outline" | "solid";
-export type AiRobotIdentity = "bop" | "bip" | "bit" | "hex" | "io" | "andy" | "spark" | "maestro" | "switch" | "relay" | SpecialistIdentity | NewRobotIdentity;
+export type AiRobotIdentity = "bop" | "bip" | "bit" | "hex" | "io" | "andy" | "spark" | "maestro" | "switch" | "relay" | "routing" | SpecialistIdentity | NewRobotIdentity;
 
 const NEW_ROBOTS: readonly string[] = ["pixel", "orbit", "nova", "echo", "dash", "mochi", "gizmo"];
 
@@ -53,6 +54,7 @@ export const AiRobot = memo(function AiRobot({
   const maskId = useId();
   const isNewRobot = NEW_ROBOTS.includes(identity);
   const isSpecialist = identity === "scout" || identity === "merit";
+  const isCompact = identity === "bip" || identity === "hex" || identity === "io" || identity === "spark" || identity === "routing";
   const toneClass = getTrueColorTextClass(active ? activeTone : tone);
   const activeColors = active ? {
     "--cj-ai-robot-active-light": `color-mix(in oklab, var(--color-${activeTone}-500) 60%, var(--color-${activeTone}-600))`,
@@ -60,7 +62,7 @@ export const AiRobot = memo(function AiRobot({
   } as CSSProperties : undefined;
   const hoverClass = hoverable && !active ? `hover:text-${tone}-600 dark:hover:text-${tone}-300` : undefined;
   return (
-    <svg viewBox={isNewRobot || isSpecialist || identity === "maestro" || identity === "switch" || identity === "relay" ? "0 0 32 32" : identity === "andy" ? "0 -77.5 1179 1179" : identity === "bit" ? "0 0 15 15" : (identity === "bip" || identity === "hex" || identity === "io" || identity === "spark") ? "0 0 24 24" : "0 0 64 64"} xmlns="http://www.w3.org/2000/svg" className={["cj-ai-robot", toneClass, hoverClass, className].filter(Boolean).join(" ")}
+    <svg viewBox={isNewRobot || isSpecialist || identity === "maestro" || identity === "switch" || identity === "relay" ? "0 0 32 32" : identity === "andy" ? "0 -77.5 1179 1179" : identity === "bit" ? "0 0 15 15" : isCompact ? "0 0 24 24" : "0 0 64 64"} xmlns="http://www.w3.org/2000/svg" className={["cj-ai-robot", toneClass, hoverClass, className].filter(Boolean).join(" ")}
       role={label ? "img" : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : true}
       data-hoverable={hoverable ? "true" : undefined}
       data-active={active ? "true" : undefined}
@@ -155,7 +157,7 @@ export const AiRobot = memo(function AiRobot({
         [data-paused="true"] .cj-ai-robot-maestro-node, [data-paused="true"] .cj-ai-robot-mochi-ear-left, [data-paused="true"] .cj-ai-robot-mochi-ear-right, [data-paused="true"] .cj-ai-robot-echo-wave, [data-paused="true"] .cj-ai-robot-orbit, [data-paused="true"] .cj-ai-robot-mochi, [data-paused="true"] .cj-ai-robot-scan, [data-paused="true"] .cj-ai-robot-spark-head, [data-paused="true"] .cj-ai-robot-spark-left, [data-paused="true"] .cj-ai-robot-spark-right, [data-paused="true"] .cj-ai-robot-io-mouth, [data-paused="true"] .cj-ai-robot-bit-mouth, [data-paused="true"] .cj-ai-robot-antenna, [data-paused="true"] .cj-ai-robot-wave, [data-paused="true"] .cj-ai-robot-eyes, [data-paused="true"] .cj-ai-robot-bar { animation: none; }
         @media (prefers-reduced-motion: reduce) { .cj-ai-robot-maestro-node, .cj-ai-robot-mochi-ear-left, .cj-ai-robot-mochi-ear-right, .cj-ai-robot-echo-wave, .cj-ai-robot-orbit, .cj-ai-robot-mochi, .cj-ai-robot-scan, .cj-ai-robot-spark-head, .cj-ai-robot-spark-left, .cj-ai-robot-spark-right, .cj-ai-robot-io-mouth, .cj-ai-robot-bit-mouth, .cj-ai-robot-antenna, .cj-ai-robot-wave, .cj-ai-robot-eyes, .cj-ai-robot-bar { animation: none; } }
       `}</style>
-      {identity === "relay" ? <Relay variant={variant} maskId={maskId} /> : identity === "switch" ? <Switch variant={variant} maskId={maskId} /> : isSpecialist ? <Specialists identity={identity as SpecialistIdentity} variant={variant} maskId={maskId} /> : identity === "maestro" ? <Maestro variant={variant} maskId={maskId} /> : isNewRobot ? <NewRobots identity={identity as NewRobotIdentity} variant={variant} maskId={maskId} /> : identity === "spark" ? <Spark variant={variant} maskId={maskId} /> : identity === "andy" ? <Andy variant={variant} maskId={maskId} /> : identity === "io" ? <Io variant={variant} maskId={maskId} /> : identity === "hex" ? <Hex variant={variant} maskId={maskId} /> : identity === "bit" ? <Bit variant={variant} maskId={maskId} /> : identity === "bip" ? <Bip variant={variant} maskId={maskId} /> : <>
+      {identity === "routing" ? <Routing variant={variant} /> : identity === "relay" ? <Relay variant={variant} maskId={maskId} /> : identity === "switch" ? <Switch variant={variant} maskId={maskId} /> : isSpecialist ? <Specialists identity={identity as SpecialistIdentity} variant={variant} maskId={maskId} /> : identity === "maestro" ? <Maestro variant={variant} maskId={maskId} /> : isNewRobot ? <NewRobots identity={identity as NewRobotIdentity} variant={variant} maskId={maskId} /> : identity === "spark" ? <Spark variant={variant} maskId={maskId} /> : identity === "andy" ? <Andy variant={variant} maskId={maskId} /> : identity === "io" ? <Io variant={variant} maskId={maskId} /> : identity === "hex" ? <Hex variant={variant} maskId={maskId} /> : identity === "bit" ? <Bit variant={variant} maskId={maskId} /> : identity === "bip" ? <Bip variant={variant} maskId={maskId} /> : <>
       {variant === "solid" && <defs>
         <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
           <rect width="64" height="64" fill="white" />

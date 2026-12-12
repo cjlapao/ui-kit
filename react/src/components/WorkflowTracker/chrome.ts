@@ -15,7 +15,12 @@ import {
   type WorkflowSurfaceTokens,
 } from "./surfaces";
 import type { WorkflowPalette } from "./statusTokens";
-import type { WorkflowCustomStatusMap, WorkflowTrackerLabels } from "./types";
+import type {
+  WorkflowCustomStatusMap,
+  WorkflowPillPlacement,
+  WorkflowRowFitting,
+  WorkflowTrackerLabels,
+} from "./types";
 
 /**
  * Shared plumbing for the tracker family: the composite and the standalone
@@ -108,6 +113,21 @@ export interface WorkflowTrackerStyleProps {
    * @default "auto"
    */
   stepActiveColor?: TrueColor | "auto";
+  /**
+   * Where a row's status badge sits against its title. `"below"` — its own
+   * line under the title, the meta last: three lines when the step carries
+   * all three. `"side"` — inline with the title, the layout the rail had
+   * before the badge moved out of the words' way.
+   * @default "below"
+   */
+  statusPillPlacement?: WorkflowPillPlacement;
+  /**
+   * How row copy behaves when it runs out of width. `"wrap"` — the row grows
+   * to fit it. `"clamp"` — title, badge and meta each hold one line and
+   * ellipsize, so row height stops answering to content length.
+   * @default "wrap"
+   */
+  rowTextFitting?: WorkflowRowFitting;
   /** Surface treatment of the cards. @default "outlined" */
   variant?: PanelVariant;
   /** Tone the cards are tinted with (tinted/translucent variants only). @default "neutral" */

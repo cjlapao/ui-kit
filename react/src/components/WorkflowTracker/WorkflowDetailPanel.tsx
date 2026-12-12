@@ -9,12 +9,18 @@ import {
   SectionMeta,
   SectionTitle,
   WorkflowBadge,
+  WorkflowRowText,
   WorkflowPlaceholder,
 } from "./parts";
 import { normalizeStatus, type WorkflowPalette } from "./statusTokens";
 import { getRowHighlight, type WorkflowSurfaceTokens } from "./surfaces";
 import { computeSubSummary, type ResolvedActiveStep } from "./derive";
-import type { WorkflowCustomStatusMap, WorkflowTrackerLabels } from "./types";
+import type {
+  WorkflowCustomStatusMap,
+  WorkflowPillPlacement,
+  WorkflowRowFitting,
+  WorkflowTrackerLabels,
+} from "./types";
 
 export interface WorkflowDetailPanelProps {
   active?: ResolvedActiveStep;
@@ -24,6 +30,10 @@ export interface WorkflowDetailPanelProps {
   surfaces: WorkflowSurfaceTokens;
   labels: WorkflowTrackerLabels;
   loading: boolean;
+  /** Where a sub-step row's badge sits against its label. @default "below" */
+  statusPillPlacement?: WorkflowPillPlacement;
+  /** Whether a sub-step row's copy may wrap or holds one line. @default "wrap" */
+  rowTextFitting?: WorkflowRowFitting;
   onSubStepSelect?: (stepId: string, subStepId: string) => void;
   onStepAction?: (stepId: string, actionId: string) => void;
 }
@@ -37,6 +47,8 @@ export const WorkflowDetailPanel: React.FC<WorkflowDetailPanelProps> = ({
   surfaces,
   labels,
   loading,
+  statusPillPlacement = "below",
+  rowTextFitting = "wrap",
   onSubStepSelect,
   onStepAction,
 }) => {
@@ -157,44 +169,37 @@ export const WorkflowDetailPanel: React.FC<WorkflowDetailPanelProps> = ({
               const subStatus = normalizeStatus(subStep.status, customStatuses);
               const isRunning = subStatus === "running";
 
-              const rowContent = (
-                <>
-                  <WorkflowStatusNode status={subStatus} palette={palette} customStatuses={customStatuses} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-neutral-800 dark:text-neutral-100">
-                      {subStep.label}
-                    </p>
-                    {subStep.note && (
-                      <p
-                        className={classNames(
-                          "mt-0.5 text-xs leading-5",
-                          surfaces.mutedText,
-                        )}
-                      >
-                        {subStep.note}
-                      </p>
-                    )}
-                  </div>
-                  {subStep.badge && (
-                    <WorkflowBadge
+                const rowContent = (
+                  <>
+                    <WorkflowStatusNode status={subStatus} palette={palette} customStatuses={customStatuses} />
+                    <WorkflowRowText
+                      title={subStep.label}
+                      titleClassName="font-medium text-neutral-800 dark:text-neutral-100"
+                      meta={subStep.note}
+                      metaClassName={surfaces.mutedText}
+                      badge={subStep.badge}
+                      badgeTone={subStep.badgeTone}
                       status={subStatus}
                       palette={palette}
                       customStatuses={customStatuses}
-                      tone={subStep.badgeTone}
+                      placement={statusPillPlacement}
+                      fitting={rowTextFitting}
+                      // The sub-step row's badge has always sat at the end of
+                      // the row, after the words — not beside the label like
+                      // the rail's. `below` is what moves it off that line.
+                      badgeSlot="row"
+                      className="flex-1"
+                    />
+                    <span
+                      className={classNames(
+                        "w-10 shrink-0 text-right text-xs tabular-nums",
+                        surfaces.faintText,
+                      )}
                     >
-                      {subStep.badge}
-                    </WorkflowBadge>
-                  )}
-                  <span
-                    className={classNames(
-                      "w-10 shrink-0 text-right text-xs tabular-nums",
-                      surfaces.faintText,
-                    )}
-                  >
-                    {subStep.duration ?? "—"}
-                  </span>
-                </>
-              );
+                      {subStep.duration ?? "—"}
+                    </span>
+                  </>
+                );
 
               const rowClasses = classNames(
                 "flex w-full items-center gap-3 px-5 py-3 text-left sm:px-6",

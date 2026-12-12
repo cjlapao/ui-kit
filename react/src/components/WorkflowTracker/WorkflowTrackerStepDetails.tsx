@@ -46,6 +46,8 @@ export const WorkflowTrackerStepDetails: React.FC<WorkflowTrackerStepDetailsProp
     data = sampleWorkflow,
     loading = false,
     labels: labelOverrides,
+    statusPillPlacement,
+    rowTextFitting,
     cardClassName,
     onSubStepSelect,
     onStepAction,
@@ -80,6 +82,8 @@ export const WorkflowTrackerStepDetails: React.FC<WorkflowTrackerStepDetailsProp
           surfaces={surfaces}
           labels={labels}
           loading={loading}
+          statusPillPlacement={statusPillPlacement}
+          rowTextFitting={rowTextFitting}
           onSubStepSelect={onSubStepSelect}
           onStepAction={onStepAction}
         />

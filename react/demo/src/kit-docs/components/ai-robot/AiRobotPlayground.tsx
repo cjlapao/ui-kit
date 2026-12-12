@@ -17,7 +17,7 @@ export function AiRobotPlayground() {
   const [activeTone, setActiveTone] = useState<TrueColor>();
   return <PlaygroundPanel controls={<ControlAccordion groups={[
     { id: "appearance", title: "Appearance", controls: <>
-      <SelectControl label="Identity" value={identity} options={[{ value: "bop", label: "Bop" }, { value: "bip", label: "Bip" }, { value: "bit", label: "Bit" }, { value: "hex", label: "Hex" }, { value: "io", label: "Io" }, { value: "andy", label: "Andy" }, { value: "spark", label: "Spark" }, ...["pixel", "orbit", "nova", "echo", "dash", "mochi", "gizmo", "maestro", "switch", "relay", "scout", "merit"].map(value => ({ value, label: value[0].toUpperCase() + value.slice(1) }))]} onChange={value => setIdentity(value as AiRobotIdentity)} />
+      <SelectControl label="Identity" value={identity} options={[{ value: "bop", label: "Bop" }, { value: "bip", label: "Bip" }, { value: "bit", label: "Bit" }, { value: "hex", label: "Hex" }, { value: "io", label: "Io" }, { value: "andy", label: "Andy" }, { value: "spark", label: "Spark" }, ...["pixel", "orbit", "nova", "echo", "dash", "mochi", "gizmo", "maestro", "switch", "relay", "scout", "merit", "routing"].map(value => ({ value, label: value[0].toUpperCase() + value.slice(1) }))]} onChange={value => setIdentity(value as AiRobotIdentity)} />
       <SelectControl label="Size" value={size} options={controlSizeOptions} onChange={value => setSize(value as AiRobotSize)} />
       <SelectControl label="Variant" value={variant} options={[{ value: "outline", label: "Outline" }, { value: "solid", label: "Solid" }]} onChange={value => setVariant(value as AiRobotVariant)} />
       <Control label="Tone"><ColorSwatches selectable size="sm" value={tone} onSelect={setTone} defaultExpanded /></Control>

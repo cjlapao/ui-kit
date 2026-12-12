@@ -53,6 +53,8 @@ export const WorkflowTracker = forwardRef<
   autoProgressTone = true,
   stepHoverColor = "auto",
   stepActiveColor = "auto",
+  statusPillPlacement = "below",
+  rowTextFitting = "wrap",
   variant = "outlined",
   cardTone = "none",
   translucentSurfaces,
@@ -96,6 +98,8 @@ export const WorkflowTracker = forwardRef<
     autoProgressTone,
     stepHoverColor,
     stepActiveColor,
+    statusPillPlacement,
+    rowTextFitting,
     variant,
     cardTone,
     corner,
@@ -131,6 +135,29 @@ export const WorkflowTracker = forwardRef<
         ? `${fillHeightOffset}px`
         : fillHeightOffset,
   } as React.CSSProperties;
+
+  // The header's live pill answers to the same two axes as the rows: `below`
+  // pulls it into the text column under the title, `clamp` keeps a long title
+  // from lifting the card. Built once so the two placements cannot drift.
+  const clamped = rowTextFitting === "clamp";
+  const livePill = data?.live ? (
+    <Pill
+      size="md"
+      tone={mutedColor}
+      variant="outline"
+      maxWidth={clamped ? "10rem" : undefined}
+      className={classNames("tracking-wide", surfaces.chip)}
+    >
+      <span
+        aria-hidden="true"
+        className={classNames(
+          "mr-2 inline-block h-1.5 w-1.5 rounded-full",
+          `bg-${accentColor}-500 dark:bg-${accentColor}-400`,
+        )}
+      />
+      {labels.live}
+    </Pill>
+  ) : null;
 
   return (
     <div
@@ -172,28 +199,22 @@ export const WorkflowTracker = forwardRef<
                   {data.eyebrow}
                 </p>
               )}
-              <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-900 dark:text-white sm:text-3xl">
+              <h2
+                className={classNames(
+                  "mt-1 text-2xl font-semibold tracking-tight text-neutral-900 dark:text-white sm:text-3xl",
+                  clamped && "truncate",
+                )}
+              >
                 {data?.title}
               </h2>
+              {/* Under `below` the pill joins the column it belongs to, sharing
+                  the eyebrow's rhythm above the title. */}
+              {statusPillPlacement === "below" && livePill && (
+                <div className="mt-2">{livePill}</div>
+              )}
             </div>
           </div>
-          {data?.live && (
-            <Pill
-              size="md"
-              tone={mutedColor}
-              variant="outline"
-              className={classNames("tracking-wide", surfaces.chip)}
-            >
-              <span
-                aria-hidden="true"
-                className={classNames(
-                  "mr-2 inline-block h-1.5 w-1.5 rounded-full",
-                  `bg-${accentColor}-500 dark:bg-${accentColor}-400`,
-                )}
-              />
-              {labels.live}
-            </Pill>
-          )}
+          {statusPillPlacement === "side" && livePill}
         </header>
       )}
 

@@ -615,6 +615,34 @@ export const WORKFLOW_FIELDS: PlaygroundField[] = [
     ],
   },
 
+  /* Row text */
+  {
+    kind: "choice",
+    id: "statusPillPlacement",
+    label: "Where the status badge sits against the words",
+    group: "rows",
+    prop: "statusPillPlacement",
+    docDefault: "below",
+    default: "below",
+    options: [
+      option("below", "On its own line under the label"),
+      option("side", "Beside the label, as before"),
+    ],
+  },
+  {
+    kind: "choice",
+    id: "rowTextFitting",
+    label: "How much vertical room the words may take",
+    group: "rows",
+    prop: "rowTextFitting",
+    docDefault: "wrap",
+    default: "wrap",
+    options: [
+      option("wrap", "Let the row grow as the words wrap"),
+      option("clamp", "One line each, ellipsized"),
+    ],
+  },
+
   /* States */
   {
     kind: "toggle",
@@ -713,6 +741,8 @@ const PLAIN = [
   byId("stickyRail"),
   byId("fillHeight"),
   byId("fillHeightOffset"),
+  byId("statusPillPlacement"),
+  byId("rowTextFitting"),
   byId("loading"),
   byId("loadingRows"),
 ];
@@ -766,9 +796,11 @@ export const printedAttributes = (): string[] =>
     "padding",
     "raisedSurface",
     "railWidth",
+    "rowTextFitting",
     "showHeader",
     "showLegend",
     "specularMode",
+    "statusPillPlacement",
     "stepActiveColor",
     "stepHoverColor",
     "stickyRail",
@@ -1078,6 +1110,7 @@ export const workflowConfig: PlaygroundConfig = {
     { id: "palette", title: "The hues everything is drawn from" },
     { id: "cards", title: "The cards they sit on" },
     { id: "layout", title: "The two columns" },
+    { id: "rows", title: "How a row spends its room" },
     { id: "states", title: "Loading and empty" },
     { id: "copy", title: "Whose words" },
   ],

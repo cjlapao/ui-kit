@@ -31,6 +31,8 @@ import States from "./examples/States";
 import statesCode from "./examples/States.tsx?raw";
 import CollapsibleRail from "./examples/CollapsibleRail";
 import collapsibleRailCode from "./examples/CollapsibleRail.tsx?raw";
+import ClampedRail from "./examples/ClampedRail";
+import clampedRailCode from "./examples/ClampedRail.tsx?raw";
 import LockedStages from "./examples/LockedStages";
 import lockedStagesCode from "./examples/LockedStages.tsx?raw";
 import SubStepCap from "./examples/SubStepCap";
@@ -94,6 +96,14 @@ export const WorkflowTrackerPage = () => (
       filename="CollapsibleRail.tsx"
     >
       <CollapsibleRail />
+    </ExampleCard>
+    <ExampleCard
+      title="Clamped rail"
+      description="Two axes, both flat props, and the same 260px rail on either side so the only difference between them is the two props. `statusPillPlacement` — `below` by default — gives a row&rsquo;s status badge a line of its own under the label instead of a share of its width, and drops the header&rsquo;s LIVE pill under the title; `side` restores the single row of earlier releases. `rowTextFitting` — `wrap` by default — lets the label and the meta line break as often as the copy asks; `clamp` holds each to one ellipsized line for the dock or the fixed-height column, badge capped rather than dropped. They are independent: all four combinations are legal and nothing branches on the pair. Truncation is only honest when the box cannot be widened, so the label always carries `min-w-0` and the list sizes to its viewport, never to its widest row — an unbreakable string ellipsizes instead of inflating the column, with the full text left in `title`. Only the rail&rsquo;s step rows, the detail card&rsquo;s sub-step rows and that LIVE pill are in scope; a collapsed rail&rsquo;s labels are read by screen readers alone, so it draws nothing these props could arrange. Because the expanded row already trails more padding than the scrollbar lane the overlay bar reserves, the rail&rsquo;s own scroll area declines that lane while expanded and keeps paying it collapsed, where the trailing padding is too thin to be one — a tall dragged footer costs the rows no width either way."
+      code={clampedRailCode}
+      filename="ClampedRail.tsx"
+    >
+      <ClampedRail />
     </ExampleCard>
     <ExampleCard
       title="Capped sub-steps"

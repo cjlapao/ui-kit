@@ -251,6 +251,8 @@ export const WorkflowTrackerRail = forwardRef<
   autoProgressTone = true,
   stepHoverColor = "auto",
   stepActiveColor = "auto",
+  statusPillPlacement = "below",
+  rowTextFitting = "wrap",
   emptyState,
   labels: labelOverrides,
   cardClassName,
@@ -502,6 +504,8 @@ export const WorkflowTrackerRail = forwardRef<
           autoProgressTone={autoProgressTone}
           stepHoverColor={stepHoverColor}
           stepActiveColor={stepActiveColor}
+          statusPillPlacement={statusPillPlacement}
+          rowTextFitting={rowTextFitting}
           loading={loading}
           loadingRows={loadingRows}
           emptyState={emptyState}

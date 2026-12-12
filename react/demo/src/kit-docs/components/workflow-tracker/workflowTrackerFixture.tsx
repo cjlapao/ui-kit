@@ -761,6 +761,20 @@ export const WORKFLOW_TRACKER_PROPS: PropDoc[] = [
     description:
       "Hue of the active step's title - the one the data names and the details card is showing. Selection rides on the word that names the step: bold and tinted (`text-${stepActiveColor}-800` light, `-300` dark), while the row behind it is left to `stepHoverColor` alone, so the active row answers the pointer like any other. `\"auto\"` follows `accentColor`; `neutral` is not a tint, so the title keeps its resting copy and bold marks the row alone.",
   },
+  {
+    name: "statusPillPlacement",
+    type: '"below" | "side"',
+    default: '"below"',
+    description:
+      "Where a row&rsquo;s status badge sits against its words. `below` — the default — gives the badge, the label and the meta line one column each, so a narrow rail spends its width on the label instead of sharing it with a chip; `side` restores the single row of earlier releases, badge trailing the label, which is the shape to ask for where the row is one line by contract. The same two values move the header&rsquo;s LIVE pill under the title or back to the far edge of the header. Only the rail&rsquo;s step rows, the detail card&rsquo;s sub-step rows and that LIVE pill are in scope — the detail card&rsquo;s own heading never moves, and a collapsed rail, whose labels are read by screen readers only, draws nothing this switch could arrange.",
+  },
+  {
+    name: "rowTextFitting",
+    type: '"wrap" | "clamp"',
+    default: '"wrap"',
+    description:
+      "How tall a row is allowed to become. `wrap` — the default — lets the label and the meta line break to as many lines as they need, which is the right shape for caller-authored copy in any language. `clamp` holds both to one line and ellipsizes them, badge included, for the fixed-height dock or the 260px rail where a two-line row would push the running step out of view. Truncation needs a box that cannot be widened, so the label always carries `min-w-0` and the list always sizes to the viewport, never to its widest row: an unbreakable string ellipsizes instead of inflating the column. The full string stays in the element&rsquo;s `title`, and nothing about the two props branches on each other — all four combinations are legal.",
+  },
   { name: "attentionColor", type: "TrueColor", default: '"rose"', description: "Tone for `attention`." },
   { name: "blockedColor", type: "TrueColor", default: '"amber"', description: "Tone for `blocked`." },
   { name: "failedColor", type: "TrueColor", default: '"red"', description: "Tone for `failed`." },

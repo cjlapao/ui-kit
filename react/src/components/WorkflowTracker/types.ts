@@ -177,6 +177,25 @@ export interface WorkflowTrackerLabels {
   statuses: Record<BuiltInWorkflowStatus, string>;
 }
 
+/**
+ * Where a row's status badge sits against the row's title. Two axes, one knob:
+ * placement answers *where*, `WorkflowRowFitting` answers *how much room*.
+ *
+ * - `"below"` — the badge takes its own line between the title and the meta.
+ * - `"side"`  — the badge shares the title's line, inline after the words.
+ */
+export type WorkflowPillPlacement = "below" | "side";
+
+/**
+ * How a row's copy behaves when it runs out of width.
+ *
+ * - `"wrap"`  — the row grows to fit: today's behaviour, and the honest one
+ *   when the words are the point.
+ * - `"clamp"` — title, badge and meta each hold exactly one line and
+ *   ellipsize, so a row's height stops answering to its content length.
+ */
+export type WorkflowRowFitting = "wrap" | "clamp";
+
 export interface WorkflowTrackerProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, "title"> {
   /** Make not_started stages non-interactive. Running and previously started
@@ -231,6 +250,21 @@ export interface WorkflowTrackerProps
    * @default "auto"
    */
   stepActiveColor?: TrueColor | "auto";
+  /**
+   * Where a row's status badge sits against its title. `"below"` — its own
+   * line under the title, the meta last: three lines when the step carries
+   * all three. `"side"` — inline with the title, the layout the rail had
+   * before the badge moved out of the words' way.
+   * @default "below"
+   */
+  statusPillPlacement?: WorkflowPillPlacement;
+  /**
+   * How row copy behaves when it runs out of width. `"wrap"` — the row grows
+   * to fit it. `"clamp"` — title, badge and meta each hold one line and
+   * ellipsize, so row height stops answering to content length.
+   * @default "wrap"
+   */
+  rowTextFitting?: WorkflowRowFitting;
   /** Surface treatment of the three cards. @default "outlined" */
   variant?: PanelVariant;
   /**
