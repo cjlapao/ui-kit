@@ -111,10 +111,10 @@ describe("Gantt keyboard navigation", () => {
       />,
     );
     const root = container.querySelector('section[data-gantt]')!;
+    // The ladder: 16 (1w rung) ⇄ 96 (1d rung), one rung per keypress.
     fireEvent.keyDown(root, { key: "+" });
-    expect(onZoomChange).toHaveBeenLastCalledWith(20);
+    expect(onZoomChange).toHaveBeenLastCalledWith(96);
     fireEvent.keyDown(root, { key: "-" });
-    // Controlled mode: the prop zoom never moved, so "-" recomputes 16/1.25.
-    expect(onZoomChange).toHaveBeenLastCalledWith(16 / 1.25);
+    expect(onZoomChange).toHaveBeenLastCalledWith(16);
   });
 });

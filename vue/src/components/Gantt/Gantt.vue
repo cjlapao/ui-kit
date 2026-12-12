@@ -3,6 +3,7 @@ import type { SurfaceTone } from "../../theme/Theme";
 import type {
   GanttBarGeometry,
   GanttColumn,
+  GanttContinuationStyle,
   GanttDate,
   GanttLabels,
   GanttLane,
@@ -11,6 +12,7 @@ import type {
   GanttSnap,
   GanttTask,
   GanttZoomTier,
+  GanttRungId,
   TrueColor,
 } from "../../../../common/gantt";
 import type { VNodeChild } from "vue";
@@ -68,19 +70,37 @@ export interface GanttProps {
   rowOrder?: string[];
   /** Controlled selection. When omitted the selection is internal. */
   selectedId?: string | null;
-  /** px per day. Controlled when provided with `onZoomChange`. */
+  /**
+   * px per day. Controlled while provided (`zoom-change` only observes).
+   * Zoom is a discrete ladder (`GANTT_ZOOM_LADDER`): any value is quantized
+   * to the nearest rung, and `zoom-change` only ever emits rung values.
+   */
   zoom?: number;
-  /** Initial px per day when uncontrolled. Defaults to 16 (week). Takes
-   *  precedence over `initialSpan` when both are given. */
+  /** Initial px per day when uncontrolled. Defaults to 192 (the week span's
+   *  12-hour rung). Takes precedence over `initialSpan` when both are given. */
   initialZoom?: number;
   /**
-   * Initial zoom span when uncontrolled — opens at that preset's zoom
-   * (`"hour"` … `"quarter"`, resolved via `zoomForSpan` from
-   * `GANTT_ZOOM_PRESETS`). Ignored when `zoom` is controlled; numeric
-   * `initialZoom` wins when both are given.
+   * How bars clipped by the view horizon mark their cut edge (and, with it,
+   * the stubs on links that leave the window). `"chevron"` (default) squares
+   * the end + `»`/`«`, `"fade"` dissolves toward the edge, `"hatch"` paints
+   * a diagonal-stripe band.
+   * @default "chevron"
+   */
+  continuationStyle?: GanttContinuationStyle;
+  /**
+   * Initial zoom span when uncontrolled — opens on that preset's ladder rung
+   * (`"10min"` … `"quarter"`, resolved via `zoomForSpan` from
+   * `GANTT_ZOOM_PRESETS`: 10 min → 10-minute cells, hour → 1 hour, day →
+   * 6 hours, week → 12 hours, month → 1 day, quarter → 1 week). Ignored when
+   * `zoom` is controlled; numeric `initialZoom` wins when both are given.
    */
   initialSpan?: GanttZoomTier;
+  /** Floor of the steppable zoom, px per day. Defaults to 16 (the 1-week
+   *  rung — the ladder's end). Rungs outside `[minZoom, maxZoom]` cannot be
+   *  reached by ±, pinch or the pills. */
   minZoom?: number;
+  /** Ceiling of the steppable zoom, px per day. Defaults to 5760 (the
+   *  1-minute rung). */
   maxZoom?: number;
   /** Snap for drag edits. Defaults to `"day"`. */
   snap?: GanttSnap;
@@ -89,8 +109,8 @@ export interface GanttProps {
   /** Override the today date (demo/tests). */
   today?: GanttDate;
   /**
-   * Scroll the body to bring "now" into view on open and whenever the header
-   * tier changes — Hour↔Day↔Week↔Month↔Quarter, i.e. preset jumps. "Now"
+   * Scroll the body to bring "now" into view on open and whenever the zoom
+   * rung changes (preset jumps, ±, pinch). "Now"
    * centers in the **visible** timeline region (right of the fixed columns),
    * and the open scroll waits for layout if the scroller mounts unmeasured
    * (hidden tab, animating container). Fine zoom or pinch within a tier never
@@ -188,28 +208,33 @@ import { useKitLocale, useKitT } from "../../i18n";
 import {
   GANTT_MAX_ZOOM,
   GANTT_MIN_ZOOM,
-  GANTT_HOUR_PX_PER_DAY,
   GANTT_ZOOM_PRESETS,
   DEFAULT_ROW_HEIGHT,
   applyDragDates,
   buildRows,
   buildTimeScale,
+  clampViewRange,
   commitDragEdit,
   computeLinkFanOffsets,
   computeLinkPaths,
   computeViewRange,
   dateToX,
+  effectiveViewHorizon,
+  GANTT_RUNG_HORIZONS,
   getGanttSelectionTokens,
   getGanttTodayTokens,
   laneRollupProgress,
   LINK_RIGHT_GUTTER,
-  pickBaseUnit,
+  rungForZoom,
+  stepRung,
   rangeWidth,
   taskRollupProgress,
   todayScrollLeft,
+  xToDate,
   zoomForSpan,
   toMs,
   MS_PER_DAY,
+  MS_PER_HOUR,
   applyRowReorder,
   reorderPreviewTop,
   reorderDragSubtree,
@@ -227,6 +252,7 @@ import { useGanttDrag } from "./useGanttDrag";
 defineOptions({ name: "Gantt", inheritAttrs: false });
 const props = withDefaults(defineProps<GanttProps>(), {
   links: () => [],
+  continuationStyle: "chevron",
   minZoom: GANTT_MIN_ZOOM,
   maxZoom: GANTT_MAX_ZOOM,
   snap: "day",
@@ -256,6 +282,11 @@ const HEADER_HEIGHT = 52;
  *  `leftWidth` includes it: the left block, grid lines and scale window all
  *  start at `leftWidth`, and the columns never overflow into the timeline. */
 const GRIP_WIDTH = 36;
+
+// Vue (unlike React) never appends `px` to numeric style values — the raw
+// number lands in the style attribute and the browser ignores it. Every
+// pixel geometry bound through `:style` must carry its unit explicitly.
+const px = (n: number): string => `${n}px`;
 const DEFAULT_COLUMNS: GanttColumn[] = [
   { key: "name", title: "Task", width: "220px", kind: "text" },
   { key: "owner", title: "Owner", width: "120px", kind: "owner" },
@@ -322,16 +353,31 @@ const hasZoomListener = "onZoomChange" in vnodeProps;
 const interactive = computed<boolean>(() => props.editable ?? hasChangeListeners);
 
 // ── Zoom (controlled or internal) ─────────────────────────────────────────
-const internalZoom = ref(props.initialZoom ?? (props.initialSpan ? zoomForSpan(props.initialSpan) : 16));
-const zoom = computed<number>(() => (props.zoom !== undefined ? props.zoom : internalZoom.value));
+const internalZoom = ref(
+  props.initialZoom ?? (props.initialSpan ? zoomForSpan(props.initialSpan) : zoomForSpan("week")),
+);
+// Zoom is a discrete ladder: whatever px/day arrives (prop or state), the
+// chart renders on the nearest rung of `GANTT_ZOOM_LADDER` — the header
+// levels, the body grid and the drag snap all follow that one cell size.
+const rung = computed(() =>
+  rungForZoom(
+    Math.min(props.maxZoom, Math.max(props.minZoom, props.zoom !== undefined ? props.zoom : internalZoom.value)),
+  ),
+);
+const zoom = computed<number>(() => rung.value.pxPerDay);
 const setZoom = (z: number) => {
   // Zoom freezes while loading: the toolbar is disabled, but the keyboard
   // +/− and ctrl+wheel paths must be blocked at the setter too, so the
   // chart can't be rescaled underneath the loading state.
   if (props.loading) return;
-  const clamped = Math.min(props.maxZoom, Math.max(props.minZoom, z));
-  if (hasZoomListener) emit("zoom-change", clamped);
-  else internalZoom.value = clamped;
+  // Quantise to the nearest rung before it lands anywhere — controlled
+  // hosts only ever see rung values back through `zoom-change`.
+  const rungValue = rungForZoom(Math.min(props.maxZoom, Math.max(props.minZoom, z))).pxPerDay;
+  // A listener only observes; control lives in the `zoom` prop (same
+  // convention as selection below), so a listening host still gets the
+  // ladder stepper for free.
+  if (hasZoomListener) emit("zoom-change", rungValue);
+  if (props.zoom === undefined) internalZoom.value = rungValue;
 };
 
 // ── Selection (controlled or internal) ────────────────────────────────────
@@ -410,10 +456,52 @@ const model = computed(() => {
   );
 });
 
-const range = computed(() => {
+// The padded data window over every task. Fine rungs clamp this to a
+// renderable horizon (`GANTT_RUNG_HORIZONS`) — the visible window, not
+// this, is what the grid, scale and bars lay out against.
+const fullRange = computed(() => {
   const starts = props.tasks.map((t) => toMs(t.start));
   const ends = props.tasks.map((t) => toMs(t.end));
   return computeViewRange(starts, ends);
+});
+
+// ── The visible window (horizon-clamped) ───────────────────────────────────
+// A minute per cell across a quarter is 130k grid columns — neither the
+// DOM nor the eye can hold that. On horizon-bound rungs the window is
+// `anchor ± horizon(rung)`: anchored on the date centred on screen when
+// the user last zoomed (before any zoom: today, or the data's middle when
+// today lies outside the data), widened to fill the viewport so the grid
+// never leaves a dead strip beside it. `anchorRef` is written on zoom
+// actions only — never by scrolling — so panning within a rung can't feed
+// the window and jitter it. The `1w` rung renders the full data window.
+const baseAnchor = computed(() => {
+  const t0 = toMs(props.today ?? new Date());
+  return t0 >= fullRange.value.start && t0 <= fullRange.value.end
+    ? t0
+    : (fullRange.value.start + fullRange.value.end) / 2;
+});
+const anchorRef = ref<number | null>(null);
+// Fresh data (a different project, a reload) invalidates any captured zoom
+// anchor — keyed on the padded range, so ordinary edits that don't move the
+// data's span keep the user's window.
+watch(
+  () => [fullRange.value.start, fullRange.value.end] as const,
+  () => {
+    anchorRef.value = null;
+  },
+);
+// The viewport width drives the horizon's fill; measured below. jsdom
+// never reports a size — there the pure horizon stands, keeping tests
+// deterministic.
+const viewportPx = ref(0);
+const range = computed(() => {
+  const horizon = GANTT_RUNG_HORIZONS[rung.value.id];
+  if (horizon == null) return fullRange.value;
+  const visiblePx = Math.max(0, viewportPx.value - leftWidth.value);
+  return clampViewRange(
+    effectiveViewHorizon(horizon, zoom.value, visiblePx),
+    anchorRef.value ?? baseAnchor.value,
+  );
 });
 const timelineWidth = computed(() => rangeWidth(range.value.start, range.value.end, zoom.value));
 const scaleLevels = computed(() =>
@@ -540,28 +628,92 @@ const syncHeaderScale = () => {
 // columns) — the body scroller keeps its own scrollLeft.
 watch([timelineWidth, zoom, range, leftWidth], syncHeaderScale);
 
-const zoomBy = (factor: number, pointerClientX?: number) => {
+// Pin the clamped window's centre to the date the user is looking at. Zoom
+// actions call this before changing the rung; scrolling never does, so
+// panning keeps the window where it is.
+const captureAnchor = () => {
   const el = scrollRef.value;
-  const next = Math.min(props.maxZoom, Math.max(props.minZoom, zoom.value * factor));
-  const k = next / zoom.value;
+  if (!el || el.clientWidth === 0) return; // unmeasured — keep the default
+  const cx = (leftWidth.value + el.clientWidth) / 2;
+  const tl = el.scrollLeft + cx - leftWidth.value;
+  anchorRef.value = xToDate(tl, range.value.start, zoom.value);
+};
+
+// A zoom that lands on a NEW rung is a jump to "now" — the rung-jump watcher
+// re-centres the body there — so the horizon-clamped window must re-anchor
+// to "now" as well. Anchoring it on the viewed centre instead would strand
+// the target outside the window (today line not rendered, the scroll clamped
+// at the edge of empty grid). Zoom within a rung keeps the viewed-centre
+// anchor: the window must not move under the fingers.
+const anchorForZoomTo = (next: number) => {
+  if (rungForZoom(next).id === rung.value.id) captureAnchor();
+  else anchorRef.value = null;
+};
+
+// One rung per zoom action (`in` = finer cells). Zoom keeps the date under
+// the pointer stationary: within a rung the window is zoom-invariant, so
+// coordinates scale by `k` — plus the shift of a re-anchored horizon window.
+const stepZoom = (dir: "in" | "out", pointerClientX?: number) => {
+  const el = scrollRef.value;
+  const from = zoom.value;
+  const next = stepRung(from, dir, props.minZoom, props.maxZoom);
+  const k = next / from;
+  if (k === 1) return; // already at the bound — leave the scroll alone
+  // Anchor for where this jump lands (viewed centre within a rung, "now"
+  // across rungs), then predict the window the next rung renders: a
+  // re-anchored window shifts the timeline origin, and the scroll
+  // compensation must know it.
+  anchorForZoomTo(next);
+  const horizon = GANTT_RUNG_HORIZONS[rungForZoom(next).id];
+  const visiblePx = el ? Math.max(0, el.clientWidth - leftWidth.value) : 0;
+  const nextStart =
+    horizon == null
+      ? fullRange.value.start
+      : clampViewRange(
+          effectiveViewHorizon(horizon, next, visiblePx),
+          anchorRef.value ?? baseAnchor.value,
+        ).start;
+  const shiftPx = ((range.value.start - nextStart) / MS_PER_DAY) * next;
   if (el && pointerClientX != null) {
     const rect = el.getBoundingClientRect();
     const screenX = pointerClientX - rect.left;
     const contentX = screenX + el.scrollLeft;
     const tl = contentX - leftWidth.value;
-    el.scrollLeft = Math.max(0, tl * k + leftWidth.value - screenX);
+    el.scrollLeft = Math.max(0, tl * k + shiftPx + leftWidth.value - screenX);
   } else if (el) {
-    const cx = el.clientWidth / 2;
-    el.scrollLeft = Math.max(0, (el.scrollLeft - cx) * k + cx);
+    // Anchor the centre of the visible timeline region.
+    const cx = (leftWidth.value + el.clientWidth) / 2;
+    const tl = el.scrollLeft + cx - leftWidth.value;
+    el.scrollLeft = Math.max(0, tl * k + shiftPx + leftWidth.value - cx);
   }
   setZoom(next);
 };
 
+// A preset jump re-anchors the window too — on "now" when it crosses rungs
+// (the body follows to today), on the viewed centre within a rung.
+const zoomToPreset = (value: number) => {
+  anchorForZoomTo(value);
+  setZoom(value);
+};
+
+// Trackpad pinch fires wheel events continuously; one rung per ~120 units of
+// accumulated delta (reset on direction change) walks the ladder at a human
+// pace instead of rocketing to the end of it.
+let wheelAcc = 0;
+let wheelSign = 0;
 const onWheel = (e: WheelEvent) => {
   if (!(e.ctrlKey || e.metaKey)) return;
   e.preventDefault();
-  const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-  zoomBy(factor, e.clientX);
+  const sign = e.deltaY < 0 ? 1 : -1;
+  if (sign !== wheelSign) {
+    wheelSign = sign;
+    wheelAcc = 0;
+  }
+  wheelAcc += Math.abs(e.deltaY);
+  if (wheelAcc >= 120) {
+    wheelAcc = 0;
+    stepZoom(sign === 1 ? "in" : "out", e.clientX);
+  }
 };
 // The scroller unmounts under the skeleton/empty block, so this binds
 // against whatever element is current — re-run whenever those branches flip.
@@ -580,6 +732,30 @@ watch(() => [props.loading, props.tasks.length === 0] as const, bindWheelZoom, {
 onBeforeUnmount(() => {
   wheelEl?.removeEventListener("wheel", onWheel);
   wheelEl = null;
+});
+
+// The horizon grows to fill the viewport — measure the scroller box (it
+// unmounts under the skeleton/empty block, so re-measure when those flip).
+let viewportRo: ResizeObserver | null = null;
+const bindViewport = () => {
+  viewportRo?.disconnect();
+  viewportRo = null;
+  const el = scrollRef.value;
+  if (!el) return;
+  if (el.clientWidth !== viewportPx.value) viewportPx.value = el.clientWidth;
+  if (typeof ResizeObserver !== "function") return;
+  viewportRo = new ResizeObserver(() => {
+    if (el.clientWidth !== viewportPx.value) viewportPx.value = el.clientWidth;
+  });
+  viewportRo.observe(el);
+};
+onMounted(bindViewport);
+watch(() => [props.loading, props.tasks.length === 0] as const, bindViewport, {
+  flush: "post",
+});
+onBeforeUnmount(() => {
+  viewportRo?.disconnect();
+  viewportRo = null;
 });
 
 // ── Drag machinery ─────────────────────────────────────────────────────────
@@ -622,14 +798,12 @@ const liveReorder = computed<ReturnType<typeof applyRowReorder> | null>(() => {
 // Keyboard editing on the focused bar.
 const onBarKeyDown = (e: KeyboardEvent, task: GanttTask) => {
   if (!interactive.value || task.locked || !hasChangeListeners) return;
-  // Past the hour-fine threshold the grid is hourly, so day/none nudge by
-  // the hour too (mirrors `snapDate`'s auto-refine).
-  const stepMs =
-    props.snap === "week"
-      ? 7 * MS_PER_DAY
-      : props.snap === "hour" || zoom.value >= GANTT_HOUR_PX_PER_DAY
-        ? 3_600_000
-        : MS_PER_DAY;
+  // The nudge step follows the visible grid: the finer of the snap unit and
+  // the current rung's cell (mirrors `snapDate`'s rung refine) — arrow-key
+  // edits land where the drag would have dropped the bar.
+  const nominalStepMs =
+    props.snap === "week" ? 7 * MS_PER_DAY : props.snap === "hour" ? MS_PER_HOUR : MS_PER_DAY;
+  const stepMs = Math.min(nominalStepMs, rung.value.cellMs);
   let ns = toMs(task.start);
   let ne = toMs(task.end);
   let handled = true;
@@ -742,12 +916,12 @@ const onRootKeyDown = (e: KeyboardEvent) => {
     case "+":
     case "=":
       e.preventDefault();
-      setZoom(zoom.value * 1.25);
+      stepZoom("in");
       break;
     case "-":
     case "_":
       e.preventDefault();
-      setZoom(zoom.value / 1.25);
+      stepZoom("out");
       break;
     default:
       break;
@@ -778,7 +952,34 @@ const handleDeleteLink = (link: GanttLink) => {
 const hBarPointerDown = (t: GanttTask, ev: PointerEvent) => dragApi.onBarPointerDown(t, ev);
 const hResizePointerDown = (t: GanttTask, edge: "start" | "end", ev: PointerEvent) =>
   dragApi.onResizePointerDown(t, edge, ev);
-const hGripPointerDown = (k: string, t: GanttTask, ev: PointerEvent) => dragApi.onGripPointerDown(k, t, ev);
+// The floating clone is a snapshot of the chart's visible box, captured
+// when the grip is grabbed: it is pinned over the chart (left/width = the
+// chart box) and its full-width rows are scrolled by the same scrollLeft
+// the body had — so it always shows exactly what the live row showed, at
+// the width the user can actually see. (Deriving the clone's x from the
+// row's viewport rect instead — the old behaviour — walked the whole
+// clone off-screen on a scrolled chart: the row's content origin sits at
+// −scrollLeft, and capping the width then hid the pointer-side entirely.)
+let dragCloneGeom: { left: number; width: number; scrollLeft: number } | null = null;
+const hGripPointerDown = (k: string, t: GanttTask, ev: PointerEvent) => {
+  const rootEl = rootRef.value?.$el as HTMLElement | undefined;
+  const width = rootEl?.clientWidth || 0; // 0 = unmeasured (jsdom, hidden host)
+  dragCloneGeom =
+    rootEl && width
+      ? {
+          left: rootEl.getBoundingClientRect().left,
+          width,
+          scrollLeft: scrollRef.value?.scrollLeft ?? 0,
+        }
+      : null;
+  dragApi.onGripPointerDown(k, t, ev);
+};
+// The clone's inert viewport: apply the captured window once, on mount.
+const setCloneViewport = (el: unknown) => {
+  const node = el as HTMLElement | null;
+  if (node && dragCloneGeom && "scrollLeft" in node)
+    node.scrollLeft = dragCloneGeom.scrollLeft;
+};
 const hLinkHandlePointerDown = (t: GanttTask, side: 1 | -1, ev: PointerEvent, fromOffset?: number) =>
   dragApi.onLinkHandlePointerDown(t, side, ev, fromOffset);
 const hProgressPointerDown = (t: GanttTask, ev: PointerEvent) => dragApi.onProgressPointerDown(t, ev);
@@ -786,17 +987,17 @@ const hCaretClick = (id: string, open: boolean) => toggleCollapse(id, open);
 const hLaneCaretClick = (id: string, open: boolean) => toggleLane(id, open);
 const hSelect = (id: string) => setSelected(id);
 const hBarKeyDown = (ev: KeyboardEvent, t: GanttTask) => onBarKeyDown(ev, t);
-const hZoomBy = (f: number) => zoomBy(f);
+const hZoomBy = (f: number) => stepZoom(f > 1 ? "in" : "out");
 
 const todayX = computed(() => dateToX(toMs(props.today ?? new Date()), range.value.start, zoom.value));
 const todayVisible = computed(() => (props.showToday ? todayX.value >= 0 && todayX.value <= timelineWidth.value : false));
 
-// Auto-scroll to "now": on open (instant) and on header tier jumps (smooth).
+// Auto-scroll to "now": on open (instant) and on rung jumps (smooth).
 // "Now" centers in the *visible* timeline region — the fixed column block
 // covers the scroller's left edge, so `leftWidth` is passed in to keep the
-// line off dead-center-of-nothing. Same-tier zoom (fine ±, pinch) never
-// re-centers — the tier memo keeps manual panning within a tier untouched.
-let scrollTier: GanttZoomTier | null = null;
+// line off dead-center-of-nothing. Stepping within the current rung never
+// re-centers — the rung bookkeeping keeps manual panning untouched.
+let scrollTier: GanttRungId | null = null;
 let openScrollCancel: (() => void) | null = null;
 const scrollToToday = (behavior: ScrollBehavior) => {
   const el = scrollRef.value;
@@ -847,7 +1048,7 @@ const runOpenScroll = () => {
 };
 onMounted(() => {
   if (props.autoScrollToToday && scrollTier === null) {
-    scrollTier = pickBaseUnit(zoom.value);
+    scrollTier = rung.value.id;
     if (!openScrollBlocked()) runOpenScroll();
   }
 });
@@ -861,15 +1062,15 @@ watch(
       return;
     }
     if (scrollTier === null) {
-      scrollTier = pickBaseUnit(zoom.value);
+      scrollTier = rungForZoom(zoom.value).id;
       if (!openScrollBlocked()) runOpenScroll();
       return;
     }
-    const tier = pickBaseUnit(zoom.value);
+    const tier = rungForZoom(zoom.value).id;
     if (scrollTier === tier) return;
     scrollTier = tier;
     // The scroller unmounts under the skeleton/empty block, and centering
-    // is pointless while loading — the tier bookkeeping above is what
+    // is pointless while loading — the rung bookkeeping above is what
     // must not be skipped.
     if (props.loading || !scrollRef.value) return;
     openScrollCancel?.();
@@ -1006,12 +1207,12 @@ const linkPaths = computed(() => computeLinkPaths(props.links, liveLinkBars.valu
 // rubber-band preview.
 const linkFan = computed(() => computeLinkFanOffsets(props.links, bars.value));
 
-function formatRangeLabel(start: number, end: number, zoom: number): string {
+function formatRangeLabel(start: number, end: number, cellMs: number): string {
   const fmt = (ms: number) =>
     new Intl.DateTimeFormat("en", {
       day: "numeric",
       month: "short",
-      ...(zoom >= 24 ? { hour: "2-digit", minute: "2-digit" } : {}),
+      ...(cellMs <= MS_PER_DAY ? { hour: "2-digit", minute: "2-digit" } : {}),
     }).format(new Date(ms));
   return `${fmt(start)} → ${fmt(end)}`;
 }
@@ -1106,7 +1307,7 @@ const colJustify = (col: GanttColumn) =>
             :zoom="zoom"
             :presets="GANTT_ZOOM_PRESETS"
             :disabled="loading"
-            @zoom-to="setZoom"
+            @zoom-to="zoomToPreset"
             @zoom-by="hZoomBy"
           />
         </div>
@@ -1114,11 +1315,11 @@ const colJustify = (col: GanttColumn) =>
       <!-- ── Header (detached: labels | synced scale window) ── -->
       <div
         :class="classNames('relative flex shrink-0 items-stretch border-b', surfaceText.divider)"
-        :style="{ height: HEADER_HEIGHT }"
+        :style="{ height: px(HEADER_HEIGHT) }"
       >
         <div
           :class="classNames('flex items-stretch border-r bg-white dark:bg-neutral-900', surfaceText.divider)"
-          :style="{ width: leftWidth }"
+          :style="{ width: px(leftWidth) }"
         >
           <!-- Grip/caret column — no label (the name column carries it). -->
           <div class="w-9 shrink-0" />
@@ -1159,17 +1360,17 @@ const colJustify = (col: GanttColumn) =>
           </div>
         </div>
         <div class="relative min-w-0 flex-1 overflow-hidden">
-          <div ref="headerScaleRef" class="relative h-full" :style="{ width: timelineWidth }">
+          <div ref="headerScaleRef" class="relative h-full" :style="{ width: px(timelineWidth) }">
             <GanttScale :levels="scaleLevels" :height="HEADER_HEIGHT" />
             <div
               v-if="todayVisible && !loading && !isEmpty"
               :class="classNames('pointer-events-none absolute inset-y-0 z-[1] border-l-2', todayTokens.line)"
-              :style="{ left: todayX }"
+              :style="{ left: px(todayX) }"
             />
             <div
               v-if="todayVisible && !loading && !isEmpty"
               class="pointer-events-none absolute top-1 z-10 -translate-x-1/2"
-              :style="{ left: todayX }"
+              :style="{ left: px(todayX) }"
             >
               <span :class="classNames('rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm', todayTokens.chip)">
                 {{ allLabels.today }}
@@ -1188,10 +1389,10 @@ const colJustify = (col: GanttColumn) =>
         <template v-if="loading && loaderType === 'skeleton'">
           <slot name="loading">
             <div data-gantt-skeleton class="h-full overflow-hidden animate-pulse motion-reduce:animate-none" aria-busy="true">
-            <div v-for="i in 12" :key="i" class="flex" :style="{ height: rowHeight }">
+            <div v-for="i in 12" :key="i" class="flex" :style="{ height: px(rowHeight) }">
               <div
                 class="sticky left-0 flex items-center border-b border-neutral-100 bg-white px-3 dark:border-neutral-800 dark:bg-neutral-900"
-                :style="{ width: leftWidth }"
+                :style="{ width: px(leftWidth) }"
               >
                 <div
                   class="h-3 rounded-full bg-neutral-200 dark:bg-neutral-700"
@@ -1225,12 +1426,12 @@ const colJustify = (col: GanttColumn) =>
           class="gantt-scroller h-full overflow-auto overscroll-contain [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-200 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-700 hover:[&::-webkit-scrollbar-thumb]:bg-neutral-300 dark:hover:[&::-webkit-scrollbar-thumb]:bg-neutral-600 [&::-webkit-scrollbar-track]:bg-transparent"
           @scroll="syncHeaderScale"
         >
-        <div :style="{ width: leftWidth + timelineWidth + LINK_RIGHT_GUTTER, minWidth: '100%' }">
+        <div :style="{ width: px(leftWidth + timelineWidth + LINK_RIGHT_GUTTER), minWidth: '100%' }">
 
         <!-- Rows -->
-        <div class="relative" :style="{ height: bodyHeight }">
+        <div class="relative" :style="{ height: px(bodyHeight) }">
           <!-- Grid lines (behind bars, above row backgrounds) -->
-          <div class="pointer-events-none absolute inset-y-0 z-0" :style="{ left: leftWidth, width: timelineWidth }">
+          <div data-gantt-grid class="pointer-events-none absolute inset-y-0 z-0" :style="{ left: px(leftWidth), width: px(timelineWidth) }">
             <template v-if="scaleLevels.length > 0">
               <div
                 v-for="c in scaleLevels[scaleLevels.length - 1].columns"
@@ -1243,13 +1444,13 @@ const colJustify = (col: GanttColumn) =>
                       : 'border-neutral-100 dark:border-neutral-800',
                   )
                 "
-                :style="{ left: dateToX(c.start, range.start, zoom), width: c.width }"
+                :style="{ left: px(dateToX(c.start, range.start, zoom)), width: px(c.width) }"
               />
             </template>
             <div
               v-if="todayVisible && !loading"
               :class="classNames('absolute inset-y-0 border-l-2', todayTokens.line)"
-              :style="{ left: todayX }"
+              :style="{ left: px(todayX) }"
             />
           </div>
 
@@ -1284,6 +1485,7 @@ const colJustify = (col: GanttColumn) =>
             :timeline-width="timelineWidth"
             :range-start="range.start"
             :zoom="zoom"
+            :continuation-style="continuationStyle"
             :color="accentColor"
             :interactive="interactive"
             :fan-out="row.task ? linkFan.bars.get(row.task.id)?.out : undefined"
@@ -1323,6 +1525,8 @@ const colJustify = (col: GanttColumn) =>
               :height="bodyHeight"
               :paths="linkPaths"
               :color="accentColor"
+              :clip-window-px="timelineWidth"
+              :continuation-style="continuationStyle"
               :selected="dragApi.linkSelected.value"
               :rubber="dragApi.rubber.value"
               :interactive="interactive"
@@ -1336,7 +1540,7 @@ const colJustify = (col: GanttColumn) =>
             v-if="drag?.kind === 'reorder' && reorderLineY != null"
             class="pointer-events-none absolute z-30 h-0.5 rounded-full"
             :style="{
-              left: leftWidth,
+              left: px(leftWidth),
               width: timelineWidth + 'px',
               top: reorderLineY != null ? reorderLineY + 'px' : '',
               backgroundColor: 'var(--color-' + accentColor + '-500)',
@@ -1362,9 +1566,14 @@ const colJustify = (col: GanttColumn) =>
             aria-hidden="true"
             class="pointer-events-none fixed z-50"
             :style="{
-              left: drag.clientX - (drag.grabOffset?.x ?? 0) + 'px',
+              left: dragCloneGeom
+                ? dragCloneGeom.left + 'px'
+                : drag.clientX - (drag.grabOffset?.x ?? 0) + 'px',
               top: drag.clientY - (drag.grabOffset?.y ?? 0) + 'px',
-              width: (leftWidth + timelineWidth + LINK_RIGHT_GUTTER) + 'px',
+              width:
+                (dragCloneGeom
+                  ? Math.min(leftWidth + timelineWidth + LINK_RIGHT_GUTTER, dragCloneGeom.width)
+                  : leftWidth + timelineWidth + LINK_RIGHT_GUTTER) + 'px',
             }"
           >
             <div
@@ -1373,6 +1582,14 @@ const colJustify = (col: GanttColumn) =>
                 boxShadow: `0 8px 32px rgba(0, 0, 0, 0.28), inset 2px 0 0 var(--color-${accentColor}-500)`,
               }"
             >
+              <!-- The captured scroll window: a real (inert) scroller so the
+                   row's sticky left block pins like in the live chart and the
+                   timeline shows the same window the user was looking at. -->
+              <div
+                data-gantt-clone-viewport="true"
+                class="overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                :ref="setCloneViewport"
+              >
               <GanttBodyRow
                 v-for="subRow in dragSubtree"
                 :key="subRow.key"
@@ -1382,6 +1599,7 @@ const colJustify = (col: GanttColumn) =>
                 :timeline-width="timelineWidth"
                 :range-start="range.start"
                 :zoom="zoom"
+                :continuation-style="continuationStyle"
                 :color="accentColor"
                 :interactive="true"
                 :fan-out="subRow.task ? linkFan.bars.get(subRow.task.id)?.out : undefined"
@@ -1408,6 +1626,7 @@ const colJustify = (col: GanttColumn) =>
                 @select="() => undefined"
                 @bar-keydown="() => undefined"
               />
+              </div>
             </div>
            </div>
           </Teleport>
@@ -1416,9 +1635,9 @@ const colJustify = (col: GanttColumn) =>
           <div
             v-if="drag && drag.kind !== 'reorder' && dragTask && liveDragDates"
             class="pointer-events-none absolute z-50 rounded-md bg-neutral-900/90 px-2 py-1 text-[11px] font-medium text-white shadow-lg dark:bg-neutral-700/95"
-            :style="{ left: leftWidth + (drag.x ?? 0) + 12, top: (drag.y ?? 0) - 24 }"
+            :style="{ left: px(leftWidth + (drag.x ?? 0) + 12), top: px((drag.y ?? 0) - 24) }"
           >
-            {{ formatRangeLabel(liveDragDates.start, liveDragDates.end, zoom) }}
+            {{ formatRangeLabel(liveDragDates.start, liveDragDates.end, rung.cellMs) }}
           </div>
         </div>
         </div>

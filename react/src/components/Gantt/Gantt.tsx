@@ -34,7 +34,6 @@ import classNames from "classnames";
 import {
   GANTT_MAX_ZOOM,
   GANTT_MIN_ZOOM,
-  GANTT_HOUR_PX_PER_DAY,
   GANTT_ZOOM_PRESETS,
   DEFAULT_GANTT_LABELS,
   DEFAULT_ROW_HEIGHT,
@@ -48,26 +47,34 @@ import {
   GanttSnap,
   GanttTask,
   GanttZoomTier,
+  GanttContinuationStyle,
+  GanttRungId,
   TrueColor,
   applyDragDates,
   buildRows,
   buildTimeScale,
+  clampViewRange,
   commitDragEdit,
   computeLinkFanOffsets,
   computeLinkPaths,
   computeViewRange,
   dateToX,
+  effectiveViewHorizon,
+  GANTT_RUNG_HORIZONS,
   ganttLinkLayerWidth,
   getGanttSelectionTokens,
   getGanttTodayTokens,
   laneRollupProgress,
-  pickBaseUnit,
+  rungForZoom,
+  stepRung,
+  xToDate,
   zoomForSpan,
   rangeWidth,
   taskRollupProgress,
   todayScrollLeft,
   toMs,
   MS_PER_DAY,
+  MS_PER_HOUR,
   applyRowReorder,
   reorderPreviewTop,
   reorderDragSubtree,
@@ -109,6 +116,14 @@ const MIN_COL_WIDTH = 80;
 export interface GanttProps {
   /** The task list (controlled). Parents/children via `task.parent`. */
   tasks: GanttTask[];
+  /**
+   * How bars clipped by the view horizon mark their cut edge (and, with it,
+   * the stubs on links that leave the window). `"chevron"` (default) squares
+   * the end + `»`/`«`, `"fade"` dissolves toward the edge, `"hatch"` paints
+   * a diagonal-stripe band.
+   * @default "chevron"
+   */
+  continuationStyle?: GanttContinuationStyle;
   /** Dependencies (controlled). Omit for a bar-only chart. */
   links?: GanttLink[];
   /** Swimlanes / group bands. Tasks are assigned via `task.lane`. */
@@ -154,20 +169,30 @@ export interface GanttProps {
   /** Controlled selection. When omitted the selection is internal. */
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
-  /** px per day. Controlled when provided with `onZoomChange`. */
+  /**
+   * px per day. Controlled while provided (`onZoomChange` only observes).
+   * Zoom is a discrete ladder (`GANTT_ZOOM_LADDER`): any value is quantized
+   * to the nearest rung, and `onZoomChange` only ever emits rung values.
+   */
   zoom?: number;
   onZoomChange?: (zoom: number) => void;
-  /** Initial px per day when uncontrolled. Defaults to 16 (week). Takes
-   *  precedence over `initialSpan` when both are given. */
+  /** Initial px per day when uncontrolled. Defaults to 192 (the week span's
+   *  12-hour rung). Takes precedence over `initialSpan` when both are given. */
   initialZoom?: number;
   /**
-   * Initial zoom span when uncontrolled — opens at that preset's zoom
-   * (`"hour"` … `"quarter"`, resolved via `zoomForSpan` from
-   * `GANTT_ZOOM_PRESETS`). Ignored when `zoom` is controlled; numeric
-   * `initialZoom` wins when both are given.
+   * Initial zoom span when uncontrolled — opens on that preset's ladder rung
+   * (`"10min"` … `"quarter"`, resolved via `zoomForSpan` from
+   * `GANTT_ZOOM_PRESETS`: 10 min → 10-minute cells, hour → 1 hour, day →
+   * 6 hours, week → 12 hours, month → 1 day, quarter → 1 week). Ignored when
+   * `zoom` is controlled; numeric `initialZoom` wins when both are given.
    */
   initialSpan?: GanttZoomTier;
+  /** Floor of the steppable zoom, px per day. Defaults to 16 (the 1-week
+   *  rung — the ladder's end). Rungs outside `[minZoom, maxZoom]` cannot be
+   *  reached by ±, pinch or the pills. */
   minZoom?: number;
+  /** Ceiling of the steppable zoom, px per day. Defaults to 5760 (the
+   *  1-minute rung). */
   maxZoom?: number;
   /** Snap for drag edits. Defaults to `"day"`. */
   snap?: GanttSnap;
@@ -327,6 +352,7 @@ export const Gantt: React.FC<GanttProps> = ({
   onZoomChange,
   initialZoom,
   initialSpan,
+  continuationStyle = "chevron",
   minZoom = GANTT_MIN_ZOOM,
   maxZoom = GANTT_MAX_ZOOM,
   snap = "day",
@@ -418,9 +444,18 @@ export const Gantt: React.FC<GanttProps> = ({
 
   // ── Zoom (controlled or internal) ─────────────────────────────────────────
   const [internalZoom, setInternalZoom] = useState(
-    initialZoom ?? (initialSpan ? zoomForSpan(initialSpan) : 16),
+    initialZoom ?? (initialSpan ? zoomForSpan(initialSpan) : zoomForSpan("week")),
   );
-  const zoom = zoomProp ?? internalZoom;
+  // Zoom is a discrete ladder: whatever px/day arrives (prop or state), the
+  // chart renders on the nearest rung of `GANTT_ZOOM_LADDER` — the header
+  // levels, the body grid and the drag snap all follow that one cell size.
+  const rung = useMemo(
+    () => rungForZoom(Math.min(maxZoom, Math.max(minZoom, zoomProp ?? internalZoom))),
+    [zoomProp, internalZoom, minZoom, maxZoom],
+  );
+  const zoom = rung.pxPerDay;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
   // Zoom freezes while loading: the toolbar is disabled, but the keyboard
   // +/− and ctrl+wheel paths must be blocked at the setter too, so the
   // chart can't be rescaled underneath the loading state.
@@ -429,11 +464,16 @@ export const Gantt: React.FC<GanttProps> = ({
   const setZoom = useCallback(
     (z: number) => {
       if (loadingRef.current) return;
-      const clamped = Math.min(maxZoom, Math.max(minZoom, z));
-      if (onZoomChange) onZoomChange(clamped);
-      else setInternalZoom(clamped);
+      // Quantise to the nearest rung before it lands anywhere — controlled
+      // hosts only ever see rung values back through `onZoomChange`.
+      const rungValue = rungForZoom(Math.min(maxZoom, Math.max(minZoom, z))).pxPerDay;
+      if (onZoomChange) onZoomChange(rungValue);
+      // A listener only observes; control lives in the `zoom` prop (same
+      // convention as selection above), so a listening host still gets the
+      // ladder stepper for free.
+      if (zoomProp === undefined) setInternalZoom(rungValue);
     },
-    [minZoom, maxZoom, onZoomChange],
+    [minZoom, maxZoom, onZoomChange, zoomProp],
   );
 
   // ── Selection (controlled or internal) ────────────────────────────────────
@@ -525,17 +565,14 @@ export const Gantt: React.FC<GanttProps> = ({
     [effectiveTasks, effectiveLanes, rowOrder, rowHeight],
   );
 
-  const range = useMemo(() => {
+  // The padded data window over every task. Fine rungs clamp this to a
+  // renderable horizon (`GANTT_RUNG_HORIZONS`) — the visible window, not
+  // this, is what the grid, scale and bars lay out against.
+  const fullRange = useMemo(() => {
     const starts = tasks.map((t) => toMs(t.start));
     const ends = tasks.map((t) => toMs(t.end));
     return computeViewRange(starts, ends);
   }, [tasks]);
-
-  const timelineWidth = rangeWidth(range.start, range.end, zoom);
-  const scaleLevels = useMemo(
-    () => buildTimeScale(range.start, range.end, zoom, dateLocale),
-    [range, zoom, dateLocale],
-  );
 
   // ── Column widths (drag-to-resize) ─────────────────────────────────────────
   // Stored per column key; a missing entry falls back to the column's own
@@ -645,31 +682,134 @@ export const Gantt: React.FC<GanttProps> = ({
     if (s && h) h.style.transform = `translateX(${-s.scrollLeft}px)`;
   }, []);
 
-  // Zoom keeps the date under the pointer stationary. The view range is
-  // zoom-independent, so timeline coordinates scale uniformly by `k` and:
-  //   newScrollLeft = tl·k + leftWidth − (pointer x on screen)
-  const zoomBy = useCallback(
-    (factor: number, pointerClientX?: number) => {
+  // ── The visible window (horizon-clamped) ─────────────────────────────────
+  // A minute per cell across a quarter is 130k grid columns — neither the
+  // DOM nor the eye can hold that. On horizon-bound rungs the window is
+  // `anchor ± horizon(rung)`: anchored on the date centred on screen when
+  // the user last zoomed (before any zoom: today, or the data's middle when
+  // today lies outside the data), widened to fill the viewport so the grid
+  // never leaves a dead strip beside it. `anchorRef` is written on zoom
+  // actions only — never by scrolling — so panning within a rung can't feed
+  // the window and jitter it. The `1w` rung renders the full data window.
+  const baseAnchor = useMemo(() => {
+    const t0 = toMs(today ?? new Date());
+    return t0 >= fullRange.start && t0 <= fullRange.end
+      ? t0
+      : (fullRange.start + fullRange.end) / 2;
+  }, [fullRange, today]);
+  const anchorRef = useRef<number | null>(null);
+  // Fresh data (a different project, a reload) invalidates any captured
+  // zoom anchor — keyed on the padded range, so ordinary edits that don't
+  // move the data's span keep the user's window.
+  useEffect(() => {
+    anchorRef.current = null;
+  }, [fullRange.start, fullRange.end]);
+  // The viewport width drives the horizon's fill; measure it so the window
+  // grows to fill the pane once the scroller has a box. jsdom never reports
+  // a size — there the pure horizon stands, keeping renders deterministic.
+  const [viewportPx, setViewportPx] = useState(0);
+  useEffect(() => {
+    // loading/isEmpty swap the scroller for the skeleton/empty block (and
+    // back), so this re-runs to measure the fresh element.
+    const el = scrollRef.current;
+    if (!el) return;
+    setViewportPx(el.clientWidth);
+    if (typeof ResizeObserver !== "function") return;
+    const ro = new ResizeObserver(() => setViewportPx(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [loading, tasks.length]);
+  const range = useMemo(() => {
+    const horizon = GANTT_RUNG_HORIZONS[rung.id];
+    if (horizon == null) return fullRange;
+    const visiblePx = Math.max(0, viewportPx - leftWidth);
+    return clampViewRange(
+      effectiveViewHorizon(horizon, zoom, visiblePx),
+      anchorRef.current ?? baseAnchor,
+    );
+  }, [fullRange, rung, zoom, leftWidth, baseAnchor, viewportPx]);
+
+  const timelineWidth = rangeWidth(range.start, range.end, zoom);
+  const scaleLevels = useMemo(
+    () => buildTimeScale(range.start, range.end, zoom, dateLocale),
+    [range, zoom, dateLocale],
+  );
+
+  // Pin the clamped window's centre to the date the user is looking at.
+  // Zoom actions call this before changing the rung; scrolling never does,
+  // so panning keeps the window where it is.
+  const captureAnchor = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || el.clientWidth === 0) return; // unmeasured — keep the default
+    const cx = (leftWidth + el.clientWidth) / 2;
+    const tl = el.scrollLeft + cx - leftWidth;
+    anchorRef.current = xToDate(tl, range.start, zoomRef.current);
+  }, [leftWidth, range.start]);
+
+  // A zoom that lands on a NEW rung is a jump to "now" — the rung-jump
+  // effect re-centres the body there — so the horizon-clamped window must
+  // re-anchor to "now" as well. Anchoring it on the viewed centre instead
+  // would strand the target outside the window (today line not rendered,
+  // the scroll clamped at the edge of empty grid). Zoom within a rung keeps
+  // the viewed-centre anchor: the window must not move under the fingers.
+  const anchorForZoomTo = useCallback(
+    (next: number) => {
+      if (rungForZoom(next).id === rung.id) captureAnchor();
+      else anchorRef.current = null;
+    },
+    [rung.id, captureAnchor],
+  );
+
+  // One rung per zoom action (`in` = finer cells). Zoom keeps the date under
+  // the pointer stationary: within a rung the window is zoom-invariant, so
+  // timeline coordinates scale uniformly by `k` (plus the shift from a
+  // re-anchored horizon window) and:
+  //   newScrollLeft = tl·k + shift + leftWidth − (pointer x on screen)
+  const stepZoom = useCallback(
+    (dir: "in" | "out", pointerClientX?: number) => {
       const el = scrollRef.current;
-      const next = Math.min(maxZoom, Math.max(minZoom, zoom * factor));
-      const k = next / zoom;
+      const from = zoomRef.current;
+      const next = stepRung(from, dir, minZoom, maxZoom);
+      const k = next / from;
+      if (k === 1) return; // already at the bound — leave the scroll alone
+      // Anchor for where this jump lands (viewed centre within a rung,
+      // "now" across rungs), then predict the window the next rung will
+      // render: a window that re-anchors shifts the timeline origin, and
+      // the scroll compensation must know it.
+      anchorForZoomTo(next);
+      const horizon = GANTT_RUNG_HORIZONS[rungForZoom(next).id];
+      const visiblePx = el ? Math.max(0, el.clientWidth - leftWidth) : 0;
+      const nextStart =
+        horizon == null
+          ? fullRange.start
+          : clampViewRange(
+              effectiveViewHorizon(horizon, next, visiblePx),
+              anchorRef.current ?? baseAnchor,
+            ).start;
+      const shiftPx = ((range.start - nextStart) / MS_PER_DAY) * next;
       if (el && pointerClientX != null) {
         const rect = el.getBoundingClientRect();
         const screenX = pointerClientX - rect.left;
         // Pointer x in content space at the current zoom.
         const contentX = screenX + el.scrollLeft;
         const tl = contentX - leftWidth; // in timeline space
-        el.scrollLeft = Math.max(0, tl * k + leftWidth - screenX);
+        el.scrollLeft = Math.max(0, tl * k + shiftPx + leftWidth - screenX);
       } else if (el) {
-        // Anchor the viewport centre.
-        const cx = el.clientWidth / 2;
-        el.scrollLeft = Math.max(0, (el.scrollLeft - cx) * k + cx);
+        // Anchor the centre of the visible timeline region.
+        const cx = (leftWidth + el.clientWidth) / 2;
+        const tl = el.scrollLeft + cx - leftWidth;
+        el.scrollLeft = Math.max(0, tl * k + shiftPx + leftWidth - cx);
       }
       setZoom(next);
     },
-    [zoom, minZoom, maxZoom, leftWidth, setZoom],
+    [minZoom, maxZoom, leftWidth, setZoom, fullRange, range.start, baseAnchor, anchorForZoomTo],
   );
 
+  // Trackpad pinch fires wheel events continuously; one rung per ~120 units
+  // of accumulated delta (reset on direction change) walks the ladder at a
+  // human pace instead of rocketing to the end of it.
+  const wheelAccRef = useRef(0);
+  const wheelSignRef = useRef(0);
   // Trackpad pinch (⌘/Ctrl + wheel) zooms; a plain wheel must keep scrolling.
   // React's onWheel is passive, so the non-passive native listener owns this.
   useEffect(() => {
@@ -678,8 +818,16 @@ export const Gantt: React.FC<GanttProps> = ({
     const onWheel = (e: WheelEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-      zoomBy(factor, e.clientX);
+      const sign = e.deltaY < 0 ? 1 : -1;
+      if (sign !== wheelSignRef.current) {
+        wheelSignRef.current = sign;
+        wheelAccRef.current = 0;
+      }
+      wheelAccRef.current += Math.abs(e.deltaY);
+      if (wheelAccRef.current >= 120) {
+        wheelAccRef.current = 0;
+        stepZoom(sign === 1 ? "in" : "out", e.clientX);
+      }
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     // ScrollArea forwards `onScroll` to its frame, and a viewport scroll
@@ -692,7 +840,7 @@ export const Gantt: React.FC<GanttProps> = ({
     };
     // loading/isEmpty swap the scroller for the fixed skeleton/empty block
     // (and back), so this must re-run to re-attach on the fresh element.
-  }, [zoomBy, syncHeaderScale, loading, tasks.length]);
+  }, [stepZoom, syncHeaderScale, loading, tasks.length]);
 
   // Re-align the header scale when the timeline geometry changes (zoom,
   // range, columns) — the body scroller keeps its own scrollLeft, so only
@@ -787,14 +935,12 @@ export const Gantt: React.FC<GanttProps> = ({
   const onBarKeyDown = useCallback(
     (e: React.KeyboardEvent, task: GanttTask) => {
       if (!interactive || task.locked || !onTasksChange) return;
-      // Past the hour-fine threshold the grid is hourly, so day/none
-      // nudge by the hour too (mirrors `snapDate`'s auto-refine).
-      const stepMs =
-        snap === "week"
-          ? 7 * MS_PER_DAY
-          : snap === "hour" || zoom >= GANTT_HOUR_PX_PER_DAY
-            ? 3_600_000
-            : MS_PER_DAY;
+      // The nudge step follows the visible grid: the finer of the snap unit
+      // and the current rung's cell (mirrors `snapDate`'s rung refine) —
+      // arrow-key edits land where the drag would have dropped the bar.
+      const nominalStepMs =
+        snap === "week" ? 7 * MS_PER_DAY : snap === "hour" ? MS_PER_HOUR : MS_PER_DAY;
+      const stepMs = Math.min(nominalStepMs, rung.cellMs);
       let ns = toMs(task.start);
       let ne = toMs(task.end);
       let handled = true;
@@ -834,7 +980,7 @@ export const Gantt: React.FC<GanttProps> = ({
         onTasksChange(tasks.map((t) => (t.id === task.id ? edited : t)));
       }
     },
-    [interactive, snap, zoom, tasks, onTasksChange, setSelected],
+    [interactive, snap, rung, tasks, onTasksChange, setSelected],
   );
 
   // Remove the currently-selected link (shared by the Delete key and the
@@ -915,18 +1061,18 @@ export const Gantt: React.FC<GanttProps> = ({
         case "+":
         case "=":
           e.preventDefault();
-          setZoom(zoom * 1.25);
+          stepZoom("in");
           break;
         case "-":
         case "_":
           e.preventDefault();
-          setZoom(zoom / 1.25);
+          stepZoom("out");
           break;
         default:
           break;
       }
     },
-    [dragApi, deleteSelectedLink, moveSelection, setZoom, zoom],
+    [dragApi, deleteSelectedLink, moveSelection, stepZoom],
   );
 
   // Select a link and move focus to the chart so the Delete key works right
@@ -953,15 +1099,14 @@ export const Gantt: React.FC<GanttProps> = ({
   const todayX = dateToX(toMs(today ?? new Date()), range.start, zoom);
   const todayVisible = showToday && todayX >= 0 && todayX <= timelineWidth;
 
-  // Auto-scroll to "now": on open (instant) and on header tier jumps (smooth).
+  // Auto-scroll to "now": on open (instant) and on rung jumps (smooth).
   // "Now" centers in the *visible* timeline region — the fixed column block
   // covers the scroller's left edge, so `leftWidth` is passed in to keep the
   // line off dead-center-of-nothing. Same-tier zoom (fine ±, pinch) never
-  // re-centers — the tier memo keeps manual panning within a tier untouched.
-  const scrollTierRef = useRef<GanttZoomTier | null>(null);
+  // re-centers — the rung bookkeeping keeps manual panning within a scale
+  // untouched.
+  const scrollTierRef = useRef<GanttRungId | null>(null);
   const openScrollCancelRef = useRef<(() => void) | null>(null);
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
   const scrollGeomRef = useRef({ todayX, leftWidth });
   scrollGeomRef.current = { todayX, leftWidth };
   // Nothing to center on while loading or without tasks; the open scroll
@@ -986,7 +1131,7 @@ export const Gantt: React.FC<GanttProps> = ({
   useEffect(() => {
     const el = scrollRef.current;
     if (!autoScrollToToday || !el) return;
-    scrollTierRef.current = pickBaseUnit(zoomRef.current);
+    scrollTierRef.current = rungForZoom(zoomRef.current).id;
     if (openScrollBlockedRef.current) return;
     let active = true;
     let ro: ResizeObserver | null = null;
@@ -1016,14 +1161,13 @@ export const Gantt: React.FC<GanttProps> = ({
     return stop;
   }, [autoScrollToToday, loading, scrollBodyToToday]);
 
-  // Tier jumps (preset buttons, controlled zoom crossing tiers) re-center
+  // Rung jumps (preset buttons, controlled zoom crossing rungs) re-center
   // animated; a jump while the open scroll is still pending just takes over.
   useEffect(() => {
     if (!autoScrollToToday) return;
     if (scrollTierRef.current === null) return;
-    const tier = pickBaseUnit(zoom);
-    if (scrollTierRef.current === tier) return;
-    scrollTierRef.current = tier;
+    if (scrollTierRef.current === rung.id) return;
+    scrollTierRef.current = rung.id;
     openScrollCancelRef.current?.();
     // The scroller unmounts under the skeleton/empty block, and centering
     // is pointless while loading — the tier bookkeeping above is what
@@ -1061,6 +1205,34 @@ export const Gantt: React.FC<GanttProps> = ({
   const dragSubtreeKeys = useMemo(
     () => new Set((dragSubtree ?? []).map((r) => r.key)),
     [dragSubtree],
+  );
+  // The floating clone is a snapshot of the chart's visible box, captured
+  // when the grip is grabbed: it is pinned over the chart (left/width = the
+  // chart box) and its full-width rows are scrolled by the same scrollLeft
+  // the body had — so it always shows exactly what the live row showed, at
+  // the width the user can actually see. (Deriving the clone's x from the
+  // row's viewport rect instead — the old behaviour — walked the whole
+  // clone off-screen on a scrolled chart: the row's content origin sits at
+  // −scrollLeft, and capping the width then hid the pointer-side entirely.)
+  const dragCloneGeomRef = useRef<{
+    left: number;
+    width: number;
+    scrollLeft: number;
+  } | null>(null);
+  const handleGripPointerDown = useCallback(
+    (rowKey: string, task: GanttTask, e: React.PointerEvent) => {
+      const rootEl = rootRef.current;
+      const width = rootEl?.clientWidth || 0; // 0 = unmeasured host
+      dragCloneGeomRef.current = rootEl && width
+        ? {
+            left: rootEl.getBoundingClientRect().left,
+            width,
+            scrollLeft: scrollRef.current?.scrollLeft ?? 0,
+          }
+        : null;
+      dragApi.onGripPointerDown(rowKey, task, e);
+    },
+    [dragApi],
   );
   const dragSubtreeHeight = useMemo(
     () => (dragSubtree ?? []).reduce((sum, r) => sum + r.height, 0),
@@ -1147,9 +1319,19 @@ export const Gantt: React.FC<GanttProps> = ({
     () => computeLinkPaths(links, liveLinkBars, color),
     [links, liveLinkBars, color],
   );
+  // Route-aware bounds — but only where routes can actually be seen. On a
+  // horizon-clamped rung the link layer clips off-window geometry (stubs
+  // mark the cut inside the gutter), so reserving scroll width for the
+  // furthest off-window endpoint would be pure dead space.
+  const routeBoundless = GANTT_RUNG_HORIZONS[rung.id] == null;
   const linkLayerWidth = useMemo(
-    () => ganttLinkLayerWidth(linkPaths, timelineWidth),
-    [linkPaths, timelineWidth],
+    () =>
+      ganttLinkLayerWidth(
+        linkPaths,
+        timelineWidth,
+        routeBoundless ? undefined : timelineWidth,
+      ),
+    [linkPaths, timelineWidth, routeBoundless],
   );
 
   // Route-aware bounds can grow or shrink independently of the time scale.
@@ -1263,8 +1445,14 @@ export const Gantt: React.FC<GanttProps> = ({
               zoom={zoom}
               presets={GANTT_ZOOM_PRESETS}
               disabled={loading}
-              onZoomTo={setZoom}
-              onZoomBy={(f) => zoomBy(f)}
+              onZoomTo={(v) => {
+                // A preset jump re-anchors the window too — on "now" when
+                // it crosses rungs (the body follows to today), on the
+                // viewed centre within a rung.
+                anchorForZoomTo(v);
+                setZoom(v);
+              }}
+              onZoomBy={(f) => stepZoom(f > 1 ? "in" : "out")}
             />
           </div>
         </div>
@@ -1421,6 +1609,7 @@ export const Gantt: React.FC<GanttProps> = ({
             <div className="relative" style={{ height: bodyHeight }}>
               {/* Grid lines (behind bars, above row backgrounds) */}
               <div
+                data-gantt-grid
                 className="pointer-events-none absolute inset-y-0 z-0"
                 style={{ left: leftWidth, width: timelineWidth }}
               >
@@ -1483,11 +1672,12 @@ export const Gantt: React.FC<GanttProps> = ({
                   <GanttBodyRow
                     key={row.key}
                     row={row}
-                  columns={sizedColumns}
+                    columns={sizedColumns}
                   leftWidth={leftWidth}
                   timelineWidth={timelineWidth}
                   rangeStart={range.start}
                   zoom={zoom}
+                  continuationStyle={continuationStyle}
                   color={color}
                   interactive={interactive}
                   fanOut={row.task ? linkFan.bars.get(row.task.id)?.out : undefined}
@@ -1516,7 +1706,7 @@ export const Gantt: React.FC<GanttProps> = ({
                   }
                   onBarPointerDown={dragApi.onBarPointerDown}
                   onResizePointerDown={dragApi.onResizePointerDown}
-                  onGripPointerDown={dragApi.onGripPointerDown}
+                  onGripPointerDown={handleGripPointerDown}
                   onLinkHandlePointerDown={dragApi.onLinkHandlePointerDown}
                   onProgressPointerDown={dragApi.onProgressPointerDown}
                   onCaretClick={toggleCollapse}
@@ -1541,6 +1731,8 @@ export const Gantt: React.FC<GanttProps> = ({
                 selected={dragApi.linkSelected}
                 rubber={dragApi.rubber}
                 interactive={interactive}
+                clipWindowPx={timelineWidth}
+                continuationStyle={continuationStyle}
                 onSelectLink={handleSelectLink}
                 onDeleteLink={interactive && onLinksChange ? deleteSelectedLink : undefined}
               />
@@ -1581,9 +1773,13 @@ export const Gantt: React.FC<GanttProps> = ({
                     aria-hidden="true"
                     className="pointer-events-none fixed z-50"
                     style={{
-                      left: drag.clientX - (drag.grabOffset?.x ?? 0),
+                      left: dragCloneGeomRef.current
+                        ? dragCloneGeomRef.current.left
+                        : drag.clientX - (drag.grabOffset?.x ?? 0),
                       top: drag.clientY - (drag.grabOffset?.y ?? 0),
-                      width: leftWidth + linkLayerWidth,
+                      width: dragCloneGeomRef.current
+                        ? Math.min(leftWidth + linkLayerWidth, dragCloneGeomRef.current.width)
+                        : leftWidth + linkLayerWidth,
                     }}
                   >
                     <div
@@ -1592,7 +1788,19 @@ export const Gantt: React.FC<GanttProps> = ({
                         boxShadow: `0 8px 32px rgba(0, 0, 0, 0.28), inset 2px 0 0 var(--color-${color}-500)`,
                       }}
                     >
-                      {dragSubtree.map((row) => (
+                      {/* The captured scroll window: a real (inert)
+                          scroller so the row's sticky left block pins like
+                          in the live chart and the timeline shows the same
+                          window the user was looking at. */}
+                      <div
+                        data-gantt-clone-viewport="true"
+                        className="overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                        ref={(el) => {
+                          if (el && dragCloneGeomRef.current)
+                            el.scrollLeft = dragCloneGeomRef.current.scrollLeft;
+                        }}
+                      >
+                        {dragSubtree.map((row) => (
                         <GanttBodyRow
                           key={row.key}
                           row={row}
@@ -1601,6 +1809,7 @@ export const Gantt: React.FC<GanttProps> = ({
                           timelineWidth={timelineWidth}
                           rangeStart={range.start}
                           zoom={zoom}
+                          continuationStyle={continuationStyle}
                           color={color}
                           interactive
                           fanOut={row.task ? linkFan.bars.get(row.task.id)?.out : undefined}
@@ -1628,6 +1837,7 @@ export const Gantt: React.FC<GanttProps> = ({
                           dividerClass={surfaceText.divider}
                         />
                       ))}
+                      </div>
                     </div>
                   </div>,
                   document.body,
@@ -1642,7 +1852,7 @@ export const Gantt: React.FC<GanttProps> = ({
                     top: (drag.y ?? 0) - 24,
                   }}
                 >
-                  {formatRangeLabel(liveDragDates.start, liveDragDates.end, zoom, dateLocale)}
+                  {formatRangeLabel(liveDragDates.start, liveDragDates.end, rung.cellMs, dateLocale)}
                 </div>
               )}
             </div>
@@ -1666,12 +1876,12 @@ export const Gantt: React.FC<GanttProps> = ({
 
 Gantt.displayName = "Gantt";
 
-function formatRangeLabel(start: number, end: number, zoom: number, locale?: string): string {
+function formatRangeLabel(start: number, end: number, cellMs: number, locale?: string): string {
   const fmt = (ms: number) =>
     new Intl.DateTimeFormat(locale ?? "en", {
       day: "numeric",
       month: "short",
-      ...(zoom >= 24 ? { hour: "2-digit", minute: "2-digit" } : {}),
+      ...(cellMs <= MS_PER_DAY ? { hour: "2-digit", minute: "2-digit" } : {}),
     }).format(new Date(ms));
   return `${fmt(start)} → ${fmt(end)}`;
 }

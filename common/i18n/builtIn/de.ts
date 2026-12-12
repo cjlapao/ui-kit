@@ -271,6 +271,7 @@ export const DE_KIT_CATALOG: MessageCatalog = {
       zoomIn: "Vergr\u00f6\u00dfern",
       zoomOut: "Verkleinern",
       resizeColumn: "Breite der Spalte {column} \u00e4ndern",
+      zoom10min: "10 Min",
       zoomHour: "Stunde",
       zoomDay: "Tag",
       zoomWeek: "Woche",

@@ -8,7 +8,12 @@ import {
   sampleGanttLanes,
   sampleGanttLinks,
   buildRows,
+  clampViewRange,
   dateToX,
+  effectiveViewHorizon,
+  GANTT_RUNG_HORIZONS,
+  rungForZoom,
+  zoomForSpan,
   toMs,
   computeViewRange,
   laneRollupProgress,
@@ -37,7 +42,9 @@ function pointer(type: string, x: number, y: number) {
 
 describe("Gantt (Vue)", () => {
   it("renders lanes, tasks, bars, scale and the today marker", () => {
-    const w: VueWrapper = mountGantt();
+    // Week rung (unbounded horizon) so no bar/milestone is clipped away —
+    // this test checks that everything renders, not the clipping itself.
+    const w: VueWrapper = mountGantt({ zoom: 16 });
     expect(w.text()).toContain("Design");
     expect(w.text()).toContain("Engineering");
     expect(w.text()).toContain("Launch");
@@ -305,7 +312,8 @@ describe("Gantt (Vue)", () => {
   });
 
   it("moves a task by dragging the bar (snapped, duration preserved)", async () => {
-    const w = mountGantt({ editable: true });
+    // Pinned to the 1w rung so the mirror's 16px/day geometry holds.
+    const w = mountGantt({ editable: true, zoom: 16 });
     const bar = w.find('[data-gantt-bar="api"]');
     expect(bar.exists()).toBe(true);
     await bar.trigger("pointerdown");
@@ -323,7 +331,7 @@ describe("Gantt (Vue)", () => {
   });
 
   it("previews progress live while dragging the knob, committing only on drop", async () => {
-    const w = mountGantt({ editable: true });
+    const w = mountGantt({ editable: true, zoom: 16 });
     // webapp-screens is a leaf (groups display their children's roll-up and
     // expose no knob).
     const bar = w.find('[data-gantt-bar="webapp-screens"]');
@@ -346,7 +354,11 @@ describe("Gantt (Vue)", () => {
     pointer("pointermove", left + width * 0.8, 100);
     await nextTick();
     const overlay = bar.find("[class*='rounded-l-md']");
-    expect(overlay.attributes("style")).toContain("width: 80%");
+    // The fill is px-true to the FULL task span, not a % of the visible box.
+    expect(parseFloat(overlay.attributes("style")!.match(/width: ([\d.]+)px/)![1])).toBeCloseTo(
+      width * 0.8,
+      0,
+    );
     expect(bar.find("[class*='bg-neutral-900']").text()).toBe("80%");
     expect(w.emitted("tasks-change")).toBeFalsy();
 
@@ -358,7 +370,7 @@ describe("Gantt (Vue)", () => {
   });
 
   it("re-rolls the lane progress live while dragging a child's knob", async () => {
-    const w = mountGantt({ editable: true });
+    const w = mountGantt({ editable: true, zoom: 16 });
     // webapp-screens is a leaf of the eng lane (a group's own progress is
     // ignored by the leaf-based roll-up).
     const bar = w.find('[data-gantt-bar="webapp-screens"]');
@@ -394,7 +406,7 @@ describe("Gantt (Vue)", () => {
   });
 
   it("shows the children's roll-up on group rows — read-only, no progress knob", () => {
-    const w = mountGantt({ editable: true });
+    const w = mountGantt({ editable: true, zoom: 16 });
     const webapp = tasks.find((t) => t.id === "webapp")!;
     const rollup = taskRollupProgress(tasks, "webapp")!;
     expect(rollup).not.toBeCloseTo(webapp.progress ?? 0, 5);
@@ -403,12 +415,16 @@ describe("Gantt (Vue)", () => {
     const bar = w.find('[data-gantt-bar="webapp"]');
     const overlay = bar
       .element.children ? [...bar.element.children].find((c) => (c as HTMLElement).style.width) : null;
-    expect((overlay as HTMLElement).style.width).toBe(`${rollup * 100}%`);
+    // px-true to the full span: rollup × the bar's own width.
+    expect(parseFloat((overlay as HTMLElement).style.width)).toBeCloseTo(
+      rollup * parseFloat((bar.element as HTMLElement).style.width),
+      0,
+    );
     expect(bar.find('[title="Adjust progress"]').exists()).toBe(false);
   });
 
   it("re-rolls the parent group's progress live while dragging a child's knob", async () => {
-    const w = mountGantt({ editable: true });
+    const w = mountGantt({ editable: true, zoom: 16 });
     const bar = w.find('[data-gantt-bar="webapp-screens"]');
     const knob = bar.find('[title="Adjust progress"]');
     expect(knob.exists()).toBe(true);
@@ -537,6 +553,77 @@ describe("Gantt (Vue)", () => {
     expect(w.find('[data-gantt-ghost="true"]').exists()).toBe(false);
   });
 
+  it("caps the floating clone to the chart box width", async () => {
+    // Long chart: the default rung (12h, ±1w window) makes the content
+    // thousands of px wide, and an uncapped clone spans all of it — far
+    // past what the user can see. The clone takes the chart box's width,
+    // pinned over the chart and scrolled to the live window — never pushed
+    // off-screen by a scrolled chart's grab offset.
+    const w = mountGantt({ today: NOW, editable: true });
+    const gripSel = '[data-row-key="task:webapp"] [title="Drag to reorder"]';
+    // Uncapped (unmeasured host): the clone spans the whole scroll content
+    // and still tracks the pointer at the grab offset.
+    await w.find(gripSel).trigger("pointerdown");
+    pointer("pointermove", 12, 8);
+    await nextTick();
+    const wide = document.querySelector('[data-gantt-drag-clone="true"]') as HTMLElement;
+    expect(wide).toBeTruthy();
+    expect(parseFloat(wide.style.width) > 600).toBe(true);
+    expect(wide.style.left).toBe("12px");
+    pointer("pointerup", 12, 8);
+    await nextTick();
+    // Measured chart box (600px) with the body scrolled to 1300: the clone
+    // pins over the chart box, caps at its width, and shows the same
+    // window (its inert viewport scrolled to 1300).
+    const proto = HTMLElement.prototype;
+    const saved = {
+      clientWidth: Object.getOwnPropertyDescriptor(proto, "clientWidth"),
+      scrollLeft: Object.getOwnPropertyDescriptor(proto, "scrollLeft"),
+      getBoundingClientRect: Object.getOwnPropertyDescriptor(proto, "getBoundingClientRect"),
+    };
+    let applied = 0;
+    Object.defineProperty(proto, "clientWidth", { configurable: true, get: () => 600 });
+    Object.defineProperty(proto, "scrollLeft", {
+      configurable: true,
+      get: () => applied,
+      set: (v: number) => {
+        applied = v;
+      },
+    });
+    // The scrolled body: row elements sit at x=−1300 (content origin), the
+    // chart box itself stays at x=0 — the geometry a real browser reports.
+    Object.defineProperty(proto, "getBoundingClientRect", {
+      configurable: true,
+      value: function (this: HTMLElement) {
+        const left = this.hasAttribute("data-row-key") ? -1300 : 0;
+        return { left, top: 0, right: left, bottom: 0, width: 0, height: 0, x: left, y: 0, toJSON() {} };
+      },
+    });
+    try {
+      applied = 1300; // the body is scrolled — the clone mirrors this window
+      await w.find(gripSel).trigger("pointerdown");
+      pointer("pointermove", 12, 8);
+      await nextTick();
+      const capped = document.querySelector('[data-gantt-drag-clone="true"]') as HTMLElement;
+      expect(capped).toBeTruthy();
+      expect(capped.style.width).toBe("600px");
+      // The disappearance: the old pointer-offset put the clone at the
+      // row's (scrolled) origin, −1300 — fully off-screen once capped.
+      expect(capped.style.left).toBe("0px"); // pinned to the chart box
+      const viewport = document.querySelector("[data-gantt-clone-viewport]") as HTMLElement;
+      expect(viewport).toBeTruthy();
+      expect(viewport.scrollLeft).toBe(1300);
+      pointer("pointerup", 12, 8);
+      await nextTick();
+    } finally {
+      for (const key of ["clientWidth", "scrollLeft", "getBoundingClientRect"] as const) {
+        const d = saved[key];
+        if (d) Object.defineProperty(proto, key, d);
+        else delete (proto as unknown as Record<string, unknown>)[key];
+      }
+    }
+  });
+
   it("reorders a child among its siblings and commits through the tasks channel", async () => {
     const w = mountGantt({ editable: true });
     const { rows } = buildRows(tasks, sampleGanttLanes, undefined, 44);
@@ -635,7 +722,7 @@ describe("Gantt (Vue)", () => {
   });
 
   it("creates a dependency by dragging from a bar edge handle", async () => {
-    const w = mountGantt({ links: [], editable: true });
+    const w = mountGantt({ links: [], editable: true, zoom: 16 });
     const range = computeViewRange(
       tasks.map((t) => toMs(t.start)),
       tasks.map((t) => toMs(t.end)),
@@ -712,7 +799,7 @@ describe("Gantt (Vue)", () => {
     expect(monthBtn).toBeTruthy();
     await monthBtn!.trigger("click");
     expect(w.emitted("zoom-change")).toBeTruthy();
-    expect(w.emitted("zoom-change")![0]).toEqual([5]);
+    expect(w.emitted("zoom-change")![0]).toEqual([96]);
   });
 
   it("zooms to the Hour preset through the toolbar (controlled)", async () => {
@@ -721,21 +808,19 @@ describe("Gantt (Vue)", () => {
     expect(hourBtn).toBeTruthy();
     await hourBtn!.trigger("click");
     expect(w.emitted("zoom-change")).toBeTruthy();
-    expect(w.emitted("zoom-change")![0]).toEqual([288]);
+    expect(w.emitted("zoom-change")![0]).toEqual([1152]);
   });
 
-  it("merges hour labels into readable groups at the Hour preset", () => {
-    const w = mountGantt({ zoom: 288 });
-    // 12px hour columns → a label every 2 hours, centered over its pair.
-    // The scale spans the whole padded view range, so assert the merged
-    // pattern per day rather than an absolute count (12 labels per 24 hours).
+  it("labels every hour on the Hour preset", () => {
+    // Straight on the 1h rung: 48px hour columns, one label each.
+    const w = mountGantt({ zoom: 1152 });
     const spans = w.findAll("[data-gantt-label-span]");
     expect(spans.length).toBeGreaterThan(0);
-    expect(spans.length % 12).toBe(0);
-    for (const el of spans) expect(el.attributes("data-gantt-label-span")).toBe("2");
-    // Merged labels escape their narrow column box: nowrap overlays, no truncation.
+    expect(spans.length % 24).toBe(0);
+    for (const el of spans) expect(el.attributes("data-gantt-label-span")).toBe("1");
+    // Labels escape their narrow column box: nowrap overlays, no truncation.
     const label = spans[0].find("span");
-    expect(label.text()).toMatch(/^\d+$/);
+    expect(label.text()).toMatch(/^\d{1,2}$/);
     expect(label.classes()).toContain("whitespace-nowrap");
   });
 
@@ -763,6 +848,73 @@ describe("Gantt (Vue)", () => {
     } finally {
       if (original) HTMLElement.prototype.scrollTo = original;
       else delete (HTMLElement.prototype as unknown as { scrollTo?: unknown }).scrollTo;
+    }
+  });
+
+  it("lands on today when a span jump goes from the week rung to a finer rung", async () => {
+    // The reported bug: viewing the far right of the quarter scale, then
+    // switching span — the window stayed anchored on the *viewed* date, so
+    // today fell outside the clamped window: no today line, and the scroll
+    // clamped at the window's left edge over empty grid.
+    const proto = HTMLElement.prototype;
+    const saved = {
+      clientWidth: Object.getOwnPropertyDescriptor(proto, "clientWidth"),
+      scrollWidth: Object.getOwnPropertyDescriptor(proto, "scrollWidth"),
+      scrollLeft: Object.getOwnPropertyDescriptor(proto, "scrollLeft"),
+    };
+    let applied = 0;
+    const calls: ScrollToOptions[] = [];
+    Object.defineProperty(proto, "clientWidth", { configurable: true, get: () => 600 });
+    Object.defineProperty(proto, "scrollWidth", { configurable: true, get: () => 5000 });
+    Object.defineProperty(proto, "scrollLeft", {
+      configurable: true,
+      get: () => applied,
+      set: (v: number) => {
+        applied = v;
+      },
+    });
+    const originalScrollTo = HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = function (this: HTMLElement, opts?: ScrollToOptions | number) {
+      const left =
+        typeof opts === "object" && opts ? opts.left ?? 0 : typeof opts === "number" ? opts : 0;
+      calls.push(typeof opts === "object" && opts ? opts : { left });
+      (this as HTMLElement).scrollLeft = left;
+    } as typeof HTMLElement.prototype.scrollTo;
+    try {
+      const w = mountGantt({ today: NOW, initialZoom: 16 });
+      // The user pans all the way right — no zoom action, so the window
+      // anchor must NOT follow (that invariant is what this jump tripped on).
+      applied = 5000 - 600;
+      const hour = w.findAll("button").find((b) => b.text() === "Hour");
+      await hour!.trigger("click");
+      const jump = calls[calls.length - 1];
+      expect(jump.behavior).toBe("smooth");
+      // Landed on the window the jump opens: re-anchored to today, and
+      // scrolled so the today line sits centre-screen.
+      const grid = w.element.querySelector("[data-gantt-grid]") as HTMLElement;
+      const leftWidth = parseFloat(grid.style.left);
+      const zoom = zoomForSpan("hour");
+      const horizon = GANTT_RUNG_HORIZONS[rungForZoom(zoom).id]!;
+      const window = clampViewRange(
+        effectiveViewHorizon(horizon, zoom, Math.max(0, 600 - leftWidth)),
+        NOW.getTime(),
+      );
+      expect(jump.left).toBe(
+        Math.max(
+          0,
+          Math.min(
+            dateToX(NOW.getTime(), window.start, zoom) - Math.max(0, 600 - leftWidth) / 2,
+            5000 - 600,
+          ),
+        ),
+      );
+    } finally {
+      HTMLElement.prototype.scrollTo = originalScrollTo;
+      for (const key of ["clientWidth", "scrollWidth", "scrollLeft"] as const) {
+        const d = saved[key];
+        if (d) Object.defineProperty(proto, key, d);
+        else delete (proto as unknown as Record<string, unknown>)[key];
+      }
     }
   });
 
@@ -908,6 +1060,40 @@ describe("Gantt (Vue)", () => {
       row.querySelector<HTMLElement>(":scope > div.sticky") ?? (row.firstElementChild as HTMLElement);
     expect(rowSticky.className).toContain(getSurfaceTextTokens("glass").divider.split(" ")[0]);
   });
+
+  // ── Fine-rung view horizon ───────────────────────────────────────────────
+  it("clamps the window to the rung horizon at the minute rung", () => {
+    // 40 days of data at 4px/minute would be ~57k columns; the horizon
+    // holds the grid to 60 (240px), centred on today.
+    const w = mountGantt({
+      tasks: [
+        {
+          id: "wide",
+          name: "Wide",
+          start: new Date(NOW.getTime() - 20 * MS_PER_DAY),
+          end: new Date(NOW.getTime() + 20 * MS_PER_DAY),
+        },
+      ] as GanttTask[],
+      today: NOW,
+      zoom: 5760,
+    });
+    const grid = w.find("[data-gantt-grid]");
+    expect(grid.attributes("style")).toContain("width: 240px");
+    expect(grid.element.querySelectorAll(":scope > div.border-r")).toHaveLength(60);
+  });
+
+  it("centres the clamped window on today", () => {
+    const w = mountGantt({
+      tasks: [
+        { id: "noon", name: "Noon", start: NOW, end: new Date(NOW.getTime() + 3_600_000) },
+      ] as GanttTask[],
+      today: NOW,
+      zoom: 1152,
+    });
+    expect(w.find("[data-gantt-grid]").attributes("style")).toContain("width: 1152px");
+    // A bar starting exactly at today sits at the window's middle.
+    expect(parseFloat(w.find('[data-gantt-bar="noon"]').attributes("style")!.match(/left:\s*([\d.]+)px/)![1])).toBe(576);
+  });
 });
 
 describe("Gantt i18n & keyboard (Vue)", () => {
@@ -944,5 +1130,113 @@ describe("Gantt i18n & keyboard (Vue)", () => {
     expect(w.emitted("select")!.slice(-1)[0][0]).toBe(last);
     root.trigger("keydown", { key: "Home" });
     expect(w.emitted("select")!.slice(-1)[0][0]).toBe("lane:design");
+  });
+});
+
+describe("edge continuation (horizon clipping)", () => {
+  const base = NOW.getTime();
+  const at = (min: number) => new Date(base + min * 60_000);
+  const contTasks: GanttTask[] = [
+    { id: "inside", name: "Inside", start: at(-10), end: at(10) },
+    { id: "tail", name: "Tail", start: at(20), end: at(120) },
+    { id: "head", name: "Head", start: at(-120), end: at(-20) },
+    { id: "across", name: "Across", start: at(-120), end: at(120), progress: 0.75 },
+    { id: "past", name: "Past", start: at(-180), end: at(-60) },
+    { id: "miles", name: "Ship", type: "milestone", start: at(120), end: at(120) },
+  ];
+  // 1h rung (±30 min horizon): the window is [NOW−30m, NOW+30m] — a 240 px
+  // day of hours. jsdom measures 0 px, so no viewport growth.
+  const mountCont = (props: Record<string, unknown> = {}) =>
+    mount(Gantt as any, {
+      props: { tasks: contTasks, today: NOW, zoom: 5760, editable: true, ...props },
+      attachTo: document.body,
+    });
+
+  it("clips bars at the window edge and marks the cut ends", () => {
+    const w = mountCont();
+    const tail = w.find('[data-gantt-bar="tail"]');
+    expect(tail.attributes("data-continuation")).toBe("right");
+    expect(parseFloat(tail.attributes("style")!.match(/width: ([\d.]+)px/)![1])).toBeCloseTo(40, 5);
+    expect(tail.classes()).toContain("rounded-l-md");
+    expect(tail.classes()).not.toContain("rounded-r-md");
+    const chevrons = tail.findAll('[data-continuation-marker="chevron"]');
+    expect(chevrons.length).toBe(1);
+    expect(chevrons[0].text()).toBe("»");
+    // Off-window handles are hidden — they cannot be grabbed.
+    expect(tail.find('[title="Resize end"]').exists()).toBe(false);
+    expect(tail.find('[title="Resize start"]').exists()).toBe(true);
+    const across = w.find('[data-gantt-bar="across"]');
+    expect(across.attributes("data-continuation")).toBe("both");
+    expect(across.findAll('[data-continuation-marker="chevron"]').length).toBe(2);
+    const inside = w.find('[data-gantt-bar="inside"]');
+    expect(inside.attributes("data-continuation")).toBeUndefined();
+    expect(inside.classes()).toContain("rounded-md");
+    expect(inside.find("[data-continuation-marker]").exists()).toBe(false);
+    const head = w.find('[data-gantt-bar="head"]');
+    expect(head.attributes("data-continuation")).toBe("left");
+    expect(head.findAll('[data-continuation-marker="chevron"]')[0].text()).toBe("«");
+  });
+
+  it("renders fully off-window bars and milestones as edge chips", () => {
+    const w = mountCont();
+    expect(w.find('[data-gantt-bar="past"]').exists()).toBe(false);
+    const chip = w.find('[data-gantt-edge-chip="left"]');
+    expect(chip.attributes("data-gantt-edge-chip-kind")).toBe("bar");
+    expect(chip.attributes("title")).toContain("Past");
+    expect(w.find('[data-gantt-bar="miles"]').exists()).toBe(false);
+    const mChip = w.find('[data-gantt-edge-chip="right"]');
+    expect(mChip.attributes("data-gantt-edge-chip-kind")).toBe("milestone");
+    expect(mChip.attributes("title")).toContain("Ship");
+    expect(chip.attributes("aria-hidden")).toBe("true");
+  });
+
+  it("switches the whole vocabulary with the continuationStyle prop", async () => {
+    const w = mountCont();
+    expect(w.findAll('[data-continuation-marker="chevron"]').length).toBeGreaterThan(0);
+    await w.setProps({ continuationStyle: "hatch" });
+    expect(w.find('[data-continuation-marker="chevron"]').exists()).toBe(false);
+    expect(w.findAll('[data-continuation-marker="hatch"]').length).toBe(4);
+    await w.setProps({ continuationStyle: "fade" });
+    // Fade dissolves the edge with the bar's own mask — no extra markers.
+    expect(w.find("[data-continuation-marker]").exists()).toBe(false);
+    expect(w.find('[data-gantt-bar="tail"]').attributes("data-continuation")).toBe("right");
+  });
+
+  it("keeps the progress fill true to the full task span under clipping", () => {
+    const w = mountCont();
+    // "across" spans NOW−2h..NOW+2h at 75 %: the fill reaches NOW+1h, which
+    // is past the window edge, so the visible fill runs to the edge.
+    const across = w.find('[data-gantt-bar="across"]');
+    const barEl = across.element as HTMLElement;
+    const overlay = [...barEl.children].find(
+      (c) => (c as HTMLElement).style.width && !(c as HTMLElement).dataset.continuationMarker,
+    ) as HTMLElement;
+    expect(parseFloat(overlay.style.width)).toBeCloseTo(parseFloat(barEl.style.width), 5);
+  });
+
+  it("clips links that leave the window and marks the cut side with a stub", () => {
+    const linkTasks: GanttTask[] = [
+      { id: "a", name: "A", start: at(-20), end: at(-10) },
+      { id: "b", name: "B", start: at(-5), end: at(5) },
+      { id: "far", name: "Far off", start: at(75), end: at(180) },
+    ];
+    const w = mount(Gantt as any, {
+      props: {
+        tasks: linkTasks,
+        links: [
+          { id: "l1", source: "a", target: "b" },
+          { id: "l2", source: "a", target: "far" },
+        ],
+        today: NOW,
+        zoom: 5760,
+      },
+      attachTo: document.body,
+    });
+    // The in-window route is untouched (no clip wrapper); the off-window
+    // route is clipped and gets a stub outside the clip, in the gutter.
+    expect(w.findAll("clipPath").length).toBe(1);
+    const stubs = w.findAll("[data-gantt-link-stub]");
+    expect(stubs.length).toBe(1);
+    expect(stubs[0].attributes("data-gantt-link-stub")).toBe("right");
   });
 });

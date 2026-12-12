@@ -7,13 +7,19 @@ import {
   sampleGanttLanes,
   sampleGanttLinks,
   buildRows,
+  clampViewRange,
   dateToX,
+  effectiveViewHorizon,
+  GANTT_RUNG_HORIZONS,
+  rungForZoom,
+  zoomForSpan,
   toMs,
   computeViewRange,
   computeLinkPaths,
   laneRollupProgress,
   taskRollupProgress,
   applyRowReorder,
+  LINK_RIGHT_GUTTER,
   MS_PER_DAY,
 } from "../../../../common/gantt";
 import type { GanttTask, GanttBarGeometry } from "../../../../common/gantt";
@@ -32,7 +38,7 @@ function pointer(win: Window & typeof globalThis, type: string, x: number, y: nu
 describe("Gantt component", () => {
   it("renders lanes, tasks, bars, scale and the today marker", () => {
     const { container } = render(
-      <Gantt tasks={tasks} links={links} lanes={sampleGanttLanes} today={NOW} />,
+      <Gantt tasks={tasks} links={links} lanes={sampleGanttLanes} today={NOW} zoom={16} />,
     );
     // Lane headers.
     expect(screen.getByText("Design")).toBeTruthy();
@@ -262,7 +268,7 @@ describe("Gantt component", () => {
     const { container } = render(<Gantt tasks={tasks} loading />);
     const buttons = [...container.querySelectorAll("[data-gantt-toolbar] button")];
     const preset = (label: string) => buttons.find((b) => b.textContent === label)!;
-    // Default zoom (16 px/day) is Week — that's the active preset.
+    // Default zoom (192 px/day, the 12-hour rung) is Week — the active pill.
     expect(preset("Week").className).toContain("bg-white");
     // Disabled buttons never receive a click, and the setter itself guards
     // the paths that bypass them (keyboard +/−, ctrl+wheel): the zoom must
@@ -278,8 +284,8 @@ describe("Gantt component", () => {
     // The skeleton is THE body — no scroller alongside it to reflow.
     expect(container.querySelector(".gantt-scroller")).toBeNull();
     expect(container.querySelector("[data-gantt-skeleton]")!.closest(".gantt-scroller")).toBeNull();
-    // A tier change (host-driven while loading) must not reshape it.
-    rerender(<Gantt tasks={tasks} loading zoom={288} />);
+    // A rung jump (host-driven while loading) must not reshape it.
+    rerender(<Gantt tasks={tasks} loading zoom={1152} />);
     expect(container.querySelectorAll("[data-gantt-skeleton]")).toHaveLength(1);
     expect(container.querySelector(".gantt-scroller")).toBeNull();
     rerender(<Gantt tasks={[]} loading={false} />);
@@ -297,11 +303,11 @@ describe("Gantt component", () => {
     } as typeof Element.prototype.scrollTo;
     try {
       const { rerender } = render(
-        <Gantt tasks={tasks} lanes={sampleGanttLanes} zoom={288} loading />,
+        <Gantt tasks={tasks} lanes={sampleGanttLanes} zoom={1152} loading />,
       );
       // Nothing to center on — the scroller is untouched while loading.
       expect(calls).toHaveLength(0);
-      rerender(<Gantt tasks={tasks} lanes={sampleGanttLanes} zoom={288} loading={false} />);
+      rerender(<Gantt tasks={tasks} lanes={sampleGanttLanes} zoom={1152} loading={false} />);
       // Data arrived: the open scroll runs then.
       expect(calls).toHaveLength(1);
       expect(calls[0].behavior).toBe("auto");
@@ -321,7 +327,7 @@ describe("Gantt component", () => {
   it("moves a task by dragging the bar (snapped, duration preserved)", () => {
     const onTasksChange = vi.fn();
     const { container } = render(
-      <Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} />,
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} zoom={16} />,
     );
     expect(container.querySelector('[data-gantt-bar="api"]')).toBeTruthy();
 
@@ -341,7 +347,7 @@ describe("Gantt component", () => {
   it("resizes a task by dragging its start edge", () => {
     const onTasksChange = vi.fn();
     const { container } = render(
-      <Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} />,
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} zoom={16} />,
     );
     const api = container.querySelector('[data-gantt-bar="api"]')!;
     const handle = api.querySelector('[title="Resize start"]') as HTMLElement;
@@ -362,7 +368,7 @@ describe("Gantt component", () => {
   it("previews progress live while dragging the knob, committing only on drop", () => {
     const onTasksChange = vi.fn();
     const { container } = render(
-      <Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} />,
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} zoom={16} />,
     );
     // webapp-screens is a leaf (groups display their children's roll-up and
     // expose no knob).
@@ -382,7 +388,8 @@ describe("Gantt component", () => {
     // nothing is committed yet.
     pointer(window, "pointermove", left + width * 0.8, 100);
     const overlay = barEl.querySelector<HTMLElement>("[class*='rounded-l-md']")!;
-    expect(overlay.style.width).toBe("80%");
+    // The fill is px-true to the FULL task span, not a % of the visible box.
+    expect(parseFloat(overlay.style.width)).toBeCloseTo(width * 0.8, 0);
     const chip = barEl.querySelector<HTMLElement>("[class*='bg-neutral-900']");
     expect(chip?.textContent).toBe("80%");
     // Chip (on the bar) + the live Progress column cell both read 80%.
@@ -398,7 +405,7 @@ describe("Gantt component", () => {
 
   it("shows the children's roll-up on group rows — read-only, no progress knob", () => {
     const { container } = render(
-      <Gantt tasks={tasks} lanes={sampleGanttLanes} editable />,
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} editable zoom={16} />,
     );
     const webapp = tasks.find((t) => t.id === "webapp")!;
     const rollup = taskRollupProgress(tasks, "webapp")!;
@@ -409,7 +416,10 @@ describe("Gantt component", () => {
     // The bar's progress overlay is the roll-up width…
     const bar = container.querySelector<HTMLElement>('[data-gantt-bar="webapp"]')!;
     const overlay = ([...bar.children] as HTMLElement[]).find((c) => c.style.width)!;
-    expect(overlay.style.width).toBe(`${rollup * 100}%`);
+    expect(parseFloat(overlay.style.width)).toBeCloseTo(
+      rollup * parseFloat(bar.style.width),
+      0,
+    );
     // …and the group exposes no progress knob (its percentage is derived).
     expect(bar.querySelector('[title="Adjust progress"]')).toBeNull();
   });
@@ -490,7 +500,7 @@ describe("Gantt component", () => {
   it("re-rolls the lane progress live while resizing a child bar (duration weights)", () => {
     const onTasksChange = vi.fn();
     const { container } = render(
-      <Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} />,
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} zoom={16} />,
     );
     const barEl = container.querySelector<HTMLElement>('[data-gantt-bar="api"]')!;
     const handle = barEl.querySelector('[title="Resize start"]') as HTMLElement;
@@ -518,7 +528,7 @@ describe("Gantt component", () => {
 
   it("previews a move on the dragged bar only — other bars keep their geometry", () => {
     const onTasksChange = vi.fn();
-    render(<Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} />);
+    render(<Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} zoom={16} />);
 
     const otherIds = ["research", "wireframes", "visual-tokens", "visual-flow", "qa", "docs"];
     const before = new Map<string, string>([["api", bar("api").style.left]]);
@@ -726,6 +736,79 @@ describe("Gantt component", () => {
     expect(document.querySelector('[data-gantt-drag-clone="true"]')).toBeNull();
     expect(container.querySelector('[data-gantt-ghost="true"]')).toBeNull();
     expect(containerLine(container)).toBeFalsy();
+  });
+
+  it("caps the floating clone to the chart box width", () => {
+    // Long chart: the default rung (12h, ±1w window) makes the content
+    // thousands of px wide, and an uncapped clone spans all of it — far
+    // past what the user can see. The clone takes the chart box's width,
+    // pinned over the chart and scrolled to the live window. Pinning (not
+    // pointer-offset) is the fix: on a scrolled chart the row's content
+    // origin sits at −scrollLeft, and a width-capped clone anchored there
+    // walked off-screen entirely — the drag lost its visible item.
+    const { container } = render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} today={NOW} onReorder={vi.fn()} />,
+    );
+    const grip = containerGrip(container, "task:webapp");
+    // Uncapped (unmeasured host): the clone spans the whole scroll content
+    // and still tracks the pointer at the grab offset.
+    fireEvent.pointerDown(grip, { clientX: 12, clientY: 0, button: 0 });
+    pointer(window, "pointermove", 12, 8);
+    const wide = document.querySelector<HTMLElement>('[data-gantt-drag-clone="true"]');
+    expect(wide).toBeTruthy();
+    expect(parseFloat(wide!.style.width) > 600).toBe(true);
+    // Row content origin at x=0, grabbed at 12 → clone left edge at 0.
+    expect(wide!.style.left).toBe("0px");
+    pointer(window, "pointerup", 12, 8);
+    // Measured chart box (600px) with the body scrolled to 1300: the clone
+    // pins over the chart box, caps at its width, and shows the same
+    // window (its inert viewport scrolled to 1300).
+    const proto = HTMLElement.prototype;
+    const saved = {
+      clientWidth: Object.getOwnPropertyDescriptor(proto, "clientWidth"),
+      scrollLeft: Object.getOwnPropertyDescriptor(proto, "scrollLeft"),
+      getBoundingClientRect: Object.getOwnPropertyDescriptor(proto, "getBoundingClientRect"),
+    };
+    let applied = 0;
+    Object.defineProperty(proto, "clientWidth", { configurable: true, get: () => 600 });
+    Object.defineProperty(proto, "scrollLeft", {
+      configurable: true,
+      get: () => applied,
+      set: (v: number) => {
+        applied = v;
+      },
+    });
+    // The scrolled body: row elements sit at x=−1300 (content origin), the
+    // chart box itself stays at x=0 — the geometry a real browser reports.
+    Object.defineProperty(proto, "getBoundingClientRect", {
+      configurable: true,
+      value: function (this: HTMLElement) {
+        const left = this.hasAttribute("data-row-key") ? -1300 : 0;
+        return { left, top: 0, right: left, bottom: 0, width: 0, height: 0, x: left, y: 0, toJSON() {} };
+      },
+    });
+    try {
+      applied = 1300; // the body is scrolled — the clone mirrors this window
+      const grip2 = containerGrip(container, "task:webapp");
+      fireEvent.pointerDown(grip2, { clientX: 12, clientY: 0, button: 0 });
+      pointer(window, "pointermove", 12, 8);
+      const capped = document.querySelector<HTMLElement>('[data-gantt-drag-clone="true"]');
+      expect(capped).toBeTruthy();
+      expect(capped!.style.width).toBe("600px");
+      // The disappearance: the old pointer-offset put the clone at the
+      // row's (scrolled) origin, −1300 — fully off-screen once capped.
+      expect(capped!.style.left).toBe("0px"); // pinned to the chart box
+      const viewport = document.querySelector<HTMLElement>("[data-gantt-clone-viewport]");
+      expect(viewport).toBeTruthy();
+      expect(viewport!.scrollLeft).toBe(1300);
+      pointer(window, "pointerup", 12, 8);
+    } finally {
+      for (const key of ["clientWidth", "scrollLeft", "getBoundingClientRect"] as const) {
+        const d = saved[key];
+        if (d) Object.defineProperty(proto, key, d);
+        else delete (proto as unknown as Record<string, unknown>)[key];
+      }
+    }
   });
 
   it("reorders a child among its siblings and commits through the tasks channel", () => {
@@ -1011,7 +1094,13 @@ describe("Gantt component", () => {
   it("creates a dependency by dragging from a bar edge handle", () => {
     const onLinksChange = vi.fn();
     const { container } = render(
-      <Gantt tasks={tasks} links={[]} lanes={sampleGanttLanes} onLinksChange={onLinksChange} />,
+      <Gantt
+        tasks={tasks}
+        links={[]}
+        lanes={sampleGanttLanes}
+        onLinksChange={onLinksChange}
+        zoom={16}
+      />,
     );
     const range = computeViewRange(
       tasks.map((t) => toMs(t.start)),
@@ -1048,7 +1137,7 @@ describe("Gantt component", () => {
 
   it("shows a collision-free rubber preview while dragging a dependency", () => {
     const { container } = render(
-      <Gantt tasks={tasks} links={[]} lanes={sampleGanttLanes} onLinksChange={() => {}} />,
+      <Gantt tasks={tasks} links={[]} lanes={sampleGanttLanes} onLinksChange={() => {}} zoom={16} />,
     );
     const range = computeViewRange(
       tasks.map((t) => toMs(t.start)),
@@ -1272,7 +1361,7 @@ describe("Gantt component", () => {
   it("re-routes a dependency live while its source bar is dragged", () => {
     const onTasksChange = vi.fn();
     const { container } = render(
-      <Gantt tasks={tasks} links={links} lanes={sampleGanttLanes} onTasksChange={onTasksChange} />,
+      <Gantt tasks={tasks} links={links} lanes={sampleGanttLanes} onTasksChange={onTasksChange} zoom={16} />,
     );
     // The VISIBLE stroke path (the hit path also carries the same <title>).
     const visibleOf = (pair: string) =>
@@ -1322,7 +1411,9 @@ describe("Gantt component", () => {
 
   it("moves a focused task with the arrow keys", () => {
     const onTasksChange = vi.fn();
-    render(<Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} />);
+    render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} zoom={96} />,
+    );
     const el = bar("api");
     el.focus();
     fireEvent.keyDown(el, { key: "ArrowRight" });
@@ -1331,6 +1422,22 @@ describe("Gantt component", () => {
     const api = next.find((t) => t.id === "api")!;
     const apiOrig = tasks.find((t) => t.id === "api")!;
     expect(toMs(api.start)).toBe(toMs(apiOrig.start) + MS_PER_DAY);
+  });
+
+  it("nudges by the visible cell: a nudge follows the current rung", () => {
+    const onTasksChange = vi.fn();
+    render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} onTasksChange={onTasksChange} today={NOW} zoom={1152} />,
+    );
+    const el = bar("api");
+    el.focus();
+    // On the 1-hour rung the grid is hourly, so a day-snap nudge steps an hour.
+    fireEvent.keyDown(el, { key: "ArrowRight" });
+    expect(onTasksChange).toHaveBeenCalledTimes(1);
+    const next = onTasksChange.mock.calls[0][0] as GanttTask[];
+    const api = next.find((t) => t.id === "api")!;
+    const apiOrig = tasks.find((t) => t.id === "api")!;
+    expect(toMs(api.start)).toBe(toMs(apiOrig.start) + 3_600_000);
   });
 
   it("collapses a lane via its caret", () => {
@@ -1353,7 +1460,7 @@ describe("Gantt component", () => {
       />,
     );
     fireEvent.click(screen.getByText("Month"));
-    expect(onZoomChange).toHaveBeenCalledWith(5);
+    expect(onZoomChange).toHaveBeenCalledWith(96);
   });
 
   it("zooms to the Hour preset through the toolbar (controlled)", () => {
@@ -1367,22 +1474,88 @@ describe("Gantt component", () => {
       />,
     );
     fireEvent.click(screen.getByText("Hour"));
-    expect(onZoomChange).toHaveBeenCalledWith(288);
+    expect(onZoomChange).toHaveBeenCalledWith(1152);
   });
 
-  it("merges hour labels into readable groups at the Hour preset", () => {
-    const { container } = render(<Gantt tasks={tasks} lanes={sampleGanttLanes} zoom={288} />);
-    // 12px hour columns → a label every 2 hours, each centered over its pair.
-    // The scale spans the whole padded view range, so assert the merged
-    // pattern per day rather than an absolute count (12 labels per 24 hours).
-    const spans = container.querySelectorAll("[data-gantt-label-span]");
+  it("jumps to the new 10 min preset through the toolbar (controlled)", () => {
+    const onZoomChange = vi.fn();
+    render(
+      <Gantt
+        tasks={tasks}
+        lanes={sampleGanttLanes}
+        zoom={192}
+        onZoomChange={onZoomChange}
+      />,
+    );
+    fireEvent.click(screen.getByText("10 min"));
+    expect(onZoomChange).toHaveBeenCalledWith(2880);
+  });
+
+  it("labels every hour on the hour rung — and quantizes an off-rung zoom first", () => {
+    // 500 px/day is not a rung; the chart renders on its nearest one (384)
+    // and the stepper steps from there.
+    const onZoomChange = vi.fn();
+    const { container } = render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} zoom={500} onZoomChange={onZoomChange} />,
+    );
+    fireEvent.click(container.querySelector('[aria-label="Zoom in"]')!);
+    expect(onZoomChange).toHaveBeenCalledWith(1152); // next rung up from 384
+    const { container: hourView } = render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} zoom={1152} />,
+    );
+    // 48px hour columns: every hour carries its own label (labelSpan 1).
+    const spans = hourView.querySelectorAll("[data-gantt-label-span]");
     expect(spans.length).toBeGreaterThan(0);
-    expect(spans.length % 12).toBe(0);
-    for (const el of spans) expect(el.getAttribute("data-gantt-label-span")).toBe("2");
-    // Merged labels escape their narrow column box: nowrap overlays, no truncation.
+    for (const el of spans) expect(el.getAttribute("data-gantt-label-span")).toBe("1");
+    // Labels escape their narrow column box: nowrap overlays, no truncation.
     const label = spans[0].firstElementChild as HTMLElement;
     expect(label.textContent).toMatch(/^\d+$/);
     expect(label.className).toContain("whitespace-nowrap");
+  });
+
+  it("walks the ladder one rung per zoom action", () => {
+    const { container } = render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} initialZoom={192} />,
+    );
+    const root = container.querySelector("[data-gantt]")!;
+    const active = () =>
+      [...container.querySelectorAll("[data-gantt-toolbar] button")].find((b) =>
+        b.className.includes("bg-white"),
+      )?.textContent;
+    expect(active()).toBe("Week");
+    // One keypress = one rung: Week(192) → Day(384).
+    fireEvent.keyDown(root, { key: "+" });
+    expect(active()).toBe("Day");
+    fireEvent.keyDown(root, { key: "-" });
+    expect(active()).toBe("Week");
+    // The stepper buttons move a single rung too.
+    fireEvent.click(container.querySelector('[aria-label="Zoom in"]')!);
+    expect(active()).toBe("Day");
+  });
+
+  it("steps one rung per accumulated pinch gesture", () => {
+    const onZoomChange = vi.fn();
+    const { container } = render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} zoom={192} onZoomChange={onZoomChange} />,
+    );
+    const scroller = container.querySelector('[data-slot="scrollarea-viewport"]')!;
+    const wheel = (deltaY: number) =>
+      scroller.dispatchEvent(
+        new WheelEvent("wheel", { deltaY, ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+    // Half a gesture does nothing; the ladder is not a runaway.
+    wheel(-60);
+    expect(onZoomChange).not.toHaveBeenCalled();
+    wheel(-60);
+    expect(onZoomChange).toHaveBeenLastCalledWith(384); // one rung in
+    // A direction change restarts the accumulator — 200px is a fresh full
+    // gesture, one rung out.
+    wheel(200);
+    expect(onZoomChange).toHaveBeenLastCalledWith(96);
+    expect(onZoomChange).toHaveBeenCalledTimes(2);
+    // A trailing 60px in the new direction hasn't paid for a rung yet.
+    wheel(60);
+    expect(onZoomChange).toHaveBeenCalledTimes(2);
   });
 
   it("auto-scrolls to today on open and on tier jumps, never on fine zoom", () => {
@@ -1399,16 +1572,88 @@ describe("Gantt component", () => {
       // Opening jumps to "now" instantly — no animation from the initial edge.
       expect(ganttCalls()).toHaveLength(1);
       expect(ganttCalls()[0].behavior).toBe("auto");
-      // Fine zoom within the hour tier keeps the user's manual scroll.
+      // 288 and 384 are the same rung (6h) — stepping within a scale never
+      // re-centers, it keeps the user's manual scroll.
       rerender(<Gantt tasks={tasks} lanes={sampleGanttLanes} zoom={384} />);
       expect(ganttCalls()).toHaveLength(1);
-      // A tier jump (hour → day) re-centers, animated.
+      // A rung jump (6h → 1d) re-centers, animated.
       rerender(<Gantt tasks={tasks} lanes={sampleGanttLanes} zoom={48} />);
       expect(ganttCalls()).toHaveLength(2);
       expect(ganttCalls()[1].behavior).toBe("smooth");
     } finally {
       if (original) Element.prototype.scrollTo = original;
       else delete (Element.prototype as unknown as { scrollTo?: unknown }).scrollTo;
+    }
+  });
+
+  it("lands on today when a span jump goes from the week rung to a finer rung", () => {
+    // The reported bug: viewing the far right of the quarter scale, then
+    // switching span — the window stayed anchored on the *viewed* date, so
+    // today fell outside the clamped window: no today line, and the scroll
+    // clamped at the window's left edge over empty grid.
+    const proto = HTMLElement.prototype;
+    const saved = {
+      clientWidth: Object.getOwnPropertyDescriptor(proto, "clientWidth"),
+      scrollWidth: Object.getOwnPropertyDescriptor(proto, "scrollWidth"),
+      scrollLeft: Object.getOwnPropertyDescriptor(proto, "scrollLeft"),
+    };
+    let applied = 0;
+    const calls: ScrollToOptions[] = [];
+    Object.defineProperty(proto, "clientWidth", { configurable: true, get: () => 600 });
+    Object.defineProperty(proto, "scrollWidth", { configurable: true, get: () => 5000 });
+    Object.defineProperty(proto, "scrollLeft", {
+      configurable: true,
+      get: () => applied,
+      set: (v: number) => {
+        applied = v;
+      },
+    });
+    const originalScrollTo = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = function (this: HTMLElement, opts?: ScrollToOptions | number) {
+      const left =
+        typeof opts === "object" && opts ? opts.left ?? 0 : typeof opts === "number" ? opts : 0;
+      calls.push(typeof opts === "object" && opts ? opts : { left });
+      (this as HTMLElement).scrollLeft = left;
+    } as typeof Element.prototype.scrollTo;
+    try {
+      const { container } = render(
+        <Gantt tasks={tasks} lanes={sampleGanttLanes} today={NOW} initialZoom={16} />,
+      );
+      // The user pans all the way right — no zoom action, so the window
+      // anchor must NOT follow (that invariant is what this jump tripped on).
+      applied = 5000 - 600;
+      const hour = Array.from(container.querySelectorAll("[data-gantt-toolbar] button")).find(
+        (b) => b.textContent === "Hour",
+      )!;
+      fireEvent.click(hour);
+      const jump = calls[calls.length - 1];
+      expect(jump.behavior).toBe("smooth");
+      // Landed on the window the jump opens: re-anchored to today, and
+      // scrolled so the today line sits centre-screen.
+      const grid = container.querySelector<HTMLElement>("[data-gantt-grid]")!;
+      const leftWidth = parseFloat(grid.style.left);
+      const zoom = zoomForSpan("hour");
+      const horizon = GANTT_RUNG_HORIZONS[rungForZoom(zoom).id]!;
+      const window = clampViewRange(
+        effectiveViewHorizon(horizon, zoom, Math.max(0, 600 - leftWidth)),
+        NOW.getTime(),
+      );
+      expect(jump.left).toBe(
+        Math.max(
+          0,
+          Math.min(
+            dateToX(NOW.getTime(), window.start, zoom) - Math.max(0, 600 - leftWidth) / 2,
+            5000 - 600,
+          ),
+        ),
+      );
+    } finally {
+      Element.prototype.scrollTo = originalScrollTo;
+      for (const key of ["clientWidth", "scrollWidth", "scrollLeft"] as const) {
+        const d = saved[key];
+        if (d) Object.defineProperty(proto, key, d);
+        else delete (proto as unknown as Record<string, unknown>)[key];
+      }
     }
   });
 
@@ -1476,13 +1721,21 @@ describe("Gantt component", () => {
   });
 
   it("opens at the named initialSpan; numeric initialZoom wins when both are given", () => {
-    // Uncontrolled open at the hour preset → merged hour-label markers.
+    // Uncontrolled open at the hour span → per-hour label markers.
     const { container, unmount } = render(
       <Gantt tasks={tasks} lanes={sampleGanttLanes} initialSpan="hour" />,
     );
     expect(container.querySelectorAll("[data-gantt-label-span]").length).toBeGreaterThan(0);
     unmount();
-    // Day tier (numeric default) renders no merged-label markers at all.
+    // The 10 min span renders its minute grid with clock labels every cell.
+    const fast = render(<Gantt tasks={tasks} lanes={sampleGanttLanes} initialSpan="10min" />);
+    expect(fast.container.querySelectorAll("[data-gantt-label-span]").length).toBeGreaterThan(0);
+    expect(
+      (fast.container.querySelector("[data-gantt-label-span]")!.firstElementChild as HTMLElement)
+        .textContent,
+    ).toMatch(/^\d{2}:\d{2}$/);
+    unmount();
+    // The day rung renders no label-span markers at all (numeric zoom wins).
     const day = render(
       <Gantt tasks={tasks} lanes={sampleGanttLanes} initialSpan="hour" initialZoom={48} />,
     );
@@ -1566,5 +1819,210 @@ describe("Gantt component", () => {
     const row = container.querySelector<HTMLElement>("[data-row-key]")!;
     const rowSticky = row.querySelector<HTMLElement>(":scope > div.sticky") ?? row.firstElementChild as HTMLElement;
     expect(rowSticky.className).toContain(getSurfaceTextTokens("glass").divider.split(" ")[0]);
+  });
+
+  // ── Fine-rung view horizon ───────────────────────────────────────────────
+  const horizonTasks = (start: number, end: number): GanttTask[] => [
+    { id: "wide", name: "Wide", start: new Date(start), end: new Date(end) },
+  ];
+
+  it("clamps the window to ±30 minutes at the minute rung", () => {
+    // A 40-day data spread would be ~57k minute columns; the horizon holds
+    // the grid to 60 (240px at 4px/cell), centred on today.
+    const { container } = render(
+      <Gantt tasks={horizonTasks(NOW.getTime() - 20 * MS_PER_DAY, NOW.getTime() + 20 * MS_PER_DAY)} today={NOW} zoom={5760} />,
+    );
+    const grid = container.querySelector<HTMLElement>("[data-gantt-grid]")!;
+    expect(grid.style.width).toBe("240px");
+    // Every fine column is one minute, label-merged every 5.
+    expect(grid.querySelectorAll(":scope > div.border-r").length).toBe(60);
+  });
+
+  it("centres the clamped window on today — bars read off the same origin", () => {
+    const { container } = render(
+      <Gantt tasks={horizonTasks(NOW.getTime() - 20 * MS_PER_DAY, NOW.getTime() + 20 * MS_PER_DAY)} today={NOW} zoom={1152} />,
+    );
+    const grid = container.querySelector<HTMLElement>("[data-gantt-grid]")!;
+    expect(grid.style.width).toBe("1152px"); // ±12h of 48px hours
+    // A bar starting exactly at today sits at the window's middle.
+    const { container: mid } = render(
+      <Gantt tasks={[{ id: "noon", name: "Noon", start: NOW, end: new Date(NOW.getTime() + 3_600_000) }]} today={NOW} zoom={1152} />,
+    );
+    expect(parseFloat(mid.querySelector<HTMLElement>('[data-gantt-bar="noon"]')!.style.left)).toBe(576);
+  });
+
+  it("anchors on the data's middle when today lies outside the data", () => {
+    const then = Date.parse("2020-06-15T00:00:00Z");
+    const full = computeViewRange([then - 30 * MS_PER_DAY], [then + 30 * MS_PER_DAY]);
+    // Day-aligned padding makes the padded span an odd number of days, so
+    // the middle sits an hour off `then` — the mid task starts exactly there
+    // (the component's anchor) to land centred, not at the edge.
+    const midStart = (full.start + full.end) / 2;
+    const tasks2020: GanttTask[] = [
+      { id: "wide", name: "Wide", start: new Date(then - 30 * MS_PER_DAY), end: new Date(then + 30 * MS_PER_DAY) },
+      { id: "mid", name: "Middle", start: new Date(midStart), end: new Date(midStart + 600_000) },
+    ];
+    const { container } = render(<Gantt tasks={tasks2020} today={NOW} zoom={5760} />);
+    const grid = container.querySelector<HTMLElement>("[data-gantt-grid]")!;
+    expect(grid.style.width).toBe("240px");
+    // The bar starting at the anchor sits at the window's middle — an
+    // today-anchored window would strand it ~130k px back.
+    const middle = clampViewRange(30 * 60_000, midStart);
+    expect(parseFloat(container.querySelector<HTMLElement>('[data-gantt-bar="mid"]')!.style.left)).toBe(
+      dateToX(midStart, middle.start, 5760),
+    );
+  });
+
+  it("leaves the week rung unclamped — the full padded window renders", () => {
+    const full = computeViewRange(tasks.map((t) => toMs(t.start)), tasks.map((t) => toMs(t.end)));
+    const { container } = render(
+      <Gantt tasks={tasks} links={links} lanes={sampleGanttLanes} today={NOW} zoom={16} />,
+    );
+    const grid = container.querySelector<HTMLElement>("[data-gantt-grid]")!;
+    expect(grid.style.width).toBe(`${((full.end - full.start) / MS_PER_DAY) * 16}px`);
+  });
+});
+
+describe("edge continuation (horizon clipping)", () => {
+  const base = NOW.getTime();
+  const at = (min: number) => new Date(base + min * 60_000);
+  const contTasks: GanttTask[] = [
+    { id: "inside", name: "Inside", start: at(-10), end: at(10) },
+    { id: "tail", name: "Tail", start: at(20), end: at(120) },
+    { id: "head", name: "Head", start: at(-120), end: at(-20) },
+    { id: "across", name: "Across", start: at(-120), end: at(120), progress: 0.75 },
+    { id: "past", name: "Past", start: at(-180), end: at(-60) },
+    { id: "miles", name: "Ship", type: "milestone", start: at(120), end: at(120) },
+  ];
+  // 1h rung (±30 min horizon): the window is [NOW−30m, NOW+30m] — a 240 px
+  // day of hours. jsdom measures 0 px, so no viewport growth.
+  const renderCont = (props: { continuationStyle?: "chevron" | "fade" | "hatch" } = {}) =>
+    render(
+      <Gantt
+        tasks={contTasks}
+        today={NOW}
+        zoom={5760}
+        editable
+        {...props}
+      />,
+    );
+
+  it("clips bars at the window edge and marks the cut ends", () => {
+    const { container } = renderCont();
+    const tail = container.querySelector<HTMLElement>('[data-gantt-bar="tail"]')!;
+    // Cut on the right only: the bar stops at the window edge, squares off
+    // that end and carries the right-cut marker.
+    expect(tail.dataset.continuation).toBe("right");
+    expect(parseFloat(tail.style.width)).toBe(10 * 240 / 60); // NOW+20m..NOW+30m
+    expect(tail.className).toContain("rounded-l-md");
+    expect(tail.className).not.toContain("rounded-r-md");
+    const chevrons = container.querySelectorAll('[data-gantt-bar="tail"] [data-continuation-marker="chevron"]');
+    expect(chevrons.length).toBe(1);
+    expect(chevrons[0].textContent).toBe("»");
+    // Off-window handles are hidden — they cannot be grabbed.
+    expect(tail.querySelector('[title="Resize end"]')).toBeNull();
+    expect(tail.querySelector('[title="Resize start"]')).toBeTruthy();
+    // Both ends cut.
+    const across = container.querySelector<HTMLElement>('[data-gantt-bar="across"]')!;
+    expect(across.dataset.continuation).toBe("both");
+    expect(across.querySelectorAll('[data-continuation-marker="chevron"]').length).toBe(2);
+    expect(across.style.left).toBe("0px");
+    // A fully in-window bar keeps its rounded capsule and no markers.
+    const inside = container.querySelector<HTMLElement>('[data-gantt-bar="inside"]')!;
+    expect(inside.dataset.continuation).toBeUndefined();
+    expect(inside.className).toContain("rounded-md");
+    expect(inside.querySelector("[data-continuation-marker]")).toBeNull();
+    // Left-cut bar mirrors.
+    const head = container.querySelector<HTMLElement>('[data-gantt-bar="head"]')!;
+    expect(head.dataset.continuation).toBe("left");
+    expect(head.querySelectorAll('[data-continuation-marker="chevron"]')[0].textContent).toBe("«");
+  });
+
+  it("renders fully off-window bars and milestones as edge chips", () => {
+    const { container } = renderCont();
+    expect(container.querySelector('[data-gantt-bar="past"]')).toBeNull();
+    const chip = container.querySelector<HTMLElement>('[data-gantt-edge-chip="left"]')!;
+    expect(chip.dataset.ganttEdgeChipKind).toBe("bar");
+    expect(chip.getAttribute("title")).toContain("Past");
+    // The off-window milestone is a chip too — never a stray diamond.
+    expect(container.querySelector('[data-gantt-bar="miles"]')).toBeNull();
+    const mChip = container.querySelector<HTMLElement>('[data-gantt-edge-chip="right"]')!;
+    expect(mChip.dataset.ganttEdgeChipKind).toBe("milestone");
+    expect(mChip.getAttribute("title")).toContain("Ship");
+    // Chips are decorative — the row's information stays in titles.
+    expect(chip.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("switches the whole vocabulary with the continuationStyle prop", () => {
+    const { container, rerender } = renderCont();
+    expect(container.querySelectorAll('[data-continuation-marker="chevron"]').length).toBeGreaterThan(0);
+    rerender(
+      <Gantt tasks={contTasks} today={NOW} zoom={5760} editable continuationStyle="hatch" />,
+    );
+    expect(container.querySelector('[data-continuation-marker="chevron"]')).toBeNull();
+    expect(container.querySelectorAll('[data-continuation-marker="hatch"]').length).toBe(4);
+    rerender(
+      <Gantt tasks={contTasks} today={NOW} zoom={5760} editable continuationStyle="fade" />,
+    );
+    // Fade dissolves the edge with the bar's own mask — no extra markers.
+    expect(container.querySelector("[data-continuation-marker]")).toBeNull();
+    expect(container.querySelector<HTMLElement>('[data-gantt-bar="tail"]')!.dataset.continuation).toBe("right");
+  });
+
+  it("keeps the progress fill true to the full task span under clipping", () => {
+    const { container } = renderCont();
+    // "across" spans NOW−2h..NOW+2h at 75 %: the fill reaches NOW+1h, which
+    // is past the window edge, so the visible fill runs to the edge.
+    const across = container.querySelector<HTMLElement>('[data-gantt-bar="across"]')!;
+    const overlay = ([...across.children] as HTMLElement[]).find(
+      (c) => c.style.width && !c.dataset.continuationMarker,
+    )!;
+    // Visible span is the whole window (30+30 min); the 75 % fill covers it.
+    expect(parseFloat(overlay.style.width)).toBeCloseTo(parseFloat(across.style.width), 5);
+  });
+
+  it("does not reserve scroll width for links whose far end is off-window", () => {
+    const linkTasks: GanttTask[] = [
+      { id: "a", name: "A", start: at(-20), end: at(-10) },
+      { id: "far", name: "Far off", start: at(12 * 60), end: at(13 * 60) },
+    ];
+    const { container } = render(
+      <Gantt
+        tasks={linkTasks}
+        links={[{ id: "l1", source: "a", target: "far" }]}
+        today={NOW}
+        zoom={5760}
+      />,
+    );
+    // The scroll content ends at the window edge + the minimum gutter — the
+    // off-window route (x ≈ 2 880) is clipped, so it reserves nothing.
+    const grid = container.querySelector<HTMLElement>("[data-gantt-grid]")!;
+    const content = grid.parentElement!.parentElement as HTMLElement;
+    // Content = sticky block + link layer; past the block, only the gutter.
+    const block = parseFloat(grid.style.left);
+    expect(parseFloat(content.style.width) - block - parseFloat(grid.style.width)).toBe(
+      LINK_RIGHT_GUTTER,
+    );
+  });
+
+  it("clips links that leave the window and marks the cut side with a stub", () => {    const linkTasks: GanttTask[] = [
+      { id: "a", name: "A", start: at(-20), end: at(-10) },
+      { id: "b", name: "B", start: at(-5), end: at(5) },
+      { id: "far", name: "Far off", start: at(75), end: at(180) },
+    ];
+    const { container } = render(
+      <Gantt
+        tasks={linkTasks}
+        links={[{ id: "l1", source: "a", target: "b" }, { id: "l2", source: "a", target: "far" }]}
+        today={NOW}
+        zoom={5760}
+      />,
+    );
+    // The in-window route is untouched (no clip wrapper); the off-window
+    // route is clipped and gets a stub outside the clip, in the gutter.
+    expect(container.querySelectorAll("clipPath").length).toBe(1);
+    const stubs = container.querySelectorAll<HTMLElement>("[data-gantt-link-stub]");
+    expect(stubs.length).toBe(1);
+    expect(stubs[0].dataset.ganttLinkStub).toBe("right");
   });
 });

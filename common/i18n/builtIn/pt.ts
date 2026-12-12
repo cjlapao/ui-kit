@@ -270,6 +270,7 @@ export const PT_KIT_CATALOG: MessageCatalog = {
       zoomIn: "Ampliar zoom",
       zoomOut: "Reduzir zoom",
       resizeColumn: "Redimensionar a coluna {column}",
+      zoom10min: "10 min",
       zoomHour: "Hora",
       zoomDay: "Dia",
       zoomWeek: "Semana",

@@ -14,14 +14,16 @@
  * browser gets the same shape and the `fill-*` token classes apply cleanly).
  */
 
-import { forwardRef, useRef } from "react";
+import { forwardRef, useId, useRef } from "react";
 import { useKitT } from "../../i18n";
 import {
   GanttLink,
   GanttLinkPath,
   GanttLinkPoint,
+  GanttContinuationStyle,
   TrueColor,
   getGanttLinkTokens,
+  offWindowSide,
   pickLinkAt,
   LINK_HIT_RADIUS,
 } from "../../../../common/gantt";
@@ -46,6 +48,12 @@ interface GanttLinkLayerProps {
   selected: GanttLink | null;
   rubber: GanttRubberPreview | null;
   interactive: boolean;
+  /** Right edge of the horizon-clamped window in timeline coords. Links
+   *  with an endpoint beyond it are clipped to the window and get an edge
+   *  stub in the `continuationStyle` vocabulary. Omit to never clip. */
+  clipWindowPx?: number;
+  /** Vocabulary for the off-window endpoint stubs. @default "chevron" */
+  continuationStyle?: GanttContinuationStyle;
   onSelectLink: (link: GanttLink | null) => void;
   /** Remove the currently-selected link (floating delete control / dbl-click). */
   onDeleteLink?: (link: GanttLink) => void;
@@ -62,12 +70,17 @@ export const GanttLinkLayer = forwardRef<HTMLDivElement, GanttLinkLayerProps>(
       selected,
       rubber,
       interactive,
+      clipWindowPx,
+      continuationStyle = "chevron",
       onSelectLink,
       onDeleteLink,
     },
     ref,
   ) {
     const t = useKitT();
+    const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+    const clipId = `gantt-link-clip-${uid}`;
+    const hatchId = `gantt-link-hatch-${uid}`;
     const svgRef = useRef<SVGSVGElement | null>(null);
     const selPath = selected ? paths.find((p) => p.link === selected) : undefined;
     const selColor = selPath ? (selPath.color ?? color) : color;
@@ -110,15 +123,32 @@ export const GanttLinkLayer = forwardRef<HTMLDivElement, GanttLinkLayerProps>(
         style={{ left: offsetLeft, width, height }}
       >
         <svg ref={svgRef} width={width} height={height} className="block overflow-visible">
+          {clipWindowPx != null && (
+            <defs>
+              <clipPath id={clipId}>
+                <rect x={0} y={0} width={clipWindowPx} height={height} />
+              </clipPath>
+              <pattern id={hatchId} width="4" height="4" patternUnits="userSpaceOnUse">
+                <path d="M-1,1 L1,-1 M0,4 L4,0 M3,5 L5,3" stroke="rgba(255,255,255,.85)" strokeWidth="1" />
+              </pattern>
+            </defs>
+          )}
           {paths.map((p, i) => {
             const tokens = getGanttLinkTokens(p.color ?? color);
             const sel = selected != null && p.link === selected;
             const nodeR = sel ? 4.5 : 3.5;
+            // Off-window endpoints (horizon-clamped window): clip the whole
+            // route to the window and mark each cut side with a stub. Routes
+            // fully inside the window are left completely untouched.
+            const offFrom = clipWindowPx != null ? offWindowSide(p.from.x, clipWindowPx) : null;
+            const offTo = clipWindowPx != null ? offWindowSide(p.to.x, clipWindowPx) : null;
+            const pathClipped = clipWindowPx != null && (offFrom != null || offTo != null);
             return (
-              <g
-                key={`${p.link.source}->${p.link.target}-${p.type}-${i}`}
-                style={sel ? { filter: `drop-shadow(0 0 3px var(--color-${p.color ?? color}-500))` } : undefined}
-              >
+              <g key={`${p.link.source}->${p.link.target}-${p.type}-${i}`}>
+                <g
+                  clipPath={pathClipped ? `url(#${clipId})` : undefined}
+                  style={sel ? { filter: `drop-shadow(0 0 3px var(--color-${p.color ?? color}-500))` } : undefined}
+                >
                 {/* Wide invisible hit target: makes the 1.5px stroke selectable without
                     pixel-perfect aiming. Clicks resolve to the NEAREST route within the
                     radius (engine `pickLinkAt`), so close connectors never fight over a
@@ -163,6 +193,60 @@ export const GanttLinkLayer = forwardRef<HTMLDivElement, GanttLinkLayerProps>(
                 <circle cx={p.from.x} cy={p.from.y} r={nodeR} className={tokens.fill} />
                 <circle cx={p.to.x} cy={p.to.y} r={nodeR + 2.5} className={tokens.halo} />
                 <circle cx={p.to.x} cy={p.to.y} r={nodeR} className={tokens.fill} />
+                </g>
+                {pathClipped &&
+                  clipWindowPx != null &&
+                  ([
+                    offFrom ? { side: offFrom, y: p.from.y } : null,
+                    offTo ? { side: offTo, y: p.to.y } : null,
+                  ] as const)
+                    .filter(Boolean)
+                    .map((s, j) => {
+                      const { side, y } = s as { side: "left" | "right"; y: number };
+                      const edgeX = side === "left" ? 0 : clipWindowPx;
+                      const out = side === "right" ? 1 : -1;
+                      const c = `var(--color-${p.color ?? color}-500)`;
+                      return (
+                        <g key={j} data-gantt-link-stub={side} aria-hidden="true">
+                          {continuationStyle === "chevron" && (
+                            <polygon
+                              points={`${edgeX},${y - 5} ${edgeX + 9 * out},${y} ${edgeX},${y + 5}`}
+                              style={{ fill: c }}
+                            />
+                          )}
+                          {continuationStyle === "fade" &&
+                            [0, 1, 2].map((k) => (
+                              <circle
+                                key={k}
+                                cx={edgeX + (3 + 3 * k) * out}
+                                cy={y}
+                                r={1.3}
+                                style={{ fill: c, opacity: 0.75 - 0.25 * k }}
+                              />
+                            ))}
+                          {continuationStyle === "hatch" && (
+                            <>
+                              <rect
+                                x={side === "right" ? edgeX : edgeX - 8}
+                                y={y - 4}
+                                width={8}
+                                height={8}
+                                rx={1}
+                                style={{ fill: c }}
+                              />
+                              <rect
+                                x={side === "right" ? edgeX : edgeX - 8}
+                                y={y - 4}
+                                width={8}
+                                height={8}
+                                rx={1}
+                                fill={`url(#${hatchId})`}
+                              />
+                            </>
+                          )}
+                        </g>
+                      );
+                    })}
               </g>
             );
           })}

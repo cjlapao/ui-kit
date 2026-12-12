@@ -224,11 +224,11 @@ describe("the chart as it arrives", () => {
     expect(facts(view).columnTitles).toEqual(["Task", "Owner", "Progress"]);
   });
 
-  it("keeps the zoom pill alive with five presets and two steppers", async () => {
+  it("keeps the zoom pill alive with six presets and two steppers", async () => {
     const view = open();
     await settle();
     const buttons = nodesIn(root(view), SELECTORS.toolbarButton) as HTMLButtonElement[];
-    expect(buttons).toHaveLength(7);
+    expect(buttons).toHaveLength(8);
     expect(buttons.every((button) => !button.disabled)).toBe(true);
   });
 
@@ -275,7 +275,8 @@ describe("the chart as it arrives", () => {
     const line = caption(view);
     expect(line).toContain(`${seen.taskRows} rows drawn`);
     expect(line).toContain(`${seen.arrows} dependency arrows`);
-    expect(line).toContain("week");
+    // The page opens at the month rung — wide enough to show the whole plan.
+    expect(line).toContain("month");
   });
 
   it("reports the same numbers it painted", async () => {
@@ -613,7 +614,7 @@ describe("the header strip", () => {
     await flipTo(view, "showPill");
     await flipTo(view, "showHeaderActions");
     await settle();
-    expect(nodesIn(root(view), SELECTORS.toolbarButton).length).toBe(7);
+    expect(nodesIn(root(view), SELECTORS.toolbarButton).length).toBe(8);
     const seen = facts(view);
     expect(seen.headerIcon).toBe(false);
     expect(seen.headerPill).toBe(null);

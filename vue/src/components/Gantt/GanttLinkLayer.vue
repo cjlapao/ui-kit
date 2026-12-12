@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { GanttLink, GanttLinkPath, TrueColor } from "../../../../common/gantt";
+import type { GanttContinuationStyle, GanttLink, GanttLinkPath, TrueColor } from "../../../../common/gantt";
 import type { GanttRubberPreview } from "./types";
 export interface GanttLinkLayerProps {
   width: number;
@@ -9,6 +9,12 @@ export interface GanttLinkLayerProps {
   selected: GanttLink | null;
   rubber: GanttRubberPreview | null;
   interactive: boolean;
+  /** Right edge of the horizon-clamped window in timeline coords. Links
+   *  with an endpoint beyond it are clipped to the window and get an edge
+   *  stub in the `continuationStyle` vocabulary. Omit to never clip. */
+  clipWindowPx?: number;
+  /** Vocabulary for the off-window endpoint stubs. @default "chevron" */
+  continuationStyle?: GanttContinuationStyle;
   /** Remove the currently-selected link (floating delete control / dbl-click). */
   onDeleteLink?: (link: GanttLink) => void;
 }
@@ -18,9 +24,9 @@ export interface GanttLinkLayerEmits {
 </script>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, getCurrentInstance, ref } from "vue";
 import { useKitT } from "../../i18n";
-import { getGanttLinkTokens, pickLinkAt, LINK_HIT_RADIUS } from "../../../../common/gantt";
+import { getGanttLinkTokens, offWindowSide, pickLinkAt, LINK_HIT_RADIUS } from "../../../../common/gantt";
 
 /**
  * GanttLinkLayer — the SVG that draws dependency arrows. It is positioned by
@@ -40,6 +46,36 @@ const props = defineProps<GanttLinkLayerProps>();
 const t = useKitT();
 const emit = defineEmits<GanttLinkLayerEmits>();
 const svgRef = ref<SVGSVGElement | null>(null);
+const uid = getCurrentInstance()?.uid ?? 0;
+const clipId = `gantt-link-clip-${uid}`;
+const hatchId = `gantt-link-hatch-${uid}`;
+
+interface LinkStub {
+  side: "left" | "right";
+  y: number;
+  colorName: TrueColor;
+}
+
+/** Off-window endpoints (horizon-clamped window): the whole route gets
+ *  clipped to the window and each cut side is marked with a stub. Routes
+ *  fully inside the window stay completely untouched. */
+function stubsFor(p: GanttLinkPath): LinkStub[] {
+  if (props.clipWindowPx == null) return [];
+  const out: LinkStub[] = [];
+  const a = offWindowSide(p.from.x, props.clipWindowPx);
+  const b = offWindowSide(p.to.x, props.clipWindowPx);
+  if (a) out.push({ side: a, y: p.from.y, colorName: p.color ?? props.color });
+  if (b) out.push({ side: b, y: p.to.y, colorName: p.color ?? props.color });
+  return out;
+}
+function stubEdgeX(side: "left" | "right"): number {
+  return side === "left" ? 0 : (props.clipWindowPx ?? 0);
+}
+function stubPoints(st: LinkStub): string {
+  const x = stubEdgeX(st.side);
+  const dir = st.side === "right" ? 1 : -1;
+  return `${x},${st.y - 5} ${x + 9 * dir},${st.y} ${x},${st.y + 5}`;
+}
 
 /** Resolve a pointer event to the link the pointer is aiming at (nearest within radius). */
 function pickFromEvent(e: MouseEvent): GanttLinkPath | null {
@@ -81,11 +117,22 @@ const canDelete = computed(() => Boolean(props.interactive && props.onDeleteLink
 
 <template>
   <svg ref="svgRef" :width="width" :height="height" class="block overflow-visible">
+    <defs v-if="clipWindowPx != null">
+      <clipPath :id="clipId">
+        <rect x="0" y="0" :width="clipWindowPx" :height="height" />
+      </clipPath>
+      <pattern :id="hatchId" width="4" height="4" patternUnits="userSpaceOnUse">
+        <path d="M-1,1 L1,-1 M0,4 L4,0 M3,5 L5,3" stroke="rgba(255,255,255,.85)" stroke-width="1" />
+      </pattern>
+    </defs>
     <g
       v-for="(p, i) in paths"
       :key="`${p.link.source}->${p.link.target}-${p.type}-${i}`"
-      :style="selected != null && p.link === selected ? { filter: `drop-shadow(0 0 3px var(--color-${p.color ?? color}-500))` } : undefined"
     >
+      <g
+        :clip-path="stubsFor(p).length ? `url(#${clipId})` : undefined"
+        :style="selected != null && p.link === selected ? { filter: `drop-shadow(0 0 3px var(--color-${p.color ?? color}-500))` } : undefined"
+      >
       <!-- Wide invisible hit target: makes the 1.5px stroke selectable without
            pixel-perfect aiming. Clicks resolve to the NEAREST route within the
            radius (engine pickLinkAt), so close connectors never fight over a
@@ -150,6 +197,48 @@ const canDelete = computed(() => Boolean(props.interactive && props.onDeleteLink
         :r="selected != null && p.link === selected ? 4.5 : 3.5"
         :class="getGanttLinkTokens(p.color ?? color).fill"
       />
+      </g>
+      <!-- Off-window continuation stubs (same vocabulary as clipped bars). -->
+      <g
+        v-for="(st, j) in stubsFor(p)"
+        :key="`stub-${j}`"
+        :data-gantt-link-stub="st.side"
+        aria-hidden="true"
+      >
+        <polygon
+          v-if="continuationStyle !== 'fade' && continuationStyle !== 'hatch'"
+          :points="stubPoints(st)"
+          :style="{ fill: `var(--color-${st.colorName}-500)` }"
+        />
+        <template v-else-if="continuationStyle === 'fade'">
+          <circle
+            v-for="k in [0, 1, 2]"
+            :key="k"
+            :cx="stubEdgeX(st.side) + (3 + 3 * k) * (st.side === 'right' ? 1 : -1)"
+            :cy="st.y"
+            r="1.3"
+            :style="{ fill: `var(--color-${st.colorName}-500)`, opacity: 0.75 - 0.25 * k }"
+          />
+        </template>
+        <template v-else>
+          <rect
+            :x="st.side === 'right' ? stubEdgeX(st.side) : stubEdgeX(st.side) - 8"
+            :y="st.y - 4"
+            width="8"
+            height="8"
+            rx="1"
+            :style="{ fill: `var(--color-${st.colorName}-500)` }"
+          />
+          <rect
+            :x="st.side === 'right' ? stubEdgeX(st.side) : stubEdgeX(st.side) - 8"
+            :y="st.y - 4"
+            width="8"
+            height="8"
+            rx="1"
+            :fill="`url(#${hatchId})`"
+          />
+        </template>
+      </g>
     </g>
     <g v-if="rubber">
       <path

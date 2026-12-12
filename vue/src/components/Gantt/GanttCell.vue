@@ -32,6 +32,9 @@ import VNodeRenderer from "../internal/VNodeRenderer";
 import { useIconRenderer } from "../../contexts/IconContext";
 
 defineOptions({ name: "GanttCell" });
+// Vue never appends `px` to numeric `:style` values — units must be explicit.
+const px = (n: number): string => `${n}px`;
+
 const props = defineProps<GanttCellProps>();
 const emit = defineEmits<GanttCellEmits>();
 const t = useKitT();
@@ -82,7 +85,7 @@ const progressValue = computed(() => (typeof value.value === "number" ? value.va
   >
     <!-- First (name) column: indent + caret + name -->
     <template v-if="first">
-      <span class="shrink-0" :style="{ width: depth * 14 + 18 }">
+      <span class="shrink-0" :style="{ width: px(depth * 14 + 18) }">
         <button
           v-if="isGroup"
           type="button"

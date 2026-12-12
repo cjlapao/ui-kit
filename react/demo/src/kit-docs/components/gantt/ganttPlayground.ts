@@ -352,8 +352,25 @@ export const GANTT_FIELDS: PlaygroundField[] = [
     group: "layout",
     prop: "initialSpan",
     docDefault: "week",
-    default: "week",
-    options: GANTT_SPANS.map((s) => option(s)),
+    // The release plan spans a fortnight either side of today; the month
+    // rung's ±45 d horizon shows all of it, so the page arrives whole. The
+    // horizon clip (and the continuation marks) appear one rung deeper.
+    default: "month",
+    options: GANTT_SPANS.map((s) => option(s, s === "10min" ? "10 min" : s)),
+  },
+  {
+    kind: "choice",
+    id: "continuationStyle",
+    label: "Off-window edges",
+    group: "layout",
+    prop: "continuationStyle",
+    docDefault: "chevron",
+    default: "chevron",
+    options: [
+      option("chevron", "Chevron »"),
+      option("fade", "Fade out"),
+      option("hatch", "Hatched edge"),
+    ],
   },
   {
     kind: "number",
@@ -643,6 +660,7 @@ export const printedAttributes = (): string[] =>
     "controlsTone",
     "controlsVariant",
     "corner",
+    "continuationStyle",
     "editable",
     "emptyState",
     "fullHeight",

@@ -2,9 +2,11 @@ import type { SurfaceTone } from "../../theme/Theme";
 /**
  * GanttToolbar — the zoom control in the detached header.
  *
- * A compact pill: the five discrete zoom presets (Hour / Day / Week / Month
- * / Quarter) as a segmented control, plus fine zoom-out / zoom-in buttons.
- * The active preset is whichever is closest to the current zoom. The pill's
+ * A compact pill: the six named spans (10 min / Hour / Day / Week / Month /
+ * Quarter) as a segmented control, each jumping to its rung on the zoom
+ * ladder, plus zoom-out / zoom-in buttons that step one rung at a time (the
+ * ladder's 5- and 30-minute rungs are reachable only that way). The active
+ * span lights up when the current rung is the one it names. The pill's
  * chrome (fill, border, backdrop) follows the Gantt's Panel surface variant,
  * via the shared surface-variant class set so it sits flush beside the
  * container.
@@ -26,7 +28,7 @@ interface GanttToolbarProps {
   presets: GANTT_ZOOM_PRESET[];
   /** Set the zoom to an absolute value (preset jumps). */
   onZoomTo: (value: number) => void;
-  /** Multiply the current zoom by a factor (fine +/−). */
+  /** Step one rung along the ladder (fine +/−): factor > 1 zooms in. */
   onZoomBy: (factor: number) => void;
   /**
    * Grey out and block every control — the chart passes this while loading,
@@ -36,7 +38,12 @@ interface GanttToolbarProps {
   disabled?: boolean;
 }
 
-/** Nearest preset to a zoom value, by relative distance. */
+/**
+ * Nearest preset to a zoom value, by relative distance. Zoom sits on a
+ * ladder rung, so a span is active only when its rung is the current one;
+ * the unlabeled 5m/30m rungs sit far enough from every span to light none
+ * of them up.
+ */
 function nearestPreset(zoom: number, presets: GANTT_ZOOM_PRESET[]): number | null {
   let best: GANTT_ZOOM_PRESET | null = null;
   let bestDist = Infinity;
@@ -62,6 +69,7 @@ export const GanttToolbar: React.FC<GanttToolbarProps> = ({
 }) => {
   const t = useKitT();
   const ZOOM_LABELS: Record<string, string> = {
+    "10 min": t("kit.gantt.zoom10min"),
     Hour: t("kit.gantt.zoomHour"),
     Day: t("kit.gantt.zoomDay"),
     Week: t("kit.gantt.zoomWeek"),

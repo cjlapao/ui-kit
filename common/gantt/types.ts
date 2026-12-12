@@ -114,10 +114,10 @@ export interface GanttColumn {
 export type GanttSnap = "none" | "hour" | "day" | "week";
 
 /**
- * Zoom, expressed as pixels per day. Presets (see `GANTT_ZOOM_PRESETS`):
- * `hour` = 288, `day` = 48, `week` = 16, `month` = 5, `quarter` = 1.6.
- * Continuous values in between are valid — the time scale re-derives its
- * header levels for any.
+ * Zoom, expressed as pixels per day — but zoom is a **discrete ladder**:
+ * every zoom state is one rung of `GANTT_ZOOM_LADDER` (1m/5m/10m/30m/1h/6h/
+ * 12h/1d/1w cells), and any value handed in is quantized to the nearest rung.
+ * The presets in `GANTT_ZOOM_PRESETS` map the named spans onto rungs.
  */
 export type GanttZoom = number;
 
@@ -127,26 +127,75 @@ export interface GANTT_ZOOM_PRESET {
   value: number;
 }
 
-/** Discrete zoom presets for the toolbar. */
-export const GANTT_ZOOM_PRESETS: GANTT_ZOOM_PRESET[] = [
-  { label: "Hour", value: 288 },
-  { label: "Day", value: 48 },
-  { label: "Week", value: 16 },
-  { label: "Month", value: 5 },
-  { label: "Quarter", value: 1.6 },
+/**
+ * Rung ids, zoomed-in → zoomed-out. The id names the cell (grid-line) size
+ * of the scale: `1m` = one minute per cell … `1w` = one week per cell.
+ */
+export type GanttRungId = "1m" | "5m" | "10m" | "30m" | "1h" | "6h" | "12h" | "1d" | "1w";
+
+/** One rung of the zoom ladder: a cell size and the px/day that draws it. */
+export interface GanttRung {
+  id: GanttRungId;
+  /** Cell size in ms — the fine level's grid column width. */
+  cellMs: number;
+  /** Pixels per day at which that cell size reads comfortably. */
+  pxPerDay: number;
+}
+
+/**
+ * The discrete zoom ladder, most-zoomed-in (1-minute cells) first. Zoom never
+ * sits between rungs: ± / pinch / keys hop to a neighbour, and a named span
+ * jumps to the rung it names (see `GANTT_ZOOM_PRESETS`). Cell widths are the
+ * tuned px/day column below — a rung is defined by its cell, not its width.
+ */
+export const GANTT_ZOOM_LADDER: GanttRung[] = [
+  { id: "1m", cellMs: 60_000, pxPerDay: 5_760 },
+  { id: "5m", cellMs: 5 * 60_000, pxPerDay: 3_456 },
+  { id: "10m", cellMs: 10 * 60_000, pxPerDay: 2_880 },
+  { id: "30m", cellMs: 30 * 60_000, pxPerDay: 1_728 },
+  { id: "1h", cellMs: 3_600_000, pxPerDay: 1_152 },
+  { id: "6h", cellMs: 6 * 3_600_000, pxPerDay: 384 },
+  { id: "12h", cellMs: 12 * 3_600_000, pxPerDay: 192 },
+  { id: "1d", cellMs: 86_400_000, pxPerDay: 96 },
+  { id: "1w", cellMs: 7 * 86_400_000, pxPerDay: 16 },
 ];
 
-/** Named zoom span — the toolbar preset labels, lowercased. */
-export type GanttZoomTier = "hour" | "day" | "week" | "month" | "quarter";
+/**
+ * The named spans for the toolbar, each landing on a ladder rung: 10 min →
+ * the 10-minute scale, hour → 1 hour, day → 6 hours, week → 12 hours, month →
+ * 1 day, quarter → 1 week. Values are the rungs' px/day (the single source of
+ * truth `zoomForSpan` reads).
+ */
+export const GANTT_ZOOM_PRESETS: GANTT_ZOOM_PRESET[] = [
+  { label: "10 min", value: 2_880 },
+  { label: "Hour", value: 1_152 },
+  { label: "Day", value: 384 },
+  { label: "Week", value: 192 },
+  { label: "Month", value: 96 },
+  { label: "Quarter", value: 16 },
+];
 
-/** Inclusive zoom bounds applied to wheel/button zoom. */
-export const GANTT_MIN_ZOOM = 0.4;
-export const GANTT_MAX_ZOOM = 576;
+/**
+ * Named zoom span — the toolbar preset labels, lowercased. `10min` joins the
+ * ladder's 10-minute rung so quick tasks open at a measurable size.
+ */
+export type GanttZoomTier = "10min" | "hour" | "day" | "week" | "month" | "quarter";
+
+/**
+ * Inclusive zoom bounds applied to wheel/button zoom — the ladder ends.
+ * `minZoom`/`maxZoom` props narrow the steppable range further.
+ */
+export const GANTT_MIN_ZOOM = 16;
+export const GANTT_MAX_ZOOM = 5_760;
 
 /**
  * Zoom (px per day) at which the timeline becomes "hour-fine": the header
  * gains whole-hour columns (≥ 8 px per hour) and dragging refines day/none
  * snapping to the hour. Drives both `pickBaseUnit` and `snapDate`.
+ *
+ * @deprecated Legacy of the continuous zoom. Zoom is now the discrete
+ * `GANTT_ZOOM_LADDER`; granularity follows the current rung's cell. Kept for
+ * callers of `pickBaseUnit` / `snapDate` without a px/day context.
  */
 export const GANTT_HOUR_PX_PER_DAY = 192;
 

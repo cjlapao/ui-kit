@@ -273,6 +273,7 @@ export const FR_KIT_CATALOG: MessageCatalog = {
       zoomIn: "Zoom avant",
       zoomOut: "Zoom arri\u00e8re",
       resizeColumn: "Redimensionner la colonne {column}",
+      zoom10min: "10 min",
       zoomHour: "Heure",
       zoomDay: "Jour",
       zoomWeek: "Semaine",

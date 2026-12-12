@@ -14,12 +14,28 @@ import {
   zoomForSpan,
   startOfHour,
   formatHour,
+  formatClock,
+  formatDayPeriod,
   formatWeekday,
+  rungForZoom,
+  zoomForRung,
+  stepRung,
+  snapToCell,
+  clampViewRange,
+  effectiveViewHorizon,
+  GANTT_RUNG_HORIZONS,
+  GANTT_CONTINUATION_STYLES,
+  clipSegmentToWindow,
+  offWindowSide,
   MS_PER_DAY,
+  MS_PER_HOUR,
+  MS_PER_WEEK,
 } from "../../../../common/gantt/time";
 import {
   GANTT_HOUR_PX_PER_DAY,
   GANTT_MAX_ZOOM,
+  GANTT_MIN_ZOOM,
+  GANTT_ZOOM_LADDER,
   GANTT_ZOOM_PRESETS,
 } from "../../../../common/gantt/types";
 import {
@@ -140,17 +156,17 @@ describe("time engine", () => {
     expect(pickBaseUnit(96)).toBe("day");
   });
 
-  it("builds whole-hour columns under a coarse day level at hour zoom", () => {
+  it("builds whole-hour columns under a coarse day level at the hour rung", () => {
     // A day-aligned range: 24 clean hour columns per day.
     const d0 = startOfDay(MON);
-    const scale = buildTimeScale(d0, d0 + 2 * MS_PER_DAY, 288);
+    const scale = buildTimeScale(d0, d0 + 2 * MS_PER_DAY, 1152);
     expect(scale).toHaveLength(2);
     const [coarse, fine] = scale;
     expect(coarse.id).toBe("day");
     expect(fine.id).toBe("hour");
     expect(fine.columns).toHaveLength(48);
-    // Every hour column is exactly one hour wide at 288 px/day (12 px/hour).
-    for (const c of fine.columns) expect(c.width).toBeCloseTo(288 / 24, 6);
+    // Every hour column is exactly one hour wide at 1152 px/day (48 px/hour).
+    for (const c of fine.columns) expect(c.width).toBeCloseTo(1152 / 24, 6);
     // Labels are 24-hour numbers starting at midnight; midnight columns carry
     // the day-boundary emphasis.
     expect(fine.columns[0].label).toBe(formatHour(d0));
@@ -162,31 +178,97 @@ describe("time engine", () => {
     expect(coarse.columns[0].subLabel).toBe(formatWeekday(d0));
   });
 
-  it("merges hour labels into readable groups sized by zoom", () => {
+  it("labels every hour on the hour rung — wide enough to need no merging", () => {
     const d0 = startOfDay(MON);
-    const hourLevel = (pxPerDay: number) =>
-      buildTimeScale(d0, d0 + MS_PER_DAY, pxPerDay).find((l) => l.id === "hour")!;
-    // 8px hours → every 3h; 12px → every 2h; ≥20px → every hour again.
-    const wide = hourLevel(GANTT_HOUR_PX_PER_DAY);
-    const preset = hourLevel(288);
-    const deep = hourLevel(480);
-    expect(wide.columns.filter((c) => c.labelSpan != null)).toHaveLength(8);
-    expect(preset.columns.filter((c) => c.labelSpan != null)).toHaveLength(12);
-    expect(deep.columns.filter((c) => c.labelSpan != null)).toHaveLength(24);
-    // Labeled columns carry the step; the rest carry nothing (borders only).
-    expect(preset.columns[0].labelSpan).toBe(2); // 00:00
-    expect(preset.columns[1].labelSpan).toBeUndefined(); // 01:00
-    expect(preset.columns[2].labelSpan).toBe(2); // 02:00
-    expect(wide.columns[0].labelSpan).toBe(3); // 00:00
-    expect(wide.columns[3].labelSpan).toBe(3); // 03:00
-    expect(wide.columns[1].labelSpan).toBeUndefined();
-    expect(deep.columns.every((c) => c.labelSpan === 1)).toBe(true);
-    // Midnight always carries a label — the step always divides 24.
-    expect(preset.columns[0].labelSpan).toBeDefined();
-    // Only the fine hour level merges; the coarse day level stays static.
-    const scale = buildTimeScale(d0, d0 + MS_PER_DAY, 288);
+    const scale = buildTimeScale(d0, d0 + MS_PER_DAY, 1152);
+    const hour = scale.find((l) => l.id === "hour")!;
+    // 48px cells: every hour draws its own label.
+    expect(hour.columns.every((c) => c.labelSpan === 1)).toBe(true);
+    // Only the fine level labels; the coarse day level stays static.
     const day = scale.find((l) => l.id === "day")!;
     expect(day.columns.every((c) => c.labelSpan === undefined)).toBe(true);
+  });
+
+  it("draws ten-minute cells under an hour band on the 10 min span's rung", () => {
+    const d0 = startOfDay(MON);
+    const scale = buildTimeScale(d0, d0 + MS_PER_HOUR, 2880);
+    expect(scale).toHaveLength(2);
+    const [coarse, fine] = scale;
+    expect(coarse.id).toBe("hour");
+    expect(fine.id).toBe("minute");
+    // Six cells to the hour, each exactly 20px wide at 2880 px/day.
+    expect(fine.columns).toHaveLength(6);
+    for (const c of fine.columns) expect(c.width).toBeCloseTo(20, 6);
+    // Cells carry HH:MM clocks; the full hour is the major line, and at
+    // 20px every cell is labeled (no merging).
+    expect(fine.columns[0].label).toBe(formatClock(d0));
+    expect(fine.columns[1].label).toBe(formatClock(d0 + 10 * 60_000));
+    expect(fine.columns[0].major).toBe(true);
+    expect(fine.columns[1].major).toBeUndefined();
+    expect(fine.columns.every((c) => c.labelSpan === 1)).toBe(true);
+    // Coarse: the hour band; its midnight column is major and carries the
+    // day number, the rest just the hour number.
+    expect(coarse.columns).toHaveLength(1);
+    expect(coarse.columns[0].major).toBe(true);
+    expect(coarse.columns[0].subLabel).toBeDefined();
+  });
+
+  it("merges minute labels into readable groups on the 1-minute rung", () => {
+    const d0 = startOfDay(MON);
+    const scale = buildTimeScale(d0, d0 + 2 * MS_PER_HOUR, 5760);
+    const fine = scale[1];
+    expect(fine.id).toBe("minute");
+    expect(fine.columns).toHaveLength(120);
+    // 4px cells → the smallest divisor of the hour clearing 20px labels:
+    // every 5 minutes, starting at :00.
+    const labeled = fine.columns.filter((c) => c.labelSpan != null);
+    expect(labeled).toHaveLength(24);
+    expect(fine.columns[0].labelSpan).toBe(5);
+    expect(fine.columns[1].labelSpan).toBeUndefined(); // 00:01 — between labels
+    expect(fine.columns[5].labelSpan).toBe(5); // 00:05 carries one
+    expect(fine.columns[30].labelSpan).toBe(5); // 00:30 divides 5
+    // Every hour boundary is a major line.
+    expect(fine.columns.filter((c) => c.major)).toHaveLength(2);
+  });
+
+  it("breaks the day into 00/06/12/18 blocks on the 6-hour rung", () => {
+    const d0 = startOfDay(MON);
+    const scale = buildTimeScale(d0, d0 + 2 * MS_PER_DAY, 384);
+    const [coarse, fine] = scale;
+    expect(coarse.id).toBe("day");
+    expect(fine.id).toBe("hour6");
+    expect(fine.columns).toHaveLength(8);
+    for (const c of fine.columns) expect(c.width).toBeCloseTo(384 / 4, 6);
+    expect(fine.columns.map((c) => c.label)).toEqual([
+      formatHour(d0),
+      formatHour(d0 + 6 * MS_PER_HOUR),
+      formatHour(d0 + 12 * MS_PER_HOUR),
+      formatHour(d0 + 18 * MS_PER_HOUR),
+      formatHour(d0 + MS_PER_DAY),
+      formatHour(d0 + MS_PER_DAY + 6 * MS_PER_HOUR),
+      formatHour(d0 + MS_PER_DAY + 12 * MS_PER_HOUR),
+      formatHour(d0 + MS_PER_DAY + 18 * MS_PER_HOUR),
+    ]);
+    // Midnight blocks are the major lines.
+    expect(fine.columns.filter((c) => c.major)).toHaveLength(2);
+    expect(fine.columns[0].major).toBe(true);
+    expect(fine.columns[1].major).toBeUndefined();
+  });
+
+  it("splits the day into AM/PM halves on the 12-hour rung", () => {
+    const d0 = startOfDay(MON);
+    const scale = buildTimeScale(d0, d0 + MS_PER_DAY, 192);
+    const [coarse, fine] = scale;
+    expect(coarse.id).toBe("day");
+    expect(fine.id).toBe("dayhalf");
+    expect(fine.columns).toHaveLength(2);
+    for (const c of fine.columns) expect(c.width).toBeCloseTo(192 / 2, 6);
+    expect(fine.columns.map((c) => c.label)).toEqual([
+      formatDayPeriod(d0),
+      formatDayPeriod(d0 + 12 * MS_PER_HOUR),
+    ]);
+    expect(fine.columns[0].major).toBe(true); // midnight
+    expect(fine.columns[1].major).toBeUndefined();
   });
 
   it("centers 'now' in the visible timeline region, clamped to the scroll range", () => {
@@ -209,34 +291,91 @@ describe("time engine", () => {
   });
 
   it("resolves named zoom spans through the preset table", () => {
-    expect(zoomForSpan("hour")).toBe(288);
-    expect(zoomForSpan("day")).toBe(48);
-    expect(zoomForSpan("week")).toBe(16);
-    expect(zoomForSpan("month")).toBe(5);
-    expect(zoomForSpan("quarter")).toBe(1.6);
+    // Each named span names a rung on the ladder.
+    expect(zoomForSpan("10min")).toBe(2880);
+    expect(zoomForSpan("hour")).toBe(1152);
+    expect(zoomForSpan("day")).toBe(384);
+    expect(zoomForSpan("week")).toBe(192);
+    expect(zoomForSpan("month")).toBe(96);
+    expect(zoomForSpan("quarter")).toBe(16);
     // Same numbers the toolbar renders — one source of truth.
     expect(GANTT_ZOOM_PRESETS.map((p) => zoomForSpan(p.label.toLowerCase() as never))).toEqual(
       GANTT_ZOOM_PRESETS.map((p) => p.value),
     );
   });
 
-  it("auto-refines day/none snapping to the hour when hour-fine", () => {
-    const t = MON + 15 * 3_600_000 + 30 * 60_000; // 15:30 local
+  it("follows the visible grid: snap takes the finer of its unit and the rung cell", () => {
+    const t = MON + 15 * 3_600_000 + 37 * 60_000; // 15:37 local
     // Classic semantics without the zoom argument.
     expect(snapDate(t, "day")).toBe(startOfDay(t));
     expect(snapDate(t, "none")).toBe(t);
-    // Past the threshold the grid is hourly, so both refine to the hour.
-    expect(snapDate(t, "day", 288)).toBe(startOfHour(t));
-    expect(snapDate(t, "none", 288)).toBe(startOfHour(t));
-    // Below it, nothing changes.
-    expect(snapDate(t, "day", 96)).toBe(startOfDay(t));
+    // Sub-day rungs refine every snap down to the cell grid.
+    expect(snapDate(t, "day", 1152)).toBe(startOfHour(t)); // 1h cells
+    expect(snapDate(t, "none", 1152)).toBe(startOfHour(t));
+    expect(snapDate(t, "day", 384)).toBe(MON + 12 * 3_600_000); // 6h blocks
+    expect(snapDate(t, "none", 2880)).toBe(MON + 15 * 3_600_000 + 30 * 60_000); // 10m cells
+    expect(snapDate(t, "none", 3456)).toBe(MON + 15 * 3_600_000 + 35 * 60_000); // 5m cells
+    // A snap never refines past its nominal boundary when the grid is coarser.
+    expect(snapDate(t, "day", 96)).toBe(startOfDay(t)); // 1d cells
     expect(snapDate(t, "none", 96)).toBe(t);
+    expect(snapDate(t, "week", 96)).toBe(startOfDay(t)); // day grid: week → day
+    expect(snapDate(t, "week", 16)).toBe(startOfWeek(t)); // week cells
   });
 
-  it("exposes an Hour preset and an hour-capable zoom range", () => {
-    expect(GANTT_ZOOM_PRESETS[0]).toEqual({ label: "Hour", value: 288 });
-    expect(GANTT_ZOOM_PRESETS).toHaveLength(5);
-    expect(GANTT_MAX_ZOOM).toBe(576);
+  it("snaps to calendar-aligned cells", () => {
+    const t = MON + 15 * 3_600_000 + 37 * 60_000 + 500; // 15:37:00.5
+    expect(snapToCell(t, 60_000)).toBe(MON + 15 * 3_600_000 + 37 * 60_000);
+    expect(snapToCell(t, 5 * 60_000)).toBe(MON + 15 * 3_600_000 + 35 * 60_000);
+    expect(snapToCell(t, 3_600_000)).toBe(startOfHour(t));
+    expect(snapToCell(t, 6 * 3_600_000)).toBe(MON + 12 * 3_600_000); // block from midnight
+    expect(snapToCell(t, 12 * 3_600_000)).toBe(MON + 12 * 3_600_000);
+    expect(snapToCell(t, MS_PER_DAY)).toBe(startOfDay(t));
+    expect(snapToCell(t, MS_PER_WEEK)).toBe(startOfWeek(t));
+    // Sub-hour cells are seeded inside the hour — never across its boundary.
+    expect(snapToCell(MON + 3_600_000 - 5 * 60_000, 10 * 60_000)).toBe(MON + 50 * 60_000);
+  });
+
+  it("lands zoom on the nearest ladder rung", () => {
+    expect(GANTT_ZOOM_LADDER.map((r) => r.pxPerDay)).toEqual([
+      5760, 3456, 2880, 1728, 1152, 384, 192, 96, 16,
+    ]);
+    expect(rungForZoom(1152).id).toBe("1h");
+    expect(rungForZoom(1151).id).toBe("1h"); // tiny offsets stay put
+    expect(rungForZoom(700).id).toBe("1h"); // log-nearest to 1152 beats 384
+    expect(rungForZoom(100).id).toBe("1d"); // 96 — the month span's rung
+    expect(rungForZoom(10_000).id).toBe("1m"); // clamps to the ladder's fine end
+    expect(rungForZoom(1).id).toBe("1w"); // and to its wide end
+    expect(zoomForRung("10m")).toBe(2880);
+  });
+
+  it("steps one rung per zoom action and clamps at the bounds", () => {
+    expect(stepRung(2880, "in")).toBe(3456); // 10m → 5m
+    expect(stepRung(2880, "out")).toBe(1728); // 10m → 30m
+    expect(stepRung(192, "out")).toBe(96); // week span → month span
+    expect(stepRung(5760, "in")).toBe(5760); // the fine end holds
+    expect(stepRung(16, "out")).toBe(16); // the wide end holds
+    // Off-rung values quantise first, then step from that rung.
+    expect(stepRung(500, "out")).toBe(192); // → 6h rung → out → 12h
+    // Custom bounds shrink the steppable pool.
+    expect(stepRung(192, "in", 192, 5760)).toBe(384);
+    expect(stepRung(192, "out", 192, 5760)).toBe(192);
+  });
+
+  it("exposes six span presets and a minute-to-week zoom range", () => {
+    expect(GANTT_ZOOM_PRESETS.map((p) => p.label)).toEqual([
+      "10 min",
+      "Hour",
+      "Day",
+      "Week",
+      "Month",
+      "Quarter",
+    ]);
+    expect(GANTT_ZOOM_PRESETS.map((p) => p.value)).toEqual([2880, 1152, 384, 192, 96, 16]);
+    expect(GANTT_MIN_ZOOM).toBe(16);
+    expect(GANTT_MAX_ZOOM).toBe(5760);
+    // Every preset value is a rung of the ladder.
+    for (const p of GANTT_ZOOM_PRESETS) expect(rungForZoom(p.value).pxPerDay).toBe(p.value);
+    // The legacy hour-fine constant survives (deprecated, same value).
     expect(GANTT_HOUR_PX_PER_DAY).toBe(192);
   });
 
@@ -542,17 +681,21 @@ describe("drag / interaction math", () => {
     expect(r.end - r.start).toBe(3_600_000); // one-hour minimum
   });
 
-  it("refines drags to the hour past the hour-fine zoom", () => {
+  it("refines drags onto the current rung's cell grid", () => {
     const s = new Date(2026, 0, 1, 9, 15).getTime(); // 09:15 local
     const e = s + 2 * MS_PER_DAY;
-    // 12px @ 288px/day = 1h → 10:15 → snapped to 10:00 with snap=day.
-    const moved = applyDragDates({ kind: "move", originStart: s, originEnd: e }, 12, 288, "day");
-    expect(moved.start).toBe(new Date(2026, 0, 1, 10, 0).getTime());
+    // On the 1h rung 12px is a quarter-hour → 09:30, snapped down to 09:00
+    // even with snap=none — the visible cell owns the drag.
+    const moved = applyDragDates({ kind: "move", originStart: s, originEnd: e }, 12, 1152, "day");
+    expect(moved.start).toBe(new Date(2026, 0, 1, 9, 0).getTime());
     expect(moved.end - moved.start).toBe(2 * MS_PER_DAY);
-    // snap=none clamps to the hour too, once the grid is hourly.
-    const free = applyDragDates({ kind: "move", originStart: s, originEnd: e }, 12, 288, "none");
-    expect(free.start).toBe(new Date(2026, 0, 1, 10, 0).getTime());
-    // Below the threshold, snap=none still moves freely.
+    const free = applyDragDates({ kind: "move", originStart: s, originEnd: e }, 12, 1152, "none");
+    expect(free.start).toBe(new Date(2026, 0, 1, 9, 0).getTime());
+    // On the 6h rung the free drag lands on the block: 12px = 45min →
+    // 10:00 → the 06:00 block.
+    const block = applyDragDates({ kind: "move", originStart: s, originEnd: e }, 12, 384, "none");
+    expect(block.start).toBe(new Date(2026, 0, 1, 6, 0).getTime());
+    // On the day rung, snap=none still moves freely.
     const below = applyDragDates({ kind: "move", originStart: s, originEnd: e }, 12, 96, "none");
     expect(below.start).toBe(s + (12 / 96) * MS_PER_DAY);
   });
@@ -982,6 +1125,23 @@ describe("dependency crossing hops and drawing bounds", () => {
     };
     expect(ganttLinkLayerWidth([path], 300)).toBe(408);
   });
+
+  it("stops reserving scroll width past a horizon-clamped window", () => {
+    const path: GanttLinkPath = {
+      link: { id: "far", source: "s", target: "t" },
+      d: "M 100 0 L 5000 0",
+      points: [[100, 0], [5000, 0]],
+      arrow: "5040,0 5033,-4 5033,4",
+      from: { x: 100, y: 0 },
+      to: { x: 5000, y: 0 },
+      type: "fs",
+    };
+    // Uncapped, the off-window endpoint rules the scroll content…
+    expect(ganttLinkLayerWidth([path], 300)).toBe(5048);
+    // …but a clamped rung clips the route (and stubs inside the gutter),
+    // so the layer ends at the window + minimum gutter.
+    expect(ganttLinkLayerWidth([path], 300, 300)).toBe(300 + LINK_RIGHT_GUTTER);
+  });
 });
 
 describe("pickLinkAt / linkDistance (hit radius)", () => {
@@ -1077,5 +1237,117 @@ describe("tokens", () => {
     const lane = getGanttLaneTokens("violet");
     expect(lane.band).toContain("bg-violet-50/70");
     expect(lane.band).toContain("dark:bg-violet-950/40");
+  });
+});
+
+describe("view horizon (fine-rung window clamp)", () => {
+  it("bounds every fine rung and leaves the week rung wide open", () => {
+    expect(GANTT_RUNG_HORIZONS["1m"]).toBe(30 * 60_000); // ±30 min at a minute per cell
+    expect(GANTT_RUNG_HORIZONS["1w"]).toBeUndefined(); // a quarter must render whole
+    const fine = ["1m", "5m", "10m", "30m", "1h", "6h", "12h", "1d"] as const;
+    for (let i = 1; i < fine.length; i++) {
+      expect(GANTT_RUNG_HORIZONS[fine[i]]!).toBeGreaterThan(GANTT_RUNG_HORIZONS[fine[i - 1]]!);
+    }
+  });
+
+  it("clamps to anchor ± horizon, grown to the minimum window", () => {
+    const a = MON + 9 * 3_600_000; // 09:00 on a Monday
+    expect(clampViewRange(30 * 60_000, a)).toEqual({
+      start: a - 30 * 60_000,
+      end: a + 30 * 60_000,
+    });
+    // A minimum window below the horizon changes nothing…
+    expect(clampViewRange(30 * 60_000, a, 20 * 60_000).start).toBe(a - 30 * 60_000);
+    // …above it, the window grows symmetrically, staying centred.
+    expect(clampViewRange(30 * 60_000, a, 4 * 3_600_000)).toEqual({
+      start: a - 2 * 3_600_000,
+      end: a + 2 * 3_600_000,
+    });
+  });
+
+  it("fills the viewport but never shrinks below the rung's horizon", () => {
+    const h = 30 * 60_000;
+    expect(effectiveViewHorizon(h, 5760, 0)).toBe(h); // unmeasured — pure horizon
+    // 1000px at 5760 px/day is ~4.2h of day > the 30 min horizon → grows.
+    expect(effectiveViewHorizon(h, 5760, 1000)).toBe((1000 / 5760) * MS_PER_DAY * 1.25 / 2);
+    // A narrow pane stays at the horizon (never narrower than the table).
+    expect(effectiveViewHorizon(h, 5760, 100)).toBe(h);
+    expect(effectiveViewHorizon(h, 5760, -50)).toBe(h);
+  });
+
+  it("a clamped minute-rung window is 60 cells and a day of hours is 24", () => {
+    const anchor = MON + 9.5 * MS_PER_DAY;
+    const minute = clampViewRange(GANTT_RUNG_HORIZONS["1m"]!, anchor);
+    const scale = buildTimeScale(minute.start, minute.end, 5760);
+    const fine = scale[scale.length - 1];
+    expect(fine.columns.length).toBe(60);
+    const hours = clampViewRange(GANTT_RUNG_HORIZONS["1h"]!, anchor);
+    const hourScale = buildTimeScale(hours.start, hours.end, 1152);
+    expect(hourScale[hourScale.length - 1].columns.length).toBe(24);
+  });
+});
+
+describe("edge continuation (horizon clipping)", () => {
+  const W = 1000;
+
+  it("exposes exactly the three approved continuation styles", () => {
+    expect(GANTT_CONTINUATION_STYLES).toEqual(["chevron", "fade", "hatch"]);
+  });
+
+  it("passes a fully in-window segment through unclipped", () => {
+    expect(clipSegmentToWindow(100, 300, W)).toEqual({
+      left: 100,
+      width: 200,
+      clippedLeft: false,
+      clippedRight: false,
+    });
+  });
+
+  it("clips a bar running past the right edge", () => {
+    expect(clipSegmentToWindow(900, 1400, W)).toEqual({
+      left: 900,
+      width: 100,
+      clippedLeft: false,
+      clippedRight: true,
+    });
+  });
+
+  it("clips a bar starting before the window and one spanning all of it", () => {
+    expect(clipSegmentToWindow(-200, 300, W)).toEqual({
+      left: 0,
+      width: 300,
+      clippedLeft: true,
+      clippedRight: false,
+    });
+    expect(clipSegmentToWindow(-200, 1400, W)).toEqual({
+      left: 0,
+      width: W,
+      clippedLeft: true,
+      clippedRight: true,
+    });
+  });
+
+  it("collapses fully off-window segments to null (both sides)", () => {
+    expect(clipSegmentToWindow(-500, -10, W)).toBeNull();
+    expect(clipSegmentToWindow(1200, 1500, W)).toBeNull();
+    expect(clipSegmentToWindow(50, 50, W)).toBeNull(); // zero width
+  });
+
+  it("treats an edge-flush segment as NOT clipped on that side", () => {
+    // Exactly touching the edge is still inside — the marker is for cut
+    // geometry only, so a bar ending exactly at the edge reads finished.
+    const flush = clipSegmentToWindow(800, W, W)!;
+    expect(flush.clippedRight).toBe(false);
+    const flushLeft = clipSegmentToWindow(0, 200, W)!;
+    expect(flushLeft.clippedLeft).toBe(false);
+  });
+
+  it("reports the off-window side of a point for edge chips", () => {
+    expect(offWindowSide(-1, W)).toBe("left");
+    expect(offWindowSide(500, W)).toBeNull();
+    expect(offWindowSide(W + 1, W)).toBe("right");
+    // Bounds count as inside — consistent with clipSegmentToWindow.
+    expect(offWindowSide(0, W)).toBeNull();
+    expect(offWindowSide(W, W)).toBeNull();
   });
 });

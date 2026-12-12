@@ -155,6 +155,7 @@ const MATRIX: Partial<PlaygroundState>[] = [
   { locale: "fr", ownWords: true },
   { fullHeight: true, fullWidth: true, height: 640, rowHeight: 56 },
   { span: "quarter", snap: "week" },
+  { span: "10min", snap: "hour" },
   { emptyWords: "The board is clear", preset: "empty" },
   { controlsVariant: "elevated", controlsTone: "colored", columnEdges: true },
 ];
@@ -324,6 +325,7 @@ describe("what the Code view prints", () => {
 describe("what each knob is worth in the code", () => {
   const PRINTS: [string, Partial<PlaygroundState>, string][] = [
     ["a quarter of a year", { span: "quarter" }, 'initialSpan="quarter"'],
+    ["ten-minute cells", { span: "10min" }, 'initialSpan="10min"'],
     ["the loading body", { loading: true }, "loading"],
     ["a loader instead", { loading: true, loaderType: "spinner" }, 'loaderType="spinner"'],
     ["a read-only chart", { editable: false }, "editable={false}"],

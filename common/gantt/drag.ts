@@ -17,10 +17,10 @@ import type {
   GanttTask,
   TrueColor,
 } from "./types";
-import { GANTT_HOUR_PX_PER_DAY } from "./types";
 import {
   daysBetween,
   msToIso,
+  rungForZoom,
   snapDate,
   startOfDay,
   toMs,
@@ -75,7 +75,7 @@ export function applyDragDates(
     if (e - s < MIN_TASK_MS) e = s + MIN_TASK_MS;
   }
 
-  if (snap !== "none" || pxPerDay >= GANTT_HOUR_PX_PER_DAY) {
+  if (snap !== "none" || rungForZoom(pxPerDay).cellMs < MS_PER_DAY) {
     if (state.kind === "resize-start") s = snapDate(s, snap, pxPerDay);
     else if (state.kind === "resize-end") e = snapDate(e, snap, pxPerDay);
     else {
@@ -818,23 +818,31 @@ export function computeLinkPaths(
  * Width required by the timeline link layer and its scroll content.
  * `LINK_RIGHT_GUTTER` remains the minimum; outside detours expand it only when
  * their final geometry, ports or arrowheads need more room.
+ *
+ * With a horizon-clamped window, off-window routes are invisible (the layer
+ * clips them and marks the cut with a stub inside the gutter) — pass the
+ * window width as `clipWindowPx` and route geometry beyond it stops reserving
+ * scroll width, so the scroller ends at the window + gutter instead of at the
+ * furthest off-window endpoint.
  */
 export function ganttLinkLayerWidth(
   paths: readonly GanttLinkPath[],
   timelineWidth: number,
+  clipWindowPx?: number,
 ): number {
+  const limit = clipWindowPx ?? Infinity;
   let furthest = timelineWidth;
   for (const path of paths) {
-    for (const point of path.points) furthest = Math.max(furthest, point[0]);
+    for (const point of path.points) furthest = Math.max(furthest, Math.min(point[0], limit));
     furthest = Math.max(
       furthest,
-      path.from.x + LINK_BOUNDS_PADDING,
-      path.to.x + LINK_BOUNDS_PADDING,
+      Math.min(path.from.x, limit) + LINK_BOUNDS_PADDING,
+      Math.min(path.to.x, limit) + LINK_BOUNDS_PADDING,
     );
     if (path.arrow) {
       const values = path.arrow.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
       for (let index = 0; index + 1 < values.length; index += 2) {
-        furthest = Math.max(furthest, values[index]);
+        furthest = Math.max(furthest, Math.min(values[index], limit));
       }
     }
   }

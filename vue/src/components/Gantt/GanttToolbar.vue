@@ -39,6 +39,7 @@ const t = useKitT();
 // Preset labels come from the kit catalog; the engine constant only
 // carries the machine English names.
 const ZOOM_LABELS: Record<string, string> = {
+  "10 min": t("kit.gantt.zoom10min"),
   Hour: t("kit.gantt.zoomHour"),
   Day: t("kit.gantt.zoomDay"),
   Week: t("kit.gantt.zoomWeek"),
@@ -46,7 +47,12 @@ const ZOOM_LABELS: Record<string, string> = {
   Quarter: t("kit.gantt.zoomQuarter"),
 };
 
-/** Nearest preset to a zoom value, by relative distance. */
+/**
+ * Nearest preset to a zoom value, by relative distance. Zoom sits on a
+ * ladder rung, so a span is active only when its rung is the current one;
+ * the unlabeled 5m/30m rungs sit far enough from every span to light none
+ * of them up.
+ */
 function nearestPreset(zoom: number, presets: GANTT_ZOOM_PRESET[]): number | null {
   let best: GANTT_ZOOM_PRESET | null = null;
   let bestDist = Infinity;

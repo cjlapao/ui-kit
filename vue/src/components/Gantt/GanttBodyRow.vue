@@ -1,6 +1,7 @@
 <script lang="ts">
 import type {
   GanttBarGeometry,
+  GanttContinuationStyle,
   GanttColumn,
   GanttLabels,
   GanttRow,
@@ -36,6 +37,8 @@ export interface GanttBodyRowProps {
   /** Live group roll-up (0..1) while one of this row's descendants is dragged. */
   liveRollup?: number | null;
   selectionTokens: { ring: string; row: string };
+  /** How bars clipped by the view horizon mark their cut edge. */
+  continuationStyle: GanttContinuationStyle;
   /**
    * Hairline divider classes (border colour) for row / cell edges — the
    * Gantt passes its Panel surface divider so hairlines follow the variant.
@@ -66,6 +69,9 @@ import VNodeRenderer from "../internal/VNodeRenderer";
 import { useIconRenderer } from "../../contexts/IconContext";
 
 defineOptions({ name: "GanttBodyRow" });
+// Vue never appends `px` to numeric `:style` values — units must be explicit.
+const px = (n: number): string => `${n}px`;
+
 const props = defineProps<GanttBodyRowProps>();
 const emit = defineEmits<GanttBodyRowEmits>();
 const t = useKitT();
@@ -110,7 +116,7 @@ const lanePct = computed(
       )
     "
     :style="{
-      height: row.height,
+      height: px(row.height),
       ...(reorderDragging
         ? {
             background: `color-mix(in srgb, var(--color-${color}-500) 7%, transparent)`,
@@ -133,7 +139,7 @@ const lanePct = computed(
             divider,
           )
         "
-        :style="{ width: leftWidth }"
+        :style="{ width: px(leftWidth) }"
       >
         <div :class="classNames('pointer-events-none absolute inset-0', laneTokens.band)" />
         <div class="relative flex w-9 shrink-0 items-center justify-center">
@@ -200,7 +206,7 @@ const lanePct = computed(
         :class="
           classNames('sticky left-0 z-20 flex items-stretch overflow-hidden border-r border-b bg-white dark:bg-neutral-900', divider)
         "
-        :style="{ width: leftWidth }"
+        :style="{ width: px(leftWidth) }"
       >
         <div class="flex w-9 shrink-0 items-center justify-center">
           <span
@@ -240,12 +246,14 @@ const lanePct = computed(
       </div>
 
       <!-- Timeline cell -->
-      <div :class="classNames('relative shrink-0 border-b', divider)" :style="{ width: timelineWidth }">
+      <div :class="classNames('relative shrink-0 overflow-hidden border-b', divider)" :style="{ width: px(timelineWidth) }">
         <GanttTaskBar
           :task="row.task!"
           :row="row"
           :range-start="rangeStart"
           :zoom="zoom"
+          :timeline-width="timelineWidth"
+          :continuation-style="continuationStyle"
           :color="color"
           :interactive="interactive"
           :fan-out="fanOut"

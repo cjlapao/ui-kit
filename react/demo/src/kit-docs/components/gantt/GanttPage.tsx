@@ -185,7 +185,7 @@ export default function GanttPage() {
             Two more routes are worth knowing even though they are not keys. Zoom is also{" "}
             <C>Ctrl</C>/<Kbd>⌘</Kbd> plus the wheel — plain wheel is left alone so the page still
             scrolls under the chart — and the toolbar&rsquo;s two buttons carry the catalog names
-            <C>kit.gantt.zoomIn</C> and <C>kit.gantt.zoomOut</C> next to their five presets. What
+            <C>kit.gantt.zoomIn</C> and <C>kit.gantt.zoomOut</C> next to their six presets. What
             has no key at all: resizing the fixed table&rsquo;s columns, whose handles are{" "}
             <C>role=&quot;separator&quot;</C> but <C>aria-hidden</C> and pointer-only; drawing a
             dependency, whose ports focus but do not respond to activation; and reordering a row

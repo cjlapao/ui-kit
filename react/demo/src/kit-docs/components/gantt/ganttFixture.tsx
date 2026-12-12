@@ -272,12 +272,12 @@ export const GANTT_ACCENTS: TrueColor[] = [
 ];
 
 /** The zoom presets, in the order the pill shows them. */
-export const GANTT_SPANS = ["hour", "day", "week", "month", "quarter"] as const;
+export const GANTT_SPANS = ["10min", "hour", "day", "week", "month", "quarter"] as const;
 export type GanttSpan = (typeof GANTT_SPANS)[number];
 
-/** px per day for a span, from the engine's own table. */
+/** px per day for a span — the rung it names on the engine's zoom ladder. */
 export const zoomOfSpan = (span: GanttSpan): number =>
-  ({ hour: 288, day: 48, week: 16, month: 5, quarter: 1.6 })[span];
+  ({ "10min": 2880, hour: 1152, day: 384, week: 192, month: 96, quarter: 16 })[span];
 
 /* ──────────────────────────────────────────────────────────────────────────────
  * Copy. The chart's strings come from the kit catalog; a few of them can also
@@ -511,28 +511,36 @@ export const GANTT_PROPS: PropDoc[] = [
   {
     name: "initialZoom",
     type: "number",
-    default: "16",
+    default: "192",
     description:
-      "Pixels per day when uncontrolled — 16 is the week preset. Wins over `initialSpan` when both are given.",
+      "Pixels per day when uncontrolled — 192 is the week's 12-hour rung, the default. Wins over `initialSpan` when both are given.",
   },
   {
     name: "initialSpan",
     type: "GanttZoomTier",
     description:
-      "Open at a named span instead of a number: hour, day, week, month or quarter, resolved through the engine's own preset table. Ignored when `zoom` is controlled.",
+      "Open at a named span instead of a number: 10min, hour, day, week, month or quarter, resolved through the engine's own preset table — each one names a rung on the zoom ladder. Ignored when `zoom` is controlled.",
+  },
+  {
+    name: "continuationStyle",
+    type: '"chevron" | "fade" | "hatch"',
+    default: '"chevron"',
+    description:
+      "How a bar cut by the view horizon marks its open end — and links that leave the window their edge stub. `chevron` squares the end and stamps a bold `»`/`«` inside it; `fade` dissolves the last pixels into transparency; `hatch` paints a diagonal-stripe band. Off-window items collapse to a small edge chip carrying the dates in its tooltip either way.",
   },
   {
     name: "minZoom",
     type: "number",
-    default: "0.4",
-    description: "The floor of the zoom, in pixels per day.",
+    default: "16",
+    description:
+      "The floor of the zoom, in pixels per day — 16 is the 1-week rung, the wide end of the ladder.",
   },
   {
     name: "maxZoom",
     type: "number",
-    default: "576",
+    default: "5760",
     description:
-      "The ceiling of the zoom. A quarter of a pixel per day is the whole century; 576 is an hour and a half wide.",
+      "The ceiling of the zoom — 5760 pixels per day, the 1-minute rung: a minute wide is as close as the ladder goes.",
   },
   {
     name: "snap",
@@ -915,7 +923,7 @@ export interface StageFacts {
   emptyText: string | null;
   /** The overlay a non-skeleton loader paints, or `null`. */
   loader: string | null;
-  /** Buttons in the zoom pill — five presets plus the two ± controls. */
+  /** Buttons in the zoom pill — six presets plus the two ± controls. */
   zoomButtons: number;
   /** Whether the pill is disabled, which is what `loading` does to it. */
   zoomFrozen: boolean;

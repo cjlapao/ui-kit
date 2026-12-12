@@ -9,17 +9,20 @@ import { useKitT } from "../../i18n";
 
 import {
   GanttBarGeometry,
+  GanttContinuationStyle,
   GanttColumn,
   GanttLabels,
   GanttRow,
   GanttTask,
   TrueColor,
+  clipSegmentToWindow,
   dateToX,
   formatDateTime,
   formatDuration,
   fanHandleOffset,
   getGanttBarTokens,
   getGanttLaneTokens,
+  offWindowSide,
   toMs,
 } from "../../../../common/gantt";
 import { ChevronRight } from "../../icons/components/ChevronRight";
@@ -65,6 +68,8 @@ interface GanttBodyRowProps {
   onSelect: (id: string) => void;
   onBarKeyDown: (e: React.KeyboardEvent, task: GanttTask) => void;
   selectionTokens: { ring: string; row: string };
+  /** How bars clipped by the view horizon mark their cut edge. */
+  continuationStyle: GanttContinuationStyle;
   /**
    * Hairline divider classes (border colour) for row / cell edges — the
    * Gantt passes its Panel surface divider so hairlines follow the variant.
@@ -108,6 +113,7 @@ export const GanttBodyRow: React.FC<GanttBodyRowProps> = ({
   onSelect,
   onBarKeyDown,
   selectionTokens,
+  continuationStyle,
   dividerClass = "border-neutral-100 dark:border-neutral-800",
   columnEdges = false,
 }) => {
@@ -208,7 +214,7 @@ export const GanttBodyRow: React.FC<GanttBodyRowProps> = ({
 
           {/* ── Timeline cell ──────────────────────────────────────── */}
           <div
-            className={classNames("relative shrink-0 border-b", dividerClass)}
+            className={classNames("relative shrink-0 overflow-hidden border-b", dividerClass)}
             style={{ width: timelineWidth }}
           >
             <TaskBar
@@ -216,6 +222,8 @@ export const GanttBodyRow: React.FC<GanttBodyRowProps> = ({
               row={row}
               rangeStart={rangeStart}
               zoom={zoom}
+              timelineWidth={timelineWidth}
+              continuationStyle={continuationStyle}
               color={color}
               interactive={interactive}
               fanOut={fanOut}
@@ -479,11 +487,15 @@ const TaskBar: React.FC<{
   onSelect: (id: string) => void;
   onBarKeyDown: (e: React.KeyboardEvent, task: GanttTask) => void;
   selectionTokens: { ring: string };
+  timelineWidth: number;
+  continuationStyle: GanttContinuationStyle;
 }> = ({
   task,
   row,
   rangeStart,
   zoom,
+  timelineWidth,
+  continuationStyle,
   color,
   interactive,
   fanOut,
@@ -510,8 +522,22 @@ const TaskBar: React.FC<{
 
   const startMs = liveDates ? liveDates.start : toMs(task.start);
   const endMs = liveDates ? liveDates.end : toMs(task.end);
-  const left = dateToX(startMs, rangeStart, zoom);
-  const width = milestone ? 0 : Math.max(6, dateToX(endMs, rangeStart, zoom) - left);
+  const rawLeft = dateToX(startMs, rangeStart, zoom);
+  const fullWidth = milestone ? 0 : Math.max(6, dateToX(endMs, rangeStart, zoom) - rawLeft);
+  // Horizon-window clipping: the bar is cut at the window edge (never left
+  // to "finish" in the gutter), and an item fully off-window collapses to an
+  // edge chip so the row never reads as empty. A segment exactly flush with
+  // an edge is not treated as clipped on that side.
+  const clip = milestone ? null : clipSegmentToWindow(rawLeft, rawLeft + fullWidth, timelineWidth);
+  const chipSide = milestone
+    ? offWindowSide(rawLeft, timelineWidth)
+    : clip == null
+      ? rawLeft + fullWidth <= 0
+        ? ("left" as const)
+        : ("right" as const)
+      : null;
+  const left = clip ? clip.left : rawLeft;
+  const width = clip ? clip.width : fullWidth;
 
   const top = (row.height - BAR_HEIGHT) / 2;
   const showName = !milestone && width > 44;
@@ -523,6 +549,27 @@ const TaskBar: React.FC<{
     ? (liveRollup ?? row.progress ?? 0)
     : (liveProgress ?? task.progress ?? 0);
   const progressPct = Math.round(progress * 100);
+  // Progress geometry stays TRUE TO THE FULL task span: the fill spans
+  // `progress × fullWidth` in BAR-LOCAL px, so a task clipped before — or
+  // past — its progress edge shows the fill reaching its true position,
+  // not 60 % of a visible sliver.
+  const progressInset = progress * fullWidth - (clip ? clip.left - rawLeft : 0);
+  const fadeMask =
+    clip && continuationStyle === "fade" && (clip.clippedLeft || clip.clippedRight)
+      ? clip.clippedLeft && clip.clippedRight
+        ? "linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent)"
+        : clip.clippedRight
+          ? "linear-gradient(90deg, #000 calc(100% - 14px), transparent)"
+          : "linear-gradient(90deg, transparent, #000 14px)"
+      : undefined;
+  const continuationSide =
+    clip == null || (!clip.clippedLeft && !clip.clippedRight)
+      ? undefined
+      : clip.clippedLeft && clip.clippedRight
+        ? "both"
+        : clip.clippedLeft
+          ? "left"
+          : "right";
   // The un-done part of the bar is a light tint, so the label reads dark on
   // it (low progress) and white on the dark progress fill (high progress).
   const labelText =
@@ -546,6 +593,60 @@ const TaskBar: React.FC<{
         duration: formatDuration(startMs, endMs),
         pct: progressPct,
       });
+
+  // Fully off-window items render as an edge chip pinned just inside the row's
+  // window edge — the same continuation vocabulary, decorative (title carries
+  // the dates) so no information lives only in the marker.
+  if (chipSide) {
+    const chipTitle = milestone
+      ? `${task.name} — ${formatDateTime(startMs, locale)}`
+      : `${task.name} · ${formatDateTime(startMs, locale)} → ${formatDateTime(endMs, locale)}`;
+    return (
+      <div
+        aria-hidden="true"
+        data-gantt-edge-chip={chipSide}
+        data-gantt-edge-chip-kind={milestone ? "milestone" : "bar"}
+        title={chipTitle}
+        className={classNames(
+          "pointer-events-none absolute z-10 flex items-center",
+          chipSide === "left" ? "left-0.5" : "right-0.5",
+        )}
+        style={{ top: (row.height - 14) / 2 }}
+      >
+        {milestone ? (
+          <span className={classNames("h-3 w-3 rotate-45 rounded-[2px] shadow-sm", tokens.milestone)} />
+        ) : continuationStyle === "fade" ? (
+          <span
+            className="h-3.5 w-4 rounded-[3px]"
+            style={{
+              background:
+                chipSide === "right"
+                  ? `linear-gradient(90deg, var(--color-${barColor}-500), transparent)`
+                  : `linear-gradient(90deg, transparent, var(--color-${barColor}-500))`,
+            }}
+          />
+        ) : continuationStyle === "hatch" ? (
+          <span
+            className="h-3.5 w-3.5 rounded-[3px] shadow-sm"
+            style={{
+              backgroundColor: `var(--color-${barColor}-500)`,
+              backgroundImage:
+                "repeating-linear-gradient(45deg, rgba(255,255,255,.85) 0 2px, transparent 2px 5px)",
+            }}
+          />
+        ) : (
+          <span
+            className={classNames(
+              "flex h-3.5 w-3.5 items-center justify-center rounded-[3px] text-[9px] font-bold leading-none text-white shadow-sm",
+              tokens.base,
+            )}
+          >
+            {chipSide === "right" ? "»" : "«"}
+          </span>
+        )}
+      </div>
+    );
+  }
 
   if (milestone) {
     return (
@@ -579,15 +680,26 @@ const TaskBar: React.FC<{
       title={`${task.name} · ${formatDateTime(startMs, locale)} → ${formatDateTime(endMs, locale)} · ${progressPct}%`}
       data-gantt-bar={task.id}
       className={classNames(
-        "group/bar absolute z-10 cursor-grab touch-none rounded-md shadow-sm outline-none transition-shadow active:cursor-grabbing",
+        "group/bar absolute z-10 cursor-grab touch-none shadow-sm outline-none transition-shadow active:cursor-grabbing",
         tokens.base,
         tokens.rim,
         "border",
         tokens.baseHover,
         selected && selectionTokens.ring,
         "hover:shadow-md",
+        clip && (clip.clippedLeft || clip.clippedRight)
+          ? classNames(!clip.clippedLeft && "rounded-l-md", !clip.clippedRight && "rounded-r-md")
+          : "rounded-md",
       )}
-      style={{ left, top, width, height: BAR_HEIGHT }}
+      data-continuation={continuationSide}
+      style={{
+        left,
+        top,
+        width,
+        height: BAR_HEIGHT,
+        WebkitMaskImage: fadeMask,
+        maskImage: fadeMask,
+      }}
       onPointerDown={(e) => {
         if (canEdit) onBarPointerDown(task, e);
         else onSelect(task.id);
@@ -596,10 +708,55 @@ const TaskBar: React.FC<{
       onKeyDown={(e) => onBarKeyDown(e, task)}
     >
       {/* Progress overlay */}
-      {progress > 0 && (
+      {progress > 0 && progressInset > 0 && (
         <div
-          className={classNames("absolute inset-y-0 left-0 rounded-l-md", tokens.progress)}
-          style={{ width: `${progress * 100}%` }}
+          className={classNames(
+            "absolute inset-y-0 left-0",
+            !(clip?.clippedLeft || progressInset >= width) && "rounded-l-md",
+            tokens.progress,
+          )}
+          style={{ width: Math.min(width, progressInset) }}
+        />
+      )}
+      {/* Continuation markers on clipped edges (fade is the container mask) */}
+      {clip?.clippedRight && continuationStyle === "chevron" && (
+        <span
+          aria-hidden="true"
+          data-continuation-marker="chevron"
+          className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-[3px] text-[11px] font-bold leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,.45)]"
+        >
+          &#187;
+        </span>
+      )}
+      {clip?.clippedLeft && continuationStyle === "chevron" && (
+        <span
+          aria-hidden="true"
+          data-continuation-marker="chevron"
+          className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[3px] text-[11px] font-bold leading-none text-white [text-shadow:0_1px_2px_rgba(0,0,0,.45)]"
+        >
+          &#171;
+        </span>
+      )}
+      {clip?.clippedRight && continuationStyle === "hatch" && (
+        <span
+          aria-hidden="true"
+          data-continuation-marker="hatch"
+          className="pointer-events-none absolute inset-y-0 right-0 w-3 border-l border-white/40"
+          style={{
+            backgroundImage:
+              "repeating-linear-gradient(45deg, rgba(255,255,255,.8) 0 2px, transparent 2px 5px)",
+          }}
+        />
+      )}
+      {clip?.clippedLeft && continuationStyle === "hatch" && (
+        <span
+          aria-hidden="true"
+          data-continuation-marker="hatch"
+          className="pointer-events-none absolute inset-y-0 left-0 w-3 border-r border-white/40"
+          style={{
+            backgroundImage:
+              "repeating-linear-gradient(45deg, rgba(255,255,255,.8) 0 2px, transparent 2px 5px)",
+          }}
         />
       )}
       {/* Progress knob (drag to set progress) — groups are read-only roll-ups */}
@@ -609,7 +766,7 @@ const TaskBar: React.FC<{
             "absolute inset-y-0 z-20 w-2 cursor-ew-resize touch-none opacity-0 transition-opacity group-hover/bar:opacity-100",
             liveProgress != null && "opacity-100",
           )}
-          style={{ left: `${progress * 100}%`, marginLeft: -4 }}
+          style={{ left: progressInset, marginLeft: -4 }}
           onPointerDown={(e) => onProgressPointerDown(task, e)}
           title={labels.progress}
           aria-hidden="true"
@@ -621,7 +778,7 @@ const TaskBar: React.FC<{
       {liveProgress != null && (
         <div
           className="pointer-events-none absolute -top-5 z-30 -translate-x-1/2 rounded-full bg-neutral-900/90 px-1.5 py-px text-[10px] font-semibold tabular-nums text-white shadow-md"
-          style={{ left: `${progress * 100}%` }}
+          style={{ left: progressInset }}
         >
           {progressPct}%
         </div>
@@ -640,6 +797,7 @@ const TaskBar: React.FC<{
       {/* Resize handles */}
       {canEdit && (
         <>
+          {!clip?.clippedLeft && (
           <div
             className="absolute inset-y-0 -left-1 z-20 w-2 cursor-ew-resize touch-none"
             onPointerDown={(e) => onResizePointerDown(task, "start", e)}
@@ -648,6 +806,8 @@ const TaskBar: React.FC<{
           >
             <div className="mx-auto h-full w-1 rounded-full bg-white/0 opacity-0 transition-opacity group-hover/bar:opacity-100" />
           </div>
+          )}
+          {!clip?.clippedRight && (
           <div
             className="absolute inset-y-0 -right-1 z-20 w-2 cursor-ew-resize touch-none"
             onPointerDown={(e) => onResizePointerDown(task, "end", e)}
@@ -656,11 +816,13 @@ const TaskBar: React.FC<{
           >
             <div className="mx-auto h-full w-1 rounded-full bg-white/0 opacity-0 transition-opacity group-hover/bar:opacity-100" />
           </div>
+          )}
         </>
       )}
       {/* Link handles (create dependencies) */}
       {canEdit && (
         <>
+          {!clip?.clippedLeft && (
           <button
             type="button"
             className="absolute -left-1.5 z-30 h-2.5 w-2.5 -translate-y-1/2 rounded-full border border-neutral-400 bg-white opacity-0 shadow-sm transition-opacity hover:scale-125 group-hover/bar:opacity-100 focus-visible:opacity-100 dark:border-neutral-300 dark:bg-neutral-800"
@@ -669,6 +831,8 @@ const TaskBar: React.FC<{
             title={labels.link}
             aria-label={t("kit.gantt.linkFromStart", { task: task.name })}
           />
+          )}
+          {!clip?.clippedRight && (
           <button
             type="button"
             className="absolute -right-1.5 z-30 h-2.5 w-2.5 -translate-y-1/2 rounded-full border border-neutral-400 bg-white opacity-0 shadow-sm transition-opacity hover:scale-125 group-hover/bar:opacity-100 focus-visible:opacity-100 dark:border-neutral-300 dark:bg-neutral-800"
@@ -677,9 +841,9 @@ const TaskBar: React.FC<{
             title={labels.link}
             aria-label={t("kit.gantt.linkFromEnd", { task: task.name })}
           />
+          )}
         </>
       )}
     </div>
   );
 };
-
