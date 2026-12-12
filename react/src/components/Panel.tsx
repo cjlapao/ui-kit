@@ -134,7 +134,10 @@ export interface PanelProps extends Omit<
    * title was passed, or its own first row when the card has no header at
    * all — opening the kit's `Menu` as a popup. Flush-right by default
    * (`placement: "bottom"`, `align: "end"`), so the tip hangs off the kebab
-   * it belongs to.
+   * it belongs to, and the rows a step tighter than `Menu`'s own `md`
+   * (`size: "xs"`) — a corner menu lives in a header, not a sidebar. All
+   * three are defaults, not policies: `menu.placement`, `menu.align` and
+   * `menu.size` overrule them.
    *
    * The object is {@link PanelMenu} — `MenuProps` plus `items`,
    * `triggerLabel` and `triggerProps`. Disclosure ARIA
@@ -1204,6 +1207,10 @@ const Panel = React.forwardRef<HTMLElement, PanelProps>(function Panel(
     // The trigger's own two fields are Panel's to read; everything else is
     // `Menu`'s to receive — defaults first, the caller's spread over them,
     // and `items` last so an absent list normalises to empty, not undefined.
+    // The three defaults are Panel's opinion of what a corner menu is:
+    // flush-right under the dots, and rows a step tighter than Menu's own
+    // `md` — a kebab lives in a card header, not a sidebar. `menu.size`
+    // overrules, the same way `menu.placement` does.
     const { triggerLabel, triggerProps, ...menuConfig } = menu;
     const kebabLabel = triggerLabel ?? t("kit.panel.moreOptions");
     kebabChrome = (
@@ -1224,6 +1231,7 @@ const Panel = React.forwardRef<HTMLElement, PanelProps>(function Panel(
           }
           placement="bottom"
           align="end"
+          size="xs"
           {...menuConfig}
           items={menuConfig.items ?? []}
         />

@@ -1798,6 +1798,31 @@ describe("Panel — kebab menu", () => {
     ).toContain("p-2");
   });
 
+  it("runs the rows at xs, a step under Menu's own md", () => {
+    render(<Panel title="Card" menu={{ items: ITEMS }}>Body</Panel>);
+    fireEvent.click(kebab());
+    // rowSizes.xs is "px-2 py-1 text-xs" (Menu.tsx:24) — Panel's opinion of
+    // what header rows are; none of the md set may ride along.
+    const row = screen.getByRole("menuitem", { name: "Edit" });
+    expect(row.className).toContain("py-1");
+    expect(row.className).toContain("text-xs");
+    expect(row.className).not.toContain("py-2");
+    expect(row.className).not.toContain("text-sm");
+  });
+
+  it("lets menu.size overrule the kebab's xs", () => {
+    render(
+      <Panel title="Card" menu={{ items: ITEMS, size: "md" }}>
+        Body
+      </Panel>,
+    );
+    fireEvent.click(kebab());
+    const row = screen.getByRole("menuitem", { name: "Edit" });
+    expect(row.className).toContain("py-2");
+    expect(row.className).toContain("text-sm");
+    expect(row.className).not.toContain("py-1");
+  });
+
   it("takes disclosure from the caller when open is controlled", () => {
     render(<Panel title="Card" menu={{ items: ITEMS, open: true }}>Body</Panel>);
     expect(kebab()).toHaveAttribute("aria-expanded", "true");

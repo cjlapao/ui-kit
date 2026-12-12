@@ -137,7 +137,10 @@ export const menuFor = (state: PlaygroundState): PanelMenu => {
   // deliberately pulls the rows away from the popup's tint.
   if ((state.menuItemTone ?? "none") !== "none")
     menu.itemTone = state.menuItemTone as PanelMenu["itemTone"];
-  if ((state.menuSize ?? "md") !== "md")
+  // The rest here is the kebab's `xs`, not Menu's own `md`: Panel supplies
+  // `size="xs"` before the spread, so an untouched row scale prints nothing
+  // and a reader who wants Menu's `md` is making a choice — which prints.
+  if ((state.menuSize ?? "xs") !== "xs")
     menu.size = state.menuSize as PanelMenu["size"];
   if ((state.menuPadding ?? "xs") !== "xs")
     menu.padding = state.menuPadding as PanelMenu["padding"];

@@ -417,8 +417,11 @@ export const panelConfig: PlaygroundConfig = {
       group: "menu",
       kind: "choice",
       prop: null,
-      // The menu's row scale — xs…xl, `md` at rest — not the card's padding.
-      default: "md",
+      // The menu's row scale — xs…xl. `xs` at rest: that is what Panel's
+      // kebab supplies (its own default, spread under `menu.size`), while
+      // `md` is Menu's resting value without a kebab — picking `md` is a
+      // decision, and prints the knob. Not the card's padding.
+      default: "xs",
       when: hasMenu,
       control: "select",
       options: options(controlSizeOptions),

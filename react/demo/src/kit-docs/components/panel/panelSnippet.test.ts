@@ -200,6 +200,13 @@ describe("props the component cannot see on their own", () => {
     expect(menuBlock(code)).not.toContain("variant");
     expect(menuBlock(code)).not.toContain("padding");
     expect(menuBlock(code)).not.toContain("itemTone");
+    // Row size rests at the kebab's own `xs` now, not Menu's `md` — so the
+    // resting knob is as silent as the rest, and Menu's `md` is a decision:
+    // choosing it prints.
+    expect(menuBlock(code)).not.toContain("size");
+    expect(menuBlock(snippet({ showMenu: true, menuSize: "md" }))).toContain(
+      'size: "md"',
+    );
     // …and the levers shape the object, never the attribute list.
     expect(tagOf(code)).not.toContain("menuVariant");
     // Pulled off their rests, the knobs appear — in the object, not on the tag.

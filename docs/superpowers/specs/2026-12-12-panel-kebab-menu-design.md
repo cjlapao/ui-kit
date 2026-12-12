@@ -51,8 +51,9 @@ Everything else comes from `MenuProps` by `Omit`-and-spread, and nothing is re-t
 - **Surface:** `variant` (`"outlined"` — Menu's own default), `tone` (`"none"`), `padding`
   (menu inset scale, `"xs"`), `corner` (`"rounded-sm"`), `glassOpacity`, `transparency`,
   `vibrancy`, `specularMode`, `raisedSurface` — the Panel→Menu `Pick` in `Menu/types.ts:50`.
-- **Rows:** `size` (`ControlSize`, menu row scale, `"md"`), `itemTone`, `itemPadding`,
-  `itemCorner`, `washSelected`.
+- **Rows:** `size` (`ControlSize`, menu row scale; `Menu` itself rests at `"md"`, but the
+  kebab supplies `"xs"` under the spread — a corner menu answers to a header's scale),
+  `itemTone`, `itemPadding`, `itemCorner`, `washSelected`.
 - **Behaviour:** `onSelect`, `selectedKey`, `closeOnSelect`, `submenuMode`, `renderItem`,
   controlled `open`/`defaultOpen`/`onOpenChange`, `expandedKeys`/`defaultExpandedKeys`/
   `onExpandedKeysChange`.
@@ -65,6 +66,8 @@ next to `type PanelAction` (:536-550). `MenuItem`/`MenuProps` already ship from 
 the Menu exports — no new type surface beyond `PanelMenu` itself.
 
 Defaults on the kebab trigger: `variant="ghost"`, `size="sm"`, `icon="DotsVertical"`;
+Defaults on the popup, written before the caller's spread so each stays a default and not a
+policy: `placement="bottom"`, `align="end"`, `size="xs"`.
 `aria-haspopup`/`aria-expanded`/`aria-controls` are written by `Menu`'s trigger clone — Panel
 never hand-rolls disclosure. While the popup is open `Menu` stamps `data-menu-open` on the
 trigger; `IconButton`'s tooltip follows it the same way `MenuButton`'s does (tooltip suppressed

@@ -16,6 +16,10 @@ import { Panel, type MenuItem } from "@cjlapao/ui-kit";
  * emerald while the surface underneath it wears blue — and any single row
  * still overrules both with its own `tone`.
  *
+ * Rows arrive at `xs` — Panel's own compact set, supplied under `size` —
+ * because a corner menu answers to a header's scale, not a sidebar's; the
+ * dressed card's `size: "sm"` is the overrule doing its job.
+ *
  * Disclosure is never re-implemented here: `Menu` clones the trigger with
  * `aria-haspopup`, `aria-expanded` and the click that opens it, the popup
  * hangs flush-right under the kebab, and a press on it never activates a
