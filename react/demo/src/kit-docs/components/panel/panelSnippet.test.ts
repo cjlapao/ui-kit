@@ -199,6 +199,7 @@ describe("props the component cannot see on their own", () => {
     // of their own, and that is a different prop's business.
     expect(menuBlock(code)).not.toContain("variant");
     expect(menuBlock(code)).not.toContain("padding");
+    expect(menuBlock(code)).not.toContain("itemTone");
     // …and the levers shape the object, never the attribute list.
     expect(tagOf(code)).not.toContain("menuVariant");
     // Pulled off their rests, the knobs appear — in the object, not on the tag.
@@ -207,6 +208,17 @@ describe("props the component cannot see on their own", () => {
     expect(menuBlock(styled)).toContain('size: "sm"');
     expect(tagOf(styled)).toContain("menu={MENU}");
     expect(tagOf(styled)).not.toContain("menuTone");
+    // The rows' hue is its own knob: set alone it prints `itemTone` and
+    // nothing else — the popup keeps resting at toneless ("tone:" is the
+    // surface's key; `itemTone` cannot hide it, the T is capital).
+    const rowToned = snippet({ showMenu: true, menuItemTone: "emerald" });
+    expect(menuBlock(rowToned)).toContain('itemTone: "emerald"');
+    expect(menuBlock(rowToned)).not.toContain("tone:");
+    expect(tagOf(rowToned)).not.toContain("menuItemTone");
+    // And both hues at once — the popup tinted, the rows tinted apart.
+    const both = snippet({ showMenu: true, menuTone: "blue", menuItemTone: "emerald" });
+    expect(menuBlock(both)).toContain('tone: "blue"');
+    expect(menuBlock(both)).toContain('itemTone: "emerald"');
   });
 
   it("keeps decoration out of the overlay that suppresses it", () => {
@@ -370,6 +382,7 @@ describe("the guard", () => {
       // so no lever id has any business appearing in the reader's code.
       "menuVariant",
       "menuTone",
+      "menuItemTone",
       "menuSize",
       "menuPadding",
       "menuCorner",

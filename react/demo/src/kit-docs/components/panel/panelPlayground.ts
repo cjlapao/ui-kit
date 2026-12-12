@@ -394,6 +394,24 @@ export const panelConfig: PlaygroundConfig = {
         }),
     },
     {
+      id: "menuItemTone",
+      label: "Item tone",
+      group: "menu",
+      kind: "custom",
+      prop: null,
+      // Not a colour at rest: with `itemTone` unset the rows follow the
+      // popup's own tone — Menu resolves `item.tone ?? itemTone ?? tone` —
+      // so "none" prints nothing rather than a colour nobody chose. Set it
+      // and the rows tint apart from the surface they sit on.
+      default: "none",
+      when: hasMenu,
+      render: ({ state, set }) =>
+        createElement(ToneLever, {
+          value: String(state.menuItemTone ?? "none"),
+          onSelect: (hue: string) => set("menuItemTone", hue),
+        }),
+    },
+    {
       id: "menuSize",
       label: "Row size",
       group: "menu",
@@ -677,4 +695,3 @@ export const panelConfig: PlaygroundConfig = {
     },
   ],
 };
-

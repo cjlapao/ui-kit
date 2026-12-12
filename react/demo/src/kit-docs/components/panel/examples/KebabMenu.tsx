@@ -11,6 +11,11 @@ import { Panel, type MenuItem } from "@cjlapao/ui-kit";
  * the kebab for the reader (`More options` is the kit's own word, translated
  * through `kit.panel.moreOptions`).
  *
+ * The rows answer to a hue of their own when `itemTone` says so: a row's
+ * tone resolves `item.tone ?? itemTone ?? tone`, so the hover can wear
+ * emerald while the surface underneath it wears blue — and any single row
+ * still overrules both with its own `tone`.
+ *
  * Disclosure is never re-implemented here: `Menu` clones the trigger with
  * `aria-haspopup`, `aria-expanded` and the click that opens it, the popup
  * hangs flush-right under the kebab, and a press on it never activates a
@@ -51,6 +56,7 @@ export default function KebabMenu() {
           items: ROWS,
           variant: "tonal",
           tone: "blue",
+          itemTone: "emerald",
           size: "sm",
           padding: "sm",
           corner: "rounded-lg",
@@ -59,6 +65,8 @@ export default function KebabMenu() {
       >
         `variant`, `tone`, `size`, `padding` and `corner` speak for the popup,
         not the card — this one stays elevated while its menu goes tonal blue.
+        `itemTone` speaks for the rows alone: the surface is blue, the hover
+        is emerald.
       </Panel>
       <Panel title="Inert with the card" menu={{ items: ROWS }} disabled>
         A disabled card inerts its kebab too — there is no opening a menu from

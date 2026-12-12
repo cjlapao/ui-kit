@@ -91,7 +91,9 @@ export interface PanelAction extends Pick<
 /**
  * The card's own kebab, as one object: `PanelMenu` is `MenuProps` — the
  * popup speaks the card's own vocabulary (`variant`, `tone`, `size`,
- * `padding`, `corner`, the glass pair, row knobs, selection, submenu mode,
+ * `padding`, `corner`, the glass pair, the row knobs — `itemTone`,
+ * `itemPadding`, `itemCorner`, each a per-row default a `MenuItem` can
+ * overrule — selection, submenu mode,
  * controlled disclosure), plus the two things that belong to the trigger
  * rather than to the popup (`triggerLabel`, `triggerProps`) and `items`,
  * optional here because a kebab with no rows is still a kebab.

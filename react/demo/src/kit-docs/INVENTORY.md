@@ -132,7 +132,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Glass Background](glass-background/GlassBackgroundPage.tsx) | `glass-background` | 🟢 engine | 6 fields | ✅ | ✅ | ✅ | ✅ | 5 | `glassBackgroundSnippet.test.ts` |
 | ✅ | [Gradient Backdrop](gradient-backdrop/GradientBackdropPage.tsx) | `gradient-backdrop` | 🟢 engine | 8 fields | ✅ | ✅ | ✅ | ✅ | 4 | `gradientBackdropSnippet.test.ts` |
 | ✅ | [Grid Background](grid-background/GridBackgroundPage.tsx) | `grid-background` | 🟢 engine | 9 fields | ✅ | ✅ | ✅ | ✅ | 4 | `gridBackgroundSnippet.test.ts` |
-| ✅ | [Panel](panel/PanelPage.tsx) | `panel` | 🟢 engine | 45 fields | ✅ | ✅ | ✅ | ✅ | 11 | `panelSnippet.test.ts` |
+| ✅ | [Panel](panel/PanelPage.tsx) | `panel` | 🟢 engine | 46 fields | ✅ | ✅ | ✅ | ✅ | 11 | `panelSnippet.test.ts` |
 | ✅ | [Collapsible Help Text](collapsible-help-text/CollapsibleHelpTextPage.tsx) | `collapsible-help-text` | 🟢 engine | 19 fields | ✅ | ✅ | ✅ | ✅ | 3 | `collapsibleHelpTextSnippet.test.ts` |
 | ✅ | [Collapsible Panel](collapsible-panel/CollapsiblePanelPage.tsx) | `collapsible-panel` | 🟢 engine | 35 fields | ✅ | ✅ | ✅ | ✅ | 5 | `collapsiblePanelPreview.test.tsx` `collapsiblePanelSnippet.test.ts` |
 | ✅ | [Accordion](accordion/AccordionPage.tsx) | `accordion` | 🟢 engine | 30 fields | ✅ | ✅ | ✅ | ✅ | 3 | `accordionSnippet.test.ts` |

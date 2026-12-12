@@ -132,6 +132,11 @@ export const menuFor = (state: PlaygroundState): PanelMenu => {
     menu.variant = state.menuVariant as PanelMenu["variant"];
   if ((state.menuTone ?? "none") !== "none")
     menu.tone = state.menuTone as PanelMenu["tone"];
+  // The rows' own hue, apart from the surface: Menu resolves a row's tone as
+  // `item.tone ?? itemTone ?? tone`, so this only prints when the reader
+  // deliberately pulls the rows away from the popup's tint.
+  if ((state.menuItemTone ?? "none") !== "none")
+    menu.itemTone = state.menuItemTone as PanelMenu["itemTone"];
   if ((state.menuSize ?? "md") !== "md")
     menu.size = state.menuSize as PanelMenu["size"];
   if ((state.menuPadding ?? "xs") !== "xs")
