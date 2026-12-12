@@ -980,6 +980,31 @@ const setCloneViewport = (el: unknown) => {
   if (node && dragCloneGeom && "scrollLeft" in node)
     node.scrollLeft = dragCloneGeom.scrollLeft;
 };
+// The clone's fixed-position box: track the pointer at the grab offset, but
+// clamp its left edge inside the chart box, so a capped clone can never be
+// dragged (or scrolled) off-screen — the dragged object must always stay
+// visible while the reorder is live. Unmeasured hosts keep the full-width
+// pointer-tracked behaviour.
+const cloneStyle = () => {
+  const d = drag.value;
+  if (!d || d.clientX == null || d.clientY == null) return {};
+  const contentWidth = leftWidth.value + timelineWidth.value + LINK_RIGHT_GUTTER;
+  if (!dragCloneGeom) {
+    return {
+      left: d.clientX - (d.grabOffset?.x ?? 0) + 'px',
+      top: d.clientY - (d.grabOffset?.y ?? 0) + 'px',
+      width: contentWidth + 'px',
+    };
+  }
+  const g = dragCloneGeom;
+  const width = Math.min(contentWidth, g.width);
+  const rawLeft = d.clientX - (d.grabOffset?.x ?? 0);
+  return {
+    left: Math.min(Math.max(rawLeft, g.left), g.left + g.width - width) + 'px',
+    top: d.clientY - (d.grabOffset?.y ?? 0) + 'px',
+    width: width + 'px',
+  };
+};
 const hLinkHandlePointerDown = (t: GanttTask, side: 1 | -1, ev: PointerEvent, fromOffset?: number) =>
   dragApi.onLinkHandlePointerDown(t, side, ev, fromOffset);
 const hProgressPointerDown = (t: GanttTask, ev: PointerEvent) => dragApi.onProgressPointerDown(t, ev);
@@ -1565,19 +1590,10 @@ const colJustify = (col: GanttColumn) =>
             data-gantt-drag-clone="true"
             aria-hidden="true"
             class="pointer-events-none fixed z-50"
-            :style="{
-              left: dragCloneGeom
-                ? dragCloneGeom.left + 'px'
-                : drag.clientX - (drag.grabOffset?.x ?? 0) + 'px',
-              top: drag.clientY - (drag.grabOffset?.y ?? 0) + 'px',
-              width:
-                (dragCloneGeom
-                  ? Math.min(leftWidth + timelineWidth + LINK_RIGHT_GUTTER, dragCloneGeom.width)
-                  : leftWidth + timelineWidth + LINK_RIGHT_GUTTER) + 'px',
-            }"
+            :style="cloneStyle()"
           >
             <div
-              class="overflow-hidden rounded-lg bg-white/95 shadow-2xl backdrop-blur-sm dark:bg-neutral-900/95"
+              class="overflow-hidden rounded-lg bg-white/95 shadow-2xl ring-1 ring-black/10 backdrop-blur-sm dark:bg-neutral-900/95 dark:ring-white/20"
               :style="{
                 boxShadow: `0 8px 32px rgba(0, 0, 0, 0.28), inset 2px 0 0 var(--color-${accentColor}-500)`,
               }"
@@ -1590,6 +1606,12 @@ const colJustify = (col: GanttColumn) =>
                 class="overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 :ref="setCloneViewport"
               >
+              <!-- Content-width track (like the live body): the rows must
+                   carry their full width, else they shrink to the capped
+                   card and the sticky name block falls outside the row's
+                   own box — off to the left of everything, clone looks
+                   empty. -->
+              <div :style="{ width: (leftWidth + timelineWidth + LINK_RIGHT_GUTTER) + 'px' }">
               <GanttBodyRow
                 v-for="subRow in dragSubtree"
                 :key="subRow.key"
@@ -1626,6 +1648,7 @@ const colJustify = (col: GanttColumn) =>
                 @select="() => undefined"
                 @bar-keydown="() => undefined"
               />
+              </div>
               </div>
             </div>
            </div>

@@ -801,6 +801,11 @@ describe("Gantt component", () => {
       const viewport = document.querySelector<HTMLElement>("[data-gantt-clone-viewport]");
       expect(viewport).toBeTruthy();
       expect(viewport!.scrollLeft).toBe(1300);
+      // The rows must live on a full-content-width track (like the live
+      // body): shrunk to the capped card, the sticky name block would sit
+      // outside the row's own box and the clone would look empty.
+      const track = viewport!.firstElementChild as HTMLElement;
+      expect(parseFloat(track.style.width) > 600).toBe(true);
       pointer(window, "pointerup", 12, 8);
     } finally {
       for (const key of ["clientWidth", "scrollLeft", "getBoundingClientRect"] as const) {

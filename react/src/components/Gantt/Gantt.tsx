@@ -1334,6 +1334,23 @@ export const Gantt: React.FC<GanttProps> = ({
     [linkPaths, timelineWidth, routeBoundless],
   );
 
+  // The clone's fixed-position box: the card tracks the pointer at the grab
+  // offset, but its left edge is clamped inside the chart box, so a capped
+  // clone can never be dragged (or scrolled) off-screen — the dragged
+  // object must always stay visible while the reorder is live.
+  const cloneBox = useMemo(() => {
+    const g = dragCloneGeomRef.current;
+    if (!drag || drag.kind !== "reorder" || !g || drag.clientX == null || drag.clientY == null)
+      return null;
+    const width = Math.min(leftWidth + linkLayerWidth, g.width);
+    const rawLeft = drag.clientX - (drag.grabOffset?.x ?? 0);
+    return {
+      left: Math.min(Math.max(rawLeft, g.left), g.left + g.width - width),
+      top: drag.clientY - (drag.grabOffset?.y ?? 0),
+      width,
+    };
+  }, [drag, leftWidth, linkLayerWidth]);
+
   // Route-aware bounds can grow or shrink independently of the time scale.
   // Re-apply the body scroll transform so the detached header stays aligned.
   useEffect(() => {
@@ -1772,18 +1789,18 @@ export const Gantt: React.FC<GanttProps> = ({
                     data-gantt-drag-clone="true"
                     aria-hidden="true"
                     className="pointer-events-none fixed z-50"
-                    style={{
-                      left: dragCloneGeomRef.current
-                        ? dragCloneGeomRef.current.left
-                        : drag.clientX - (drag.grabOffset?.x ?? 0),
-                      top: drag.clientY - (drag.grabOffset?.y ?? 0),
-                      width: dragCloneGeomRef.current
-                        ? Math.min(leftWidth + linkLayerWidth, dragCloneGeomRef.current.width)
-                        : leftWidth + linkLayerWidth,
-                    }}
+                    style={
+                      cloneBox
+                        ? { left: cloneBox.left, top: cloneBox.top, width: cloneBox.width }
+                        : {
+                            left: drag.clientX - (drag.grabOffset?.x ?? 0),
+                            top: drag.clientY - (drag.grabOffset?.y ?? 0),
+                            width: leftWidth + linkLayerWidth,
+                          }
+                    }
                   >
                     <div
-                      className="overflow-hidden rounded-lg bg-white/95 shadow-2xl backdrop-blur-sm dark:bg-neutral-900/95"
+                      className="overflow-hidden rounded-lg bg-white/95 shadow-2xl ring-1 ring-black/10 backdrop-blur-sm dark:bg-neutral-900/95 dark:ring-white/20"
                       style={{
                         boxShadow: `0 8px 32px rgba(0, 0, 0, 0.28), inset 2px 0 0 var(--color-${color}-500)`,
                       }}
@@ -1800,6 +1817,12 @@ export const Gantt: React.FC<GanttProps> = ({
                             el.scrollLeft = dragCloneGeomRef.current.scrollLeft;
                         }}
                       >
+                        {/* Content-width track (like the live body): the
+                            rows must carry their full width, else they
+                            shrink to the capped card and the sticky name
+                            block falls outside the row's own box — off to
+                            the left of everything, clone looks empty. */}
+                        <div style={{ width: leftWidth + linkLayerWidth }}>
                         {dragSubtree.map((row) => (
                         <GanttBodyRow
                           key={row.key}
@@ -1837,6 +1860,7 @@ export const Gantt: React.FC<GanttProps> = ({
                           dividerClass={surfaceText.divider}
                         />
                       ))}
+                        </div>
                       </div>
                     </div>
                   </div>,
