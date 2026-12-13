@@ -115,11 +115,11 @@ side-menu registry and checks every claim in its two panels against the chart so
 ## Status
 
 <!-- BEGIN GENERATED TABLE — npm --prefix react/demo run audit -->
-- **147 pages** in the side menu, **124 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
-- Playground: 123 on the engine · 19 legacy `PlaygroundPanel` · 1 inline · 4 without one.
-- Standard sections: API 131 · Screen reader 124 · Keyboard 123 · i18n 123.
+- **148 pages** in the side menu, **124 fully done** — run `npm --prefix react/demo run audit` after every conversion to refresh this table.
+- Playground: 124 on the engine · 19 legacy `PlaygroundPanel` · 1 inline · 4 without one.
+- Standard sections: API 132 · Screen reader 125 · Keyboard 124 · i18n 123.
 - Honest controls: 0 pages still wear a source citation as a control's label · 37 pages print a default the props do not document.
-- Tests: 124 pages have one · examples missing on 8 pages.
+- Tests: 125 pages have one · examples missing on 9 pages.
 
 ### Layout — 25/26 done
 
@@ -132,7 +132,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Glass Background](glass-background/GlassBackgroundPage.tsx) | `glass-background` | 🟢 engine | 6 fields | ✅ | ✅ | ✅ | ✅ | 5 | `glassBackgroundSnippet.test.ts` |
 | ✅ | [Gradient Backdrop](gradient-backdrop/GradientBackdropPage.tsx) | `gradient-backdrop` | 🟢 engine | 8 fields | ✅ | ✅ | ✅ | ✅ | 4 | `gradientBackdropSnippet.test.ts` |
 | ✅ | [Grid Background](grid-background/GridBackgroundPage.tsx) | `grid-background` | 🟢 engine | 9 fields | ✅ | ✅ | ✅ | ✅ | 4 | `gridBackgroundSnippet.test.ts` |
-| ✅ | [Panel](panel/PanelPage.tsx) | `panel` | 🟢 engine | 46 fields | ✅ | ✅ | ✅ | ✅ | 11 | `panelSnippet.test.ts` |
+| ✅ | [Panel](panel/PanelPage.tsx) | `panel` | 🟢 engine | 47 fields | ✅ | ✅ | ✅ | ✅ | 11 | `panelSnippet.test.ts` |
 | ✅ | [Collapsible Help Text](collapsible-help-text/CollapsibleHelpTextPage.tsx) | `collapsible-help-text` | 🟢 engine | 19 fields | ✅ | ✅ | ✅ | ✅ | 3 | `collapsibleHelpTextSnippet.test.ts` |
 | ✅ | [Collapsible Panel](collapsible-panel/CollapsiblePanelPage.tsx) | `collapsible-panel` | 🟢 engine | 35 fields | ✅ | ✅ | ✅ | ✅ | 5 | `collapsiblePanelPreview.test.tsx` `collapsiblePanelSnippet.test.ts` |
 | ✅ | [Accordion](accordion/AccordionPage.tsx) | `accordion` | 🟢 engine | 30 fields | ✅ | ✅ | ✅ | ✅ | 3 | `accordionSnippet.test.ts` |
@@ -202,13 +202,14 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Dynamic Form Field](dynamic-form-field/DynamicFormFieldPage.tsx) | `dynamic-form-field` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 3 | `dynamicFormFieldPreview.test.tsx` `dynamicFormFieldSnippet.test.ts` |
 | ✅ | [Combobox](combobox/ComboboxPage.tsx) | `combobox` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 5 | `comboboxPreview.test.tsx` `comboboxSnippet.test.ts` |
 
-### Data — 30/32 done
+### Data — 30/33 done
 
 |  | Page | Slug | Playground | Fields | API | SR | Kbd | i18n | Ex | Tests |
 |:--:|---|---|---|---|:--:|:--:|:--:|:--:|:--:|---|
 | ✅ | [Agent Map](agent-map/AgentMapPage.tsx) | `agent-map` | 🟢 engine | 43 fields | ✅ | ✅ | ✅ | ✅ | 5 | `agentMapPreview.test.tsx` `agentMapSnippet.test.ts` |
 | ✅ | [Knowledge Explorer](knowledge-explorer/KnowledgeExplorerPage.tsx) | `knowledge-explorer` | 🟢 engine | 44 fields | ✅ | ✅ | ✅ | ✅ | 5 | `knowledgeExplorerPreview.test.tsx` `knowledgeExplorerSnippet.test.ts` |
 | ✅ | [Table](table/TablePage.tsx) | `table` | 🟢 engine | 53 fields · ⚠ 6 default | ✅ | ✅ | ✅ | ✅ | 6 | `tablePreview.test.tsx` `tableSnippet.test.ts` |
+| ☐ | [Backlog Table](backlog-table/BacklogTablePage.tsx) | `backlog-table` | 🟢 engine | 26 fields | ✅ | ✅ | ✅ | ⬜ | 0 | `BacklogTablePlayground.test.tsx` |
 | ✅ | [Access Matrix](access-matrix/AccessMatrixPage.tsx) | `access-matrix` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 6 | `accessMatrixPreview.test.tsx` `accessMatrixSnippet.test.ts` |
 | ✅ | [Tree](tree/TreePage.tsx) | `tree` | 🟢 engine | 13 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 6 | `treePreview.test.tsx` `treeSnippet.test.ts` |
 | ✅ | [File Tree](file-tree/FileTreePage.tsx) | `file-tree` | 🟢 engine | 23 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 8 | `fileTreeSnippet.test.ts` |

@@ -1232,6 +1232,100 @@ describe("ActivityFeed", () => {
         screen.getByRole("menuitem", { name: "Archive" }),
       ).toBeInTheDocument();
     });
+
+    // ---- the row's own control scale ------------------------------------------------
+
+    /**
+     * Menu's row density as tokens, not as a className substring: `"py-1.5"`
+     * contains `"py-1"`, so a substring check lets the sm set satisfy an xs
+     * assertion and the size suite quietly passes the wrong scale.
+     * `rowSizes` (`Menu.tsx:24`) is xs `py-1`, sm `py-1.5`, md `py-2 text-sm`,
+     * lg `py-2.5 text-base`.
+     */
+    const popupTokens = (label: string) =>
+      screen.getByRole("menuitem", { name: label }).className.split(" ");
+    const sizeOf = (el: Element | null) => el?.getAttribute("data-size") ?? null;
+
+    it("rests the row's dots at the feed's own xs", () => {
+      // Panel's card rest is `sm`; a feed row is denser than a card and says
+      // so. The trigger's box is the row Panel's `size`, which the feed pins
+      // to `xs` unless the item names otherwise — the same 28px handle a
+      // caller's own `actions` trigger already wears beside the timestamp.
+      const { container } = render(
+        <ActivityFeed items={[{ ...items[0], menu: { items: MENU } }]} />,
+      );
+      expect(sizeOf(kebabIn(rowAt(container, 0)))).toBe("xs");
+    });
+
+    it("lifts the dots and their popup together on the row's own size", () => {
+      // One word from the caller, and the handle and the thing it opens read
+      // as one object: `sm` takes the dots to 32px and their rows off the
+      // resting xs density.
+      const { container } = render(
+        <ActivityFeed
+          items={[{ ...items[0], size: "sm", menu: { items: MENU } }]}
+        />,
+      );
+      const row = rowAt(container, 0);
+      fireEvent.click(kebabIn(row)!);
+      expect(sizeOf(kebabIn(row))).toBe("sm");
+      const tokens = popupTokens("View deployment");
+      expect(tokens).toContain("py-1.5");
+      expect(tokens).not.toContain("py-1");
+    });
+
+    it("keeps the popup's size the popup's decision", () => {
+      // The row named `sm` for its handle; the caller named `md` for the rows,
+      // and that is what the rows get. The trigger is untouched by a popup
+      // decision — the two halves stay separable in both directions.
+      const { container } = render(
+        <ActivityFeed
+          items={[{ ...items[0], size: "sm", menu: { items: MENU, size: "md" } }]}
+        />,
+      );
+      const row = rowAt(container, 0);
+      fireEvent.click(kebabIn(row)!);
+      expect(sizeOf(kebabIn(row))).toBe("sm");
+      const tokens = popupTokens("View deployment");
+      expect(tokens).toContain("py-2");
+      expect(tokens).toContain("text-sm");
+      expect(tokens).not.toContain("py-1.5");
+    });
+
+    it("lets menu.triggerSize step the dots off the row's size", () => {
+      // The other half: a row that wants a small handle and a readable popup.
+      // The row still says `lg`, so the rows stay the lg set while the trigger
+      // goes back to the feed's `xs` through the named field.
+      const { container } = render(
+        <ActivityFeed
+          items={[
+            { ...items[0], size: "lg", menu: { items: MENU, triggerSize: "xs" } },
+          ]}
+        />,
+      );
+      const row = rowAt(container, 0);
+      fireEvent.click(kebabIn(row)!);
+      expect(sizeOf(kebabIn(row))).toBe("xs");
+      const tokens = popupTokens("View deployment");
+      expect(tokens).toContain("py-2.5");
+      expect(tokens).toContain("text-base");
+    });
+
+    it("is not the row's density", () => {
+      // `size` measures the row's controls, never its inset: a row scaled to
+      // `xl` keeps the feed's `xs` padding, dot and type, byte for byte. The
+      // density is the feed's to own, and this is the line the prop's JSDoc
+      // draws — a row that wants a bigger handle must not also grow its copy.
+      const { container } = render(
+        <ActivityFeed
+          items={[
+            { ...items[0], id: "plain" },
+            { ...items[0], id: "big", size: "xl" },
+          ]}
+        />,
+      );
+      expect(rowAt(container, 1)!.className).toBe(rowAt(container, 0)!.className);
+    });
   });
 
   describe("full height", () => {

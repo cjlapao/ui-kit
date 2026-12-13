@@ -23,6 +23,7 @@ import {
 import { Control, PlaygroundPanel, SelectControl, ToggleRow } from "../../shared/PlaygroundPanel";
 import { ControlAccordion } from "../../shared/ControlAccordion";
 import {
+  controlSizeOptions,
   panelCornerOptions,
   panelPaddingOptions,
   surfaceVariantOptions,
@@ -241,6 +242,10 @@ export const ActivityFeedPlayground: React.FC = () => {
   // row surface or the card.
   const [rowMenu, setRowMenu] = useState(true);
   const [rowMenuTone, setRowMenuTone] = useState("");
+  // The row's control scale, empty being the feed's own `xs` rest. It measures
+  // the kebab's box and the popup rows under it — never the row's density,
+  // which stays the feed's whatever this says.
+  const [rowSize, setRowSize] = useState("");
   const [loading, setLoading] = useState(false);
   // The three loading styles the feed speaks, like the Table: skeleton
   // rewrites the body, spinner/progress pin a Loader over the real rows.
@@ -369,6 +374,12 @@ export const ActivityFeedPlayground: React.FC = () => {
             ...(rowMenuTone ? { tone: rowMenuTone as SurfaceTone } : {}),
           }
         : undefined) as ActivityFeedItem["menu"],
+      // The row's own measure, and it travels with the kebab: with no menu on
+      // the row there is nothing for it to measure, so the lever lives under
+      // the kebab group and stays off here.
+      size: (rowMenu && item.id === "2" && rowSize
+        ? rowSize
+        : undefined) as ActivityFeedItem["size"],
       // The disclosure is independent of the content override: a row may
       // carry a custom body and still fold open.
       ...(subItems
@@ -486,8 +497,12 @@ export const ActivityFeedPlayground: React.FC = () => {
                     )}
                     <ToggleRow label="row kebab menu" checked={rowMenu} onChange={setRowMenu} />
                     {rowMenu && (
-                      <SelectControl label="Kebab popup tone" options={[{ value: "", label: "(Menu's own)" }, ...trueColorOptions]} value={rowMenuTone}
-                        onChange={setRowMenuTone} />
+                      <>
+                        <SelectControl label="Kebab popup tone" options={[{ value: "", label: "(Menu's own)" }, ...trueColorOptions]} value={rowMenuTone}
+                          onChange={setRowMenuTone} />
+                        <SelectControl label="Row control size" options={[{ value: "", label: "(the feed's xs)" }, ...controlSizeOptions]} value={rowSize}
+                          onChange={setRowSize} />
+                      </>
                     )}
                     <ToggleRow label="loading" checked={loading} onChange={setLoading} />
                     <SelectControl label="Loader type" options={[{ value: "skeleton", label: "Skeleton (default)" }, { value: "spinner", label: "Spinner" }, { value: "progress", label: "Progress" }]} value={loaderType}

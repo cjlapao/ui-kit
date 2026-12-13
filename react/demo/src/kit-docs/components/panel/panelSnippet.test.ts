@@ -85,6 +85,7 @@ describe("the opening", () => {
       "transparency",
       "corner",
       "padding",
+      "size",
       "hoverable",
       "clickable",
       "onClick",
@@ -103,6 +104,9 @@ describe("the opening", () => {
     expect(field("tone")?.default).toBe("none");
     expect(field("corner")?.default).toBe("rounded-md");
     expect(field("padding")?.default).toBe("sm");
+    // The controls' measure rests on the component's own `sm`, not on this
+    // page's taste — the kebab and the action Buttons both read it.
+    expect(field("size")?.default).toBe("sm");
     expect(field("mediaPlacement")?.default).toBe("top");
     expect(field("actionLayout")?.default).toBe("auto");
     expect(field("decoration")?.default).toBe("none");
@@ -310,6 +314,18 @@ describe("the props whose absence is the interesting state", () => {
     // and no auto answer either: the empty choice is simply no bar.
     expect(tagOf(snippet({ accentBar: "" }))).not.toContain("accentBar");
     expect(snippet({ accentBar: "teal" })).toContain('accentBar="teal"');
+  });
+
+  it("speaks the controls' scale only when the reader moves it", () => {
+    // `size` is the measure of the controls the card builds — the kebab's box
+    // and the action Buttons. At the component's own `sm` it is not an
+    // attribute at all, and moving it prints that one attribute: the body's
+    // inset (`padding`) and the popup's row density (`menu.size`) are the two
+    // scales it must never reach into, so neither appears here uninvited.
+    expect(tagOf(snippet({ size: "sm" }))).not.toContain("size=");
+    const moved = tagOf(snippet({ size: "lg" }));
+    expect(moved).toContain('size="lg"');
+    expect(moved).not.toContain("padding=");
   });
 
   it("speaks the three-state props as booleans, not strings", () => {

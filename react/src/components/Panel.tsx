@@ -1317,7 +1317,8 @@ const Panel = React.forwardRef<HTMLElement, PanelProps>(function Panel(
           {title &&
             (kebabChrome ? (
               // The kebab shares the title row: copy left, kebab right, the
-              // `leading-7` heading and the sm icon button on one visual line.
+              // `leading-7` heading and the card's own control box on one
+              // visual line.
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-2">{titleNode}</div>
                 {kebabChrome}

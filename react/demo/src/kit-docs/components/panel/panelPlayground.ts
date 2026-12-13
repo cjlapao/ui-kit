@@ -154,6 +154,22 @@ export const panelConfig: PlaygroundConfig = {
       options: options(panelCornerOptions),
     },
     {
+      id: "size",
+      label: "Control size",
+      group: "surface",
+      kind: "choice",
+      prop: "size",
+      // `Panel.tsx` destructures `size = "sm"`: the measure of the controls the
+      // card builds — the kebab's IconButton and every actions Button that
+      // names no size of its own. Three sizes, three questions: this is the
+      // controls, `padding` above is the body's inset, and `Row size` in the
+      // Menu group is the popup's density. Moving one must not move another,
+      // so the labels say which is which.
+      default: "sm",
+      control: "select",
+      options: options(controlSizeOptions),
+    },
+    {
       id: "padding",
       label: "Padding",
       group: "surface",
