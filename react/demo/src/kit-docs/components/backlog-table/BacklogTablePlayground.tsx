@@ -1,0 +1,67 @@
+import { useMemo } from "react";
+import { BacklogTable, DEFAULT_BACKLOG_SCHEMA, type BacklogItem, type BacklogTableProps } from "@cjlapao/ui-kit";
+import { Playground, usePlayground } from "../../shared/playground";
+import type { PlaygroundCodeContext, PlaygroundConfig, PlaygroundPreviewProps } from "../../shared/playground";
+import { initialItems, schema } from "./fixture";
+import { panelCornerOptions, surfaceVariantOptions, tableDensityOptions, trueColorOptions } from "../../shared/options";
+
+export const backlogPlaygroundConfig: PlaygroundConfig = {
+  groups: [{ id: "content", title: "Content", defaultOpen: true }, { id: "surface", title: "Appearance", defaultOpen: true }, { id: "toolbar", title: "Toolbar" }, { id: "hierarchy", title: "Hierarchy and movement", defaultOpen: true }],
+  fields: [
+    { id: "showTitle", label: "Show title", group: "content", kind: "toggle", default: true },
+    { id: "title", label: "Title", group: "content", kind: "text", default: "Backlog" },
+    { id: "showSubtitle", label: "Show subtitle", group: "content", kind: "toggle", default: true },
+    { id: "subtitle", label: "Subtitle", group: "content", kind: "text", default: "Platform team" },
+    { id: "showTypeIcons", label: "Show type icons", group: "content", kind: "toggle", default: true },
+    { id: "showItemPopovers", label: "Enable item popovers", group: "content", kind: "toggle", default: true },
+    { id: "popoverDelay", label: "Popover delay (ms)", group: "content", kind: "number", default: 1000, min: 0, max: 10000, step: 100, when: state => state.showItemPopovers !== false },
+    { id: "popoverPlacement", label: "Popover placement", group: "content", kind: "choice", default: "auto", options: ["auto", "top", "bottom", "left", "right"].map(value => ({ label: value, value })), control: "select", when: state => state.showItemPopovers !== false },
+    { id: "variant", label: "Variant", group: "surface", kind: "choice", default: "outlined", options: surfaceVariantOptions, control: "select" },
+    { id: "density", label: "Density", group: "surface", kind: "choice", default: "compact", options: tableDensityOptions },
+    { id: "tone", label: "Surface tone", group: "surface", kind: "choice", default: "none", options: [{ label: "None", value: "none" }, ...trueColorOptions], control: "select" },
+    { id: "color", label: "Control color", group: "surface", kind: "choice", default: "auto", options: [{ label: "Auto", value: "auto" }, ...trueColorOptions], control: "select" },
+    { id: "corner", label: "Corner", group: "surface", kind: "choice", default: "auto", options: [{ label: "Default", value: "auto" }, ...panelCornerOptions], control: "select" },
+    { id: "striped", label: "Striped rows", group: "surface", kind: "toggle", default: false },
+    { id: "bordered", label: "Cell borders", group: "surface", kind: "toggle", default: false },
+    { id: "noBorders", label: "No borders", group: "surface", kind: "toggle", default: false },
+    { id: "hoverable", label: "Row hover", group: "surface", kind: "toggle", default: true },
+    { id: "stickyHeader", label: "Sticky header", group: "surface", kind: "toggle", default: false },
+    { id: "resizableColumns", label: "Resizable columns", group: "surface", kind: "toggle", default: false },
+    { id: "showSearch", label: "Show search", group: "toolbar", kind: "toggle", default: true },
+    { id: "showFilter", label: "Show filter", group: "toolbar", kind: "toggle", default: true },
+    { id: "showColumnSelector", label: "Show column selector", group: "toolbar", kind: "toggle", default: true },
+    { id: "expanded", label: "Initially expanded", group: "hierarchy", kind: "toggle", default: true, prop: null },
+    { id: "editable", label: "Enable drag and drop", group: "hierarchy", kind: "toggle", default: true, prop: null },
+    { id: "customSchema", label: "Use custom schema", group: "hierarchy", kind: "toggle", default: true, prop: null },
+    { id: "itemsJson", label: "Items", group: "hierarchy", kind: "custom", default: JSON.stringify(initialItems), prop: null, when: () => false, render: () => null },
+  ],
+};
+
+function Stage({ state, set }: PlaygroundPreviewProps) {
+  const items = useMemo(() => JSON.parse(String(state.itemsJson)) as BacklogItem[], [state.itemsJson]);
+  return <div className="w-full min-w-0">
+    <BacklogTable key={String(state.expanded)} items={items} schema={state.customSchema ? schema : DEFAULT_BACKLOG_SCHEMA} title={String(state.title)} subtitle={String(state.subtitle)} showTitle={state.showTitle !== false} showSubtitle={state.showSubtitle !== false} showTypeIcons={state.showTypeIcons !== false} showItemPopovers={state.showItemPopovers !== false} popoverDelay={Number(state.popoverDelay ?? 1000)} popoverPlacement={state.popoverPlacement as BacklogTableProps["popoverPlacement"]} variant={state.variant as BacklogTableProps["variant"]} density={state.density as BacklogTableProps["density"]} tone={state.tone === "none" ? undefined : state.tone as BacklogTableProps["tone"]} color={state.color === "auto" ? undefined : state.color as BacklogTableProps["color"]} corner={state.corner === "auto" ? undefined : state.corner as BacklogTableProps["corner"]} striped={state.striped === true} bordered={state.bordered === true} noBorders={state.noBorders === true} hoverable={state.hoverable !== false} stickyHeader={state.stickyHeader === true} resizableColumns={state.resizableColumns === true} showSearch={state.showSearch !== false} showFilter={state.showFilter !== false} showColumnSelector={state.showColumnSelector !== false} defaultExpandedIds={state.expanded ? ["101", "128"] : []} onItemsChange={state.editable ? next => set("itemsJson", JSON.stringify(next)) : undefined} />
+  </div>;
+}
+
+export function backlogCode({ state, h }: PlaygroundCodeContext): string {
+  const attributes = ["items={items}", `title=${h.lit(state.title)}`, `subtitle=${h.lit(state.subtitle)}`];
+  for (const key of ["showTitle", "showSubtitle", "showSearch", "showFilter", "showColumnSelector", "hoverable", "showTypeIcons", "showItemPopovers"]) if (state[key] === false) attributes.push(`${key}={false}`);
+  for (const key of ["striped", "bordered", "noBorders", "stickyHeader", "resizableColumns"]) if (state[key] === true) attributes.push(key);
+  for (const [key, defaultValue] of [["variant", "outlined"], ["density", "compact"], ["tone", "none"], ["color", "auto"], ["corner", "auto"]]) if (state[key] !== undefined && state[key] !== defaultValue) attributes.push(`${key}=${h.lit(state[key])}`);
+  if (state.showItemPopovers !== false) {
+    if (state.popoverPlacement !== undefined && state.popoverPlacement !== "auto") attributes.push(`popoverPlacement=${h.lit(state.popoverPlacement)}`);
+    if (state.popoverDelay !== undefined && state.popoverDelay !== 1000) attributes.push(`popoverDelay={${Number(state.popoverDelay)}}`);
+  }
+  if (state.customSchema) attributes.push("schema={schema}");
+  if (state.expanded) attributes.push('defaultExpandedIds={["101", "128"]}');
+  if (state.editable) attributes.push("onItemsChange={setItems}");
+  const body = `export default function Demo() {\n  const [items, setItems] = useState(initialItems);\n  return (\n${h.indent(h.element("BacklogTable", attributes), 4)}\n  );\n}`;
+  const snippet = h.snippet({ imports: ["BacklogTable"], decls: [h.const("initialItems", { value: JSON.parse(String(state.itemsJson)) }), ...(state.customSchema ? [h.const("schema", { value: schema })] : [])], body });
+  return `import { useState } from "react";\n${snippet}`;
+}
+
+export function BacklogTablePlayground() {
+  const playground = usePlayground(backlogPlaygroundConfig);
+  return <Playground playground={playground} preview={Stage} code={backlogCode} filename="BacklogTable.tsx" previewClassName="w-full" hint="Drag a handle onto a row to nest it, or between rows to reorder. On the handle, press Space, use the arrow keys to choose a valid position, and press Space again to drop. Escape cancels. The custom schema disallows tasks inside user stories; the default allows them." />;
+}

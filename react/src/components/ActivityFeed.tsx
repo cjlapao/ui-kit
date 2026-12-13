@@ -8,7 +8,7 @@ import Button, { type ButtonVariant } from "./Button";
 import EmptyState from "./EmptyState";
 import Loader from "./Loader";
 import MultiToggle from "./MultiToggle";
-import Panel, { SkeletonBar } from "./Panel";
+import Panel, { SkeletonBar, type PanelMenu, type PanelSize } from "./Panel";
 import Pill from "./Pill";
 import ScrollArea from "./ScrollArea";
 import Spinner from "./Spinner";
@@ -125,6 +125,55 @@ export interface ActivityFeedItem {
    * so a menu trigger opens its menu and nothing else. Drawn only when set.
    */
   actions?: ReactNode;
+  /**
+   * The scale this row's own controls take — its kebab and the popup that
+   * hangs under it — on the shared `ControlSize` scale.
+   *
+   * It is the row's measure, not its density: the row's inset, type and dot
+   * stay the feed's `xs` whatever this names, so a row that needs a handle the
+   * pointer can find does not also grow its copy. Unset, the row keeps the
+   * feed's rest — the `xs` box for the dots and the `xs` rows Panel gives a
+   * corner menu. Named, it lifts both together, because a row that wants
+   * bigger dots wants a popup that reads as one object with them: `size="sm"`
+   * takes the trigger to 32px and its popup rows with it.
+   *
+   * The two halves stay separable when the caller separates them —
+   * `menu.triggerSize` moves the trigger alone, `menu.size` the popup alone,
+   * and either wins over this.
+   * @default "xs" — the feed's own row rest
+   */
+  size?: PanelSize;
+  /**
+   * The row's own kebab — the row's Panel's own `menu`, handed straight
+   * through: a `DotsVertical` ghost IconButton in the row's top-right corner,
+   * opening the kit's `Menu` as a popup. The object is `MenuProps` —
+   * `variant`, `tone`, `size`, `padding`, `corner`, `itemTone` and the rest
+   * are the popup's own decisions, independent of the card's — plus `items`,
+   * `triggerLabel`, `triggerSize` and `triggerProps`. Panel's kebab defaults
+   * (`placement="bottom"`, `align="end"`, `size="xs"`) sit under the spread, so
+   * each stays a default a row can overrule — and so does the trigger's own
+   * box, which follows the row's {@link ActivityFeedItem.size} and, with
+   * nothing named, the feed's `xs`.
+   *
+   * The kebab is chrome, not content. The row's content rides the Panel's
+   * `title` so the dots share its line — Panel renders a non-string title
+   * verbatim, so the dense row grammar is the feed's and the corner is the
+   * kit's — and a press on the dots activates neither the row's `onClick` nor
+   * its disclosure: Panel's card-action guard reads it as a descendant
+   * control's click, in both the toggle and the action mode. Disclosure
+   * (`aria-haspopup`/`aria-expanded`/`aria-controls`), outside-dismiss, Escape
+   * and typeahead are `Menu`'s and are never re-implemented here; the
+   * trigger's tooltip and accessible name are the kit's one word,
+   * `kit.panel.moreOptions`, overruled by `triggerLabel`.
+   *
+   * Two 4px consequences of using Panel's real layout rather than fighting it:
+   * an opened row's gap to its sub-rows is the content column's `gap-4` (16px)
+   * where the body's `space-y-3` gave 12px, and the content gives up the
+   * body's `pr-1` thumb-lane refund because the kebab owns that lane — flush
+   * right at the padding edge, exactly as a card's kebab does. A row that
+   * names no menu pays neither and renders the tree it always rendered.
+   */
+  menu?: PanelMenu;
   /**
    * Rows nested under this one, revealed by the row's disclosure. The
    * disclosure — and its chevron — exists iff this is non-empty. Sub-items
@@ -641,6 +690,162 @@ const FeedRow = ({
     )
   ) : null;
 
+  // The row's own content line and its disclosure region, built before the
+  // Panel so the two can be slotted apart: an item that names a `menu` hands
+  // the content to the row Panel as its `title` node — the kebab then shares
+  // that line — and the sub-rows stay the body's only child.
+  const rowContent = (
+    <div id={headerId} className="flex items-start gap-3">
+      {item.body != null
+        ? item.body
+        : entryContent(
+            item,
+            getTrueColorDotClass(item.tone ?? dotFloor),
+          )}
+      {item.actions != null && actionsZone(item.actions)}
+      {chevron}
+    </div>
+  );
+
+  const subRegion = hasSubs ? (
+    // InfoRow's grid-rows gesture, class for class: `0fr → 1fr` plus
+    // opacity, never `hidden` — `inert` while collapsed keeps the
+    // region unfocusable and unannounced without snapping the
+    // transition.
+    <div
+      className={classNames(
+        "grid cursor-auto transition-[grid-template-rows,opacity] duration-300 ease-in-out motion-reduce:transition-none",
+        open ? "opacity-100" : "opacity-0",
+      )}
+      style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
+      {...(rowIsToggle
+        ? {
+            onClick: (event: React.MouseEvent) => event.stopPropagation(),
+            onKeyDown: (event: React.KeyboardEvent) =>
+              event.stopPropagation(),
+          }
+        : undefined)}
+    >
+      <div
+        id={contentId}
+        role="region"
+        aria-labelledby={headerId}
+        aria-hidden={open ? undefined : true}
+        // React 18's types predate `inert`; the cast that predates it
+        // in InfoRow ships again.
+        {...(open ? {} : ({ inert: true } as Record<string, unknown>))}
+        className="min-h-0 overflow-hidden"
+      >
+        {/* Dot (size-2) + gap-3 puts the column at the title's leading
+            edge — sub-rows read as the row's own, one level in. The
+            map's `column` carries the row gap and the clip-room
+            padding (bleed + the actions zone's 4px button spill) in
+            lockstep — see `SUB_ROW_PADDING` in nestedPanel. */}
+        <div className={classNames("flex flex-col pl-5", SUB_ROW_PADDING[subRowPadding].column)}>
+          {subItems?.map((sub, index) => {
+            // The tone ladder ends here; the dot then steps one off the
+            // parent's in both themes, and the hover hue is the sub's
+            // `hoverTone`, its parent row's, the feed's `rowHoverTone`, or
+            // the tone the dot resolved to — the parent's hue walks down
+            // one level, the same way the dot's does — so every template
+            // sub-row washes by default. The wrapper is the
+            // `group` the dot's hover reads from; negative margins let
+            // the wash breathe into the column's gap without moving the
+            // row. The resting fill is the nested panels' own depth step
+            // — one step off whatever surface the row nestles on — so
+            // each sub reads as its own row, not flat ink.
+            const subTone = sub.tone ?? item.tone ?? dotFloor;
+            const hover = getSubItemHoverClasses(
+              sub.hoverTone ?? item.hoverTone ?? rowHoverTone ?? subTone,
+            );
+            const wash = classNames(
+              "group flex items-start gap-3 transition-colors duration-200 motion-reduce:transition-none",
+              SUB_ROW_PADDING[subRowPadding].row,
+              getSurfaceCornerClass(subRowCorner),
+              NESTED_PANEL_WASH[1],
+              hover.wash,
+            );
+            const content = (
+              <>
+                {sub.body != null
+                  ? sub.body
+                  : entryContent(
+                      sub,
+                      classNames(
+                        getTrueColorSubDotClass(subTone),
+                        "transition-colors duration-200 motion-reduce:transition-none",
+                        hover.dot,
+                      ),
+                    )}
+                {sub.actions != null && actionsZone(sub.actions)}
+              </>
+            );
+            // A sub-row with its own `onClick` is a real button — the
+            // hover wash it already wears becomes the honest affordance
+            // and Enter/Space come native. Its click stops at itself:
+            // the parent neither folds (toggle mode) nor activates
+            // (`onClick` mode) when the click belonged to a sub.
+            const subClick = sub.onClick;
+            if (subClick != null) {
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  className={classNames(
+                    wash,
+                    // The kit's built stylesheet carries no Tailwind
+                    // preflight, so a bare `<button>` keeps the UA
+                    // default font (`13.333px Arial`) and its count /
+                    // time render smaller than the div wrapper beside
+                    // it — the divergence only shows in consumer apps
+                    // that load the kit CSS without a global reset.
+                    // `[font:inherit]` makes the button a typographic
+                    // no-op so it matches the plain sub-row exactly,
+                    // the way `.kit-knowledge button` already does.
+                    "w-full border-0 bg-transparent text-left [font:inherit]",
+                    getSurfaceTriggerTokens(cardAccent).focusRing,
+                  )}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    subClick();
+                  }}
+                >
+                  {content}
+                </button>
+              );
+            }
+            return (
+              <div key={index} className={wash}>
+                {content}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  // `null` and not an empty fragment when a kebab row has nothing under it:
+  // Panel builds the body section on `children ? … : null` (Panel.tsx:1280), so
+  // a two-null array would still draw an empty body and the content column's
+  // `gap-4` would pad it with 16px for nothing.
+  const rowBody = item.menu ? subRegion : (<>{rowContent}{subRegion}</>);
+
+  // The row's control scale, with the feed's own rest under it. It is the
+  // row's *measure*, not its density — inset, type and dot stay the feed's `xs`
+  // — and it is one decision for the caller serving two things: the kebab's box
+  // (the row Panel takes it, and Panel's kebab follows the card) and the popup
+  // hanging under it. The popup inherits only when the row named a scale:
+  // left alone, the menu keeps Panel's resting corner density and says nothing
+  // about size at all. `menu.triggerSize` and `menu.size` spread after this and
+  // still decide their own halves.
+  const rowSize = item.size ?? "xs";
+  const rowMenu = item.menu
+    ? item.size
+      ? { size: item.size, ...item.menu }
+      : item.menu
+    : undefined;
+
   return (
     // The template row is a Panel, not hand-rolled chrome: `rowVariant`
     // (default `none`), `rowTone` (default: the component's own tone),
@@ -670,6 +875,10 @@ const FeedRow = ({
       // status, and the `borderColor` further down is a third thing again.
       accentBar={item.accentBar}
       padding="xs"
+      // The row's control scale, feeding the kebab's box (and, through
+      // `rowMenu` below, its popup). `xs` is the feed's rest — the same 28px
+      // handle the caller's own `actions` kebab already wears beside the time.
+      size={rowSize}
       scrollable={false}
       onClick={item.onClick ?? (hasSubs ? onToggle : undefined)}
       active={item.active}
@@ -688,137 +897,23 @@ const FeedRow = ({
       // rim wears, exactly as before.
       pulseTone={item.attentionTone}
       borderColor={item.attentionTone}
+      // The kebab is the row Panel's own kebab — `item.menu` is Panel's `menu`,
+      // so disclosure, outside-dismiss, Escape and typeahead stay `Menu`'s and
+      // nothing here re-implements them. The content rides `title` only for a
+      // kebab row: Panel's kebab has three cases, and a Panel with no title
+      // takes the header block's corner on a line of its own — a 28px button
+      // plus the content column's 16px `gap-4` above a row that is meant to be
+      // one dense line. Panel renders a non-string title verbatim
+      // (Panel.tsx:1162-1164), so handing it the content cluster buys the
+      // title-row case: copy left, dots flush-right, zero added height. No
+      // kebab, no header — the row renders the tree it always rendered.
+      menu={item.menu}
+      title={item.menu ? rowContent : undefined}
       {...(rowIsToggle
         ? { "aria-expanded": open, "aria-controls": contentId }
         : undefined)}
     >
-      <div id={headerId} className="flex items-start gap-3">
-        {item.body != null
-          ? item.body
-          : entryContent(
-              item,
-              getTrueColorDotClass(item.tone ?? dotFloor),
-            )}
-        {item.actions != null && actionsZone(item.actions)}
-        {chevron}
-      </div>
-      {hasSubs && (
-        // InfoRow's grid-rows gesture, class for class: `0fr → 1fr` plus
-        // opacity, never `hidden` — `inert` while collapsed keeps the
-        // region unfocusable and unannounced without snapping the
-        // transition.
-        <div
-          className={classNames(
-            "grid cursor-auto transition-[grid-template-rows,opacity] duration-300 ease-in-out motion-reduce:transition-none",
-            open ? "opacity-100" : "opacity-0",
-          )}
-          style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
-          {...(rowIsToggle
-            ? {
-                onClick: (event: React.MouseEvent) => event.stopPropagation(),
-                onKeyDown: (event: React.KeyboardEvent) =>
-                  event.stopPropagation(),
-              }
-            : undefined)}
-        >
-          <div
-            id={contentId}
-            role="region"
-            aria-labelledby={headerId}
-            aria-hidden={open ? undefined : true}
-            // React 18's types predate `inert`; the cast that predates it
-            // in InfoRow ships again.
-            {...(open ? {} : ({ inert: true } as Record<string, unknown>))}
-            className="min-h-0 overflow-hidden"
-          >
-            {/* Dot (size-2) + gap-3 puts the column at the title's leading
-                edge — sub-rows read as the row's own, one level in. The
-                map's `column` carries the row gap and the clip-room
-                padding (bleed + the actions zone's 4px button spill) in
-                lockstep — see `SUB_ROW_PADDING` in nestedPanel. */}
-            <div className={classNames("flex flex-col pl-5", SUB_ROW_PADDING[subRowPadding].column)}>
-              {subItems?.map((sub, index) => {
-                // The tone ladder ends here; the dot then steps one off the
-                // parent's in both themes, and the hover hue is the sub's
-                // `hoverTone`, its parent row's, the feed's `rowHoverTone`, or
-                // the tone the dot resolved to — the parent's hue walks down
-                // one level, the same way the dot's does — so every template
-                // sub-row washes by default. The wrapper is the
-                // `group` the dot's hover reads from; negative margins let
-                // the wash breathe into the column's gap without moving the
-                // row. The resting fill is the nested panels' own depth step
-                // — one step off whatever surface the row nestles on — so
-                // each sub reads as its own row, not flat ink.
-                const subTone = sub.tone ?? item.tone ?? dotFloor;
-                const hover = getSubItemHoverClasses(
-                  sub.hoverTone ?? item.hoverTone ?? rowHoverTone ?? subTone,
-                );
-                const wash = classNames(
-                  "group flex items-start gap-3 transition-colors duration-200 motion-reduce:transition-none",
-                  SUB_ROW_PADDING[subRowPadding].row,
-                  getSurfaceCornerClass(subRowCorner),
-                  NESTED_PANEL_WASH[1],
-                  hover.wash,
-                );
-                const content = (
-                  <>
-                    {sub.body != null
-                      ? sub.body
-                      : entryContent(
-                          sub,
-                          classNames(
-                            getTrueColorSubDotClass(subTone),
-                            "transition-colors duration-200 motion-reduce:transition-none",
-                            hover.dot,
-                          ),
-                        )}
-                    {sub.actions != null && actionsZone(sub.actions)}
-                  </>
-                );
-                // A sub-row with its own `onClick` is a real button — the
-                // hover wash it already wears becomes the honest affordance
-                // and Enter/Space come native. Its click stops at itself:
-                // the parent neither folds (toggle mode) nor activates
-                // (`onClick` mode) when the click belonged to a sub.
-                const subClick = sub.onClick;
-                if (subClick != null) {
-                  return (
-                    <button
-                      key={index}
-                      type="button"
-                      className={classNames(
-                        wash,
-                        // The kit's built stylesheet carries no Tailwind
-                        // preflight, so a bare `<button>` keeps the UA
-                        // default font (`13.333px Arial`) and its count /
-                        // time render smaller than the div wrapper beside
-                        // it — the divergence only shows in consumer apps
-                        // that load the kit CSS without a global reset.
-                        // `[font:inherit]` makes the button a typographic
-                        // no-op so it matches the plain sub-row exactly,
-                        // the way `.kit-knowledge button` already does.
-                        "w-full border-0 bg-transparent text-left [font:inherit]",
-                        getSurfaceTriggerTokens(cardAccent).focusRing,
-                      )}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        subClick();
-                      }}
-                    >
-                      {content}
-                    </button>
-                  );
-                }
-                return (
-                  <div key={index} className={wash}>
-                    {content}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      {rowBody}
     </Panel>
   );
 };

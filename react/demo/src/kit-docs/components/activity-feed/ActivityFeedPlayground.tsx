@@ -102,6 +102,18 @@ const CACHE_MENU: MenuItem[] = [
   { id: "skip", label: "Skip", icon: "Close1" },
 ];
 
+// The kit's own kebab, on the CRM row. Same `MenuItem[]` grammar the
+// hand-rolled `dotsMenu` zones above use — the difference is who builds the
+// trigger: `actions` means the caller wires an `IconButton` to a `Menu` and
+// pays for the row's right-hand lane; `menu` is one object, and the row's
+// Panel draws its own corner kebab beside the title line.
+const DEAL_MENU: MenuItem[] = [
+  { id: "open", label: "Open deal", icon: "Eye" },
+  { id: "copy", label: "Copy deal id", icon: "Copy" },
+  { id: "sep", type: "separator" },
+  { id: "archive", label: "Archive deal", icon: "Archive", danger: true },
+];
+
 const SEC_MENU: MenuItem[] = [
   { id: "rotate", label: "Rotate now", icon: "Refresh" },
   { id: "revoke", label: "Revoke key", icon: "Trash", danger: true },
@@ -223,6 +235,12 @@ export const ActivityFeedPlayground: React.FC = () => {
   // — the toggle is the off.
   const [accentBar, setAccentBar] = useState(false);
   const [accentHue, setAccentHue] = useState("violet");
+  // The row's own kebab, on by default so the corner is the first thing you
+  // see. The popup's tone is separate from the row's: `menu` is `MenuProps`,
+  // and a row dresses its popup with `tone`/`variant` without touching the
+  // row surface or the card.
+  const [rowMenu, setRowMenu] = useState(true);
+  const [rowMenuTone, setRowMenuTone] = useState("");
   const [loading, setLoading] = useState(false);
   // The three loading styles the feed speaks, like the Table: skeleton
   // rewrites the body, spinner/progress pin a Loader over the real rows.
@@ -339,6 +357,18 @@ export const ActivityFeedPlayground: React.FC = () => {
       accentBar: (accentBar && item.id === "3"
         ? accentHue || undefined
         : undefined) as ActivityFeedItem["accentBar"],
+      // The kebab is chrome, so it rides whatever the content is — template
+      // or `body` override. On the CRM row, which already carries an
+      // `onClick`, a code chip and a count: action mode, where a press on the
+      // dots must activate neither the row nor anything beside it. Rows 1 and
+      // 3 keep the hand-rolled `actions` menus, so both grammars stay on
+      // screen at once.
+      menu: (rowMenu && item.id === "2"
+        ? {
+            items: DEAL_MENU,
+            ...(rowMenuTone ? { tone: rowMenuTone as SurfaceTone } : {}),
+          }
+        : undefined) as ActivityFeedItem["menu"],
       // The disclosure is independent of the content override: a row may
       // carry a custom body and still fold open.
       ...(subItems
@@ -362,7 +392,7 @@ export const ActivityFeedPlayground: React.FC = () => {
         : {}),
       ...(customBody ? { body: override(item) } : {}),
     }));
-  }, [items, customBody, bodyVariant, bodyTone, activeRow, activeTone, attentionRow, attentionTone, accentBar, accentHue, subItems, subsExpanded]);
+  }, [items, customBody, bodyVariant, bodyTone, activeRow, activeTone, attentionRow, attentionTone, accentBar, accentHue, rowMenu, rowMenuTone, subItems, subsExpanded]);
 
   // The feed resting on a host surface rather than the docs page's own ground.
   // A function, not a component: defined here, a component would be a fresh
@@ -453,6 +483,11 @@ export const ActivityFeedPlayground: React.FC = () => {
                     {accentBar && (
                       <SelectControl label="Accent hue" options={trueColorOptions} value={accentHue}
                         onChange={setAccentHue} />
+                    )}
+                    <ToggleRow label="row kebab menu" checked={rowMenu} onChange={setRowMenu} />
+                    {rowMenu && (
+                      <SelectControl label="Kebab popup tone" options={[{ value: "", label: "(Menu's own)" }, ...trueColorOptions]} value={rowMenuTone}
+                        onChange={setRowMenuTone} />
                     )}
                     <ToggleRow label="loading" checked={loading} onChange={setLoading} />
                     <SelectControl label="Loader type" options={[{ value: "skeleton", label: "Skeleton (default)" }, { value: "spinner", label: "Spinner" }, { value: "progress", label: "Progress" }]} value={loaderType}

@@ -2542,3 +2542,56 @@ longer emits is a green tautology.
 The general rule this drills in: when a reported pair passes AA but still
 "feels off," stop tuning the ink — audit which of the two colors is foreign
 to the surface it sits on, and move *that* one.
+
+## A header-less Panel puts its kebab on a line of its own — the `title` ReactNode is the way back (2026-12-13)
+
+Activity Feed rows *are* Panels, so an item's `menu` went straight to the row's
+Panel rather than into bespoke kebab markup in the feed. The dots arrived — one
+line *below* the content. Nothing had broken: Panel's kebab lives in the header,
+and a feed row has no title, so Panel synthesised a header just to hold the
+dots. Flip `title` on and they jumped onto the content's line.
+
+The fix was not a new "keep the kebab inline" prop. Panel already owns the
+layout that puts the dots on the content line — the title row's
+`flex items-start justify-between gap-3` (:1242-1278) — and it renders a
+non-string `title` verbatim (:1162-1164). So a kebab row hands its whole
+content cluster to `title` and gets the trigger flush-right on its own line at
+zero added height, while the feed keeps drawing the row's grammar and Panel
+only lays it out. The transferable rule: to place chrome *inside* a
+component's layout, hand it the prop that already owns that region instead of
+bolting markup beside it. A `ReactNode`-typed surface prop is usually the
+region that owns it.
+
+What it costs, measured rather than assumed: an opened row's gap to its
+sub-rows moves from the body's 12px to the content column's 16px (`gap-4`,
+:1404), and the content gives up the body's `pr-1` thumb-lane refund because
+the kebab now owns that lane. Both are the price of using Panel's layout. The
+alternative — absolute-positioning the dots out of a header the row doesn't
+have — buys the pixels and loses the corner's alignment with every card kebab
+in the kit.
+
+What it took to get right:
+
+- Panel builds its body section as `children ? <section…> : null` (:1280). Once
+  the content moved to `title`, the natural children expression
+  `<>{rowContent}{subRegion}</>` became a *two-null array, not a null*: Panel
+  drew an empty body and the column's `gap-4` parked 16px of nothing under
+  every kebab row with no sub-items. The branch has to pick the *value* —
+  `const rowBody = item.menu ? subRegion : <>…</>` — with `subRegion` itself
+  `hasSubs ? <region> : null`.
+- Pin that trap by naming the body, not by counting children:
+  `row.querySelector("div.pr-1")` is Panel's body section, so `toBeNull()` on
+  it says what matters. An earlier `column.children === 1` was green for the
+  wrong reason — a `.parentElement` chain from `[data-panel-menu]` lands on
+  Panel's `space-y-3` header wrapper, not on the column, so it counted the
+  wrong element. `closest("div.gap-4")` names the column honestly.
+- Panel's card-action guard is *section*-scoped
+  (`isClickOwnedByDescendant(sectionRef.current, …)`, :849), so one guard
+  covers both row modes and both need a test: a dots press must not call
+  `onClick`, and must not flip `aria-expanded`. They cannot share a test — with
+  `onClick` set the row stops being the toggle and carries no `aria-expanded`
+  at all, so the fold assertion inside it silently checks nothing.
+- Moving content out of the body also silences Panel's dev warning for
+  interactive descendants of the body (:870-886). Right verdict — the content
+  now sits in the header, where that check never looked — but it reads like a
+  regression unless the note exists.

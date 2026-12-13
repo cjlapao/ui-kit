@@ -11,6 +11,8 @@ import CustomRows from "./examples/CustomRows";
 import customRowsCode from "./examples/CustomRows.tsx?raw";
 import SubItems from "./examples/SubItems";
 import subItemsCode from "./examples/SubItems.tsx?raw";
+import RowMenu from "./examples/RowMenu";
+import rowMenuCode from "./examples/RowMenu.tsx?raw";
 
 export const ActivityFeedPage: React.FC = () => (
   <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
@@ -25,6 +27,7 @@ export const ActivityFeedPage: React.FC = () => (
       <ExampleCard title="Deploy Stream" description="No filters, no link, just events and a tail — the leanest the component gets." code={deployStreamCode} filename="DeployStream.tsx"><DeployStream /></ExampleCard>
       <ExampleCard title="Custom Rows" description="An item's body replaces the row's whole content — the feed keeps drawing the row itself, so complex UI sits in the same rhythm as the default rows." code={customRowsCode} filename="CustomRows.tsx"><CustomRows /></ExampleCard>
       <ExampleCard title="Sub-items" description="Some events have a story under them: subItems opens a row into a disclosure — one level — each entry either the feed's own row template or a custom body. A sub may carry its own onClick: the hover wash becomes a real button and its click fires alone, folding nothing and never reaching the row's action, while a plain sub stays the row's context. Sub-row dots sit one step off the parent's in both themes, each sub rests on the nested panels' depth step so the rows read as unique, and every sub-row washes under the pointer in its own tone or a hoverTone of its own. The row itself is the toggle when it has no onClick; with one, the chevron becomes a separate button." code={subItemsCode} filename="SubItems.tsx"><SubItems /></ExampleCard>
+      <ExampleCard title="Row kebab menu" description="One object — the item's menu, the same PanelMenu a card's corner takes — and the row gets the kit's own kebab: a DotsVertical ghost button in the row's top-right opening Menu as a popup, flush-right under the dots with its rows a step tighter than Menu's own. Disclosure ARIA, outside-dismiss, Escape, typeahead and submenus are Menu's, never re-implemented in the feed, and a press on the dots activates neither the row's onClick nor its disclosure — Panel's card-action guard reads it as a descendant control's click, in both row modes. The dots share the row's line rather than taking one of their own, because a kebab row hands its content to the Panel as the title node; a row with a menu is the same height as its neighbours, and the 4px it does pay — the opened gap to its sub-rows, and the body's thumb lane, which the kebab now owns — is the price of using Panel's layout instead of fighting it. `actions` keeps serving the caller's own right-side zone; the row with the Retry button shows both at once." code={rowMenuCode} filename="RowMenu.tsx"><RowMenu /></ExampleCard>
     </section>
     <PropsTable
       title="ActivityFeed"
@@ -241,6 +244,12 @@ export const ActivityFeedPage: React.FC = () => (
           type: "ReactNode",
           description:
             "A right-aligned zone after the content (custom `body` included) and before the disclosure chevron — menus, icon buttons, anything. Clicks and keys inside it never activate the row or fold its disclosure: the feed swallows them at the zone's edge, so a menu trigger opens its menu and nothing else.",
+        },
+        {
+          name: "menu",
+          type: "PanelMenu",
+          description:
+            "The row's own kebab — the row's Panel's own `menu`, handed straight through: a `DotsVertical` ghost IconButton in the row's top-right, opening the kit's `Menu` as a popup. The object is `MenuProps` — the popup's `variant`, `tone`, `size`, `padding`, `corner` and row knobs, selection and submenu mode, controlled disclosure — plus `items`, `triggerLabel` and `triggerProps`, with Panel's kebab defaults (`placement` bottom, `align` end, `size` xs) sitting under the spread so each stays overrulable. The dots share the row's line: a kebab row hands its content to the Panel as the title node, so the row costs no height and the kebab owns the body's `pr-1` thumb lane; an opened row's gap to its sub-rows becomes the content column's 16px. A press activates neither `onClick` nor the disclosure. The trigger's tooltip and accessible name are the kit's `kit.panel.moreOptions`, overruled by `triggerLabel`; `triggerProps.disabled` inerts one row's kebab.",
         },
         {
           name: "subItems / defaultExpanded / expanded / onToggle",

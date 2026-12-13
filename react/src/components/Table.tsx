@@ -262,7 +262,7 @@ export interface TableProps<T> {
   fullHeight?: boolean;
   manualSorting?: boolean;
   /** Title shown in the header bar alongside headerActions / view toggle. Defaults to empty. */
-  headerTitle?: string;
+  headerTitle?: React.ReactNode;
   /**
    * Initial column visibility map (`columnId → visible`).
    * Serialise with `JSON.stringify` to save; parse and pass back to restore.

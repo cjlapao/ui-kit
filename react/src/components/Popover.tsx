@@ -70,6 +70,10 @@ export interface PopoverProps {
   trigger: ReactElement;
   /** Hover also opens on keyboard focus; the pointer can move into the popup. @default "click" */
   triggerMode?: "click" | "hover";
+  /** Delay before opening on hover or focus, in milliseconds. @default 0 */
+  openDelay?: number;
+  /** Whether clicking the trigger changes visibility. @default true */
+  openOnTriggerClick?: boolean;
   /** Dismiss after the trigger's own action runs (for selectable hover previews). */
   closeOnTriggerClick?: boolean;
   /** The popover's content. */
@@ -301,6 +305,8 @@ const PopoverSkeleton: React.FC<{ lines: number }> = ({ lines }) => (
 const Popover: React.FC<PopoverProps> = ({
   trigger,
   triggerMode = "click",
+  openDelay = 0,
+  openOnTriggerClick = true,
   closeOnTriggerClick = false,
   children,
   placement = "auto",
@@ -394,10 +400,15 @@ const Popover: React.FC<PopoverProps> = ({
     [isControlled],
   );
 
+  const scheduleHoverOpen = () => {
+    clearHoverTimer();
+    if (open) return;
+    if (openDelay <= 0) setOpen(true);
+    else hoverTimer.current = setTimeout(() => setOpen(true), openDelay);
+  };
   const enterHover = () => {
     pointerInside.current = true;
-    clearHoverTimer();
-    setOpen(true);
+    scheduleHoverOpen();
   };
   const leaveHover = () => {
     pointerInside.current = false;
@@ -409,8 +420,7 @@ const Popover: React.FC<PopoverProps> = ({
     }, 150);
   };
   const focusHover = () => {
-    clearHoverTimer();
-    if (!suppressFocusOpen.current) setOpen(true);
+    if (!suppressFocusOpen.current) scheduleHoverOpen();
   };
   const blurHover = (event: React.FocusEvent) => {
     const next = event.relatedTarget as Node | null;
@@ -418,8 +428,10 @@ const Popover: React.FC<PopoverProps> = ({
       !pointerInside.current &&
       !triggerWrapperRef.current?.contains(next) &&
       !wrapperRef.current?.contains(next)
-    )
+    ) {
+      clearHoverTimer();
       setOpen(false);
+    }
   };
 
   /* ---------------------------------------------------------------- */
@@ -762,6 +774,7 @@ const Popover: React.FC<PopoverProps> = ({
       }
     ).onClick;
     existing?.(event);
+    if (!openOnTriggerClick) return;
     clearHoverTimer();
     setOpen(closeOnTriggerClick ? false : triggerMode === "hover" ? true : !open);
   };

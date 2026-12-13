@@ -67,6 +67,8 @@ export type SearchBarSize = ControlSize;
 
 export interface SearchBarProps {
   placeholder?: string;
+  /** Accessible name for the search input. */
+  ariaLabel?: string;
   onSearch: (query: string, signal?: AbortSignal) => void;
   onClear?: () => void;
   debounceMs?: number;
@@ -137,6 +139,7 @@ export interface SearchBarProps {
 
 export const SearchBar: React.FC<SearchBarProps> = ({
   placeholder,
+  ariaLabel,
   onSearch,
   onClear,
   debounceMs = 400,
@@ -340,6 +343,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         )}
       </span>
       <input
+        aria-label={ariaLabel}
         ref={inputRef}
         type="text"
         value={query}

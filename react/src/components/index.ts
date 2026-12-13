@@ -540,6 +540,7 @@ export {
   type PanelVariant,
   type PanelCorner,
   type PanelPadding,
+  type PanelSize,
   type PanelDecoration,
   type PanelSpecularMode,
   type PanelAction,
@@ -1024,3 +1025,5 @@ export { GridBackground, GRID_BACKGROUND_PATTERNS, type GridBackgroundPattern, t
 export * from "./DiagramFlow";
 
 export { ResponsiveTabs, type ResponsiveTabItem, type ResponsiveTabsProps, type TabsOverflowMenuProps } from "./ResponsiveTabs";
+
+export * from "./BacklogTable";

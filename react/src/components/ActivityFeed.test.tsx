@@ -918,6 +918,322 @@ describe("ActivityFeed", () => {
     });
   });
 
+  describe("row kebab menu", () => {
+    /**
+     * `menu` is `PanelMenu` handed to the row's own Panel, so these pin the
+     * *feed's* half: who gets a kebab, which slot the row's content ends up in
+     * (the geometry the prop buys), and what a kebab press is forbidden to
+     * touch. `Panel.test.tsx`'s "Panel — kebab menu" suite owns the trigger,
+     * the popup defaults and `Menu`'s disclosure; re-asserting them here would
+     * only duplicate a test that already fails when they drift.
+     */
+    const MENU = [
+      { id: "view", label: "View deployment" },
+      { id: "archive", label: "Archive", danger: true },
+    ];
+    const rowAt = (container: HTMLElement, index: number) =>
+      container.querySelectorAll("li > section")[index] ?? null;
+    const kebabIn = (row: Element | null) =>
+      row?.querySelector("[data-panel-menu] button") ?? null;
+    const kebabCount = (container: HTMLElement) =>
+      container.querySelectorAll("[data-panel-menu]").length;
+    /** Panel's title-row flex: copy column left, the kebab's own box right. */
+    const kebabRowOf = (row: Element | null) =>
+      kebabIn(row)?.closest("div[data-panel-menu]")?.parentElement ?? null;
+    /**
+     * The Panel content column — the flex item that would hold a body section
+     * beside the header. `closest` on `gap-4` is the honest way to name it:
+     * Panel puts the header stack inside its own `space-y-3` wrapper, so the
+     * kebab row's parent is not the column.
+     */
+    const columnOf = (row: Element | null) =>
+      kebabRowOf(row)?.closest("div.gap-4") ?? null;
+    /** Panel's body section, named by the `pr-1` thumb-lane refund it carries. */
+    const bodyOf = (row: Element | null) => row?.querySelector("div.pr-1") ?? null;
+    /** The content line — found by its dot, so no id has to be guessed. */
+    const contentOf = (row: Element | null) =>
+      row?.querySelector('span[class*="size-2"][class*="rounded-full"]')
+        ?.parentElement ?? null;
+
+    it("names nothing by default, so no row grows a kebab", () => {
+      // The byte-identical guarantee again: a feed whose items name no menu
+      // writes no trigger anywhere — not on a clickable row, not on one that
+      // opens, not on a custom body.
+      const { container } = render(
+        <ActivityFeed
+          items={[
+            { ...items[0], onClick: () => {} },
+            { ...items[1], subItems: [{ title: "retry 1" }] },
+            { ...items[2], body: <span>custom</span> },
+          ]}
+        />,
+      );
+      expect(kebabCount(container)).toBe(0);
+    });
+
+    it("hands the kebab to its own row's Panel, disclosure and all", () => {
+      const { container } = render(
+        <ActivityFeed
+          items={[items[0], { ...items[1], menu: { items: MENU } }, items[2]]}
+        />,
+      );
+      expect(kebabCount(container)).toBe(1);
+      const row = rowAt(container, 1);
+      const trigger = kebabIn(row);
+      expect(trigger).not.toBeNull();
+      // The name is the kit's one word for a kebab, and the disclosure ARIA is
+      // `Menu`'s own clone — a feed-side aria here would mean the wiring
+      // drifted into hand-rolled chrome.
+      expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+      expect(trigger).toHaveAccessibleName("More options");
+      expect(kebabIn(rowAt(container, 0))).toBeNull();
+      expect(kebabIn(rowAt(container, 2))).toBeNull();
+    });
+
+    it("shares the row's line instead of taking a line of its own", () => {
+      // The geometry the prop exists to buy. A plain `menu` on a title-less
+      // Panel takes Panel's header-block corner — a 28px button on its own row
+      // above the dot — so this pins the opposite: the content and the dots are
+      // siblings of one flex row, and the row's column holds nothing else.
+      const { container } = render(
+        <ActivityFeed items={[{ ...items[0], menu: { items: MENU } }]} />,
+      );
+      const row = rowAt(container, 0);
+      const header = kebabRowOf(row);
+      expect(header).not.toBeNull();
+      for (const c of ["flex", "items-start", "justify-between"]) {
+        expect(header!.className).toContain(c);
+      }
+      // Copy left, kebab right — the title's own text lives in the same flex
+      // row as the dots, which is what "no extra row height" means here.
+      expect(header!.textContent).toContain("deployed the release");
+      expect(header!.textContent).toContain("3m ago");
+      // And the empty-body trap: a kebab row with nothing under it holds its
+      // header alone. A body section — even an empty one, which a two-null
+      // `children` array would have produced — would put the content column's
+      // `gap-4` 16px under the row for no reason at all.
+      expect(bodyOf(row)).toBeNull();
+      expect(columnOf(row)!.children).toHaveLength(1);
+    });
+
+    it("leaves a kebab-less row on the tree it always had", () => {
+      // The other half of the switch: the content stays in the Panel's body
+      // (behind the body's `pr-1` thumb-lane refund), with no header at all and
+      // no `data-panel-menu` anywhere near it.
+      const { container } = render(<ActivityFeed items={[items[0]]} />);
+      const row = rowAt(container, 0);
+      expect(kebabIn(row)).toBeNull();
+      const content = contentOf(row);
+      expect(content).not.toBeNull();
+      expect(content!.className).toContain("gap-3");
+      expect(content!.closest("[data-panel-menu]")).toBeNull();
+      // The body wrapper is the row's only column child, and the content sits
+      // inside it — the body, not a header.
+      const body = bodyOf(row);
+      expect(body).not.toBeNull();
+      expect(body!.contains(content)).toBe(true);
+    });
+
+    it("opens its rows under the dots and routes activation through onSelect", () => {
+      const onSelect = vi.fn();
+      const { container } = render(
+        <ActivityFeed
+          items={[{ ...items[0], menu: { items: MENU, onSelect } }]}
+        />,
+      );
+      const trigger = kebabIn(rowAt(container, 0))!;
+      fireEvent.click(trigger);
+      expect(trigger).toHaveAttribute("aria-expanded", "true");
+      // The popup is a portal on `document.body` — `screen` reaches it, the
+      // row's own subtree cannot, which is why the feed never had to carve out
+      // a stacking context of its own.
+      expect(
+        screen.getByRole("menuitem", { name: "Archive" }),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
+      expect(onSelect).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "archive" }),
+      );
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    it("never activates the row's own action", () => {
+      const onClick = vi.fn();
+      const { container } = render(
+        <ActivityFeed
+          items={[
+            {
+              ...items[0],
+              onClick,
+              menu: { items: MENU },
+            },
+          ]}
+        />,
+      );
+      const row = rowAt(container, 0)!;
+      fireEvent.click(kebabIn(row)!);
+      expect(onClick).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("menuitem", { name: "View deployment" }),
+      ).toBeInTheDocument();
+      expect(onClick).not.toHaveBeenCalled();
+    });
+
+    it("never folds the row's disclosure", () => {
+      // The other mode, and the one that can silently break: with no
+      // `onClick` the toggle *is* the Panel's card action, so an unguarded
+      // kebab press would fold the region the reader is looking at while they
+      // reach for the dots. The guard is section-scoped, so it covers both.
+      const { container } = render(
+        <ActivityFeed
+          items={[
+            {
+              ...items[0],
+              subItems: [{ title: "rolled 4 pods" }],
+              menu: { items: MENU },
+            },
+          ]}
+        />,
+      );
+      const row = rowAt(container, 0)!;
+      expect(row).toHaveAttribute("aria-expanded", "false"); // the row is the toggle
+      fireEvent.click(row);
+      expect(row).toHaveAttribute("aria-expanded", "true");
+      fireEvent.click(kebabIn(row)!);
+      expect(
+        screen.getByRole("menuitem", { name: "View deployment" }),
+      ).toBeInTheDocument();
+      expect(row).toHaveAttribute("aria-expanded", "true");
+      // Escape closes the popup and still touches no row state.
+      fireEvent.keyDown(
+        screen.getByRole("menuitem", { name: "View deployment" }),
+        { key: "Escape" },
+      );
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(row).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("keeps one row's kebab out of another's popup", () => {
+      const { container } = render(
+        <ActivityFeed
+          items={[
+            { ...items[0], menu: { items: [{ id: "a", label: "Row one" }] } },
+            { ...items[1], menu: { items: [{ id: "b", label: "Row two" }] } },
+          ]}
+        />,
+      );
+      const first = kebabIn(rowAt(container, 0))!;
+      const second = kebabIn(rowAt(container, 1))!;
+      fireEvent.click(first);
+      expect(first).toHaveAttribute("aria-expanded", "true");
+      expect(second).toHaveAttribute("aria-expanded", "false");
+      expect(screen.getAllByRole("menu")).toHaveLength(1);
+      expect(screen.queryByRole("menuitem", { name: "Row two" })).toBeNull();
+    });
+
+    it("takes the caller's name and trigger escape hatch", () => {
+      const { container } = render(
+        <ActivityFeed
+          items={[
+            {
+              ...items[0],
+              menu: {
+                items: MENU,
+                triggerLabel: "Deployment actions",
+                triggerProps: { className: "row-kebab" },
+              },
+            },
+          ]}
+        />,
+      );
+      const trigger = kebabIn(rowAt(container, 0))!;
+      expect(trigger).toHaveAccessibleName("Deployment actions");
+      expect(trigger.className).toContain("row-kebab");
+      // `triggerLabel` is Panel's, disclosure is Menu's clone and lands last:
+      // a caller's escape hatch can never silence the popup.
+      expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    });
+
+    it("dresses its own popup, independently of the card and the row", () => {
+      // The row's popup vocabulary is its own: `MenuProps` picks `variant` and
+      // `tone` off `PanelProps`, but a row naming them dresses the popup only —
+      // the row surface keeps `rowVariant`, which here is the feed's default.
+      const { container } = render(
+        <ActivityFeed
+          items={[{ ...items[0], menu: { items: MENU, variant: "tonal", tone: "blue" } }]}
+          rowVariant="elevated"
+        />,
+      );
+      fireEvent.click(kebabIn(rowAt(container, 0))!);
+      const surface = screen.getByRole("menu").closest("section")!;
+      expect(surface).toHaveAttribute("data-variant", "tonal");
+      expect(surface).toHaveAttribute("data-tone", "blue");
+      expect(rowAt(container, 0)!.className).toContain("shadow");
+    });
+
+    it("rides a custom body too — the kebab is chrome, not content", () => {
+      const { container } = render(
+        <ActivityFeed
+          items={[
+            { ...items[0], body: <span>entirely custom</span>, menu: { items: MENU } },
+          ]}
+        />,
+      );
+      const row = rowAt(container, 0);
+      expect(row?.textContent).toContain("entirely custom");
+      expect(kebabIn(row)).not.toBeNull();
+      // The custom node owns the content line; the dots sit beside it, so the
+      // `body` escape hatch never quietly loses the feature.
+      expect(kebabRowOf(row)!.textContent).toContain("entirely custom");
+    });
+
+    it("keeps the disclosure region beside the kebab and still folds with it", () => {
+      // The kebab case makes the sub-row region the body's only child, so this
+      // is where an empty-body or a lost `aria-controls` would surface.
+      const { container } = render(
+        <ActivityFeed
+          items={[
+            {
+              ...items[0],
+              menu: { items: MENU },
+              subItems: [
+                { title: "rolled 4 pods", timestamp: "58m ago" },
+                { title: "rolled 3 pods", timestamp: "57m ago" },
+              ],
+            },
+          ]}
+        />,
+      );
+      const row = rowAt(container, 0)!;
+      const column = columnOf(row)!;
+      expect(column.children).toHaveLength(2); // header line, then the region
+      const controls = row.getAttribute("aria-controls")!;
+      const region = container.querySelector(`#${CSS.escape(controls)}`);
+      expect(region).not.toBeNull();
+      expect(row).toHaveAttribute("aria-expanded", "false");
+      expect(region).toHaveAttribute("aria-hidden", "true");
+      fireEvent.click(row);
+      expect(row).toHaveAttribute("aria-expanded", "true");
+      expect(region).not.toHaveAttribute("aria-hidden");
+      expect(region!.textContent).toContain("rolled 4 pods");
+      expect(region!.textContent).toContain("rolled 3 pods");
+    });
+
+    it("opens a controlled popup without being asked", () => {
+      const { container } = render(
+        <ActivityFeed items={[{ ...items[0], menu: { items: MENU, open: true } }]} />,
+      );
+      expect(kebabIn(rowAt(container, 0))).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      expect(
+        screen.getByRole("menuitem", { name: "Archive" }),
+      ).toBeInTheDocument();
+    });
+  });
+
   describe("full height", () => {
     /**
      * The Panel's own body wrappers, read up from the feed's card column:

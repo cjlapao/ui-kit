@@ -21,6 +21,7 @@ import {
   getSurfaceTextTokens,
   getSurfaceTriggerTokens,
   getSurfaceTransparencyClasses,
+  type ControlSize,
   type SurfaceCorner,
   type SurfacePadding,
   type SurfaceVariant,
@@ -61,6 +62,16 @@ export type PanelMediaPlacement = "top" | "start" | "end" | "overlay";
 export type PanelPadding = SurfacePadding;
 /** The shared container radius scale. Gained `rounded-xl`. */
 export type PanelCorner = SurfaceCorner;
+/**
+ * The scale the controls a Panel builds *for itself* takes — its `actions`
+ * Buttons and its kebab trigger — on the shared `ControlSize` scale.
+ *
+ * Three sizes answer three different questions and none of them follows
+ * another: `padding` is the body's inset, `size` is the card's own controls,
+ * and `menu.size` is the popup's row density. A `size="xl"` drawer therefore
+ * keeps its popup rows at the resting `xs` until someone asks for bigger ones.
+ */
+export type PanelSize = ControlSize;
 export type PanelActionLayout = "auto" | "stacked" | "inline";
 export type PanelLoaderType =
   | Exclude<LoaderProps["variant"], undefined>
@@ -105,10 +116,23 @@ export interface PanelMenu extends Omit<MenuProps, "items"> {
    * @default kit i18n "More options" (`kit.panel.moreOptions`) */
   triggerLabel?: string;
   /**
+   * The box the dots take. Unset, the kebab follows the card's own {@link
+   * PanelProps.size} — the same scale its `actions` Buttons take — so a
+   * compact card gets a compact kebab without anyone naming two props.
+   *
+   * It is the trigger's box only. The popup's row density is `size`'s
+   * business (`menu.size`), and the two are asked different questions: a
+   * handle the pointer can find is not a list row the eye can read.
+   * @default the card's `size`
+   */
+  triggerSize?: PanelSize;
+  /**
    * Escape hatch onto the kebab's `IconButton` — `className`, `iconColor`,
-   * an explicit `size`… Disclosure stays `Menu`'s: it clones the trigger
-   * last, so its `aria-haspopup`/`aria-expanded`/`aria-controls` win, and a
+   * `disabled`… Disclosure stays `Menu`'s: it clones the trigger last, so its
+   * `aria-haspopup`/`aria-expanded`/`aria-controls` win, and a
    * `triggerProps.onClick` of yours is chained before the popup opens.
+   * `triggerProps.size` overrules {@link PanelMenu.triggerSize}, which is the
+   * field to reach for when all you want is different dots.
    */
   triggerProps?: Partial<IconButtonProps>;
 }
@@ -126,6 +150,12 @@ export interface PanelProps extends Omit<
   badge?: React.ReactNode;
   media?: React.ReactNode;
   mediaPlacement?: PanelMediaPlacement;
+  /**
+   * The card's own Buttons, rendered in the header or the footer. Each takes
+   * the card's {@link PanelProps.size} unless the entry names its own
+   * `size`, which is how one card mixes a primary action with a quiet icon
+   * affordance and still keeps them on one scale.
+   */
   actions?: PanelAction[];
   actionLayout?: PanelActionLayout;
   /**
@@ -140,7 +170,9 @@ export interface PanelProps extends Omit<
    * `menu.size` overrule them.
    *
    * The object is {@link PanelMenu} — `MenuProps` plus `items`,
-   * `triggerLabel` and `triggerProps`. Disclosure ARIA
+   * `triggerLabel`, `triggerSize` and `triggerProps`. The trigger's box is the
+   * card's own {@link PanelProps.size}, so a compact card does not carry a
+   * full-sized handle. Disclosure ARIA
    * (`aria-haspopup`/`aria-expanded`/`aria-controls`), outside-dismiss,
    * Escape and the popup itself are `Menu`'s and are never re-implemented
    * here; the kebab is chrome, not body content, so the clickable-card a11y
@@ -180,6 +212,21 @@ export interface PanelProps extends Omit<
    * @default "rounded-md" (`DEFAULT_SURFACE_CORNER` — the medium radius)
    */
   corner?: PanelCorner;
+  /**
+   * The scale the controls the card builds for itself take: the `actions`
+   * Buttons and the kebab trigger. Each stays overrulable on its own —
+   * `action.size` for a button, {@link PanelMenu.triggerSize} for the dots —
+   * so one prop sets the card's measure and the entries that must differ from
+   * it still can.
+   *
+   * It is neither of the other two sizes, and setting one moves none of them:
+   * `padding` is the body's inset, `size` is the card's controls, and
+   * `menu.size` is the popup's row density. A `size="xl"` drawer therefore
+   * keeps its popup rows at the resting `xs` until someone asks for bigger
+   * ones.
+   * @default "sm"
+   */
+  size?: PanelSize;
   fullWidth?: boolean;
   disabled?: boolean;
   /**
@@ -725,6 +772,11 @@ const Panel = React.forwardRef<HTMLElement, PanelProps>(function Panel(
     tone,
     padding = DEFAULT_SURFACE_PADDING,
     corner = DEFAULT_SURFACE_CORNER,
+    // The card's own control scale. `sm` is the box the kebab has always
+    // worn, so the resting card looks exactly as it did; it is the `actions`
+    // that move with it, because they now follow the card instead of each
+    // defaulting to `md` on their own.
+    size = "sm",
     fullWidth,
     maxWidth,
     minHeight,
@@ -1204,14 +1256,16 @@ const Panel = React.forwardRef<HTMLElement, PanelProps>(function Panel(
   // popup is open on its own (TooltipWrapper watches `data-menu-open`).
   let kebabChrome: React.ReactNode = null;
   if (menu) {
-    // The trigger's own two fields are Panel's to read; everything else is
+    // The trigger's own three fields are Panel's to read; everything else is
     // `Menu`'s to receive — defaults first, the caller's spread over them,
     // and `items` last so an absent list normalises to empty, not undefined.
     // The three defaults are Panel's opinion of what a corner menu is:
     // flush-right under the dots, and rows a step tighter than Menu's own
     // `md` — a kebab lives in a card header, not a sidebar. `menu.size`
-    // overrules, the same way `menu.placement` does.
-    const { triggerLabel, triggerProps, ...menuConfig } = menu;
+    // overrules, the same way `menu.placement` does. The trigger box is the
+    // card's own `size` unless `triggerSize` names another, and
+    // `triggerProps.size` — spread last below — still beats that.
+    const { triggerLabel, triggerSize, triggerProps, ...menuConfig } = menu;
     const kebabLabel = triggerLabel ?? t("kit.panel.moreOptions");
     kebabChrome = (
       <div className="shrink-0" data-panel-menu="">
@@ -1221,7 +1275,7 @@ const Panel = React.forwardRef<HTMLElement, PanelProps>(function Panel(
               icon="DotsVertical"
               variant="ghost"
               color={resolvedTone === "none" ? "slate" : resolvedTone}
-              size="sm"
+              size={triggerSize ?? size}
               disabled={disabled}
               tooltip={kebabLabel}
               tooltipPosition="bottom"
@@ -1325,7 +1379,9 @@ const Panel = React.forwardRef<HTMLElement, PanelProps>(function Panel(
             pressed,
             className: actionClassName,
             color,
-            size,
+            // Off the card's scale, which the entry below shadows if it is
+            // left under its own name.
+            size: actionSize,
             ...buttonProps
           } = action;
           const key = id ?? `${index}`;
@@ -1335,7 +1391,7 @@ const Panel = React.forwardRef<HTMLElement, PanelProps>(function Panel(
             <Button
               key={key}
               color={color ?? defaultActionColor}
-              size={size ?? "md"}
+              size={actionSize ?? size}
               aria-pressed={pressed}
               className={classNames(responsiveWidth, actionClassName)}
               {...buttonProps}

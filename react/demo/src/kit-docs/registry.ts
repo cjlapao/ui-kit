@@ -519,6 +519,14 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/table/TablePage")),
   },
   {
+    slug: "backlog-table",
+    name: "Backlog Table",
+    description: "A schema-driven work item hierarchy with validated moves.",
+    icon: "ViewRows",
+    category: "Data",
+    Page: lazy(() => import("./components/backlog-table/BacklogTablePage")),
+  },
+  {
     slug: "access-matrix",
     name: "Access Matrix",
     description:

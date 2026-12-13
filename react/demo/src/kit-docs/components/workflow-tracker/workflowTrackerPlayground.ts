@@ -625,8 +625,8 @@ export const WORKFLOW_FIELDS: PlaygroundField[] = [
     docDefault: "below",
     default: "below",
     options: [
-      option("below", "On its own line under the label"),
-      option("side", "Beside the label, as before"),
+      option("below", "Under the label"),
+      option("side", "Beside the label"),
     ],
   },
   {
@@ -638,8 +638,8 @@ export const WORKFLOW_FIELDS: PlaygroundField[] = [
     docDefault: "wrap",
     default: "wrap",
     options: [
-      option("wrap", "Let the row grow as the words wrap"),
-      option("clamp", "One line each, ellipsized"),
+      option("wrap", "Let it wrap"),
+      option("clamp", "One line only"),
     ],
   },
 
@@ -1110,7 +1110,7 @@ export const workflowConfig: PlaygroundConfig = {
     { id: "palette", title: "The hues everything is drawn from" },
     { id: "cards", title: "The cards they sit on" },
     { id: "layout", title: "The two columns" },
-    { id: "rows", title: "How a row spends its room" },
+    { id: "rows", title: "How a row spends its room", defaultOpen: true },
     { id: "states", title: "Loading and empty" },
     { id: "copy", title: "Whose words" },
   ],
