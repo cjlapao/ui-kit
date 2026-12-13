@@ -2595,3 +2595,58 @@ What it took to get right:
   interactive descendants of the body (:870-886). Right verdict — the content
   now sits in the header, where that check never looked — but it reads like a
   regression unless the note exists.
+
+## A card has three sizes and they answer three questions — say which one a prop means (2026-12-13)
+
+`PanelProps.size` finally gave the controls a prop. Before it, the card's
+buttons and its kebab were two hardcoded numbers that had never met: the
+actions fell through to `size ?? "md"` and the kebab to `size="sm"`, while the
+one scale a caller could actually reach was `padding` — so asking for a chunkier
+card moved the copy and left the buttons alone. Deriving the control scale from
+`padding` was the first attempt and is wrong: inset answers "room around the
+copy", which is not a question about buttons. The rule for a container that
+carries more than one scale: name each one, and write the other two in the
+prop's own JSDoc so the reader cannot confuse them — `padding` is the body's
+inset, `size` is the card's controls, `menu.size` is the popup's row density,
+and setting one moves none of them. A `size="xl"` drawer has 48px controls and
+`xs` popup rows until someone asks otherwise.
+
+What surprised me, in order:
+
+- Destructuring an entry's `size` inside the actions map — `const { size } =
+  action` — reads the card's `size` when the entry names none, because the
+  prop-level `size` is already in scope and the local shadows nothing until it
+  is named. `const { size: actionSize, … } = action` and
+  `size={actionSize ?? size}` says which is which. Any prop whose name matches a
+  per-item field is this trap waiting.
+- Menu's row density is `px-2 py-1 text-xs` at `xs` and `px-2.5 py-1.5 text-xs`
+  at `sm`. `"py-1.5".includes("py-1")` is true, so asserting a scale with
+  `className.toContain("py-1")` passes for two different scales — a size test
+  that looks strict is a tautology. Assert tokens: `className.split(" ")` and
+  `toContain`/`not.toContain` against whole classes.
+- Assert what the control published, not what it looked like: `Button` (:308)
+  and `IconButton` (:257) both print `data-size`, so a wiring test reads
+  `data-size` and does not re-derive a class string. The card's `<section>`
+  deliberately gained no `data-size` — it has no size of its own, and adding one
+  would advertise a fourth scale.
+- Two `render()` calls in one test collide: RTL's returned `getByRole` binds to
+  the document, not to `container`, so a "this render vs that render" comparison
+  throws *Found multiple elements*. Query off each `container` (or `within`).
+  The comparison form is worth it anyway — comparing the section's class string
+  against the same card with no `size` pins `size` as not-a-second-inset-axis
+  without hardcoding the padding scale's own classes.
+- A default change is a decision and needs a test that says so. `md` → `sm` for
+  unstyled `actions` is the only visible regression here; case one of
+  `describe("Panel — size")` exists to be the record, not to discover anything.
+  Grep the callers before believing the blast radius: the kit's only internal
+  `PanelAction[]` producer (`knowledge/shared.tsx:131`) already names a size per
+  action, so nothing inside the kit moved — but 4 docs examples did shrink.
+- In the feed, the popup inherits the row's scale **only when the row named
+  one**: `{ size: item.size, ...item.menu }` behind `item.size ? … : item.menu`.
+  Absent means the feed says nothing about size and the menu keeps Panel's
+  resting corner density. A feed that fills in its own defaults for a caller's
+  object turns every default into a value the caller has to fight.
+
+Vue drifted as a result: `vue/src/components/Panel.vue:944,:1025` still run
+`:size="action.size ?? 'md'"` and a hardcoded `sm` kebab. React-only work is
+fine; leaving the drift undocumented is not.

@@ -897,18 +897,20 @@ const FeedRow = ({
       // rim wears, exactly as before.
       pulseTone={item.attentionTone}
       borderColor={item.attentionTone}
-      // The kebab is the row Panel's own kebab — `item.menu` is Panel's `menu`,
-      // so disclosure, outside-dismiss, Escape and typeahead stay `Menu`'s and
+      // The kebab is the row Panel's own kebab — `rowMenu` is `item.menu`, with
+      // the row's scale dressed into the popup when the row named one — so
+      // disclosure, outside-dismiss, Escape and typeahead stay `Menu`'s and
       // nothing here re-implements them. The content rides `title` only for a
       // kebab row: Panel's kebab has three cases, and a Panel with no title
-      // takes the header block's corner on a line of its own — a 28px button
-      // plus the content column's 16px `gap-4` above a row that is meant to be
-      // one dense line. Panel renders a non-string title verbatim
-      // (Panel.tsx:1162-1164), so handing it the content cluster buys the
-      // title-row case: copy left, dots flush-right, zero added height. No
-      // kebab, no header — the row renders the tree it always rendered.
-      menu={item.menu}
-      title={item.menu ? rowContent : undefined}
+      // takes the header block's corner on a line of its own — a button as tall
+      // as the row's own `size` box (28px at the feed's rest) plus the content
+      // column's 16px `gap-4` above a row that is meant to be one dense line.
+      // Panel renders a non-string title verbatim (Panel.tsx:1162-1164), so
+      // handing it the content cluster buys the title-row case: copy left, dots
+      // flush-right, zero added height. No kebab, no header — the row renders
+      // the tree it always rendered.
+      menu={rowMenu}
+      title={rowMenu ? rowContent : undefined}
       {...(rowIsToggle
         ? { "aria-expanded": open, "aria-controls": contentId }
         : undefined)}

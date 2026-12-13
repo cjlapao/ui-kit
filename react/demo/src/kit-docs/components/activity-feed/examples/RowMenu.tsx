@@ -49,6 +49,12 @@ const BUILD_MENU: MenuItem[] = [
  * `actions` stays what it always was — the caller's own right-side zone,
  * riding the content line beside the time — and the two coexist: the row
  * with the `Retry` button below has both.
+ *
+ * Two rows size their own handle. `size` is one word for both halves — the
+ * dots and the popup under them lift together, on the `flag` row;
+ * `menu.triggerSize` is the named half, the handle alone, on the disabled
+ * `invite` row. Neither touches the row's density: every row here is the
+ * feed's `xs` inset, dot and type, whatever its controls measure.
  */
 export default function RowMenu() {
   const [last, setLast] = useState<string | null>(null);
@@ -160,6 +166,11 @@ export default function RowMenu() {
         items: [{ id: "history", label: "Flag history", icon: "Eye" }],
         onSelect: (item) => setLast(`Flag actions → ${item.label}`),
       },
+      // One word, both halves: the dots take a 32px box and their popup rows
+      // come with them, so the handle and the thing it opens read as one
+      // object. The row's own copy does not move — that is the feed's `xs`,
+      // and it is `padding`'s question, not this one.
+      size: "sm",
     },
     {
       id: "invite",
@@ -167,10 +178,18 @@ export default function RowMenu() {
       actor: "Grace",
       timestamp: "4h ago",
       category: "crm",
-      // Inert on its own: `triggerProps` is the escape hatch onto the kebab's
-      // `IconButton`, and a disabled one is the row's own state — the feed
-      // never disables a row to get there.
-      menu: { items: DEAL_MENU, triggerProps: { disabled: true } },
+      // Inert on its own, and measured on its own: `triggerProps` is the
+      // escape hatch onto the kebab's `IconButton` — a disabled one is the
+      // row's own state, the feed never disables a row to get there — and
+      // `triggerSize` is the named half of the scale, the handle stepping up
+      // while the popup's rows stay at the resting `xs` Panel gives a corner
+      // menu. `triggerProps.size` would beat both: that object spreads last,
+      // because it is the general escape hatch.
+      menu: {
+        items: DEAL_MENU,
+        triggerSize: "sm",
+        triggerProps: { disabled: true },
+      },
     },
     {
       id: "plain",

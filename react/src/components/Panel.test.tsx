@@ -1840,3 +1840,154 @@ describe("Panel — kebab menu", () => {
     expect(onOpenChange).toHaveBeenCalledWith(true);
   });
 });
+
+describe("Panel — size", () => {
+  const ITEMS = [{ id: "edit", label: "Edit" }];
+  const ACTIONS = [
+    { id: "save", label: "Save" },
+    { id: "quiet", label: "Quiet" },
+  ];
+  const kebab = () => screen.getByRole("button", { name: "More options" });
+  /**
+   * The box a control actually rendered with. Both `Button` (:308) and
+   * `IconButton` (:257) publish `data-size`, so the assertion names the wiring
+   * instead of re-deriving it from a token string.
+   */
+  const sizeOf = (el: Element | null) => el?.getAttribute("data-size") ?? null;
+  /**
+   * Menu's row density, as tokens. A className *substring* is worthless here:
+   * `"py-1.5"` contains `"py-1"`, so the xs set and the sm set pass each
+   * other's checks and a scale check that looks strict is a tautology.
+   */
+  const rowTokens = (name: string) =>
+    screen.getByRole("menuitem", { name }).className.split(" ");
+
+  it("rests the card's own controls at sm", () => {
+    // Before this prop existed the actions defaulted to `md` on their own and
+    // the kebab was a hardcoded `sm`. Both now read one prop, and its rest is
+    // `sm`: the kebab keeps the box it has always worn, and the actions came
+    // down to meet it. That is the one deliberate visual change in this
+    // feature, so it is pinned as a decision on record rather than left to be
+    // rediscovered in a screenshot.
+    render(
+      <Panel title="Card" actions={ACTIONS} menu={{ items: ITEMS }}>
+        Body
+      </Panel>,
+    );
+    expect(sizeOf(screen.getByRole("button", { name: "Save" }))).toBe("sm");
+    expect(sizeOf(screen.getByRole("button", { name: "Quiet" }))).toBe("sm");
+    expect(sizeOf(kebab())).toBe("sm");
+  });
+
+  it("sets the actions and the kebab together", () => {
+    // One prop, one measure: the caller does not size a card's controls twice.
+    render(
+      <Panel title="Card" size="lg" actions={ACTIONS} menu={{ items: ITEMS }}>
+        Body
+      </Panel>,
+    );
+    expect(sizeOf(screen.getByRole("button", { name: "Save" }))).toBe("lg");
+    expect(sizeOf(screen.getByRole("button", { name: "Quiet" }))).toBe("lg");
+    expect(sizeOf(kebab())).toBe("lg");
+  });
+
+  it("lets one action step off the card's scale without taking the kebab", () => {
+    render(
+      <Panel
+        title="Card"
+        size="lg"
+        actions={[
+          { id: "save", label: "Save" },
+          { id: "quiet", label: "Quiet", size: "xs" },
+        ]}
+        menu={{ items: ITEMS }}
+      >
+        Body
+      </Panel>,
+    );
+    expect(sizeOf(screen.getByRole("button", { name: "Save" }))).toBe("lg");
+    expect(sizeOf(screen.getByRole("button", { name: "Quiet" }))).toBe("xs");
+    expect(sizeOf(kebab())).toBe("lg");
+  });
+
+  it("lets menu.triggerSize move the dots alone", () => {
+    // The named field for the common ask: same card, smaller handle. The
+    // popup's rows are a different case, pinned separately below.
+    render(
+      <Panel
+        title="Card"
+        size="lg"
+        actions={ACTIONS}
+        menu={{ items: ITEMS, triggerSize: "xs" }}
+      >
+        Body
+      </Panel>,
+    );
+    expect(sizeOf(kebab())).toBe("xs");
+    expect(sizeOf(screen.getByRole("button", { name: "Save" }))).toBe("lg");
+  });
+
+  it("keeps the trigger ladder: triggerProps beats triggerSize beats the card", () => {
+    // `triggerProps` spreads last because it is the general escape hatch;
+    // `triggerSize` is the named half of it, and the card's `size` is the floor
+    // under that. Lose the order and the escape hatch stops escaping.
+    render(
+      <Panel
+        title="Card"
+        size="lg"
+        menu={{
+          items: ITEMS,
+          triggerSize: "xs",
+          triggerProps: { size: "md" },
+        }}
+      >
+        Body
+      </Panel>,
+    );
+    expect(sizeOf(kebab())).toBe("md");
+  });
+
+  it("leaves the popup's rows the popup's decision", () => {
+    // The scale a card's controls take and the density its rows read at are
+    // different questions. A 48px drawer handle does not imply 48px rows: the
+    // popup keeps Panel's resting corner density until `menu.size` says
+    // otherwise (pinned in the kebab suite above).
+    render(<Panel title="Card" size="lg" menu={{ items: ITEMS }}>Body</Panel>);
+    fireEvent.click(kebab());
+    const tokens = rowTokens("Edit");
+    expect(tokens).toContain("px-2");
+    expect(tokens).toContain("py-1");
+    expect(tokens).toContain("text-xs");
+    expect(tokens).not.toContain("py-2.5");
+    expect(tokens).not.toContain("text-base");
+  });
+
+  it("is not a second inset axis", () => {
+    // The guard for the three-scales claim in the prop's own JSDoc: naming the
+    // controls' measure must not touch the body's inset, which is `padding`'s
+    // alone. Compared against the same card with no `size`, so the assertion
+    // cannot drift with the padding scale itself — and it is not vacuous,
+    // because the same render proves the controls did move.
+    const rest = render(
+      <Panel title="Card" padding="sm" actions={ACTIONS}>
+        Body
+      </Panel>,
+    );
+    const sized = render(
+      <Panel title="Card" padding="sm" size="xl" actions={ACTIONS}>
+        Body
+      </Panel>,
+    );
+    expect(sized.container.querySelector("section")!.className).toBe(
+      rest.container.querySelector("section")!.className,
+    );
+    // Queried off each container rather than by role: RTL's `getByRole` binds
+    // to the document, and this test deliberately holds two cards at once.
+    const saveIn = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll("button")).find(
+        (button) => button.textContent === "Save",
+      ) ?? null;
+    expect(sizeOf(saveIn(sized.container))).toBe("xl");
+    expect(sizeOf(saveIn(rest.container))).toBe("sm");
+  });
+});
