@@ -10,15 +10,16 @@ export const schema: BacklogSchema = {
   },
 };
 export const initialItems: BacklogItem[] = [
-  { id: "101", type: "epic", title: "Customer onboarding", popover: "Help new customers create an account and get started.", state: "In progress", stateTone: "blue", assignee: { name: "Maya Chen", tone: "purple" }, iteration: "Q1 2027", children: [
-    { id: "128", type: "feature", title: "Account setup", popover: "Registration and verification for new accounts.", state: "In progress", stateTone: "blue", assignee: { name: "Alex Kim" }, iteration: "Sprint 04", children: [
-      { id: "204", type: "task", title: "Create registration form", popover: "Build and validate the registration form.", state: "Done", stateTone: "green", assignee: { name: "Alex Kim" }, iteration: "Sprint 04" },
-      { id: "205", type: "task", title: "Add email verification", popover: "Send a verification link after registration.", state: "Active", stateTone: "amber", assignee: { name: "Sam Lee", tone: "purple" }, iteration: "Sprint 04" },
+  // Priorities spread over the five rungs, with one item left unranked and one
+  // saying "none" outright, so the column and its filter show both.
+  { id: "101", type: "epic", title: "Customer onboarding", popover: "Help new customers create an account and get started.", state: "In progress", stateTone: "blue", priority: "high", assignee: { name: "Maya Chen", tone: "purple" }, iteration: "Q1 2027", children: [
+    { id: "128", type: "feature", title: "Account setup", popover: "Registration and verification for new accounts.", state: "In progress", stateTone: "blue", priority: "urgent", assignee: { name: "Alex Kim" }, iteration: "Sprint 04", children: [
+      { id: "204", type: "task", title: "Create registration form", popover: "Build and validate the registration form.", state: "Done", stateTone: "green", priority: "medium", assignee: { name: "Alex Kim" }, iteration: "Sprint 04" },
+      { id: "205", type: "task", title: "Add email verification", popover: "Send a verification link after registration.", state: "Active", stateTone: "amber", priority: "low", assignee: { name: "Sam Lee", tone: "purple" }, iteration: "Sprint 04" },
     ] },
     { id: "133", type: "feature", title: "Guided first run", popover: "Guide customers through their first session.", state: "New", assignee: { name: "Maya Chen", tone: "purple" }, iteration: "Sprint 05", children: [
-      { id: "206", type: "story", title: "Welcome new members", popover: "Show a welcome message after the first sign-in.", state: "New", assignee: { name: "Maya Chen", tone: "purple" }, iteration: "Sprint 05" },
+      { id: "206", type: "story", title: "Welcome new members", popover: "Show a welcome message after the first sign-in.", state: "New", priority: "none", assignee: { name: "Maya Chen", tone: "purple" }, iteration: "Sprint 05" },
     ] },
   ] },
-  { id: "102", type: "epic", title: "Platform reliability", popover: "Improve service availability and recovery.", state: "New", assignee: { name: "Jordan Lee", tone: "green" }, iteration: "Q2 2027" },
+  { id: "102", type: "epic", title: "Platform reliability", popover: "Improve service availability and recovery.", state: "New", priority: "medium", assignee: { name: "Jordan Lee", tone: "green" }, iteration: "Q2 2027" },
 ];
-

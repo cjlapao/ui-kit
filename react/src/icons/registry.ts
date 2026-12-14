@@ -35,6 +35,7 @@ import { BookBookmark } from "./components/BookBookmark";
 import { Box } from "./components/Box";
 import { BoxAlt } from "./components/BoxAlt";
 import { Brain } from "./components/Brain";
+import { Broom } from "./components/Broom";
 import { Bug } from "./components/Bug";
 import { BuildingBlocks } from "./components/BuildingBlocks";
 import { CPlusPlus } from "./components/CPlusPlus";
@@ -102,6 +103,7 @@ import { EyeClosed } from "./components/EyeClosed";
 import { EyeOpen } from "./components/EyeOpen";
 import { Fedora } from "./components/Fedora";
 import { File } from "./components/File";
+import { Flag } from "./components/Flag";
 import { FlowChart } from "./components/FlowChart";
 import { Folder } from "./components/Folder";
 import { Gantt } from "./components/Gantt";
@@ -241,10 +243,12 @@ import { ThemeAuto } from "./components/ThemeAuto";
 import { ThemeDark } from "./components/ThemeDark";
 import { ThemeLight } from "./components/ThemeLight";
 import { ThumbsUp } from "./components/ThumbsUp";
+import { Timeline } from "./components/Timeline";
 import { Toolbox } from "./components/Toolbox";
 import { Tools } from "./components/Tools";
 import { Trash } from "./components/Trash";
 import { Trigger } from "./components/Trigger";
+import { Trophy } from "./components/Trophy";
 import { UX } from "./components/UX";
 import { Ubuntu } from "./components/Ubuntu";
 import { Unlock } from "./components/Unlock";
@@ -302,6 +306,7 @@ export type IconName =
   | "Box"
   | "BoxAlt"
   | "Brain"
+  | "Broom"
   | "Bug"
   | "BuildingBlocks"
   | "CPlusPlus"
@@ -369,6 +374,7 @@ export type IconName =
   | "EyeOpen"
   | "Fedora"
   | "File"
+  | "Flag"
   | "FlowChart"
   | "Folder"
   | "Gantt"
@@ -508,10 +514,12 @@ export type IconName =
   | "ThemeDark"
   | "ThemeLight"
   | "ThumbsUp"
+  | "Timeline"
   | "Toolbox"
   | "Tools"
   | "Trash"
   | "Trigger"
+  | "Trophy"
   | "UX"
   | "Ubuntu"
   | "Unlock"
@@ -570,6 +578,7 @@ export const iconRegistry: Record<
   Box: Box,
   BoxAlt: BoxAlt,
   Brain: Brain,
+  Broom: Broom,
   Bug: Bug,
   BuildingBlocks: BuildingBlocks,
   CPlusPlus: CPlusPlus,
@@ -637,6 +646,7 @@ export const iconRegistry: Record<
   EyeOpen: EyeOpen,
   Fedora: Fedora,
   File: File,
+  Flag: Flag,
   FlowChart: FlowChart,
   Folder: Folder,
   Gantt: Gantt,
@@ -776,10 +786,12 @@ export const iconRegistry: Record<
   ThemeDark: ThemeDark,
   ThemeLight: ThemeLight,
   ThumbsUp: ThumbsUp,
+  Timeline: Timeline,
   Toolbox: Toolbox,
   Tools: Tools,
   Trash: Trash,
   Trigger: Trigger,
+  Trophy: Trophy,
   UX: UX,
   Ubuntu: Ubuntu,
   Unlock: Unlock,

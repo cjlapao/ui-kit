@@ -3,14 +3,22 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 export const BACKLOG_COLUMNS = [
   { id: "item", label: "Work item", width: 480 },
   { id: "state", label: "State", width: 150 },
+  { id: "priority", label: "Priority", width: 120 },
   { id: "assignee", label: "Assigned to", width: 200 },
   { id: "iteration", label: "Iteration", width: 150 },
 ] as const;
 export type BacklogColumnId = (typeof BACKLOG_COLUMNS)[number]["id"];
 
+/**
+ * The two columns people consult least start out of the way and come back from
+ * the column selector, one click each. Exported so the tests and the docs name
+ * this list instead of restating it.
+ */
+export const DEFAULT_HIDDEN_COLUMNS: readonly BacklogColumnId[] = ["iteration", "priority"];
+
 /** Owns the visible columns and pixel widths of the native backlog table. */
 export function useBacklogColumns(tableRef: RefObject<HTMLTableElement | null>) {
-  const [hidden, setHidden] = useState<BacklogColumnId[]>([]);
+  const [hidden, setHidden] = useState<BacklogColumnId[]>(() => [...DEFAULT_HIDDEN_COLUMNS]);
   const [widths, setWidths] = useState<Partial<Record<BacklogColumnId, number>>>({});
   const cleanup = useRef<(() => void) | null>(null);
   useEffect(() => () => cleanup.current?.(), []);

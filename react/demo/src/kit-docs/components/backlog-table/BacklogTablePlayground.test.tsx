@@ -4,6 +4,7 @@ import ts from "typescript";
 import { createEmitter } from "../../shared/playground/emit";
 import { BacklogTablePlayground, backlogCode, backlogPlaygroundConfig } from "./BacklogTablePlayground";
 import { initialItems } from "./fixture";
+import { backlogItemMenuProps } from "./backlogItemMenuPlayground";
 import { backlogFilterBarProps } from "./backlogFilterBarPlayground";
 
 describe("BacklogTable playground", () => {
@@ -28,8 +29,12 @@ describe("BacklogTable playground", () => {
     expect(code).toContain('placeholder: "Find work"');
     expect(ts.transpileModule(code, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX }, reportDiagnostics: true, fileName: "demo.tsx" }).diagnostics).toEqual([]);
   });
+  it("provides menu settings and emits changed overrides", () => {
+    expect(backlogItemMenuProps({})).toEqual({});
+    expect(backlogItemMenuProps({ menu_size: "lg", menu_padding: "sm", menu_itemPadding: "md" })).toEqual({ size: "lg", padding: "sm", itemPadding: "md" });
+  });
   it("prints a compilable snippet with the current items and settings", () => {
-    const state = { title: "Sprint", subtitle: "Team", expanded: false, editable: false, customSchema: false, showTitle: false, fullHeight: true, showItemIds: true, showTypeIcons: false, showItemPopovers: true, popoverDelay: 500, variant: "glass", density: "minimal", itemsJson: JSON.stringify([initialItems[1]]) };
+    const state = { title: "Sprint", subtitle: "Team", expanded: false, editable: false, customSchema: false, showTitle: false, fullHeight: true, showItemIds: true, showItemType: true, showItemMenu: true, menu_size: "lg", showTypeIcons: false, showItemPopovers: true, popoverDelay: 500, variant: "glass", density: "minimal", itemsJson: JSON.stringify([initialItems[1]]) };
     const code = backlogCode({ state, data: {}, h: createEmitter(backlogPlaygroundConfig, state) });
     expect(code).toContain('title="Sprint"');
     expect(code).toContain("Platform reliability");
@@ -38,6 +43,10 @@ describe("BacklogTable playground", () => {
     expect(code).toContain('variant="glass"');
     expect(code).toContain('density="minimal"');
     expect(code).toContain("showItemIds");
+    expect(code).toContain("showItemType");
+    expect(code).toContain("showItemMenu");
+    expect(code).toContain("getItemMenu=");
+    expect(code).toContain('size: "lg"');
     expect(code).toContain("fullHeight");
     expect(code).toContain('className="h-96"');
     expect(code).toContain("showTypeIcons={false}");

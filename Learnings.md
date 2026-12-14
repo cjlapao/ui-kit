@@ -2713,3 +2713,94 @@ The Vue `Table` runs a single scroller with a sticky header, so it has no second
 writer to disagree with and could not have shown this. Nothing to port — and no
 reason to think the React split was free either; it just cost a bug nobody had
 pointed at yet.
+
+## An icon is one dropped file, two generators, and a colour contract written on the paths (2026-12-14)
+
+Adding the `Timeline` icon (SVG Repo paste, 24×24, `fill="#000000"` on the root)
+was the fifth-odd time through this door, so the recipe is now written down
+before the next batch arrives.
+
+The pipeline, in the order that works:
+
+1. Write `react/src/icons/components/Timeline.tsx` by hand in the house shape —
+   `forwardRef<SVGSVGElement, SVGProps<SVGSVGElement>>`, `displayName`, spread
+   `{...props}` and `ref` on the root. The components directory is the single
+   source of truth; nothing else about an icon is hand-edited.
+2. `node scripts/generate-icon-registry.mjs` — rebuilds `react/src/icons/registry.ts`
+   (imports, `IconName` union, `iconRegistry` map) by scanning the directory and
+   reading each file's own `export const X`. Filenames are only where to look;
+   the export name is the icon name.
+3. `node scripts/generate-icons-index.mjs` — rebuilds `react/src/icons/index.ts`.
+4. `npm --prefix vue run generate:icons` — one pass over the React components
+   emits every Vue artifact: `vue/src/icons/components/*.ts` (same SVG via
+   `innerHTML`), plus the Vue `index.ts` and `registry.ts` derived from their
+   React counterparts. There is no hand-written Vue icon file to remember.
+5. `npx vitest run src/icons/icons.test.ts` from `react/` — the drift guard fails
+   loudly when the directory has outgrown the registry, and the attribute guards
+   fail kebab-case (`fill-rule=` → `fillRule`) and `class=` in JSX positions.
+
+The colour contract is what the paste actually threatens. Every shipped icon
+paints with `currentColor` and nothing else: the root svg carries
+`fill="none"`, and each paint element carries `fill="currentColor"` (or
+`stroke="currentColor"` with its `strokeWidth`/`strokeLinecap`/`strokeLinejoin`
+for stroke icons — `Alarm.tsx` is the exemplar). That is what makes an icon
+tintable from CSS `color`, the theme, or a `text-*` utility. So on the way in:
+
+- A hard colour literal can sit on the root, on the paths, or on both — grep
+  the paste for `fill=`/`stroke=` hex values before trusting it. A root
+  `fill="#000000"` (the `Timeline` paste) does not inherit, so the icon stays
+  black in a dark theme; a path `fill="#1C274C"` (the `Flag` paste) looks
+  themed at a glance because it is *near*-black, and never tints either. The
+  rule is the same from any direction: no literals anywhere — root ends at
+  `fill="none"`, every paint element ends at `currentColor`. (`Trophy` had
+  both at once: root `#000000` *and* path `#231F20`.)
+- Do not repair the pasted root, *replace* it. Every shipped root is exactly
+  `viewBox` + `fill="none"` + `xmlns`, then `{...props}` `ref={ref}` — nothing
+  else survives. Illustrator-era pastes arrive with `version`,
+  `enable-background`, `xml:space="preserve"`, `xmlns:xlink` nobody uses, and
+  worst an `id` (`Layer_1`) that is a *global* DOM id: two renders, duplicate
+  ids, and it invites CSS/`url(#…)` collisions. Only `viewBox` carries over
+  unchanged — icons legitimately differ (16, 24, 48, 64), sizing is the
+  consumer's, never baked `width`/`height`.
+- The trap when removing it: `fill="none"` on the root plus *no* fill on the
+  paths is an invisible icon. The path must gain `fill="currentColor"` in the
+  same edit that drops the literal.
+- SVG Repo's carrier groups (`SVGRepo_bgCarrier`, `SVGRepo_tracerCarrier`,
+  `SVGRepo_iconCarrier`) and its upload comments come out — no shipped
+  component carries them, and the two carriers only re-declare stroke defaults
+  that never apply to an empty group.
+- Kebab-case is a silent dropper, not a warning: React drops `stroke-width=`
+  in a JSX attribute position while logging, so the icon renders subtly wrong
+  at a glance. The vitest guard checks attribute positions only — deliberately
+  not inside `d="…"`, where a kebab spelling is just path data.
+- The Vue generator is strict on purpose: any camelCase SVG attribute outside
+  its `ATTR_RENAMES`/`KEEP_CAMEL` maps throws per-file instead of emitting a
+  silently-renamed attribute. If a paste uses a new attribute spelling, that
+  throw is the to-do, not the failure.
+
+Two traps that are only visible once you know the directories disagree:
+
+- `react/src/assets/icons/*.svg` (257 files) and `react/src/icons/components/*.tsx`
+  (262) have drifted. The old `react/scripts/generate-icons.ts` regenerates from
+  the assets directory **after wiping `src/icons/`** — running it deletes every
+  icon pasted since the drift. Nothing in `package.json` calls it any more
+  (`prebuild` runs the two `../scripts/` generators); treat it as a loaded gun.
+  New icons do not need an asset file; the component is the record.
+- `tsx` (the Vue generator's runner) creates an IPC pipe under `TMPDIR` and
+  dies with `EROFS` in a sandbox where the cache temp dir is read-only.
+  `TMPDIR=$PWD/.tmp/tsx-tmp npm --prefix vue run generate:icons` is the fix.
+- Chaining the generators and the vitest guard with `&&` in one shell line
+  raced another agent's `prebuild` (which reruns both React generators)
+  rewriting `registry.ts` mid-read: the drift guard matched only the map tail
+  (`  Name: Name,`), so a partial read reported *every* recently added icon
+  missing at once. All six green seconds later against the settled file. In a
+  shared tree, run the guard as its own step — and when a drift guard fails
+  immediately after you generated the very file it reads, suspect the race
+  before the state; `stat -c '%y %n'` on the generated file vs the test's
+  start time settles it in one look.
+
+`Timeline` came in at `viewBox="0 0 24 24"`, one compound path, root
+`fill="none"`, path `fill="currentColor"` — tintable like the rest, registered
+as `iconRegistry.Timeline` / `IconName "Timeline"` in both kits, all six guard
+tests green. The next batch is the same five steps: drop the file, run the two
+React generators, run the Vue one, run the guard.

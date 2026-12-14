@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { BacklogTable, canMoveBacklogItem, moveBacklogItem, type BacklogItem, type BacklogSchema } from ".";
+import { BacklogTable, canMoveBacklogItem, moveBacklogItem, DEFAULT_HIDDEN_COLUMNS, type BacklogItem, type BacklogItemAction, type BacklogSchema } from ".";
 import { IconProvider } from "../../contexts/IconContext";
 const schema: BacklogSchema = { root: ["epic"], types: {
   epic: { label: "Epic", children: ["feature", "story"] }, feature: { label: "Feature", children: ["task"] },
@@ -57,22 +57,97 @@ describe("backlog hierarchy", () => {
     const data = [{ ...items[0], state: "Active", assignee: { name: "Alex" }, iteration: "Sprint 1" }];
     const { container } = render(<BacklogTable items={data} schema={schema} onItemClick={clicked} onItemsChange={vi.fn()} />);
     const row = container.querySelector('[data-backlog-row="e"]')!.closest("tr")!;
-    for (const cell of Array.from(row.querySelectorAll("td"))) fireEvent.click(cell);
-    expect(clicked).toHaveBeenCalledTimes(4);
+    // The cell count follows the columns on show, not a hard-coded table shape.
+    const cells = Array.from(row.querySelectorAll("td"));
+    expect(cells).toHaveLength(screen.getAllByRole("columnheader").length);
+    for (const cell of cells) fireEvent.click(cell);
+    expect(clicked).toHaveBeenCalledTimes(cells.length);
     expect(clicked).toHaveBeenLastCalledWith(data[0]);
     fireEvent.click(screen.getByRole("button", { name: "Expand Epic" }));
     fireEvent.click(screen.getByRole("button", { name: "Move Epic" }));
-    expect(clicked).toHaveBeenCalledTimes(4);
+    expect(clicked).toHaveBeenCalledTimes(cells.length);
     fireEvent.click(screen.getByRole("button", { name: "Epic" }));
-    expect(clicked).toHaveBeenCalledTimes(5);
+    expect(clicked).toHaveBeenCalledTimes(cells.length + 1);
   });
-  it("hides item IDs by default and shows them when enabled", () => {
+  it("hides type labels and IDs by default, and enables each independently", () => {
     const { rerender } = render(<BacklogTable items={items} schema={schema} />);
-    expect(screen.queryByText("Epic e")).toBeNull();
-    expect(screen.getAllByText("Epic", { selector: "span.text-xs" })).toHaveLength(2);
+    expect(screen.queryByText("Epic", { selector: "span.text-xs" })).toBeNull();
+    expect(screen.queryByText("e", { selector: "span.text-xs" })).toBeNull();
     rerender(<BacklogTable items={items} schema={schema} showItemIds />);
+    expect(screen.getByText("e", { selector: "span.text-xs" })).toBeTruthy();
+    rerender(<BacklogTable items={items} schema={schema} showItemType />);
+    expect(screen.getAllByText("Epic", { selector: "span.text-xs" })).toHaveLength(2);
+    rerender(<BacklogTable items={items} schema={schema} showItemType showItemIds />);
     expect(screen.getByText("Epic e")).toBeTruthy();
     expect(screen.getByText("Epic e2")).toBeTruthy();
+  });
+  it("opens a row's item menu and reports the action without activating the row", () => {
+    const clicked = vi.fn();
+    const selected = vi.fn();
+    const { rerender } = render(<BacklogTable items={items} schema={schema} onItemClick={clicked} />);
+    expect(screen.queryByRole("button", { name: "More options for Epic" })).toBeNull();
+    rerender(<BacklogTable items={items} schema={schema} onItemClick={clicked} showItemMenu getItemMenu={item => [{ id: "inspect", label: `Inspect ${item.title}` }]} onItemMenuSelect={selected} />);
+    const trigger = screen.getByRole("button", { name: "More options for Epic" });
+    const menu = trigger.closest("[data-backlog-item-menu]")!;
+    expect(menu.className).toContain("group-hover/backlog-row:opacity-100");
+    expect(menu.className).toContain("group-focus-within/backlog-row:opacity-100");
+    fireEvent.click(trigger);
+    expect(clicked).not.toHaveBeenCalled();
+    expect(menu.className).toContain("opacity-100");
+    const entry = screen.getByRole("menuitem", { name: "Inspect Epic" });
+    expect(entry.className).toContain("text-xs");
+    expect(entry.className).toContain("p-1");
+    expect(entry.closest("[data-menu-padding]")?.className).toContain("p-1");
+    fireEvent.click(entry);
+    expect(selected).toHaveBeenCalledWith(expect.objectContaining({ id: "inspect" }), items[0]);
+    expect(clicked).not.toHaveBeenCalled();
+  });
+  it("applies item menu overrides and composes menu callbacks", () => {
+    const onSelect = vi.fn(), onOpenChange = vi.fn(), onItemMenuSelect = vi.fn();
+    render(<BacklogTable items={items} schema={schema} showItemMenu getItemMenu={() => [{ id: "inspect", label: "Inspect" }]} itemMenuProps={{ size: "lg", padding: "lg", itemPadding: "md", onSelect, onOpenChange }} onItemMenuSelect={onItemMenuSelect} />);
+    fireEvent.click(screen.getByRole("button", { name: "More options for Epic" }));
+    const entry = screen.getByRole("menuitem", { name: "Inspect" });
+    expect(entry.className).toContain("text-base");
+    expect(entry.className).toContain("p-3");
+    expect(entry.closest("[data-menu-padding]")?.className).toContain("p-4");
+    fireEvent.click(entry);
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "inspect" }));
+    expect(onItemMenuSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "inspect" }), items[0]);
+  });
+  it("reveals a row's quick actions with the row, reports them with their item, and leaves activation alone", () => {
+    const clicked = vi.fn();
+    const performed = vi.fn();
+    const actions: BacklogItemAction[] = [{ id: "reassign", label: "Reassign", icon: "Users" }, { id: "snooze", label: "Snooze", icon: "Clock", disabled: true }];
+    const { rerender } = render(<BacklogTable items={items} schema={schema} onItemClick={clicked} />);
+    expect(screen.queryByRole("button", { name: "Reassign for Epic" })).toBeNull();
+    expect(document.querySelector("[data-backlog-item-actions]")).toBeNull();
+    rerender(<BacklogTable items={items} schema={schema} onItemClick={clicked} getItemActions={item => item.id === "e" ? actions : []} onItemActionSelect={performed} />);
+    const reassign = screen.getByRole("button", { name: "Reassign for Epic" });
+    expect(screen.queryByRole("button", { name: "Reassign for Other epic" })).toBeNull();
+    const cluster = reassign.closest("[data-backlog-item-actions]")!;
+    expect(cluster.getAttribute("data-backlog-item-actions")).toBe("e");
+    expect(cluster.className).toContain("group-hover/backlog-row:opacity-100");
+    expect(cluster.className).toContain("group-focus-within/backlog-row:opacity-100");
+    expect(cluster.className).toContain("opacity-0");
+    fireEvent.click(reassign);
+    expect(performed).toHaveBeenCalledWith(expect.objectContaining({ id: "reassign" }), items[0]);
+    expect(clicked).not.toHaveBeenCalled();
+    expect((screen.getByRole("button", { name: "Snooze for Epic" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it("keeps the quick actions beside the kebab under one auto margin and lets the consumer's props win", () => {
+    render(<BacklogTable items={[items[0]]} schema={schema} showItemMenu getItemMenu={() => [{ id: "inspect", label: "Inspect" }]} itemActionProps={{ size: "sm", color: "red" }} getItemActions={() => [{ id: "star", label: "Star", icon: "Star", triggerProps: { size: "md" } }]} />);
+    const star = screen.getByRole("button", { name: "Star for Epic" });
+    const cluster = star.closest("[data-backlog-item-actions]")!;
+    const kebab = screen.getByRole("button", { name: "More options for Epic" }).closest("[data-backlog-item-menu]")!;
+    // One element owns the push to the right edge, and the actions read first.
+    expect(cluster.parentElement).toBe(kebab.parentElement);
+    expect(cluster.nextElementSibling).toBe(kebab);
+    expect(cluster.parentElement!.className).toContain("ml-auto");
+    expect(star.getAttribute("type")).toBe("button");
+    expect(star.getAttribute("data-variant")).toBe("ghost");
+    expect(star.getAttribute("data-size")).toBe("md");
+    expect(star.getAttribute("data-color")).toBe("red");
   });
   it("cancels a pending preview when the pointer leaves and supports a custom delay", () => {
     vi.useFakeTimers();
@@ -464,5 +539,49 @@ describe("backlog hierarchy", () => {
     expect(screen.getByRole("button", { name: "Assigned to: Alex" })).toBeTruthy();
     expect(screen.getByText("No work items found")).toBeTruthy();
     expect(screen.getByText("0 of 1 work items")).toBeTruthy();
+  });
+  it("keeps priority and iteration out of the way until the reader asks for them", () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: 100, left: 100, right: 400, bottom: 140, width: 300, height: 40, x: 100, y: 100, toJSON() {} });
+    render(<BacklogTable items={[{ ...items[0], priority: "urgent", iteration: "Sprint 04" }]} schema={schema} />);
+    expect(DEFAULT_HIDDEN_COLUMNS).toEqual(["iteration", "priority"]);
+    expect(screen.queryByRole("columnheader", { name: "Priority" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Iteration" })).toBeNull();
+    expect(screen.queryByText("Urgent")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Toggle column visibility" }));
+    const priority = screen.getByRole("checkbox", { name: "Priority" });
+    expect((priority as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(priority);
+    expect(screen.getByRole("columnheader", { name: "Priority" })).toBeTruthy();
+    // The tone belongs to the kit, so the rung alone decides the colour.
+    expect(screen.getByText("Urgent").parentElement!.className).toMatch(/red-/);
+  });
+  it("leaves an unranked item without a badge, whether it says none or says nothing", () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: 100, left: 100, right: 400, bottom: 140, width: 300, height: 40, x: 100, y: 100, toJSON() {} });
+    render(<BacklogTable items={[{ id: "a", type: "epic", title: "Explicit none", priority: "none" }, { id: "b", type: "epic", title: "Silent" }]} schema={schema} />);
+    fireEvent.click(screen.getByRole("button", { name: "Toggle column visibility" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Priority" }));
+    const priorityIndex = screen.getAllByRole("columnheader").findIndex(header => header.textContent === "Priority");
+    for (const title of ["Explicit none", "Silent"]) expect(screen.getByText(title, { selector: "span" }).closest("tr")!.cells[priorityIndex].textContent).toBe("—");
+    expect(screen.queryByText("None")).toBeNull();
+  });
+  it("filters work by priority and counts the unranked as no priority", () => {
+    const ranked: BacklogItem[] = [{ id: "a", type: "epic", title: "Ranked", priority: "urgent" }, { id: "b", type: "epic", title: "Explicit none", priority: "none" }, { id: "c", type: "epic", title: "Unranked" }];
+    render(<BacklogTable items={ranked} schema={schema} filterBarProps={{ showResultCount: true }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Priority" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Urgent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByText("Ranked", { selector: "span" })).toBeTruthy();
+    expect(screen.queryByText("Unranked", { selector: "span" })).toBeNull();
+    expect(screen.getByText("1 of 3 work items")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Priority" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "No priority" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByText("Explicit none", { selector: "span" })).toBeTruthy();
+    expect(screen.getByText("Unranked", { selector: "span" })).toBeTruthy();
+    expect(screen.queryByText("Ranked", { selector: "span" })).toBeNull();
+    expect(screen.getByText("2 of 3 work items")).toBeTruthy();
   });
 });

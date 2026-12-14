@@ -4,6 +4,7 @@ import type { TableProps } from "../Table";
 import classNames from "classnames";
 import Panel from "../Panel";
 import IconButton from "../IconButton";
+import { type MenuItem } from "../Menu";
 import Checkbox from "../Checkbox";
 import { useKitT } from "../../i18n";
 import Badge from "../Badge";
@@ -13,12 +14,17 @@ import type { SearchBarProps } from "../SearchBar";
 import Popover, { type PopoverProps } from "../Popover";
 import { useIconRenderer } from "../../contexts/IconContext";
 import { getBadgeColorClasses, getSurfaceTextTokens, getTableDensityTokens, isGlassSurface, NEUTRAL_TONES, type TrueColor } from "../../theme/Theme";
-import { DEFAULT_BACKLOG_SCHEMA, moveBacklogItem, type BacklogItem, type BacklogSchema } from "./model";
+import { DEFAULT_BACKLOG_SCHEMA, moveBacklogItem, BACKLOG_PRIORITIES, BACKLOG_PRIORITY_LABELS, BACKLOG_PRIORITY_TONES, type BacklogItem, type BacklogItemAction, type BacklogSchema } from "./model";
 import { useBacklogDrag, type BacklogDrop, type BacklogRow } from "./useBacklogDrag";
 import { BACKLOG_COLUMNS, useBacklogColumns, type BacklogColumnId } from "./useBacklogColumns";
+import BacklogRowActions, { type BacklogRowMenuProps } from "./BacklogRowActions";
+import type { IconButtonProps } from "../IconButton";
 
 /** FilterBar options. Search callbacks are composed with the backlog's own search. */
 export type BacklogFilterBarProps = Omit<Partial<FilterBarProps>, "searchProps"> & { searchProps?: Partial<SearchBarProps> };
+
+/** Menu presentation and callbacks; item contents and disclosure are owned by the backlog. */
+export type BacklogItemMenuProps = BacklogRowMenuProps;
 
 export interface BacklogTableProps extends Pick<TableProps<BacklogItem>, "variant" | "density" | "tone" | "color" | "corner" | "striped" | "bordered" | "noBorders" | "hoverable" | "stickyHeader" | "resizableColumns"> {
   /** Nested items with globally unique IDs. The consumer owns the hierarchy. */
@@ -37,6 +43,26 @@ export interface BacklogTableProps extends Pick<TableProps<BacklogItem>, "varian
   filterBarProps?: BacklogFilterBarProps;
   /** Show item IDs beside their type labels. @default false */
   showItemIds?: boolean;
+  /** Show item type labels beside their titles. @default false */
+  showItemType?: boolean;
+  /** Enable the per-item action menu. @default false */
+  showItemMenu?: boolean;
+  /** Override menu appearance, layout, and callbacks. */
+  itemMenuProps?: BacklogItemMenuProps;
+  /** Provide menu entries for each work item. */
+  getItemMenu?: (item: BacklogItem) => MenuItem[];
+  /** Handle a selected menu entry together with its work item. */
+  onItemMenuSelect?: (action: MenuItem, item: BacklogItem) => void;
+  /**
+   * Provide the quick actions a row shows beside its kebab. No callback, or an
+   * empty array, renders no cluster at all — the array owns the visibility, the
+   * way `onItemsChange` owns the drag handle.
+   */
+  getItemActions?: (item: BacklogItem) => BacklogItemAction[];
+  /** Handle a quick action together with its work item. */
+  onItemActionSelect?: (action: BacklogItemAction, item: BacklogItem) => void;
+  /** Defaults every quick action's IconButton shares; an action's own `triggerProps` win. */
+  itemActionProps?: Omit<IconButtonProps, "icon" | "onClick" | "aria-label" | "tooltip">;
   /** Show the type's icon in its colored badge. @default true */
   showTypeIcons?: boolean;
   /** Enable popovers supplied by an item or renderItemPopover. @default true */
@@ -61,7 +87,7 @@ const TREE_INDENT = 28;
 const UNASSIGNED = "unassigned";
 const assigneeKey = (item: BacklogItem) => item.assignee?.name ? `name:${item.assignee.name}` : UNASSIGNED;
 
-export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, title = "Backlog", subtitle, showTitle = true, showSubtitle = true, showSearch = true, showFilter = true, showColumnSelector = true, fullHeight = false, filterBarProps, showItemIds = false, showTypeIcons = true, showItemPopovers = true, renderItemPopover, popoverPlacement = "auto", popoverDelay = 1000, onItemClick, variant = "outlined", density = "compact", tone, color, corner, striped, bordered, noBorders, hoverable = true, stickyHeader, resizableColumns, onItemsChange, defaultExpandedIds = [], className }: BacklogTableProps) {
+export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, title = "Backlog", subtitle, showTitle = true, showSubtitle = true, showSearch = true, showFilter = true, showColumnSelector = true, fullHeight = false, filterBarProps, showItemIds = false, showItemType = false, showItemMenu = false, itemMenuProps, getItemMenu, onItemMenuSelect, getItemActions, onItemActionSelect, itemActionProps, showTypeIcons = true, showItemPopovers = true, renderItemPopover, popoverPlacement = "auto", popoverDelay = 1000, onItemClick, variant = "outlined", density = "compact", tone, color, corner, striped, bordered, noBorders, hoverable = true, stickyHeader, resizableColumns, onItemsChange, defaultExpandedIds = [], className }: BacklogTableProps) {
   const [expanded, setExpanded] = useState(() => new Set(defaultExpandedIds));
   const [query, setQuery] = useState(() => filterBarProps?.searchProps?.initialValue ?? "");
   const [uncontrolledFilters, setFilters] = useState<FilterBarValue>(() => filterBarProps?.defaultValue ?? {});
@@ -74,6 +100,7 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
   useEffect(() => { if (!searchVisible) setQuery(""); }, [searchVisible]);
   useEffect(() => { if (!showFilter) setFilters({}); }, [showFilter]);
   const [notice, setNotice] = useState("");
+  const [openItemMenuId, setOpenItemMenuId] = useState<string | null>(null);
   const renderIcon = useIconRenderer();
   const rootRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
@@ -95,15 +122,27 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
     const names = Array.from(new Set([...allRows.flatMap(({ item }) => item.assignee?.name ? [item.assignee.name] : []), ...(filters.assignee ?? []).filter(value => value.startsWith("name:")).map(value => value.slice(5))])).sort((a, b) => a.localeCompare(b));
     const stateCounts = new Map<string, number>();
     const assigneeCounts = new Map<string, number>();
+    // Unset and "none" share a bucket, so the "No priority" option counts both.
+    const priorityCounts = new Map<string, number>();
     for (const { item } of allRows) {
       if (item.state) stateCounts.set(item.state, (stateCounts.get(item.state) ?? 0) + 1);
       const key = assigneeKey(item);
       assigneeCounts.set(key, (assigneeCounts.get(key) ?? 0) + 1);
+      const priority = item.priority ?? "none";
+      priorityCounts.set(priority, (priorityCounts.get(priority) ?? 0) + 1);
     }
     const assignees = names.map(name => ({ value: `name:${name}`, label: name, count: assigneeCounts.get(`name:${name}`) ?? 0 }));
     if (allRows.some(({ item }) => !item.assignee?.name) || filters.assignee?.includes(UNASSIGNED)) assignees.push({ value: UNASSIGNED, label: "No assignee", count: assigneeCounts.get(UNASSIGNED) ?? 0 });
+    // Fixed rung order, never alphabetical: Urgent belongs at the top of the list,
+    // not filed between Low and Medium.
+    const priorities = BACKLOG_PRIORITIES.filter(priority => priority !== "none").map(priority => ({ value: priority as string, label: BACKLOG_PRIORITY_LABELS[priority], count: priorityCounts.get(priority) ?? 0 }));
+    priorities.push({ value: "none", label: "No priority", count: priorityCounts.get("none") ?? 0 });
+    // The category badge counts ranked work only, the way State counts rows that have a state.
+    let priorityTotal = 0;
+    for (const priority of BACKLOG_PRIORITIES) if (priority !== "none") priorityTotal += priorityCounts.get(priority) ?? 0;
     return [
       { id: "state", label: "State", count: [...stateCounts.values()].reduce((sum, count) => sum + count, 0), options: states.map(state => ({ value: state, label: state, count: stateCounts.get(state) ?? 0 })) },
+      { id: "priority", label: "Priority", count: priorityTotal, options: priorities },
       { id: "assignee", label: "Assigned to", count: allRows.length, options: assignees },
     ];
   }, [allRows, filters]);
@@ -121,9 +160,11 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
     const search = query.trim().toLocaleLowerCase();
     const selectedStates = activeFilters.state ?? [];
     const selectedAssignees = activeFilters.assignee ?? [];
-    const filtering = !!search || !!selectedStates.length || !!selectedAssignees.length;
+    const selectedPriorities = activeFilters.priority ?? [];
+    const filtering = !!search || !!selectedStates.length || !!selectedPriorities.length || !!selectedAssignees.length;
     const direct = (item: BacklogItem) => `${item.id} ${item.title} ${schema.types[item.type]?.label ?? item.type}`.toLocaleLowerCase().includes(search)
       && (!selectedStates.length || selectedStates.includes(item.state ?? ""))
+      && (!selectedPriorities.length || selectedPriorities.includes(item.priority ?? "none"))
       && (!selectedAssignees.length || selectedAssignees.includes(assigneeKey(item)));
     const kept = new Set<string>();
     let matchCount = 0;
@@ -197,15 +238,16 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
     const itemTitle = onItemClick || hasPopover
       ? <button type="button" className={titleClass} onClick={onItemClick ? () => onItemClick(item) : undefined}>{item.title}</button>
       : <span className={titleClass}>{item.title}</span>;
-    return <div data-backlog-row={item.id} className="flex min-w-0 items-center gap-2">
+    return <div data-backlog-row={item.id} className="flex w-full min-w-0 items-center gap-2">
       {onItemsChange && <button type="button" aria-label={`Move ${item.title}`} aria-pressed={drag?.keyboard && drag.id === item.id} title="Drag to move; press Space for keyboard movement" className="grid h-5 w-4 shrink-0 cursor-grab touch-none place-items-center rounded p-0 text-neutral-400 hover:text-neutral-700 focus-visible:outline-2 active:cursor-grabbing dark:hover:text-neutral-100" onPointerDown={event => pointerDown(item.id, event)} onKeyDown={event => keyDown(item.id, event)} onBlur={() => blur(item.id)}><span aria-hidden="true" className="flex items-center justify-center">{renderIcon("Drag", "xs")}</span></button>}
-      <div className="flex min-w-0 items-center gap-2" style={{ marginInlineStart: depth * TREE_INDENT }}>
+      <div className="flex min-w-0 flex-1 items-center gap-2" style={{ marginInlineStart: depth * TREE_INDENT }}>
         {item.children?.length ? <button type="button" className="grid h-5 w-5 shrink-0 place-items-center rounded text-neutral-500 focus-visible:outline-2" aria-label={`${opened ? "Collapse" : "Expand"} ${item.title}`} aria-expanded={opened} onClick={() => setExpanded(current => { const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })}><span className={classNames("flex items-center justify-center transition-transform duration-150 motion-reduce:transition-none", opened && "rotate-90")} aria-hidden="true">{renderIcon("ChevronRight", "xs")}</span></button> : <span aria-hidden="true" className="h-5 w-5 shrink-0" />}
         <span data-backlog-type-icon aria-hidden="true" className={classNames("grid h-5 w-5 shrink-0 place-items-center rounded-sm", getBadgeColorClasses(type?.tone ?? "neutral"))}><span className="flex h-3 w-3 items-center justify-center">{showTypeIcons && type?.icon ? renderIcon(type.icon, "xs", "h-3 w-3") : null}</span></span>
-        <span className="sr-only">Level {depth + 1}. </span><span className="shrink-0 text-xs font-semibold uppercase text-neutral-700 dark:text-neutral-200">{type?.label ?? item.type}{showItemIds && ` ${item.id}`}</span>
+        <span className="sr-only">Level {depth + 1}. {!showItemType && `${type?.label ?? item.type}. `}</span>{(showItemType || showItemIds) && <span className="shrink-0 text-xs font-semibold uppercase text-neutral-700 dark:text-neutral-200">{showItemType && (type?.label ?? item.type)}{showItemType && showItemIds && " "}{showItemIds && item.id}</span>}
         {hasPopover ? <Popover trigger={itemTitle} triggerMode="hover" openDelay={popoverDelay} openOnTriggerClick={false} placement={popoverPlacement} bareTrigger>{popover}</Popover> : itemTitle}
         {!opened && !!item.children?.length && <span className="shrink-0 text-xs text-neutral-500">{item.children.length} items</span>}
       </div>
+      <BacklogRowActions item={item} controlColor={controlColor} actions={getItemActions?.(item) ?? []} itemActionProps={itemActionProps} onActionSelect={onItemActionSelect} showMenu={showItemMenu} menuItems={getItemMenu?.(item) ?? []} menuOpen={openItemMenuId === item.id} menuProps={{ ...itemMenuProps, onOpenChange: open => { setOpenItemMenuId(open ? item.id : null); itemMenuProps?.onOpenChange?.(open); }, onSelect: action => { itemMenuProps?.onSelect?.(action); onItemMenuSelect?.(action, item); } }} />
     </div>;
   };
 
@@ -214,6 +256,9 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
     switch (id) {
       case "item": return renderWorkItem(row);
       case "state": return item.state ? <Badge count={item.state} tone={item.stateTone ?? "neutral"} variant="soft" size="md" ring={false} /> : "—";
+      // An unranked item gets a dash, not a chip reading "None": a badge that
+      // says nothing competes for the eye with the badges that say something.
+      case "priority": return item.priority && item.priority !== "none" ? <Badge count={BACKLOG_PRIORITY_LABELS[item.priority]} tone={BACKLOG_PRIORITY_TONES[item.priority]} variant="soft" size="md" ring={false} /> : "—";
       case "assignee": return item.assignee ? <div className="flex items-center gap-2"><UserAvatar user={item.assignee} tone={item.assignee.tone ?? "blue"} size="sm" /><span className="truncate">{item.assignee.name}</span></div> : "—";
       case "iteration": return item.iteration ?? "—";
     }
@@ -248,7 +293,7 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
               const target = event.target;
               if (!(target instanceof Element) || !event.currentTarget.contains(target) || target.closest("button, a, input, select, textarea, [role=button], [contenteditable=true]")) return;
               onItemClick(row.item);
-            } : undefined} className={classNames(onItemClick && "cursor-pointer", onItemsChange && "select-none", !noBorders && "border-b border-neutral-200 dark:border-neutral-700 last:border-b-0", striped && index % 2 === 1 && stripeClass, hoverable && !drag && hoverClass, drag?.id === row.item.id && "opacity-40", drag?.target?.targetId === row.item.id && drag.target.position === "inside" && "bg-blue-100 dark:bg-blue-950")}>
+            } : undefined} className={classNames("group/backlog-row", onItemClick && "cursor-pointer", onItemsChange && "select-none", !noBorders && "border-b border-neutral-200 dark:border-neutral-700 last:border-b-0", striped && index % 2 === 1 && stripeClass, hoverable && !drag && hoverClass, drag?.id === row.item.id && "opacity-40", drag?.target?.targetId === row.item.id && drag.target.position === "inside" && "bg-blue-100 dark:bg-blue-950")}>
               {columns.map((column, columnIndex) => <td key={column.id} className={classNames("align-middle text-sm", densityTokens.cell, grid && columnIndex > 0 && "border-l border-neutral-200 dark:border-neutral-700", column.id === "item" && "overflow-hidden")}>{renderCell(column.id, row)}</td>)}
             </tr>;
             return [...(ghostIndex === index ? [ghost] : []), bodyRow, ...(ghostIndex === displayedRows.length && index === displayedRows.length - 1 ? [ghost] : [])];
@@ -261,7 +306,7 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
       <div className="overflow-hidden"><table className="table-fixed border-collapse text-left" style={{ width: drag.clone.tableWidth, transform: `translateX(${-drag.clone.scrollLeft}px)` }}><colgroup>{columns.map(column => <col key={column.id} style={{ width: widths[column.id] ?? `${column.width / 980 * 100}%` }} />)}</colgroup><tbody>{draggedRows.map(row => <tr key={row.item.id} data-backlog-clone-row={row.item.id} className="border-b border-neutral-200 dark:border-neutral-700">{columns.map(column => <td key={column.id} className={classNames("align-middle text-sm", densityTokens.cell, column.id === "item" && "overflow-hidden")}>{column.id === "item" ? <div className="flex min-w-0 items-center gap-2"><span className="flex h-5 w-4 shrink-0 items-center justify-center" style={{ color: `var(--color-${controlColor}-500)` }}>{renderIcon("Drag", "xs")}</span><div className="flex min-w-0 items-center gap-2" style={{ marginInlineStart: row.depth * TREE_INDENT }}>
         {row.item.children?.length ? <span className="grid h-5 w-5 shrink-0 place-items-center text-neutral-500"><span className={classNames("flex", expanded.has(row.item.id) && "rotate-90")}>{renderIcon("ChevronRight", "xs")}</span></span> : <span className="h-5 w-5 shrink-0" />}
         <span className={classNames("grid h-5 w-5 shrink-0 place-items-center rounded-sm", getBadgeColorClasses(schema.types[row.item.type]?.tone ?? "neutral"))}>{showTypeIcons && schema.types[row.item.type]?.icon ? renderIcon(schema.types[row.item.type].icon, "xs", "h-3 w-3") : null}</span>
-        <span className="shrink-0 text-xs font-semibold uppercase">{schema.types[row.item.type]?.label ?? row.item.type}{showItemIds && ` ${row.item.id}`}</span><span className="truncate">{row.item.title}</span>
+        {(showItemType || showItemIds) && <span className="shrink-0 text-xs font-semibold uppercase">{showItemType && (schema.types[row.item.type]?.label ?? row.item.type)}{showItemType && showItemIds && " "}{showItemIds && row.item.id}</span>}<span className="truncate">{row.item.title}</span>
       </div></div> : renderCell(column.id, row)}</td>)}</tr>)}</tbody></table></div>
       {!drag.target && <div className="border-t px-3 py-1 text-xs" style={{ borderColor: "#fb7185", color: "#fff" }}>No valid drop</div>}
     </div>, document.body)}

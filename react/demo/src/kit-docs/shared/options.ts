@@ -1155,7 +1155,11 @@ export const chartLegendPositionOptions: MultiToggleOption[] = [
 
 // ── Icon Button ──────────────────────────────────────────────────────────────
 
-export const iconButtonRoundedOptions: MultiToggleOption[] = [
+// No `MultiToggleOption[]` annotation on purpose: that type makes both members
+// optional, and an optional `label` cannot satisfy the `PlaygroundOption` a
+// playground field needs. Inferred from the literals, this still satisfies
+// `MultiToggleOption[]` wherever a control wants one.
+export const iconButtonRoundedOptions = [
   { label: "Md", value: "md" },
   { label: "Lg", value: "lg" },
   { label: "Xl", value: "xl" },
