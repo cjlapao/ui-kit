@@ -1046,12 +1046,44 @@ describe("Table — body scrolling", () => {
     expect(header.scrollTop).toBe(0);
   });
 
-  it("keeps body scrolling aligned when focus scrolls a clipped header control", () => {
+  it("keeps the header from driving the body when something else moves it", () => {
+    // The two scrollers share one position, and only one of them is allowed to
+    // decide it. An engine that scrolls a clipped box — WebKit does, which is
+    // what Tauri renders with — will move the header by its own idea of a notch,
+    // and a header given a vote reports a position a little short of the one the
+    // wheel just put the body at. Obeying that is the jitter: the view steps
+    // right and is dragged back. So the header is put back, not answered.
     const { container } = render(<Table columns={baseColumns} data={rows} />);
     const viewport = container.querySelector('[data-slot="scrollarea-viewport"]') as HTMLElement;
     const header = container.querySelector('[data-slot="table-header"]') as HTMLElement;
-    fireEvent.scroll(header, { target: { scrollLeft: 90 } });
-    expect(viewport.scrollLeft).toBe(90);
+    viewport.scrollLeft = 30;
+    fireEvent.scroll(header, { target: { scrollLeft: 12 } });
+    expect(viewport.scrollLeft).toBe(30);
+    expect(header.scrollLeft).toBe(30);
+  });
+
+  it("brings a clipped header control back by moving the body, not the header", () => {
+    // The one case that used to make the header an authority: a sort button off
+    // the edge, tabbed to, which the browser scrolls into view in the header.
+    // That has to be paid for in the body instead. jsdom has no layout, so the
+    // two boxes the handler compares are written by hand — the button starts at
+    // 800 in a table the box shows 500px of, so it is 300px past the right edge
+    // and lands 8px inside it.
+    const { container } = render(<Table columns={baseColumns} data={rows} />);
+    const viewport = container.querySelector('[data-slot="scrollarea-viewport"]') as HTMLElement;
+    const header = container.querySelector('[data-slot="table-header"]') as HTMLElement;
+    const button = header.querySelector("th button") as HTMLElement;
+    const table = header.querySelector("table") as HTMLElement;
+    const rect = (left: number, right: number): DOMRect =>
+      ({ width: right - left, height: 40, top: 0, left, right, bottom: 40, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+    Object.defineProperty(viewport, "clientWidth", { value: 500, configurable: true });
+    table.getBoundingClientRect = () => rect(0, 900);
+    button.getBoundingClientRect = () => rect(800, 880);
+    viewport.scrollLeft = 0;
+    fireEvent.focusIn(button);
+    expect(viewport.scrollLeft).toBe(388);
+    // And the header followed it there rather than being pushed at it.
+    expect(header.scrollLeft).toBe(388);
   });
 
   it("carries the reader's sideways position through a re-measure", () => {

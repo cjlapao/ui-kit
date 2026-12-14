@@ -142,6 +142,7 @@ const EVERY_STATE: Partial<PlaygroundState>[] = [
   { loading: true, loaderType: "progress", loaderProgress: 25 },
   { disabled: true },
   { debounceMs: 0, autoSearch: false, searchBusy: true },
+  { filtersOverflow: "scroll" },
 ];
 
 describe("Filter Bar snippet — the Code view", () => {
@@ -336,6 +337,31 @@ describe("Filter Bar snippet — the Code view", () => {
     expect(tinted).toContain('color="emerald"');
     expect(tinted).toContain('tone="none"');
     expect(tinted).toContain('chipTone="violet"');
+  });
+
+  it("asks the strip to hold one row only when the reader took it off wrap", () => {
+    // `wrap` is what the bar has always done, so a snippet that says it is the
+    // snippet of a bar nobody asked to change.
+    expect(snippet()).not.toContain("filtersOverflow=");
+    expect(snippet({ filtersOverflow: "wrap" })).not.toContain("filtersOverflow=");
+    const oneRow = snippet({ filtersOverflow: "scroll" });
+    expect(openingTag(oneRow)).toContain('filtersOverflow="scroll"');
+    // It is a prop of the bar, so it travels on the tag and nowhere else: no
+    // wrapper element and no class the demo made up.
+    expect(oneRow).not.toContain("overflow");
+    expect(oneRow).not.toContain("fb-chip-row");
+  });
+
+  it("asks the bar for only the width it needs", () => {
+    // `fill` is the block the bar has always been, so the snippet of a bar nobody
+    // asked about width says nothing about width.
+    expect(snippet()).not.toContain("fullWidth=");
+    expect(snippet({ fullWidth: "fill" })).not.toContain("fullWidth=");
+    const compact = snippet({ fullWidth: "fit" });
+    // The reader is shown the literal the component reads, not the control's own
+    // vocabulary: `fullWidth={false}`, never `fullWidth="fit"`.
+    expect(openingTag(compact)).toContain("fullWidth={false}");
+    expect(compact).not.toContain('"fit"');
   });
 
   it("prints every attribute of every state as a documented prop", () => {

@@ -30,6 +30,8 @@ import {
   commitReadout,
   debounceOf,
   filtersFor,
+  filtersOverflowOf,
+  fullWidthOf,
   hueOf,
   isControlled,
   isDisabled,
@@ -115,6 +117,12 @@ const treatmentOf = (state: PlaygroundState): Partial<BarProps> => ({
   showClearAll: showClearAllOf(state),
   showResultCount: showResultCountOf(state),
   showMenuCounts: showMenuCountsOf(state),
+  // The one prop here that changes where the chips live rather than what they
+  // say: `scroll` holds the strip to a row, `wrap` lets it grow a second one.
+  filtersOverflow: filtersOverflowOf(state),
+  // ...and how much of the container it lives in: `fit` leaves the bar to grow
+  // itself from the width of what it holds.
+  fullWidth: fullWidthOf(state),
   loading: isLoading(state),
   loaderType: loaderTypeOf(state),
   loaderProgress: loaderProgressOf(state),

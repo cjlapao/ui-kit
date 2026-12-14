@@ -1,14 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Table, { type TableColumn, type TableProps } from "../Table";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import type { TableProps } from "../Table";
+import classNames from "classnames";
+import Panel from "../Panel";
+import IconButton from "../IconButton";
+import Checkbox from "../Checkbox";
+import { useKitT } from "../../i18n";
 import Badge from "../Badge";
 import UserAvatar from "../UserAvatar";
-import SearchBar from "../SearchBar";
-import Select from "../Select";
+import FilterBar, { type FilterBarFilter, type FilterBarValue, type FilterBarProps } from "../FilterBar";
+import type { SearchBarProps } from "../SearchBar";
 import Popover, { type PopoverProps } from "../Popover";
 import { useIconRenderer } from "../../contexts/IconContext";
-import { getBadgeColorClasses } from "../../theme/Theme";
+import { getBadgeColorClasses, getSurfaceTextTokens, getTableDensityTokens, isGlassSurface, NEUTRAL_TONES, type TrueColor } from "../../theme/Theme";
 import { DEFAULT_BACKLOG_SCHEMA, moveBacklogItem, type BacklogItem, type BacklogSchema } from "./model";
 import { useBacklogDrag, type BacklogDrop, type BacklogRow } from "./useBacklogDrag";
+import { BACKLOG_COLUMNS, useBacklogColumns, type BacklogColumnId } from "./useBacklogColumns";
+
+/** FilterBar options. Search callbacks are composed with the backlog's own search. */
+export type BacklogFilterBarProps = Omit<Partial<FilterBarProps>, "searchProps"> & { searchProps?: Partial<SearchBarProps> };
 
 export interface BacklogTableProps extends Pick<TableProps<BacklogItem>, "variant" | "density" | "tone" | "color" | "corner" | "striped" | "bordered" | "noBorders" | "hoverable" | "stickyHeader" | "resizableColumns"> {
   /** Nested items with globally unique IDs. The consumer owns the hierarchy. */
@@ -21,6 +31,12 @@ export interface BacklogTableProps extends Pick<TableProps<BacklogItem>, "varian
   showSearch?: boolean;
   showFilter?: boolean;
   showColumnSelector?: boolean;
+  /** Fill a height-constrained parent and scroll the table body. @default false */
+  fullHeight?: boolean;
+  /** Configure the embedded FilterBar. Additional filters can be handled in onChange. */
+  filterBarProps?: BacklogFilterBarProps;
+  /** Show item IDs beside their type labels. @default false */
+  showItemIds?: boolean;
   /** Show the type's icon in its colored badge. @default true */
   showTypeIcons?: boolean;
   /** Enable popovers supplied by an item or renderItemPopover. @default true */
@@ -39,16 +55,30 @@ export interface BacklogTableProps extends Pick<TableProps<BacklogItem>, "varian
 }
 
 type Row = BacklogRow;
+// One disclosure slot plus the row's 8px gap: the next level's chevron
+// lands directly beneath its parent's type icon.
+const TREE_INDENT = 28;
+const UNASSIGNED = "unassigned";
+const assigneeKey = (item: BacklogItem) => item.assignee?.name ? `name:${item.assignee.name}` : UNASSIGNED;
 
-export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, title = "Backlog", subtitle, showTitle = true, showSubtitle = true, showSearch = true, showFilter = true, showColumnSelector = true, showTypeIcons = true, showItemPopovers = true, renderItemPopover, popoverPlacement = "auto", popoverDelay = 1000, onItemClick, variant = "outlined", density = "compact", tone, color, corner, striped, bordered, noBorders, hoverable = true, stickyHeader, resizableColumns, onItemsChange, defaultExpandedIds = [], className }: BacklogTableProps) {
+export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, title = "Backlog", subtitle, showTitle = true, showSubtitle = true, showSearch = true, showFilter = true, showColumnSelector = true, fullHeight = false, filterBarProps, showItemIds = false, showTypeIcons = true, showItemPopovers = true, renderItemPopover, popoverPlacement = "auto", popoverDelay = 1000, onItemClick, variant = "outlined", density = "compact", tone, color, corner, striped, bordered, noBorders, hoverable = true, stickyHeader, resizableColumns, onItemsChange, defaultExpandedIds = [], className }: BacklogTableProps) {
   const [expanded, setExpanded] = useState(() => new Set(defaultExpandedIds));
-  const [query, setQuery] = useState("");
-  const [stateFilter, setStateFilter] = useState("");
-  useEffect(() => { if (!showSearch) setQuery(""); }, [showSearch]);
-  useEffect(() => { if (!showFilter) setStateFilter(""); }, [showFilter]);
+  const [query, setQuery] = useState(() => filterBarProps?.searchProps?.initialValue ?? "");
+  const [uncontrolledFilters, setFilters] = useState<FilterBarValue>(() => filterBarProps?.defaultValue ?? {});
+  const filters = filterBarProps?.value ?? uncontrolledFilters;
+  const searchVisible = filterBarProps?.showSearch ?? showSearch;
+  const searchCallbacks = useRef(filterBarProps?.searchProps);
+  searchCallbacks.current = filterBarProps?.searchProps;
+  const handleSearch = useCallback<NonNullable<SearchBarProps["onSearch"]>>((value, signal) => { setQuery(value); searchCallbacks.current?.onSearch?.(value, signal); }, []);
+  const handleSearchClear = useCallback(() => { setQuery(""); searchCallbacks.current?.onClear?.(); }, []);
+  useEffect(() => { if (!searchVisible) setQuery(""); }, [searchVisible]);
+  useEffect(() => { if (!showFilter) setFilters({}); }, [showFilter]);
   const [notice, setNotice] = useState("");
   const renderIcon = useIconRenderer();
   const rootRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const { columns, hidden, toggle, widths, resize, resizeKey } = useBacklogColumns(tableRef);
+  const t = useKitT();
   const allRows = useMemo(() => {
     const rows: Row[] = [];
     const visit = (nodes: BacklogItem[], depth: number, parentId: string | null) => nodes.forEach(item => {
@@ -58,19 +88,63 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
     visit(items, 0, null);
     return rows;
   }, [items]);
-  const rows = useMemo(() => {
+  const filterOptions = useMemo<FilterBarFilter[]>(() => {
+    // Keep applied choices visible even if a data refresh removes the last
+    // matching item; otherwise the bar would hide an active filter.
+    const states = Array.from(new Set([...allRows.flatMap(({ item }) => item.state ? [item.state] : []), ...(filters.state ?? [])])).sort((a, b) => a.localeCompare(b));
+    const names = Array.from(new Set([...allRows.flatMap(({ item }) => item.assignee?.name ? [item.assignee.name] : []), ...(filters.assignee ?? []).filter(value => value.startsWith("name:")).map(value => value.slice(5))])).sort((a, b) => a.localeCompare(b));
+    const stateCounts = new Map<string, number>();
+    const assigneeCounts = new Map<string, number>();
+    for (const { item } of allRows) {
+      if (item.state) stateCounts.set(item.state, (stateCounts.get(item.state) ?? 0) + 1);
+      const key = assigneeKey(item);
+      assigneeCounts.set(key, (assigneeCounts.get(key) ?? 0) + 1);
+    }
+    const assignees = names.map(name => ({ value: `name:${name}`, label: name, count: assigneeCounts.get(`name:${name}`) ?? 0 }));
+    if (allRows.some(({ item }) => !item.assignee?.name) || filters.assignee?.includes(UNASSIGNED)) assignees.push({ value: UNASSIGNED, label: "No assignee", count: assigneeCounts.get(UNASSIGNED) ?? 0 });
+    return [
+      { id: "state", label: "State", count: [...stateCounts.values()].reduce((sum, count) => sum + count, 0), options: states.map(state => ({ value: state, label: state, count: stateCounts.get(state) ?? 0 })) },
+      { id: "assignee", label: "Assigned to", count: allRows.length, options: assignees },
+    ];
+  }, [allRows, filters]);
+  const resolvedFilterOptions = filterBarProps?.filters ?? filterOptions;
+  const activeFilters = useMemo(() => Object.fromEntries((showFilter ? resolvedFilterOptions : []).flatMap(filter => {
+    if (filter.type === "text") {
+      const term = filters[filter.id]?.[0]?.trim();
+      return term ? [[filter.id, [term]]] : [];
+    }
+    const allowed = new Set(filter.options.map(option => option.value));
+    const selected = (filters[filter.id] ?? []).filter(value => allowed.has(value));
+    return selected.length ? [[filter.id, filter.type === "single" ? selected.slice(0, 1) : selected]] : [];
+  })) as FilterBarValue, [resolvedFilterOptions, filters, showFilter]);
+  const { rows, matchCount, filtering } = useMemo(() => {
     const search = query.trim().toLocaleLowerCase();
-    const filtering = !!search || !!stateFilter;
-    const matches = (item: BacklogItem): boolean => ( `${item.id} ${item.title} ${schema.types[item.type]?.label ?? item.type}`.toLocaleLowerCase().includes(search) && (!stateFilter || item.state === stateFilter) ) || (item.children ?? []).some(matches);
+    const selectedStates = activeFilters.state ?? [];
+    const selectedAssignees = activeFilters.assignee ?? [];
+    const filtering = !!search || !!selectedStates.length || !!selectedAssignees.length;
+    const direct = (item: BacklogItem) => `${item.id} ${item.title} ${schema.types[item.type]?.label ?? item.type}`.toLocaleLowerCase().includes(search)
+      && (!selectedStates.length || selectedStates.includes(item.state ?? ""))
+      && (!selectedAssignees.length || selectedAssignees.includes(assigneeKey(item)));
+    const kept = new Set<string>();
+    let matchCount = 0;
+    const mark = (item: BacklogItem): boolean => {
+      const matches = direct(item);
+      if (matches) matchCount++;
+      let childMatches = false;
+      for (const child of item.children ?? []) if (mark(child)) childMatches = true;
+      if (matches || childMatches) kept.add(item.id);
+      return matches || childMatches;
+    };
+    items.forEach(mark);
     const result: Row[] = [];
     const visit = (nodes: BacklogItem[], depth: number, parentId: string | null) => nodes.forEach(item => {
-      if (filtering && !matches(item)) return;
+      if (filtering && !kept.has(item.id)) return;
       result.push({ item, depth, parentId });
       if (filtering || expanded.has(item.id)) visit(item.children ?? [], depth + 1, item.id);
     });
     visit(items, 0, null);
-    return result;
-  }, [items, expanded, query, schema, stateFilter]);
+    return { rows: result, matchCount, filtering };
+  }, [items, expanded, query, schema, activeFilters]);
   function move(itemId: string, target: BacklogDrop) {
     const { parentId, index } = target;
     const next = moveBacklogItem(items, schema, itemId, parentId, index);
@@ -79,41 +153,117 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
     if (parentId) setExpanded(current => new Set([...current, parentId]));
     setNotice(`Item moved ${target.position} ${target.targetId}.`);
   }
-  const { drag, pointerDown, keyDown, blur } = useBacklogDrag({ items, schema, rows, rootRef, onMove: move, announce: setNotice });
-  const columns: TableColumn<Row>[] = [
-    { id: "item", header: "WORK ITEM", width: "50%", hideable: false, render: ({ item, depth }) => {
-      const type = schema.types[item.type];
-      const opened = query.trim() || stateFilter ? true : expanded.has(item.id);
-      const popover = showItemPopovers ? (renderItemPopover ? renderItemPopover(item) : item.popover) : null;
-      const hasPopover = popover != null && popover !== false;
-      const titleClass = "min-w-0 truncate rounded text-left text-sm text-neutral-900 focus-visible:outline-2 dark:text-neutral-100";
-      const itemTitle = onItemClick || hasPopover
-        ? <button type="button" className={titleClass} onClick={onItemClick ? () => onItemClick(item) : undefined}>{item.title}</button>
-        : <span className={titleClass}>{item.title}</span>;
-      return <div data-backlog-row={item.id} className="flex min-w-0 items-center gap-2 rounded">
-        {onItemsChange && <button type="button" aria-label={`Move ${item.title}`} aria-pressed={drag?.keyboard && drag.id === item.id} title="Drag to move; press Space for keyboard movement" className="grid h-5 w-4 shrink-0 cursor-grab touch-none place-items-center rounded p-0 text-neutral-400 hover:text-neutral-700 focus-visible:outline-2 active:cursor-grabbing dark:hover:text-neutral-100" onPointerDown={event => pointerDown(item.id, event)} onKeyDown={event => keyDown(item.id, event)} onBlur={() => blur(item.id)}><span aria-hidden="true" className="flex items-center justify-center">{renderIcon("Drag", "xs")}</span></button>}
-        <div className="flex min-w-0 items-center gap-2" style={{ marginInlineStart: depth * 24 }}>
-        {!!item.children?.length && <button type="button" className="grid h-5 w-5 shrink-0 place-items-center text-neutral-500 focus-visible:outline-2" aria-label={`${opened ? "Collapse" : "Expand"} ${item.title}`} aria-expanded={opened} onClick={() => setExpanded(current => { const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })}><span className={`flex items-center justify-center transition-transform duration-150 ${opened ? "rotate-90" : ""}`} aria-hidden="true">{renderIcon("ChevronRight", "xs")}</span></button>}
-        <span aria-hidden="true" className={`grid h-4 w-4 shrink-0 place-items-center rounded-sm ${getBadgeColorClasses(type?.tone ?? "neutral")}`}>{showTypeIcons && type?.icon ? renderIcon(type.icon, "xs", "h-3 w-3") : null}</span>
-        <span className="sr-only">Level {depth + 1}. </span><span className="shrink-0 text-xs font-semibold uppercase text-neutral-700 dark:text-neutral-200">{type?.label ?? item.type} {item.id}</span>
+  const { drag, pointerDown, keyDown, blur } = useBacklogDrag({ items, schema, rows, rootRef, onMove: move, onExpand: id => setExpanded(current => current.has(id) ? current : new Set([...current, id])), announce: setNotice });
+  const densityTokens = getTableDensityTokens(density);
+  const surfaceText = getSurfaceTextTokens(variant);
+  const controlColor: TrueColor = color ?? (!tone || tone === "none" || tone === "neutral" ? "blue" : tone);
+  const hasTint = !!tone && tone !== "none" && !NEUTRAL_TONES.includes(tone);
+  const headerClass = isGlassSurface(variant)
+    ? hasTint
+      ? `bg-${tone}-50/50 text-${tone}-700 border-${tone}-200/60 dark:bg-${tone}-500/15 dark:text-${tone}-100 dark:border-${tone}-500/30`
+      : "bg-white/20 text-neutral-700 border-neutral-200/60 dark:bg-white/5 dark:text-neutral-100 dark:border-white/10"
+    : hasTint
+      ? `bg-${tone}-50 text-${tone}-700 dark:bg-${tone}-950 dark:text-${tone}-100 border-${tone}-200 dark:border-${tone}-500/30`
+      : "bg-neutral-50 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 border-neutral-200 dark:border-neutral-700";
+  const stripeClass = hasTint ? `bg-${tone}-50/55 dark:bg-${tone}-500/8` : "bg-neutral-50/55 dark:bg-neutral-800/15";
+  const hoverClass = hasTint ? `hover:bg-${tone}-100/55 dark:hover:bg-${tone}-500/13` : "hover:bg-neutral-100/55 dark:hover:bg-neutral-800/25";
+  const grid = bordered && !noBorders;
+  const resized = Object.keys(widths).length > 0;
+  const totalWidth = columns.reduce((total, column) => total + (widths[column.id] ?? column.width), 0);
+  const dragStart = drag ? rows.findIndex(row => row.item.id === drag.id) : -1;
+  let dragEnd = dragStart + 1;
+  if (dragStart >= 0) while (dragEnd < rows.length && rows[dragEnd].depth > rows[dragStart].depth) dragEnd++;
+  const draggedRows = dragStart >= 0 ? rows.slice(dragStart, dragEnd) : [];
+  const draggedIds = new Set(draggedRows.map(row => row.item.id));
+  const displayedRows = drag?.target && !drag.keyboard ? rows.filter(row => !draggedIds.has(row.item.id)) : rows;
+  let ghostIndex = -1;
+  if (drag?.target) {
+    const targetIndex = displayedRows.findIndex(row => row.item.id === drag.target!.targetId);
+    if (targetIndex >= 0) {
+      ghostIndex = targetIndex;
+      if (drag.target.position !== "before") {
+        ghostIndex++;
+        while (ghostIndex < displayedRows.length && displayedRows[ghostIndex].depth > displayedRows[targetIndex].depth) ghostIndex++;
+      }
+    }
+  }
+
+  const renderWorkItem = ({ item, depth }: Row) => {
+    const type = schema.types[item.type];
+    const opened = filtering || expanded.has(item.id);
+    const popover = showItemPopovers ? (renderItemPopover ? renderItemPopover(item) : item.popover) : null;
+    const hasPopover = popover != null && popover !== false;
+    const titleClass = "min-w-0 truncate rounded text-left text-sm text-neutral-900 focus-visible:outline-2 dark:text-neutral-100";
+    const itemTitle = onItemClick || hasPopover
+      ? <button type="button" className={titleClass} onClick={onItemClick ? () => onItemClick(item) : undefined}>{item.title}</button>
+      : <span className={titleClass}>{item.title}</span>;
+    return <div data-backlog-row={item.id} className="flex min-w-0 items-center gap-2">
+      {onItemsChange && <button type="button" aria-label={`Move ${item.title}`} aria-pressed={drag?.keyboard && drag.id === item.id} title="Drag to move; press Space for keyboard movement" className="grid h-5 w-4 shrink-0 cursor-grab touch-none place-items-center rounded p-0 text-neutral-400 hover:text-neutral-700 focus-visible:outline-2 active:cursor-grabbing dark:hover:text-neutral-100" onPointerDown={event => pointerDown(item.id, event)} onKeyDown={event => keyDown(item.id, event)} onBlur={() => blur(item.id)}><span aria-hidden="true" className="flex items-center justify-center">{renderIcon("Drag", "xs")}</span></button>}
+      <div className="flex min-w-0 items-center gap-2" style={{ marginInlineStart: depth * TREE_INDENT }}>
+        {item.children?.length ? <button type="button" className="grid h-5 w-5 shrink-0 place-items-center rounded text-neutral-500 focus-visible:outline-2" aria-label={`${opened ? "Collapse" : "Expand"} ${item.title}`} aria-expanded={opened} onClick={() => setExpanded(current => { const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })}><span className={classNames("flex items-center justify-center transition-transform duration-150 motion-reduce:transition-none", opened && "rotate-90")} aria-hidden="true">{renderIcon("ChevronRight", "xs")}</span></button> : <span aria-hidden="true" className="h-5 w-5 shrink-0" />}
+        <span data-backlog-type-icon aria-hidden="true" className={classNames("grid h-5 w-5 shrink-0 place-items-center rounded-sm", getBadgeColorClasses(type?.tone ?? "neutral"))}><span className="flex h-3 w-3 items-center justify-center">{showTypeIcons && type?.icon ? renderIcon(type.icon, "xs", "h-3 w-3") : null}</span></span>
+        <span className="sr-only">Level {depth + 1}. </span><span className="shrink-0 text-xs font-semibold uppercase text-neutral-700 dark:text-neutral-200">{type?.label ?? item.type}{showItemIds && ` ${item.id}`}</span>
         {hasPopover ? <Popover trigger={itemTitle} triggerMode="hover" openDelay={popoverDelay} openOnTriggerClick={false} placement={popoverPlacement} bareTrigger>{popover}</Popover> : itemTitle}
         {!opened && !!item.children?.length && <span className="shrink-0 text-xs text-neutral-500">{item.children.length} items</span>}
-        </div>
-      </div>;
-    } },
-    { id: "state", header: "STATE", width: "16%", render: ({ item }) => item.state ? <Badge count={item.state} tone={item.stateTone ?? "neutral"} variant="soft" size="md" ring={false} /> : "—" },
-    { id: "assignee", header: "ASSIGNED TO", width: "21%", render: ({ item }) => item.assignee ? <div className="flex items-center gap-2"><UserAvatar user={item.assignee} tone={item.assignee.tone ?? "blue"} size="sm" /><span>{item.assignee.name}</span></div> : "—" },
-    { id: "iteration", header: "ITERATION", width: "13%", render: ({ item }) => item.iteration ?? "—" },
-  ];
-  return <div ref={rootRef} className={className}>
-    <Table<Row> data={rows} columns={columns} rowKey={row => row.item.id} rowClassName={row => {
-      if (drag?.id === row.item.id) return "opacity-40";
-      if (drag?.target?.targetId !== row.item.id) return "";
-      return drag.target.position === "inside" ? "bg-blue-100 dark:bg-blue-950" : drag.target.position === "before" ? "border-t-2 border-t-blue-500" : "border-b-2 border-b-blue-500";
-    }} variant={variant} density={density} tone={tone} color={color} corner={corner} striped={striped} bordered={bordered} noBorders={noBorders} hoverable={hoverable && !drag} stickyHeader={stickyHeader} resizableColumns={resizableColumns} showColumnSelector={showColumnSelector}
-      headerActions={(showSearch || showFilter) ? <div className="flex items-center gap-3">{showSearch && <SearchBar ariaLabel="Search work items" placeholder="Search work items..." onSearch={setQuery} onClear={() => setQuery("")} autoSearch debounceMs={0} size="sm" />}{showFilter && <Select aria-label="Filter by state" size="sm" variant="elevated" value={stateFilter} onChange={event => setStateFilter(event.target.value)}><option value="">Filter</option>{Array.from(new Set(allRows.flatMap(row => row.item.state ? [row.item.state] : []))).map(state => <option key={state} value={state}>{state}</option>)}</Select>}</div> : (showTitle || (showSubtitle && subtitle) ? <></> : undefined)}
-      headerTitle={(showTitle || (showSubtitle && subtitle)) ? <div>{showTitle && <div className="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{title}</div>}{showSubtitle && subtitle && <div className="mt-1 text-xs font-normal text-neutral-500">{subtitle}</div>}</div> : undefined} emptyState="No work items found" />
+      </div>
+    </div>;
+  };
+
+  const renderCell = (id: BacklogColumnId, row: Row) => {
+    const { item } = row;
+    switch (id) {
+      case "item": return renderWorkItem(row);
+      case "state": return item.state ? <Badge count={item.state} tone={item.stateTone ?? "neutral"} variant="soft" size="md" ring={false} /> : "—";
+      case "assignee": return item.assignee ? <div className="flex items-center gap-2"><UserAvatar user={item.assignee} tone={item.assignee.tone ?? "blue"} size="sm" /><span className="truncate">{item.assignee.name}</span></div> : "—";
+      case "iteration": return item.iteration ?? "—";
+    }
+  };
+
+  return <div ref={rootRef} className={classNames(fullHeight && "h-full w-full min-h-0", className)}>
+    <Panel variant={variant} tone={tone} corner={corner} padding="none" scrollable={false} flexBody={fullHeight} className={classNames("min-w-0 max-w-full", fullHeight && "h-full min-h-0")}>
+      {(showTitle || (showSubtitle && subtitle) || searchVisible || showFilter || showColumnSelector || filterBarProps?.showResultCount || filterBarProps?.loading || filterBarProps?.leading != null || filterBarProps?.trailing != null) && <div className={classNames("flex min-w-0 items-center gap-4 border-b px-6 py-3", fullHeight && "shrink-0", surfaceText.divider)}>
+        {(showTitle || (showSubtitle && subtitle)) && <div className="min-w-0 shrink">{showTitle && <div className={classNames("truncate text-xl font-semibold", surfaceText.heading)}>{title}</div>}{showSubtitle && subtitle && <div className={classNames("mt-1 truncate text-xs", surfaceText.muted)}>{subtitle}</div>}</div>}
+        <div aria-hidden="true" className={classNames("min-w-0", filterBarProps?.fullWidth ? "w-0" : "flex-1")} />
+        <FilterBar key={searchVisible ? "search-visible" : "search-hidden"} variant="none" tone="none" corner="none" padding="none" size="sm" color={controlColor}
+          aria-label="Backlog filters" filtersOverflow="scroll" fullWidth={false} showAddFilter={showFilter} showFilterLabel={false} showEmptyState={showFilter} showResultCount={false} showMenuCounts={false}
+          {...filterBarProps} className={classNames(filterBarProps?.className, filterBarProps?.fullWidth && "flex-1")} showSearch={searchVisible}
+          searchProps={{ ariaLabel: "Search work items", placeholder: "Search work items...", autoSearch: true, debounceMs: 0, ...filterBarProps?.searchProps, onSearch: handleSearch, onClear: handleSearchClear }}
+          filters={showFilter ? resolvedFilterOptions : []} value={activeFilters} onChange={value => { setFilters(value); filterBarProps?.onChange?.(value); }} filteredCount={filterBarProps?.filteredCount ?? matchCount} totalCount={filterBarProps?.totalCount ?? allRows.length} itemLabel={filterBarProps?.itemLabel ?? "work items"}
+          trailing={(showColumnSelector || filterBarProps?.trailing != null) ? <>{filterBarProps?.trailing}{showColumnSelector && <Popover trigger={<IconButton icon="EyeOpen" size="xs" variant="ghost" color={controlColor} aria-label={t("kit.table.toggleColumnVisibility")} />} placement="bottom" align="end" arrow={false}>
+            <div className="flex min-w-36 flex-col gap-3"><div className="text-xs font-semibold">{t("kit.table.columns")}</div>{BACKLOG_COLUMNS.filter(column => column.id !== "item").map(column => <Checkbox key={column.id} size="sm" label={column.label} tone={controlColor} checked={!hidden.includes(column.id)} onChange={() => toggle(column.id)} />)}</div>
+          </Popover>}</> : undefined} />
+      </div>}
+      <div data-backlog-viewport className={classNames("min-w-0 max-w-full overflow-auto", fullHeight && "min-h-0 flex-1")}>
+        <table ref={tableRef} className="min-w-full table-fixed border-collapse text-left" style={{ minWidth: resized ? totalWidth : 800, width: resized ? `max(100%, ${totalWidth}px)` : "100%" }}>
+          <colgroup>{columns.map(column => <col key={column.id} style={{ width: widths[column.id] ?? `${column.width / 980 * 100}%` }} />)}</colgroup>
+          <thead><tr className={classNames("border-b", headerClass)}>{columns.map((column, index) => <th key={column.id} scope="col" data-backlog-column={column.id} className={classNames("relative text-left text-xs font-semibold uppercase tracking-wide", densityTokens.cell, stickyHeader && "sticky top-0 z-10", stickyHeader && headerClass, grid && index > 0 && "border-l border-neutral-200 dark:border-neutral-700")}>
+            {column.label}
+            {resizableColumns && <button type="button" aria-label={`Resize ${column.label} column`} title="Drag or use the arrow keys to resize" className="absolute inset-y-0 right-0 z-10 w-2 cursor-col-resize touch-none hover:bg-blue-400/50 focus-visible:bg-blue-400/50 focus-visible:outline-none" onPointerDown={event => resize(column.id, event)} onKeyDown={event => resizeKey(column.id, event)} />}
+          </th>)}</tr></thead>
+          <tbody>{rows.length ? displayedRows.flatMap((row, index) => {
+            // The placeholder has no focusable content; it is decoration in the table.
+            // eslint-disable-next-line jsx-a11y/no-aria-hidden-on-focusable
+            const ghost = <tr key="backlog-drop-placeholder" data-backlog-ghost="true" aria-hidden="true"><td colSpan={columns.length} className="p-0"><div className="m-1 rounded-md border-2 border-dashed" style={{ height: Math.max(20, (drag?.clone?.height ?? 44) - 8), borderColor: `var(--color-${controlColor}-400)`, background: `color-mix(in srgb, var(--color-${controlColor}-500) 6%, transparent)` }} /></td></tr>;
+            const bodyRow = <tr key={row.item.id} onClick={onItemClick ? event => {
+              const target = event.target;
+              if (!(target instanceof Element) || !event.currentTarget.contains(target) || target.closest("button, a, input, select, textarea, [role=button], [contenteditable=true]")) return;
+              onItemClick(row.item);
+            } : undefined} className={classNames(onItemClick && "cursor-pointer", onItemsChange && "select-none", !noBorders && "border-b border-neutral-200 dark:border-neutral-700 last:border-b-0", striped && index % 2 === 1 && stripeClass, hoverable && !drag && hoverClass, drag?.id === row.item.id && "opacity-40", drag?.target?.targetId === row.item.id && drag.target.position === "inside" && "bg-blue-100 dark:bg-blue-950")}>
+              {columns.map((column, columnIndex) => <td key={column.id} className={classNames("align-middle text-sm", densityTokens.cell, grid && columnIndex > 0 && "border-l border-neutral-200 dark:border-neutral-700", column.id === "item" && "overflow-hidden")}>{renderCell(column.id, row)}</td>)}
+            </tr>;
+            return [...(ghostIndex === index ? [ghost] : []), bodyRow, ...(ghostIndex === displayedRows.length && index === displayedRows.length - 1 ? [ghost] : [])];
+          }) : <tr><td colSpan={columns.length} className="px-6 py-16 text-center text-sm text-neutral-500">No work items found</td></tr>}</tbody>
+        </table>
+      </div>
+    </Panel>
     <div role="status" className="sr-only">{notice}</div>
-    {drag && !drag.keyboard && <div aria-hidden="true" className="pointer-events-none fixed z-50 rounded-lg border border-blue-300 bg-white px-3 py-2 text-sm shadow-lg dark:bg-neutral-800" style={{ left: drag.x + 12, top: drag.y + 12 }}>{allRows.find(row => row.item.id === drag.id)?.item.title}{!drag.target && <span className="ml-2 text-red-600">No valid drop</span>}</div>}
+    {drag && !drag.keyboard && drag.clone && typeof document !== "undefined" && createPortal(<div data-backlog-drag-clone="true" aria-hidden="true" inert className={classNames("pointer-events-none fixed z-50 overflow-hidden rounded-lg shadow-2xl ring-1 backdrop-blur-sm", drag.target && "bg-white/95 ring-black/10 dark:bg-neutral-900/95 dark:ring-white/20")} style={{ left: Math.max(0, Math.min(drag.x - drag.clone.grabX, window.innerWidth - drag.clone.width)), top: drag.y - drag.clone.grabY, width: drag.clone.width, backgroundColor: drag.target ? undefined : "#9f1239", color: drag.target ? undefined : "#fff", outline: drag.target ? undefined : "1px solid #fb7185" }}>
+      <div className="overflow-hidden"><table className="table-fixed border-collapse text-left" style={{ width: drag.clone.tableWidth, transform: `translateX(${-drag.clone.scrollLeft}px)` }}><colgroup>{columns.map(column => <col key={column.id} style={{ width: widths[column.id] ?? `${column.width / 980 * 100}%` }} />)}</colgroup><tbody>{draggedRows.map(row => <tr key={row.item.id} data-backlog-clone-row={row.item.id} className="border-b border-neutral-200 dark:border-neutral-700">{columns.map(column => <td key={column.id} className={classNames("align-middle text-sm", densityTokens.cell, column.id === "item" && "overflow-hidden")}>{column.id === "item" ? <div className="flex min-w-0 items-center gap-2"><span className="flex h-5 w-4 shrink-0 items-center justify-center" style={{ color: `var(--color-${controlColor}-500)` }}>{renderIcon("Drag", "xs")}</span><div className="flex min-w-0 items-center gap-2" style={{ marginInlineStart: row.depth * TREE_INDENT }}>
+        {row.item.children?.length ? <span className="grid h-5 w-5 shrink-0 place-items-center text-neutral-500"><span className={classNames("flex", expanded.has(row.item.id) && "rotate-90")}>{renderIcon("ChevronRight", "xs")}</span></span> : <span className="h-5 w-5 shrink-0" />}
+        <span className={classNames("grid h-5 w-5 shrink-0 place-items-center rounded-sm", getBadgeColorClasses(schema.types[row.item.type]?.tone ?? "neutral"))}>{showTypeIcons && schema.types[row.item.type]?.icon ? renderIcon(schema.types[row.item.type].icon, "xs", "h-3 w-3") : null}</span>
+        <span className="shrink-0 text-xs font-semibold uppercase">{schema.types[row.item.type]?.label ?? row.item.type}{showItemIds && ` ${row.item.id}`}</span><span className="truncate">{row.item.title}</span>
+      </div></div> : renderCell(column.id, row)}</td>)}</tr>)}</tbody></table></div>
+      {!drag.target && <div className="border-t px-3 py-1 text-xs" style={{ borderColor: "#fb7185", color: "#fff" }}>No valid drop</div>}
+    </div>, document.body)}
   </div>;
 }

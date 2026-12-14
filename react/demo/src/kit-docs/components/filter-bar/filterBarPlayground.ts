@@ -24,6 +24,8 @@ import {
   CHIP_VARIANT_OPTIONS,
   DEVICES,
   DISPLAY_OPTIONS,
+  FILTERS_OVERFLOW_OPTIONS,
+  FULL_WIDTH_OPTIONS,
   ITEM_LABEL,
   LOADER_OPTIONS,
   MODE_OPTIONS,
@@ -207,10 +209,39 @@ export const filterBarConfig: PlaygroundConfig = {
       options: MODE_OPTIONS,
       emit: () => null,
     },
+    {
+      // The one layout promise the bar makes, and the reason the strip's height
+      // is worth a control: `wrap` is what the bar has always done, so this is
+      // the line that says the strip will stay one row tall.
+      id: "filtersOverflow",
+      label: "filtersOverflow — when the chip row runs out of room",
+      group: "strip",
+      kind: "choice",
+      prop: "filtersOverflow",
+      default: "wrap",
+      options: options(FILTERS_OVERFLOW_OPTIONS),
+    },
+    {
+      // The other half of "the chips do not fit": how much of the container the
+      // bar claims before it has anything to say. `fit` is the footprint that
+      // starts at the search trigger and the funnel and grows itself when the
+      // search opens or a chip arrives — and past the container, the answer
+      // above still decides.
+      id: "fullWidth",
+      label: "fullWidth — how much of the container the bar takes",
+      group: "strip",
+      kind: "choice",
+      prop: "fullWidth",
+      default: "fill",
+      options: options(FULL_WIDTH_OPTIONS),
+      emit: (value) => (value === "fit" ? "fullWidth={false}" : null),
+    },
 
     /* ---- what the strip shows ---- */
     { id: "showSearch", label: "The search control", group: "strip", kind: "toggle", prop: "showSearch", default: true },
-    { id: "showFilterLabel", label: "The Filters heading and its glyph", group: "strip", kind: "toggle", prop: "showFilterLabel", default: true },
+    // The bar is condensed by default, so the field starts off — and the reader
+    // sees the glyph arrive on its own when the first chip is applied.
+    { id: "showFilterLabel", label: "The Filters caption, word and all", group: "strip", kind: "toggle", prop: "showFilterLabel", default: false },
     { id: "showEmptyState", label: "The empty-selection message", group: "strip", kind: "toggle", prop: "showEmptyState", default: true },
     { id: "showClearAll", label: "Clear all, once a chip exists", group: "strip", kind: "toggle", prop: "showClearAll", default: true },
     { id: "showResultCount", label: "The filtered/total summary", group: "strip", kind: "toggle", prop: "showResultCount", default: true },

@@ -227,6 +227,12 @@ export {
   type InputVariant,
 } from "./Input";
 export {
+  default as InputMask,
+  type InputMaskProps,
+  type InputMaskChangeEvent,
+  type InputMaskValueDetail,
+} from "./InputMask";
+export {
   default as InputOtp,
   OTP_VARIANTS,
   type InputOtpProps,

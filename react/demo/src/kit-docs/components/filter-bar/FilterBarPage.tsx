@@ -19,6 +19,8 @@ import TextFilters from "./examples/TextFilters";
 import textFiltersCode from "./examples/TextFilters.tsx?raw";
 import SingleSelect from "./examples/SingleSelect";
 import singleSelectCode from "./examples/SingleSelect.tsx?raw";
+import CompactFootprint from "./examples/CompactFootprint";
+import compactFootprintCode from "./examples/CompactFootprint.tsx?raw";
 
 /* -------------------------------------------------------------------------- *
  * Filter Bar
@@ -100,14 +102,23 @@ export const FILTER_BAR_PROPS: PropDoc[] = [
   {
     name: "showSearch / showFilterLabel / showEmptyState",
     type: "boolean",
-    default: "true / true / true",
+    default: "true / false / true",
     description: (
       <>
-        The expandable search control, the Filters heading with its glyph, and the message that
-        stands where chips would. Hiding search keeps the query it already ran; the heading and the
-        empty message are what the divider is there for, so it disappears with both (<C>FilterBar.tsx:401-404</C>).
+        The expandable search control, the caption block, and the message that stands where chips
+        would. Hiding search keeps the query it already ran. The caption is off by default — a bar with
+        nothing applied spends no width naming itself — so the divider and the glyph arrive with the
+        first chip, and <C>showFilterLabel</C> is what buys the word and the painted line back, exactly
+        as they looked before. The message stays in the DOM either way, spoken as a live region rather
+        than painted, until <C>showEmptyState</C> drops it altogether.
       </>
     ),
+  },
+  {
+    name: "showAddFilter",
+    type: "boolean",
+    default: "true",
+    description: "Shows the Add filter action; hiding it also closes its menu.",
   },
   {
     name: "showClearAll / showResultCount / showMenuCounts",
@@ -118,6 +129,43 @@ export const FILTER_BAR_PROPS: PropDoc[] = [
         Clear all, the trailing summary with its divider, and the counts beside categories and
         options in the popup. A hidden part leaves no space behind, and none of the three touches
         state or callbacks (<C>FilterBar.tsx:319-328, 420-426</C>).
+      </>
+    ),
+  },
+  {
+    name: "filtersOverflow",
+    type: '"wrap" | "scroll"',
+    default: '"wrap"',
+    description: (
+      <>
+        What the filter area does when the chips run out of room. <C>"wrap"</C> is the bar as it has
+        always been — the strip grows a row, and nothing about its DOM changes: there is no
+        scroller to inherit a flex from. <C>"scroll"</C> holds the strip to one row: the search, the
+        Filters heading, the actions and both slots keep their own width, the chip row takes the
+        space that is left and scrolls sideways once that space is gone, and a filter added past the
+        edge is brought into view (<C>FilterBar.tsx:469-481</C>, <C>FilterBar.tsx:727-758</C>). The
+        heading and the divider stand outside the scroller, the row fades only at the edge with more
+        content behind it, and its floor is roughly one chip — narrower than that it overflows
+        rather than falling back to wrapping. The layout is <C>FilterBar.css:34-68</C>, since the
+        component ships none of its own.
+      </>
+    ),
+  },
+  {
+    name: "fullWidth",
+    type: "boolean",
+    default: "true",
+    description: (
+      <>
+        How much of the container the bar claims before it has anything to say. <C>false</C> makes
+        the bar as wide as what it holds, with the container still the ceiling
+        (<C>FilterBar.tsx:468-473</C>, <C>FilterBar.css:16-25</C>): nothing applied, it is the search
+        trigger and the funnel, and it grows when the search opens or a chip arrives — the growth is
+        the content's own, so it is instant. Past the ceiling <C>filtersOverflow</C> decides, exactly
+        as it does at any width. A compact bar paints the funnel even with nothing applied
+        (<C>FilterBar.tsx:415-422</C>): at a footprint of two icons, the funnel is what says where the
+        filters are, and it is worth the 18px — the full-width bar still spends nothing on naming
+        itself until the row has content.
       </>
     ),
   },
@@ -332,7 +380,8 @@ export const KEYBOARD: KeyboardBinding[] = [
 const SCREEN_READER_SAMPLE = `role="group"  aria-label="Filters"  aria-busy   ← the strip
   button  aria-label="Search"  aria-expanded  aria-controls
   div     id=<search region>   aria-hidden + inert while collapsed
-  span    "Filters" + glyph                      ← showFilterLabel
+  span    data-fb-caption  glyph                 ← the word "Filters" is the opt-in (showFilterLabel)
+  span    role="status"    "No filters applied"  ← spoken while the row is empty, not painted
   span    role="status"        "3 of 5 devices"  ← the summary, announced
   button  aria-haspopup="menu" aria-expanded      ← Add filter
   div     role="menu"           aria-label=<category label, or "Filter by">
@@ -400,6 +449,15 @@ export default function FilterBarPage() {
         filename="SingleSelect.tsx"
       >
         <SingleSelect />
+      </ExampleCard>
+
+      <ExampleCard
+        title="A bar as wide as what it holds"
+        description="fullWidth={false} takes the width the bar needs rather than the width it is offered, and the container stays the ceiling — drawn here, because a promise about width cannot be read off a box you cannot see. Nothing applied, the bar is the search trigger and the funnel; press Search and the field's own 40px → 352px growth widens it, add a chip and the chips do. Past the container, filtersOverflow decides, as it does at any width. Below, the same bar where a page puts it: a bar that hugs its content can be placed; a bar that fills its container can only be stretched."
+        code={compactFootprintCode}
+        filename="CompactFootprint.tsx"
+      >
+        <CompactFootprint />
       </ExampleCard>
 
       <section className="space-y-4">

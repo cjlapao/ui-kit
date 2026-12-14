@@ -117,6 +117,27 @@ export const CHIP_VARIANT_OPTIONS: { value: BadgeVariant; label: string }[] = [
   { value: "outline", label: "outline" },
 ];
 
+/**
+ * The two answers to "the chips do not fit". `wrap` is the bar's own history —
+ * the strip grows a row — and the only thing `scroll` promises is that it never
+ * does, so the row scrolls into the space beside the search instead.
+ */
+export const FILTERS_OVERFLOW_OPTIONS: { value: "wrap" | "scroll"; label: string }[] = [
+  { value: "wrap", label: "wrap — the strip grows a row" },
+  { value: "scroll", label: "scroll — one row, the chips scroll sideways" },
+];
+
+/**
+ * The other axis of the same question: how much of the container the bar claims
+ * before it has anything to say. `fill` is the block the bar has always been;
+ * `fit` takes only the width its content needs — and spends more the moment the
+ * search opens or a chip arrives.
+ */
+export const FULL_WIDTH_OPTIONS: { value: "fill" | "fit"; label: string }[] = [
+  { value: "fill", label: "fill — the container's width, the bar's history" },
+  { value: "fit", label: "fit — as wide as what it holds" },
+];
+
 export const LOADER_OPTIONS: { value: FilterBarLoaderType; label: string }[] = [
   { value: "skeleton", label: "skeleton — the kit's own" },
   { value: "spinner", label: "spinner over the live bar" },
@@ -175,8 +196,10 @@ export const searchBusyOf = (state: PlaygroundState): boolean => flagOf(state, "
 
 export const showSearchOf = (state: PlaygroundState): boolean => state.showSearch !== false;
 
+/* The one `strip` toggle whose absence means *off*: the caption is no longer the
+   bar's default, so the demo has to ask for it rather than inherit it. */
 export const showFilterLabelOf = (state: PlaygroundState): boolean =>
-  state.showFilterLabel !== false;
+  state.showFilterLabel === true;
 
 export const showEmptyStateOf = (state: PlaygroundState): boolean =>
   state.showEmptyState !== false;
@@ -245,6 +268,14 @@ export const buttonVariantOf = (state: PlaygroundState): string =>
 
 export const chipVariantOf = (state: PlaygroundState): BadgeVariant =>
   choiceOf(state, "chipVariant", "soft") as BadgeVariant;
+
+/** The one layout promise the bar makes; `wrap` is what it has always done. */
+export const filtersOverflowOf = (state: PlaygroundState): "wrap" | "scroll" =>
+  choiceOf(state, "filtersOverflow", "wrap") === "scroll" ? "scroll" : "wrap";
+
+/** `true` is the prop's default, and it is what the bar was before this prop. */
+export const fullWidthOf = (state: PlaygroundState): boolean =>
+  choiceOf(state, "fullWidth", "fill") !== "fit";
 
 export const buttonDashedOf = (state: PlaygroundState): boolean =>
   state.buttonDashed !== false;

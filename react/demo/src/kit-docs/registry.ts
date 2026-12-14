@@ -474,6 +474,15 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/input-otp/InputOtpPage")),
   },
   {
+    slug: "input-mask",
+    name: "Input Mask",
+    description:
+      "Pattern-masked text fields — phone numbers, serials, card numbers — with literals painted in, per-slot character rules, optional tails and raw-or-masked model values.",
+    icon: "Edit",
+    category: "Forms",
+    Page: lazy(() => import("./components/input-mask/InputMaskPage")),
+  },
+  {
     slug: "rating",
     name: "Rating",
     description:

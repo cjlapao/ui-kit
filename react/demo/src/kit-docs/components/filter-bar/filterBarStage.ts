@@ -5,6 +5,7 @@ import {
   buttonVariantOf,
   chipsFor,
   debounceOf,
+  filtersOverflowOf,
   isControlled,
   isDisabled,
   isGlass,
@@ -86,13 +87,15 @@ const chipClause = (state: PlaygroundState): string => {
   const chips = chipsFor(state, seededValueOf(state));
   if (chips.length === 0) {
     return showEmptyStateOf(state)
-      ? "nothing is applied, so the bar shows its own empty message where the chips would sit"
+      ? "nothing is applied, so the row is blank where the chips would sit and the bar keeps its own empty message for a reader rather than for the eye"
       : "nothing is applied and the empty message is switched off, so that part of the strip is blank";
   }
   const named = chips.map((chip) => quoted(chip)).join(" and ");
+  /* The glyph is the row's marker, not the heading's decoration: it arrives with
+     the first chip, and the word is what `showFilterLabel` pays for on top. */
   const heading = showFilterLabelOf(state)
-    ? "the Filters heading stands at the head of the row"
-    : "the Filters heading is switched off, leaving the chips to speak for themselves";
+    ? "the Filters heading stands at the head of the row, word and all"
+    : "the funnel glyph alone marks the head of the row, its word left out";
   return `${named} sit in the chip row — one chip per category holding something, ${heading}; click a chip's label to edit that category or its × to drop it`;
 };
 
@@ -111,6 +114,12 @@ const armsClause = (state: PlaygroundState): string[] => {
   );
   return pieces;
 };
+
+/** What the row does when it runs out of room — the one layout promise the bar makes. */
+const overflowClause = (state: PlaygroundState): string | null =>
+  filtersOverflowOf(state) === "scroll"
+    ? "the strip is held to one row: the search, the heading, the actions and the slots keep their own width, the chip row takes what is left and scrolls sideways when that is gone — a chip keeps the width its label needs and is never squeezed to make things fit, so it is the row that overflows and not the words on it — and a filter you add from here is brought into view rather than added off the edge; squeezed past a single chip the row keeps its floor and still refuses to wrap, and the heading stays outside the scroll so a row that has moved still says what it is; past the width at which the bar can seat the search, the heading and the actions beside that floor, the row is clipped where it stands — nothing is ever painted on top of a control, and nothing is squeezed"
+    : null;
 
 /** The summary line, spelled out from the numbers on screen. */
 const summaryClause = (state: PlaygroundState): string => {
@@ -191,6 +200,7 @@ export const stageCaption = (state: PlaygroundState): string => {
     surfaceClause(state),
     searchClause(state),
     chipClause(state),
+    overflowClause(state),
     ...armsClause(state),
     summaryClause(state),
     actionClause(state),

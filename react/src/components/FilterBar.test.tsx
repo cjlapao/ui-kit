@@ -19,12 +19,129 @@ function openStatus() {
 }
 
 describe("FilterBar", () => {
+  it("can hide the add-filter action and close an open menu", () => {
+    const { rerender } = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
+    expect(screen.getByRole("menuitem", { name: "Status" })).toBeInTheDocument();
+    rerender(<FilterBar filters={filters} searchProps={{ onSearch: vi.fn() }} filteredCount={3} totalCount={11} showAddFilter={false} />);
+    expect(screen.queryByRole("button", { name: "Add filter" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Status" })).toBeNull();
+  });
   it("shows collapsed search, empty state and caller-owned result counts", () => {
     setup();
     expect(screen.getByRole("button", { name: "Search" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByText("No filters applied")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("3 of 11 devices");
+    // Two polite regions now, both telling you what the row holds: the summary in
+    // the actions, the empty message where the chips sit. So the summary is found
+    // by what it says rather than by its role.
+    expect(screen.getByText("3 of 11 devices")).toHaveAttribute("role", "status");
   });
+
+  /* The bar is condensed by default: what it does not have yet is not advertised.
+     The word "Filters", the divider and a painted empty message are what a caller
+     buys back with `showFilterLabel`; the glyph arrives on its own once the row
+     holds something, and the reader keeps the empty message either way. */
+  it("spends no width naming the filters until there are any", () => {
+    const { container } = setup();
+    expect(screen.queryByText("Filters")).toBeNull();
+    expect(container.querySelector(".fb-filters [data-fb-caption]")).toBeNull();
+    // The divider separated the search from the filters; with the caption gone
+    // there is nothing on its far side to separate.
+    expect(container.querySelectorAll(".fb-filters > span[aria-hidden]")).toHaveLength(0);
+  });
+
+  it("keeps the empty message for the reader rather than for the eye", () => {
+    setup();
+    // A live region, because the moment the message is worth hearing is the moment
+    // the last chip goes away: the role is what announces it, and `sr-only` — the
+    // kit's own class, and jsdom loads no stylesheet — is what costs the bar no
+    // width. So the class is the fact asserted here, not a computed style.
+    const spoken = screen.getByText("No filters applied");
+    expect(spoken).toHaveAttribute("role", "status");
+    expect(spoken).toHaveClass("sr-only");
+    expect(spoken.closest(".fb-filters")).not.toBeNull();
+    const { container } = setup({ showEmptyState: false });
+    expect(container.querySelector('[role="status"][class*="sr-only"]')).toBeNull();
+  });
+
+  it("brings the glyph, and only the glyph, with the first chip", () => {
+    const { container } = setup({ defaultValue: { status: ["online"] } });
+    const caption = container.querySelector(".fb-filters [data-fb-caption]");
+    expect(caption).not.toBeNull();
+    expect(caption?.querySelector("svg")).not.toBeNull();
+    // The word is not part of the arrangement: the glyph alone says what the row is.
+    expect(caption?.textContent?.trim()).toBe("");
+    expect(screen.queryByText("Filters")).toBeNull();
+    // …and the divider comes with it, so the search still has something to end at.
+    expect(container.querySelectorAll(".fb-filters > span[aria-hidden]")).toHaveLength(1);
+  });
+
+  it("marks a row whose only content is a field typed into the bar", () => {
+    // An inline field is filter content, so it earns the glyph the way a chip
+    // does — the marker follows the row, not the chip count.
+    const { container } = setup({ filters: [{ id: "tag", label: "Tag", type: "text", inputProps: { placeholder: "Tag" } }] });
+    expect(screen.getByPlaceholderText("Tag")).toBeInTheDocument();
+    expect(container.querySelector(".fb-filters [data-fb-caption]")).not.toBeNull();
+  });
+
+  /* `fullWidth={false}` is the bar's other footprint: as wide as what it holds,
+     the container still the ceiling. jsdom lays nothing out, so what is assertable
+     here is the handle the stylesheet hangs the promise on, and the one thing the
+     component decides for itself — that a bar two icons wide cannot afford to be
+     silent about what it is. */
+  it("hands the compact footprint to the stylesheet, and only when asked", () => {
+    const { container } = setup();
+    // The default is not a rule applied late: it is no rule at all, which is how
+    // a bar that has ever been written keeps the width it has always taken.
+    expect(container.firstElementChild).not.toHaveAttribute("data-fb-width");
+    const { container: fit } = setup({ fullWidth: false });
+    expect(fit.firstElementChild).toHaveAttribute("data-fb-width", "fit");
+  });
+
+  it("says what it is when it is only two icons wide", () => {
+    // Nothing applied, a full-width bar spends no width naming itself. A compact
+    // one is the exception, and pays the 18px and the divider: a magnifier beside
+    // a dashed button is a toolbar for anything.
+    const { container } = setup({ fullWidth: false });
+    const caption = container.querySelector(".fb-filters [data-fb-caption]");
+    expect(caption).not.toBeNull();
+    expect(caption?.querySelector("svg")).not.toBeNull();
+    // …and the divider with it, because the search still has to end somewhere.
+    expect(container.querySelectorAll(".fb-filters > span[aria-hidden]")).toHaveLength(1);
+    // The word is still not part of the arrangement — `showFilterLabel` buys that.
+    expect(screen.queryByText("Filters")).toBeNull();
+  });
+
+  it("keeps its own comments out of the bar", () => {
+    /* A `//` comment written where a child belongs is not a comment: React hands
+       it to the DOM as a text node, and the bar shipped three lines of its own
+       source as copy — on screen beside the chips, and in one-row mode taking
+       their width. Words are never legitimate children of these two nodes, so
+       the row is checked for them directly rather than by name. */
+    const strayWords = (container: HTMLElement) =>
+      [...container.querySelectorAll(".fb-filters, .fb-chip-row")].flatMap(region =>
+        [...region.childNodes]
+          .filter(node => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "")
+          .map(node => (node.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 32)));
+    expect(strayWords(setup().container)).toEqual([]);
+    expect(strayWords(setup({ defaultValue: { status: ["online"] } }).container)).toEqual([]);
+    expect(strayWords(setup({ filtersOverflow: "scroll" }).container)).toEqual([]);
+    // And nothing the bar paints quotes its own stylesheet: the comment that
+    // leaked spoke of `sr-only`, which is a class name and nobody's copy.
+    const { container } = setup({ showFilterLabel: true, defaultValue: { status: ["online"] } });
+    expect(container.querySelector(".kit-filter-bar")?.textContent).not.toMatch(/sr-only|\/\//);
+  });
+
+  it("shows the word and the painted message only when the caption is asked for", () => {
+    const { container } = setup({ showFilterLabel: true });
+    expect(screen.getByText("Filters")).toBeInTheDocument();
+    const spoken = screen.getByText("No filters applied");
+    expect(spoken).not.toHaveClass("sr-only");
+    expect(spoken).toHaveClass("text-neutral-400");
+    // Nothing applied, and the divider stands anyway: it belongs to the caption.
+    expect(container.querySelectorAll(".fb-filters > span[aria-hidden]")).toHaveLength(1);
+  });
+
   it("styles the search trigger with searchButtonVariant, pinning its icon-only footprint", () => {
     const { container } = setup();
     expect(container.querySelector(".fb-search-trigger")).toHaveAttribute("data-variant", "icon");
@@ -605,5 +722,210 @@ describe("FilterBar", () => {
       Element.prototype.getBoundingClientRect = rects;
       delete (Element.prototype as unknown as { animate?: unknown }).animate;
     }
+  });
+
+  /* The one-row layout. jsdom has no layout engine, so what is proven here is
+     the shape of the DOM and the two behaviours that read geometry — the arriving
+     chip and the fade's position. The strip's height, the pinned ends and the
+     floor belong to .qa/filterbar-overflow-qa.mjs, which measures them in a
+     real browser. */
+  describe("filtersOverflow=\"scroll\"", () => {
+    const bar = (props: Partial<FilterBarProps> = {}) => <FilterBar filters={filters}
+      searchProps={{ onSearch: vi.fn() }} filteredCount={3} totalCount={11} itemLabel="devices"
+      filtersOverflow="scroll" {...props} />;
+    const applied = { status: ["online"], user: ["carlos"] };
+    const viewportOf = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-slot="scrollarea-viewport"]')!;
+    const box = (left: number, right: number) => ({ left, right, top: 0, bottom: 0, width: right - left, height: 0, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+
+    it("leaves the wrapping layout exactly as it was by default", () => {
+      const { container } = render(<FilterBar filters={filters} searchProps={{ onSearch: vi.fn() }}
+        filteredCount={3} totalCount={11} defaultValue={{ status: ["online"] }} />);
+      // No scroller, no row: a consumer who never asked for this pays nothing
+      // for it, not even a wrapper that could take a stray flex.
+      expect(container.querySelector('[data-slot="scrollarea"]')).toBeNull();
+      expect(container.querySelector(".fb-chip-row")).toBeNull();
+      expect(container.querySelector(".fb-filters-scroll")).toBeNull();
+      expect(screen.getByRole("button", { name: "Status: Online" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Status: Online" }).closest('[data-slot="scrollarea-viewport"]')).toBeNull();
+    });
+
+    it("scrolls the chips and the fields, and pins the caption outside the scroller", () => {
+      const { container } = render(bar({ defaultValue: applied }));
+      const view = viewportOf(container);
+      const region = container.querySelector(".fb-filters")!;
+      // The chips and the fields are the row's content, so they travel with it;
+      // `display: contents` means the DOM nests one level deeper than it looks.
+      const chip = screen.getByRole("button", { name: "Status: Online" });
+      expect(chip.closest('[data-slot="scrollarea-viewport"]')).toBe(view);
+      expect(chip.closest(".fb-chip-row")).not.toBeNull();
+      expect(view.querySelector(".fb-text-fields")).not.toBeNull();
+      // The divider and the heading are the row's caption: they are never
+      // scrolled away, so a row that has scrolled still says what it is.
+      expect([...region.children].map(node => node.className).filter(name => !String(name).includes("fb-filters-scroll"))).toHaveLength(2);
+      // The marker of the row — the glyph, and the word a caller pays for with
+      // `showFilterLabel` — stands beside the divider and never travels.
+      expect(region.querySelector("[data-fb-caption]")).not.toBeNull();
+      expect(view.querySelector("[data-fb-caption]")).toBeNull();
+      expect(view.textContent).not.toContain("Filters");
+    });
+
+    it("counts a row by what it paints, not by what it says", () => {
+      const { container } = render(bar());
+      // The empty message belongs to the row so a reader hears the last chip go
+      // where the chips went, but it is `sr-only`: absolute, 1px, out of the flex
+      // row's gap and its width. Nothing paintable means nothing to scroll, so the
+      // floor stays off — it would read as a 4rem void beside its own caption.
+      expect(viewportOf(container)).toHaveTextContent("No filters applied");
+      expect(container.querySelector(".fb-filters-scroll")).toHaveAttribute("data-fb-row", "empty");
+      const { container: bare } = render(bar({ showEmptyState: false }));
+      expect(bare.querySelector(".fb-filters-scroll")).toHaveAttribute("data-fb-row", "empty");
+      // Pay for the caption and the message is painted again — now it is content,
+      // the row has a width of its own, and the floor comes back.
+      const { container: captioned } = render(bar({ showFilterLabel: true }));
+      expect(captioned.querySelector(".fb-filters-scroll")).toHaveAttribute("data-fb-row", "content");
+    });
+
+    it("stays mounted, hidden and inert through the skeleton", () => {
+      const { rerender, container } = render(bar({ defaultValue: applied }));
+      const scroller = container.querySelector('[data-slot="scrollarea"]')!;
+      rerender(bar({ defaultValue: applied, loading: true, loaderType: "skeleton" }));
+      // The row survives the skeleton rather than being rebuilt under it, which
+      // is what keeps a scrolled position and a typed field alive across it.
+      expect(container.contains(scroller)).toBe(true);
+      expect(scroller.closest("[hidden]")).not.toBeNull();
+      expect(scroller.closest("[inert]")).not.toBeNull();
+    });
+
+    it("brings an arriving chip into view and never moves the row for one leaving", () => {
+      const rects = Element.prototype.getBoundingClientRect;
+      const scrollTo = vi.fn();
+      try {
+        const { container, rerender } = render(bar({ value: { status: ["online"] }, onChange: vi.fn() }));
+        const view = viewportOf(container);
+        view.scrollTo = scrollTo;
+        // The row is 100px of viewport; "status" sits inside it, "user" would
+        // land 70px past its right edge.
+        Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
+          if (this.dataset.slot === "scrollarea-viewport") return box(0, 100);
+          const chip = this.dataset.chip;
+          return chip ? box(chip === "status" ? 10 : 120, chip === "status" ? 60 : 170) : rects.call(this);
+        };
+        rerender(bar({ value: applied, onChange: vi.fn() }));
+        expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ left: 70, behavior: "smooth" });
+
+        // A chip on its way out stays mounted a beat to collapse; it must not
+        // drag the row with it. And the bar mounting with filters already
+        // applied saw nothing arrive, so it sits where the caller left it.
+        scrollTo.mockClear();
+        rerender(bar({ value: { status: ["online"] }, onChange: vi.fn() }));
+        expect(scrollTo).not.toHaveBeenCalled();
+      } finally {
+        Element.prototype.getBoundingClientRect = rects;
+      }
+    });
+
+    it("reads an arriving chip again once it has finished widening", () => {
+      const rects = Element.prototype.getBoundingClientRect;
+      const scrollTo = vi.fn();
+      try {
+        const { container, rerender } = render(bar({ value: { status: ["online"] }, onChange: vi.fn() }));
+        const view = viewportOf(container);
+        view.scrollTo = scrollTo;
+        // The stylesheet inserts a chip at `@starting-style`'s collapsed width and
+        // transitions it open, so the frame the chip arrives on is the frame it is
+        // narrowest: measured then, "user" is still inside the window and the row
+        // would never move for it. Widening is the layout's, not the component's,
+        // so the row has to look again when it is over.
+        let widened = false;
+        Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
+          if (this.dataset.slot === "scrollarea-viewport") return box(0, 100);
+          const chip = this.dataset.chip;
+          if (chip === "user") return widened ? box(90, 140) : box(90, 91);
+          return chip ? box(10, 60) : rects.call(this);
+        };
+        rerender(bar({ value: applied, onChange: vi.fn() }));
+        expect(scrollTo).not.toHaveBeenCalled();
+
+        widened = true;
+        const node = [...container.querySelectorAll<HTMLElement>("[data-chip]")].find((entry) => entry.dataset.chip === "user");
+        expect(node).toBeDefined();
+        node?.dispatchEvent(new Event("transitionend"));
+        expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ left: 40, behavior: "smooth" });
+      } finally {
+        Element.prototype.getBoundingClientRect = rects;
+      }
+    });
+
+    it("jumps rather than glides to a new chip under prefers-reduced-motion", () => {
+      const rects = Element.prototype.getBoundingClientRect;
+      const realMatchMedia = globalThis.matchMedia;
+      const scrollTo = vi.fn();
+      try {
+        const { container, rerender } = render(bar({ value: { status: ["online"] }, onChange: vi.fn() }));
+        const view = viewportOf(container);
+        view.scrollTo = scrollTo;
+        Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
+          if (this.dataset.slot === "scrollarea-viewport") return box(0, 100);
+          const chip = this.dataset.chip;
+          return chip ? box(chip === "status" ? 10 : 120, chip === "status" ? 60 : 170) : rects.call(this);
+        };
+        globalThis.matchMedia = () => ({ matches: true, media: "", onchange: null, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: false }) as unknown as ReturnType<typeof matchMedia>;
+        rerender(bar({ value: applied, onChange: vi.fn() }));
+        expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ left: 70, behavior: "auto" });
+      } finally {
+        Element.prototype.getBoundingClientRect = rects;
+        globalThis.matchMedia = realMatchMedia;
+      }
+    });
+
+    it("reports where the row stands, so only an edge with more content behind it fades", () => {
+      const { container } = render(bar({ defaultValue: applied }));
+      const view = viewportOf(container);
+      expect(view.dataset.fbScroll).toBe("fit"); // nothing overflows: no fade at all
+      const geometry = { scrollWidth: 400, clientWidth: 100, scrollLeft: 0 };
+      for (const key of ["scrollWidth", "clientWidth", "scrollLeft"] as const) {
+        Object.defineProperty(view, key, { configurable: true, get: () => geometry[key] });
+      }
+      fireEvent.scroll(view);
+      expect(view.dataset.fbScroll).toBe("start");
+      geometry.scrollLeft = 150;
+      fireEvent.scroll(view);
+      expect(view.dataset.fbScroll).toBe("both");
+      geometry.scrollLeft = 300; // exactly at the end, within the pixel of slack
+      fireEvent.scroll(view);
+      expect(view.dataset.fbScroll).toBe("end");
+    });
+
+    it("measures chips against the scroll content, so scrolling the row animates nothing", () => {
+      // Without the `+ scrollLeft`, a row the reader has scrolled reads as every
+      // chip having slid, and the next chip change animates chips nobody
+      // touched: `left + scrollLeft` is the position that survives a scroll.
+      const lefts = new Map([["status", 100]]);
+      const rects = Element.prototype.getBoundingClientRect;
+      const animate = vi.fn(() => null as unknown as Animation);
+      const scrollTo = vi.fn();
+      Element.prototype.animate = animate as unknown as typeof Element.prototype.animate;
+      Element.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        const left = this.dataset.chip ? lefts.get(this.dataset.chip) ?? 0 : 0;
+        return { left, top: 0, right: left, bottom: 0, width: 0, height: 0, x: left, y: 0, toJSON: () => ({}) } as DOMRect;
+      };
+      try {
+        const { container, rerender } = render(bar({ value: { status: ["online"] }, onChange: vi.fn() }));
+        const view = viewportOf(container);
+        view.scrollTo = scrollTo;
+        Object.defineProperty(view, "scrollLeft", { configurable: true, get: () => 40 });
+        // The reader has just scrolled 40px, so every chip's viewport-relative
+        // left moved by −40 with it — and the new chip lands where the row now
+        // stands. Compensated, nothing has moved; uncompensated, "status" is
+        // billed a 40px slide it never took.
+        lefts.set("status", 60);
+        lefts.set("user", 180);
+        rerender(bar({ value: applied, onChange: vi.fn() }));
+        expect(animate).not.toHaveBeenCalled();
+      } finally {
+        Element.prototype.getBoundingClientRect = rects;
+        delete (Element.prototype as unknown as { animate?: unknown }).animate;
+      }
+    });
   });
 });

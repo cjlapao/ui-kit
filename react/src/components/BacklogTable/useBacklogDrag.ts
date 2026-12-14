@@ -3,13 +3,15 @@ import { canMoveBacklogItem, findBacklogItem, type BacklogItem, type BacklogSche
 
 export interface BacklogRow { item: BacklogItem; depth: number; parentId: string | null }
 export interface BacklogDrop { parentId: string | null; index: number; targetId: string; position: "before" | "inside" | "after" }
-interface Drag { id: string; target: BacklogDrop | null; keyboard: boolean; x: number; y: number }
+interface CloneGeometry { width: number; tableWidth: number; scrollLeft: number; grabX: number; grabY: number; height: number }
+interface Drag { id: string; target: BacklogDrop | null; keyboard: boolean; x: number; y: number; clone?: CloneGeometry }
 interface Options {
   items: BacklogItem[];
   rows: BacklogRow[];
   schema: BacklogSchema;
   rootRef: RefObject<HTMLDivElement | null>;
   onMove: (id: string, target: BacklogDrop) => void;
+  onExpand: (id: string) => void;
   announce: (message: string) => void;
 }
 
@@ -38,6 +40,14 @@ export function useBacklogDrag(options: Options) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const cleanup = useRef<(() => void) | null>(null);
+  const expandId = drag?.target?.position === "inside" ? drag.target.targetId : null;
+  useEffect(() => {
+    if (!expandId) return;
+    const row = opts.current.rows.find(entry => entry.item.id === expandId);
+    if (!row?.item.children?.length) return;
+    const timer = setTimeout(() => opts.current.onExpand(expandId), 600);
+    return () => clearTimeout(timer);
+  }, [expandId]);
   const update = (next: Drag | null) => { dragRef.current = next; setDrag(next); };
   const stop = () => { cleanup.current?.(); cleanup.current = null; };
   useEffect(() => () => { cleanup.current?.(); }, []);
@@ -55,6 +65,22 @@ export function useBacklogDrag(options: Options) {
     if (event.button !== 0 || dragRef.current) return;
     event.preventDefault();
     const startX = event.clientX, startY = event.clientY, pointerId = event.pointerId;
+    const source = event.currentTarget.closest("tr");
+    const viewport = opts.current.rootRef.current?.querySelector<HTMLElement>("[data-backlog-viewport]");
+    const rowRect = source?.getBoundingClientRect();
+    const viewportRect = viewport?.getBoundingClientRect();
+    const startIndex = opts.current.rows.findIndex(row => row.item.id === id);
+    const startDepth = opts.current.rows[startIndex]?.depth ?? 0;
+    let endIndex = startIndex + 1;
+    while (endIndex < opts.current.rows.length && opts.current.rows[endIndex].depth > startDepth) endIndex++;
+    const visibleBlock = opts.current.rows.slice(startIndex, endIndex);
+    const rowElements = Array.from(opts.current.rootRef.current?.querySelectorAll<HTMLElement>("[data-backlog-row]") ?? []);
+    const height = visibleBlock.reduce((total, row) => {
+      const marker = rowElements.find(element => element.dataset.backlogRow === row.item.id);
+      return total + (marker?.closest("tr")?.getBoundingClientRect().height || rowRect?.height || 44);
+    }, 0);
+    const width = Math.min(viewportRect?.width || rowRect?.width || 800, window.innerWidth);
+    const clone: CloneGeometry = { width, tableWidth: source?.closest("table")?.getBoundingClientRect().width || width, scrollLeft: viewport?.scrollLeft ?? 0, grabX: startX - (viewportRect?.left ?? rowRect?.left ?? 0), grabY: startY - (rowRect?.top ?? 0), height };
     let active = false;
     let frame: number | null = null;
     let lastX = startX, lastY = startY;
@@ -77,6 +103,11 @@ export function useBacklogDrag(options: Options) {
     };
     const resolve = (x: number, y: number) => {
       const el = document.elementFromPoint?.(x, y);
+      const ghost = el?.closest("[data-backlog-ghost]");
+      if (ghost && opts.current.rootRef.current?.contains(ghost)) {
+        update({ id, target: dragRef.current?.target ?? null, keyboard: false, x, y, clone });
+        return;
+      }
       const tr = el?.closest("tr");
       const marker = tr?.querySelector<HTMLElement>("[data-backlog-row]");
       const row = opts.current.rows.find(entry => entry.item.id === marker?.dataset.backlogRow);
@@ -87,7 +118,7 @@ export function useBacklogDrag(options: Options) {
         const position = relative < 0.25 ? "before" : relative > 0.75 ? "after" : "inside";
         target = backlogDropFor(opts.current.items, opts.current.schema, id, row, position);
       }
-      update({ id, target, keyboard: false, x, y });
+      update({ id, target, keyboard: false, x, y, clone });
     };
     const move = (e: globalThis.PointerEvent) => {
       if (e.pointerId !== pointerId) return;

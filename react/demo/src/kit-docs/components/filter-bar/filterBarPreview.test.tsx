@@ -79,7 +79,9 @@ const searchField = (view: View): HTMLInputElement => {
   return node as HTMLInputElement;
 };
 
-const summary = (view: View): HTMLElement | null => inBar(view, '[role="status"]');
+/* Two polite regions while the row is empty — the message where the chips sit and
+   the summary at the tail — so the summary is found in the action group it lives in. */
+const summary = (view: View): HTMLElement | null => inBar(view, '.fb-actions [role="status"]');
 
 /**
  * A chip the bar has emptied stays in the DOM while it animates out, marked
@@ -200,7 +202,7 @@ const MODE = "Who holds the applied value";
 const SEARCH_TEXT = "searchProps — what the field starts with";
 const ITEM_LABEL_CONTROL = "itemLabel — the noun the summary counts";
 const SHOW_SEARCH = "The search control";
-const SHOW_FILTER_LABEL = "The Filters heading and its glyph";
+const SHOW_FILTER_LABEL = "The Filters caption, word and all";
 const SHOW_EMPTY = "The empty-selection message";
 const SHOW_CLEAR_ALL = "Clear all, once a chip exists";
 const SHOW_SUMMARY = "The filtered/total summary";
@@ -219,6 +221,8 @@ const LOADER_TYPE = "loaderType — which of the three shapes";
 const LOADER_PROGRESS = "loaderProgress — the overlay's fill, 0 to 100";
 const LOADING_MESSAGE_CONTROL = "loadingMessage — what the overlay publishes";
 const DISABLED = "disabled — the bar stops taking input";
+const OVERFLOW = "filtersOverflow — when the chip row runs out of room";
+const SCROLL_OPTION = "scroll — one row, the chips scroll sideways";
 
 describe("Filter Bar preview — the strip on the stage", () => {
   it("renders the kit's own group, named by the catalog", () => {
@@ -548,7 +552,7 @@ describe("Filter Bar preview — the strip on the stage", () => {
     expect(rows(view)[0].className).toContain("p-2");
   });
 
-  it("keeps the empty message where the chips would sit, and drops it on request", () => {
+  it("keeps the empty message for the reader, and drops it on request", () => {
     const view = open();
     choose(view, SEED, "Nothing applied");
     expect(bar(view).textContent).toContain("No filters applied");
@@ -571,19 +575,18 @@ describe("Filter Bar preview — the strip on the stage", () => {
     expect(bar(view).textContent).not.toContain("Clear all");
   });
 
-  it("hides the heading that the divider is there for", () => {
+  it("marks the row with a glyph, and gives it the word only on request", () => {
     const view = open();
-    const heading = Array.from(bar(view).querySelectorAll("span")).find(
-      (node) => node.textContent?.trim() === "Filters",
-    );
-    expect(heading).toBeTruthy();
+    const marker = inBar(view, "[data-fb-caption]");
+    // The condensed default: a chip row is announced by the glyph alone, and the
+    // word is what the caption toggle pays for on top of it.
+    expect(marker).not.toBeNull();
+    expect(marker?.textContent?.trim()).toBe("");
     flip(view, SHOW_FILTER_LABEL);
-    expect(
-      Array.from(bar(view).querySelectorAll("span")).some(
-        (node) => node.textContent?.trim() === "Filters",
-      ),
-    ).toBe(false);
-    // The region keeps its name; only the visible heading goes away.
+    expect(inBar(view, "[data-fb-caption]")?.textContent?.trim()).toBe("Filters");
+    flip(view, SHOW_FILTER_LABEL);
+    expect(inBar(view, "[data-fb-caption]")?.textContent?.trim()).toBe("");
+    // The region keeps its name whatever the caption decides to show.
     expect(bar(view).getAttribute("aria-label")).toBe("Filters");
   });
 
@@ -686,8 +689,9 @@ describe("Filter Bar preview — the caption says what the stage shows", () => {
     expect(caption(search)).toContain("search half is switched off");
 
     const heading = open();
+    expect(caption(heading)).toContain("funnel glyph alone marks the head of the row");
     flip(heading, SHOW_FILTER_LABEL);
-    expect(caption(heading)).toContain("Filters heading is switched off");
+    expect(caption(heading)).toContain("word and all");
   });
 
   it("does not claim a number the summary does not show", () => {
@@ -696,6 +700,85 @@ describe("Filter Bar preview — the caption says what the stage shows", () => {
     expect(caption(view)).toContain(`“${shown}”`);
     choose(view, SEED, "Status: Online + User: Carlos");
     expect(caption(view)).toContain(`“${summary(view)?.textContent ?? ""}”`);
+  });
+});
+
+describe("Filter Bar preview — the strip that holds one row", () => {
+  /**
+   * `filtersOverflow` is the one prop that changes where the chips *live*, so
+   * these read the tree rather than the pixels: a chip belongs to the viewport
+   * of the kit's own `ScrollArea`, and the glyph at the head of the row — the
+   * marker a row that has scrolled away still has beside it — does not. No width
+   * or fade is checked here; jsdom would only agree with itself, and that is what
+   * the browser probe is for.
+   */
+  it("leaves the strip entirely alone on the documented default", () => {
+    const view = open();
+    expect(bar(view).dataset.fbOverflow).toBe("wrap");
+    expect(inBar(view, '[data-slot="scrollarea"]')).toBeNull();
+    expect(inBar(view, ".fb-chip-row")).toBeNull();
+  });
+
+  it("moves the chips into the row and leaves the heading out of it", () => {
+    const view = open();
+    choose(view, OVERFLOW, SCROLL_OPTION);
+    expect(bar(view).dataset.fbOverflow).toBe("scroll");
+    const box = inBar(view, '[data-slot="scrollarea-viewport"]');
+    expect(box).not.toBeNull();
+    expect(inBar(view, ".fb-chip-row")).not.toBeNull();
+    // The seeded filters ride inside the scroller, and the scroller is the one
+    // ScrollArea writes — not a div with an `overflow-x` the demo invented.
+    expect(chips(view).length).toBeGreaterThan(0);
+    for (const chip of chips(view)) {
+      expect(chip.closest('[data-slot="scrollarea-viewport"]')).toBe(box);
+    }
+    expect(inBar(view, ".fb-filters")?.contains(box as HTMLElement)).toBe(true);
+    // …and the marker keeps its place beside the divider, outside the scroll: it
+    // is what a row that has travelled still has beside it, word or no word.
+    const marker = inBar(view, "[data-fb-caption]");
+    expect(marker).not.toBeNull();
+    expect(marker?.textContent?.trim()).toBe("");
+    expect(marker?.closest('[data-slot="scrollarea-viewport"]')).toBeNull();
+  });
+
+  it("counts a row by what it paints, and lifts its floor when nothing is painted", () => {
+    const view = open();
+    choose(view, OVERFLOW, SCROLL_OPTION);
+    choose(view, SEED, "Nothing applied");
+    // The inline text field is part of the row too, so it has to leave before the
+    // row can be empty: with it there, the row holds something and keeps its
+    // floor — a strip too narrow for one chip overflows rather than wrapping.
+    expect(inBar(view, ".fb-text-fields")).not.toBeNull();
+    choose(view, TEXT_DISPLAY, "menu — a draft inside the drill-down");
+    // The empty message is spoken rather than painted — absolute, 1px, out of the
+    // row's flow — so it is not content: the row is empty with the message on, and
+    // stays empty with it off.
+    expect(inBar(view, ".fb-filters-scroll")?.dataset.fbRow).toBe("empty");
+    flip(view, SHOW_EMPTY);
+    expect(inBar(view, ".fb-filters-scroll")?.dataset.fbRow).toBe("empty");
+    flip(view, SHOW_EMPTY);
+    // Ask for the caption and the line is painted again: now the row has a width
+    // of its own, and the floor that keeps one chip's worth of it on screen returns.
+    flip(view, SHOW_FILTER_LABEL);
+    expect(inBar(view, ".fb-filters-scroll")?.dataset.fbRow).toBe("content");
+  });
+
+  it("says on the caption what the row promises, and only when it was asked to", () => {
+    const view = open();
+    expect(caption(view)).not.toMatch(/one row/);
+    choose(view, OVERFLOW, SCROLL_OPTION);
+    expect(caption(view)).toMatch(/one row/);
+    expect(caption(view)).toMatch(/scrolls sideways/);
+  });
+
+  it("publishes where the row stands, which here is nowhere to go", () => {
+    const view = open();
+    choose(view, OVERFLOW, SCROLL_OPTION);
+    // Every box in jsdom measures zero, so the row cannot overflow and the
+    // honest answer is `fit`: no edge fades, which is what the position exists
+    // to drive.
+    const scroller = inBar(view, '[data-slot="scrollarea-viewport"]');
+    expect(scroller?.dataset.fbScroll).toBe("fit");
   });
 });
 

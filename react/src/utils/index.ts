@@ -15,3 +15,4 @@ export * from "./gridStorage";
 export * from "./sanitizeSvg";
 export * from "./colorMath";
 export * from "./swatchStorage";
+export * from "./maskUtils";

@@ -2650,3 +2650,66 @@ What surprised me, in order:
 Vue drifted as a result: `vue/src/components/Panel.vue:944,:1025` still run
 `:size="action.size ?? 'md'"` and a hardcoded `sm` kebab. React-only work is
 fine; leaving the drift undocumented is not.
+
+## Two scrollers, one position — only one of them may have an opinion (2026-12-14)
+
+A Tauri-only report: wheel sideways over a wide `Table` and it goes right, then
+a bit left, then jitters — while dragging the bar by hand is smooth. The React
+`Table` splits header and body into two scrollers "kept aligned" by writing each
+other's `scrollLeft` (`react/src/components/TableViewport.tsx`), and that "kept
+aligned" was doing all the work: two writers, one number, and the header's
+number is not the body's number in two separate ways. Every time the header
+reported its own, the body was dragged back by the difference. Dragging looked
+fine because the hand is on the bar and the eye is not on the seam.
+
+What surprised me, in order:
+
+- The jump was exactly 10px, which is `SCROLLAREA_LANE_PX`
+  (`ScrollArea.tsx:117`) — the size of a jump tells you what disagreed. The
+  body's content pays the overlay bar's lane at the trailing edge and the
+  header's table never sees it, so `alignHeaderLane` (:38) pays it on the header
+  as well. Its only trigger was the `ResizeObserver` on the frame and its
+  ancestors — and a table whose rows arrive after the first paint grows its
+  *content* without growing a capped frame, so nothing is observed and the
+  header sits 10px short of the body's maximum for the life of the table. The
+  lane is now re-read on the body's scroll (:416), which is also where the
+  follow clamps against it.
+- Chromium will not wheel-scroll an `overflow: hidden` box; WebKit — what Tauri
+  renders with — will. So the bug is invisible in the browser everything is
+  tested in, and faking the quirk in a probe (`overflow: auto`) still did not
+  reproduce it, because the wheel handler `preventDefault()`s whatever it
+  consumes and the engine never got the delta. What *did* reproduce it was
+  writing `header.style.paddingRight = "0px"` from the probe — a change the
+  component's observer cannot see — and the trace came back `1147 → 1137 → 1147`
+  on the last stretch of the scroll. That is the report, in numbers: right, then
+  left, then settle.
+- The wheel's `preventDefault` used to be "only when we consumed something",
+  which is precisely *nowhere*: at the ends nothing is consumed, and the delta
+  went to whatever clipped box was under the pointer. A purely sideways gesture
+  over a table with a sideways range is ours at the ends too (:117). A gesture
+  with a vertical part in it still goes to the page, and the snap-back cleans up
+  after the engine.
+- The header used to be written from the body's scroll event — one dispatch
+  later, a visible seam while a wheel is running. `followBody()` (:72) now runs
+  right after the write, in the same handler.
+- One old test was the bug written as a requirement: "keeps body scrolling
+  aligned when focus scrolls a clipped header control" scrolled the header and
+  asserted the body followed. The requirement was the *focus*, never the scroll,
+  so the component now listens for `focusin` on the header (:150), works out
+  where the control sits inside the table, and moves the body there; the header
+  follows, as it does for everything else. Deleting a test is sometimes the
+  second half of the fix.
+- jsdom's `scrollWidth - clientWidth` is 0, and 0 has to keep meaning "no layout
+  yet" rather than "cannot travel", or every header-tracking test writes 0. The
+  `max > 0 ? Math.min(value, max) : value` escape hatch survives into
+  `followBody` for exactly that.
+- Breaking the fix and re-running, the habit that keeps paying: with the
+  snap-back write and the `focusin` listener commented out, three tests fail —
+  `Table.test.tsx:1049`, `:1065`, and the older "synchronizes horizontal
+  scrolling", which is the one that goes through the body's scroll. Anything
+  still green would have been decoration.
+
+The Vue `Table` runs a single scroller with a sticky header, so it has no second
+writer to disagree with and could not have shown this. Nothing to port — and no
+reason to think the React split was free either; it just cost a bug nobody had
+pointed at yet.

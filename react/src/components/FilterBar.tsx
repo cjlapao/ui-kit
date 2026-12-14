@@ -9,6 +9,7 @@ import CustomIcon from "./CustomIcon";
 import type { ControlSize, TrueColor } from "../theme/Theme";
 import { SkeletonBar, type PanelProps } from "./Panel";
 import Loader from "./Loader";
+import ScrollArea, { SCROLLAREA_MASK_FADE_PX } from "./ScrollArea";
 import { getSurfaceVariantClasses, getSurfaceCornerClass, getSurfaceCornerRem, getSurfacePaddingClass } from "../theme";
 import { getGlassVibrancyClass, getSurfaceGlassFillClass } from "../theme/glass";
 import { CONTROL_SPRING_TOKENS, type ControlSpring } from "../../../common/theme/springs";
@@ -96,9 +97,24 @@ export interface FilterBarProps {
   itemLabel?: string;
   /** Show the expandable search control. Hidden search retains its query. @default true */
   showSearch?: boolean;
-  /** Show the filter icon and heading. @default true */
+  /**
+   * The caption block as a whole: the funnel glyph, the word "Filters", the
+   * divider before them, and the empty message painted rather than spoken.
+   * Off by default — a bar with nothing applied spends no width naming itself,
+   * and the glyph arrives on its own the moment the row has content. Pass it
+   * when the bar has to introduce its own section.
+   * @default false
+   */
   showFilterLabel?: boolean;
-  /** Show the empty-selection message. @default true */
+  /** Show the Add filter action. @default true */
+  showAddFilter?: boolean;
+  /**
+   * Keep "No filters applied" in the DOM while nothing is applied. A screen
+   * reader is told it (`role="status"`, which is what makes the removal of the
+   * last chip worth hearing) and it is painted only when `showFilterLabel`
+   * asks for the caption. `false` drops it from the DOM altogether.
+   * @default true
+   */
   showEmptyState?: boolean;
   /** Show the Clear all action when filters are applied. @default true */
   showClearAll?: boolean;
@@ -106,6 +122,30 @@ export interface FilterBarProps {
   showResultCount?: boolean;
   /** Show counts beside categories and options in the filter menu. @default true */
   showMenuCounts?: boolean;
+  /**
+   * How the filter area behaves when the chips outgrow the bar.
+   * - `"wrap"` (default) — today's bar: the area re-wraps and the strip grows
+   *   a row. The DOM is exactly what it is now — no scroller, no wrapper.
+   * - `"scroll"` — one row, always. Search, the Filters caption, the actions
+   *   and both slots keep their natural width, and the filter area is the only
+   *   thing that gives: a chip lands in the free space beside the search, and
+   *   once that space is gone the chip row scrolls sideways instead of the bar
+   *   growing a row. The caption stays put and the row fades at the edge it
+   *   can still scroll toward.
+  * @default "wrap"
+  */
+  filtersOverflow?: "wrap" | "scroll";
+  /**
+   * How the bar spends the width its container offers. `true` — the bar, and
+   * every bar written so far — fills it. `false` makes the bar as wide as what
+   * it holds, up to that width: an empty one is the search trigger and the
+   * funnel, and it grows when the search opens or a chip arrives. Past the
+   * container the decision stays with `filtersOverflow`: a second row, or the
+   * chip row scrolling. Growth is the content's, and instant — the search's own
+   * box still animates inside it.
+   * @default true
+   */
+  fullWidth?: boolean;
   size?: ControlSize;
   /** Search and chip accent; also the fallback for buttonTone. @default "blue" */
   color?: TrueColor;
@@ -202,8 +242,10 @@ function normalize(filters: FilterBarFilter[], value: FilterBarValue): FilterBar
 export function FilterBar({
   searchProps, filters, leading, trailing, value, defaultValue = {}, onChange,
   filteredCount, totalCount, itemLabel, size = "md", color = "blue",
-  showSearch = true, showFilterLabel = true, showEmptyState = true,
+  showSearch = true, showFilterLabel = false, showAddFilter = true, showEmptyState = true,
   showClearAll = true, showResultCount = true, showMenuCounts = true,
+  filtersOverflow = "wrap",
+  fullWidth = true,
   variant = "outlined", tone = "neutral", corner = "rounded-sm", padding = "xs",
   transparency, glassOpacity = "frosted", vibrancy = "medium",
   buttonVariant = "outline", secondaryButtonVariant = "ghost", applyButtonVariant = "solid",
@@ -230,6 +272,8 @@ export function FilterBar({
   const [draftText, setDraftText] = useState("");
   const anchor = useRef<HTMLButtonElement>(null);
   const searchRegion = useRef<HTMLDivElement>(null);
+  const filtersScroller = useRef<HTMLDivElement>(null);
+  const chipRow = useRef<HTMLDivElement>(null);
   const textFieldRefs = useRef(new Map<string, HTMLInputElement | null>());
   const registerTextField = (id: string, element: HTMLInputElement | null) => { textFieldRefs.current.set(id, element); };
   const searchId = useId();
@@ -240,7 +284,11 @@ export function FilterBar({
   const inlineTextFilters = filters.filter((filter): filter is FilterBarTextFilter => filter.type === "text" && filter.display !== "menu");
   const menuFilters = filters.filter(filter => filter.type !== "text" || filter.display === "menu");
   const motion = CONTROL_SPRING_TOKENS[spring];
-  const style = { "--fb-duration": `${motion.duration}ms`, "--fb-easing": motion.easing } as React.CSSProperties;
+  const style = {
+    "--fb-duration": `${motion.duration}ms`, "--fb-easing": motion.easing,
+    // The scroll edge fade, in step with the kit's own rather than a copy of it.
+    "--fb-fade": `${SCROLLAREA_MASK_FADE_PX / 16}rem`,
+  } as React.CSSProperties;
 
   const commit = (next: FilterBarValue) => {
     const normalized = normalize(filters, next);
@@ -304,14 +352,14 @@ export function FilterBar({
     // `loading` joins `disabled`: the overlay does not reach the portal, so
     // a checkbox popup must not float over a bar that has gone busy. The
     // same yield covers a text drill-down whose filter switched to inline.
-    if (loading || disabled || (category !== null && (!active || active.disabled
+    if (loading || disabled || !showAddFilter || (category !== null && (!active || active.disabled
       || (active.type === "text" && active.display !== "menu")))) {
       setOpen(false);
       setCategory(null);
       setDraft([]);
       setDraftText("");
     }
-  }, [loading, disabled, category, active]);
+  }, [loading, disabled, showAddFilter, category, active]);
 
   const items: MenuItem[] = active
     ? active.type === "text" ? [] : active.type === "single" ? singleRows(active) : active.options.map(option => ({
@@ -353,8 +401,76 @@ export function FilterBar({
   // first frame to the last.
   const showSkeleton = loading && loaderType === "skeleton";
 
+  /* One-row mode: the viewport reports where the row stands, and the stylesheet
+     fades the edge there is still content behind. Written to the element rather
+     than to state — a scroll must not cost a render, and the fade is paint, not
+     data. The content and the viewport are both observed: the row can also be
+     squeezed by the search opening beside it, which changes nothing inside. */
+  const chipIds = chips.map(chip => chip.id).join("\u0000");
+  /* What the caption is made of, and what the row is made of, decided once and
+     read in the two places each. The glyph marks a row that *has* content — a
+     chip, or an inline field the caller put in the row instead of the menu — so
+     it arrives with the first of them and asks for no width before that. The
+     word, the divider and a painted empty message are the part a caller pays
+     for with `showFilterLabel`, and the group's `aria-label` names the region
+     whether or not any of it is on screen. */
+  /* A compact bar is the exception, and pays for it: at a footprint of two
+     icons, a magnifier beside a dashed button is a toolbar for anything. The
+     funnel is what says *this is where the filters are*, and here it is worth
+     the 18px and the divider it costs. A full-width bar still spends nothing
+     on naming itself until the row has something in it. */
+  const showGlyph = showFilterLabel || chips.length > 0 || inlineTextFilters.length > 0 || !fullWidth;
+  /* A row's content is what is *painted* in it. A spoken-only empty message is
+     not content: an empty row reports itself empty whatever `showEmptyState`
+     says, so the scroller's one-chip floor stays off. */
+  const rowHasContent = chips.length > 0 || inlineTextFilters.length > 0 || (showEmptyState && showFilterLabel);
+  useLayoutEffect(() => {
+    if (filtersOverflow !== "scroll" || showSkeleton) return;
+    const viewport = filtersScroller.current;
+    const row = chipRow.current;
+    if (!viewport || !row) return;
+    const publish = () => {
+      // 1px of slack: fractional layout must not read as a scrollable pixel.
+      const max = viewport.scrollWidth - viewport.clientWidth;
+      if (max <= 1) { viewport.dataset.fbScroll = "fit"; return; }
+      const left = viewport.scrollLeft;
+      viewport.dataset.fbScroll = left <= 1 ? "start" : left >= max - 1 ? "end" : "both";
+    };
+    publish();
+    viewport.addEventListener("scroll", publish, { passive: true });
+    if (typeof ResizeObserver === "undefined") return () => { viewport.removeEventListener("scroll", publish); };
+    const observer = new ResizeObserver(publish);
+    observer.observe(row);
+    observer.observe(viewport);
+    return () => { observer.disconnect(); viewport.removeEventListener("scroll", publish); };
+  }, [filtersOverflow, showSkeleton, chipIds, inlineTextFilters.length, showEmptyState, showFilterLabel]);
+
+  /* The chip row's content, in both layouts: chips, the empty message, then the
+     inline fields in declaration order. Wrap mode gets it as today's direct
+     children of the region; one-row mode puts it under the scroller, leaving the
+     divider and the heading outside so a scrolled row never loses its caption. */
+  const chipRowContent = <>
+    <FilterChips chips={chips} color={chipTone} variant={chipVariant} size={size} buttonTone={buttonTone}
+      buttonStyle={buttonStyle} removeLabel={label => t("kit.filterbar.remove", { label })} motion={motion}
+      scroller={filtersOverflow === "scroll" ? filtersScroller : undefined} />
+    {/* `sr-only` rather than absent: the message is the reader's notice that the
+        last chip has gone. Absolute and 1px, it joins neither the row's gap nor
+        its height, so a hidden line costs the condensed bar nothing at all.
+        (Written as `//` here for a while, it became a text child of the row and
+        the bar shipped its own source comment as copy.) */}
+    {showEmptyState && !chips.length && <span role="status" className={showFilterLabel ? "text-neutral-400" : "sr-only"}>{t("kit.filterbar.empty")}</span>}
+    <div className="fb-text-fields">
+      {inlineTextFilters.map(filter => <FilterTextField
+        key={filter.id} filter={filter} value={applied[filter.id]?.[0]}
+        size={size} color={color} disabled={disabled}
+        registerRef={registerTextField} onCommit={term => commitText(filter, term)} />)}
+    </div>
+  </>;
+
   return <div role="group" aria-label={ariaLabel ?? t("kit.filterbar.filters")}
     aria-busy={loading || undefined}
+    data-fb-overflow={filtersOverflow}
+    data-fb-width={fullWidth ? undefined : "fit"}
     className={classNames("kit-filter-bar flex min-w-0 flex-wrap items-center gap-2 text-sm", surfaceClasses, getSurfaceCornerClass(corner), getSurfacePaddingClass(padding), loading && "relative", className)} style={style}
     onBlurCapture={event => {
       const menu = (event.target as HTMLElement).closest("[data-menu-owner]");
@@ -398,25 +514,26 @@ export function FilterBar({
         uncommitted typing in a text field and consumer state inside the
         slots survive the refetch. */}
     <div className="fb-filters" hidden={showSkeleton} inert={showSkeleton}>
-      {showSearch && (showFilterLabel || chips.length > 0 || showEmptyState) && <span aria-hidden="true" className="h-5 border-l border-neutral-200 dark:border-neutral-700" />}
-      {showFilterLabel && <span className="flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 4h18l-7 8v8l-4-2v-6Z" /></svg>{t("kit.filterbar.filters")}</span>}
-      <FilterChips chips={chips} color={chipTone} variant={chipVariant} size={size} buttonTone={buttonTone} buttonStyle={buttonStyle} removeLabel={label => t("kit.filterbar.remove", { label })} motion={motion} />
-      {showEmptyState && !chips.length && <span className="text-neutral-400">{t("kit.filterbar.empty")}</span>}
-      <div className="fb-text-fields">
-        {inlineTextFilters.map(filter => <FilterTextField
-          key={filter.id} filter={filter} value={applied[filter.id]?.[0]}
-          size={size} color={color} disabled={disabled}
-          registerRef={registerTextField} onCommit={term => commitText(filter, term)} />)}
-      </div>
+      {showSearch && showGlyph && <span aria-hidden="true" className="h-5 border-l border-neutral-200 dark:border-neutral-700" />}
+      {showGlyph && <span data-fb-caption className="flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 4h18l-7 8v8l-4-2v-6Z" /></svg>{showFilterLabel && t("kit.filterbar.filters")}</span>}
+      {filtersOverflow === "scroll"
+        ? <ScrollArea horizontal vertical={false} className="fb-filters-scroll" viewportRef={filtersScroller}
+          // With nothing in the row there is nothing to scroll, and the floor
+          // would read as a void beside the caption. It applies to a row that
+          // has content, and to nothing else.
+          data-fb-row={rowHasContent ? "content" : "empty"}>
+          <div className="fb-chip-row" ref={chipRow}>{chipRowContent}</div>
+        </ScrollArea>
+        : chipRowContent}
     </div>
     <div className="fb-actions" hidden={showSkeleton} inert={showSkeleton}>
-      <Button {...actionStyle} ref={anchor} variant={buttonVariant} leadingIcon="Add"
+      {showAddFilter && <Button {...actionStyle} ref={anchor} variant={buttonVariant} leadingIcon="Add"
         disabled={disabled || !menuFilters.length} className={classNames(buttonCorner === undefined && "rounded-full", buttonDashed && buttonVariant === "outline" && "border-dashed")}
         aria-haspopup="menu" aria-expanded={open}
         onClick={() => { if (open) close(); else { setCategory(null); setOpen(true); } }}
         onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setCategory(null); setOpen(true); } }}>
         {t("kit.filterbar.add")}
-      </Button>
+      </Button>}
       {showClearAll && chips.length > 0 && <Button {...actionStyle} variant={secondaryButtonVariant} disabled={disabled} onClick={() => { commit({}); anchor.current?.focus(); }}>{t("kit.filterbar.clearAll")}</Button>}
       {/* `self-center` opts out of the group's stretch (FilterBar.css): the
           divider is a rule between the actions and the count, not a control,
@@ -425,7 +542,7 @@ export function FilterBar({
         {t("kit.filterbar.summary", { filtered: filteredCount, total: totalCount, items: itemLabel ?? t("kit.filterbar.items") })}
       </span>}
     </div>
-    <Menu key={category ?? "categories"} popup anchorRef={anchor} open={open && !disabled}
+    <Menu key={category ?? "categories"} popup anchorRef={anchor} open={open && !disabled && showAddFilter}
       onOpenChange={next => { if (!next) close(); }} items={items} width={320} size={size}
       variant={menuVariant} tone={menuTone} corner={menuCorner} padding={menuPadding}
       className="fb-menu" style={style} aria-label={active?.label ?? t("kit.filterbar.filterBy")}
@@ -581,7 +698,7 @@ interface Chip { id: string; label: string; disabled?: boolean; edit: () => void
 /** One frame of slack: the exit timer must never clip the tail of the collapse. */
 const EXIT_GRACE_MS = 32;
 type SpringTokens = (typeof CONTROL_SPRING_TOKENS)[keyof typeof CONTROL_SPRING_TOKENS];
-function FilterChips({ chips, color, variant, size, buttonTone, buttonStyle, removeLabel, motion }: { chips: Chip[]; color: TrueColor; variant: BadgeVariant; size: ControlSize; buttonTone: TrueColor; buttonStyle?: React.CSSProperties; removeLabel: (label: string) => string; motion: SpringTokens }) {
+function FilterChips({ chips, color, variant, size, buttonTone, buttonStyle, removeLabel, motion, scroller }: { chips: Chip[]; color: TrueColor; variant: BadgeVariant; size: ControlSize; buttonTone: TrueColor; buttonStyle?: React.CSSProperties; removeLabel: (label: string) => string; motion: SpringTokens; scroller?: React.RefObject<HTMLElement | null> }) {
   const [visible, setVisible] = useState(chips);
   const region = useRef<HTMLDivElement>(null);
   const positions = useRef(new Map<string, number>());
@@ -636,9 +753,14 @@ function FilterChips({ chips, color, variant, size, buttonTone, buttonStyle, rem
     previousLayout.current = layout;
     if (typeof matchMedia === "undefined" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const next = new Map<string, number>();
+    // Positions are kept in the scroll content, not in the viewport: `left`
+    // alone makes a scroll of the row look like every chip has slid, and the bar
+    // would animate chips nobody touched. `left + scrollLeft` is invariant under
+    // scrolling, mid-smooth-scroll included.
+    const drift = scroller?.current?.scrollLeft ?? 0;
     region.current?.querySelectorAll<HTMLElement>("[data-chip]").forEach(element => {
       const key = element.dataset.chip!;
-      const left = element.getBoundingClientRect().left;
+      const left = element.getBoundingClientRect().left + drift;
       const previous = positions.current.get(key);
       if (reshaped && previous !== undefined && previous !== left && element.dataset.exiting !== "true") {
         element.animate?.([{ transform: `translateX(${previous - left}px)` }, { transform: "translateX(0)" }], { duration: motion.duration, easing: motion.easing });
@@ -647,6 +769,64 @@ function FilterChips({ chips, color, variant, size, buttonTone, buttonStyle, rem
     });
     positions.current = next;
   });
+  /* One-row mode: the filter you just added is the most important thing on the
+     bar, so the row brings it in. Only an *arrival* moves the row — a chip on its
+     way out stays mounted a beat to collapse, and must not drag the row with it —
+     and a row that already fits it scrolls not at all. The bar mounting with
+     filters already applied saw nothing arrive, so it sits where it is.
+     `scrollIntoView` is deliberately unused: it may scroll an ancestor, and the
+     bar has no business moving the page. */
+  const seen = useRef<Set<string> | null>(null);
+  useLayoutEffect(() => {
+    // What this watches is the row as *rendered*, not `chips`: a chip entering
+    // the row first has to be admitted to `visible` by the merge above, and an
+    // effect keyed on `chips` goes looking for a node the commit has not
+    // inserted yet. Watching `visible` runs one commit later, when there is a
+    // node to measure — and `visible` is also where a departing chip lingers its
+    // one motion, which is precisely the frame that must not move the row, so a
+    // ghost is dropped here rather than trusted.
+    const before = seen.current;
+    seen.current = new Set(visible.map(entry => entry.id));
+    const viewport = scroller?.current;
+    if (before === null || !viewport) return;
+    const arrived = visible.filter(entry => !before.has(entry.id) && chips.some(chip => chip.id === entry.id));
+    const last = arrived[arrived.length - 1];
+    if (!last) return;
+    const element = [...(region.current?.querySelectorAll<HTMLElement>("[data-chip]") ?? [])]
+      .find(node => node.dataset.chip === last.id);
+    if (!element) return;
+    const bringIn = () => {
+      // The chip may have left again, or the row with it, before this runs.
+      if (!element.isConnected || !seen.current?.has(last.id)) return;
+      const box = viewport.getBoundingClientRect();
+      const edge = element.getBoundingClientRect();
+      /* The least the window has to move to make room: forward by whatever hangs
+         past the tail, backward by whatever fell behind the head — but never so
+         far forward that the head ends up behind the window's own left edge. A
+         window at its floor is narrower than a chip, and a chip whose start is
+         hidden is a chip you cannot read, however neatly its tail is framed. */
+      const delta = edge.right > box.right
+        ? Math.min(edge.right - box.right, edge.left - box.left)
+        : edge.left < box.left ? edge.left - box.left : 0;
+      // Less than a pixel is rounding, not a chip the reader cannot see. The
+      // check matters because of the entry below: a chip is inserted at
+      // `@starting-style`'s collapsed width and spends one motion widening, so
+      // the first read is the chip at nearly nothing — and scrolling the row by
+      // that much is motion nobody asked for, leaving the chip still clipped.
+      if (Math.abs(delta) < 1) return;
+      const smooth = typeof matchMedia === "undefined" || !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      viewport.scrollTo({ left: viewport.scrollLeft + delta, behavior: smooth ? "smooth" : "auto" });
+    };
+    bringIn();
+    // A row that has just gained a chip therefore has to read it twice: once now,
+    // which is right for a chip that lands at full width (a re-mount, a row that
+    // was already scrolled), and once when the widening transition ends, which is
+    // the only reading of where the chip will actually sit. With motion reduced
+    // the transition is switched off, no event ever arrives, and the reading
+    // above was already the last one.
+    element.addEventListener("transitionend", bringIn, { once: true });
+    return () => element.removeEventListener("transitionend", bringIn);
+  }, [visible, scroller]);
   return <div ref={region} className="contents">{visible.map(old => {
     const chip = chips.find(current => current.id === old.id);
     const entry = chip ?? old;
