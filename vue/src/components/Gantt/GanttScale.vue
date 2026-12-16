@@ -51,7 +51,11 @@ const overlayStyle = (col: GanttTimeColumn) => ({
             col.major
               ? 'border-neutral-400 dark:border-neutral-600'
               : 'border-neutral-200/70 dark:border-neutral-800/70',
-            li === 0 ? 'bg-neutral-50/60 dark:bg-neutral-800/40' : 'bg-white dark:bg-neutral-900',
+            li === 0
+              ? 'bg-neutral-50/60 dark:bg-neutral-800/40'
+              : // Nothing scrolls beneath the detached scale, so it needs no
+                // opaque paint of its own — the card shows through.
+                'bg-transparent',
           )
         "
         :style="{ width: col.width + 'px' }"

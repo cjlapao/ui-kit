@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { hasCitation } from "../../../../scripts/label-citations.mjs";
 import GanttPlayground from "./GanttPlayground";
 import {
@@ -728,5 +728,120 @@ describe("the copy the controls speak", () => {
     const view = open();
     await chooseTo(view, "variant", "none");
     expect(hint(view)).toContain("corner");
+  });
+});
+
+/* ---------------------------------------------------------- the mobile rung */
+
+describe("the mobile rung", () => {
+  it("hands the plan to the list, not the chart", async () => {
+    const view = open();
+    await chooseTo(view, "format", "mobile");
+    expect(root(view).querySelector("[data-gantt-mobile]")).toBeTruthy();
+    expect(root(view).querySelector("[data-gantt-bar]")).toBeNull();
+    expect(root(view).querySelector("[data-gantt-toolbar]")).toBeNull();
+    expect(root(view).querySelector("[data-gantt-link-layer]")).toBeNull();
+  });
+
+  it("the format switch reveals the mobile knobs and hides them again", async () => {
+    const view = open();
+    expect(onStage(view, "mobileGrouping")).toBe(false);
+    await chooseTo(view, "format", "mobile");
+    expect(onStage(view, "mobileGrouping")).toBe(true);
+    expect(onStage(view, "mobileTimes")).toBe(true);
+    await chooseTo(view, "format", "desktop");
+    expect(onStage(view, "mobileGrouping")).toBe(false);
+  });
+
+  it("flat grouping pages every task onto the page as the feed scrolls", async () => {
+    // jsdom has no IntersectionObserver — this stub lets the test walk the
+    // feed's sentinel (the InfiniteScrollPanel suite's idiom).
+    const observers: Array<{ trigger: (isIntersecting: boolean) => void }> = [];
+    class IO {
+      constructor(callback: IntersectionObserverCallback) {
+        observers.push({
+          trigger: (isIntersecting) =>
+            callback(
+              [{ isIntersecting }] as unknown as IntersectionObserverEntry[],
+              this as unknown as IntersectionObserver,
+            ),
+        });
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", IO);
+    const view = open();
+    await chooseTo(view, "format", "mobile");
+    const mounted = () =>
+      root(view).querySelectorAll('[data-row-key^="task:"]').length;
+    // The lane view's row count is the yardstick: flat shows every task
+    // once, so walking the flat feed to its end must mount exactly these.
+    const laneRows = mounted();
+    expect(laneRows).toBeGreaterThan(8);
+    await chooseTo(view, "mobileGrouping", "flat");
+    // The flat feed pages by card the way the lane feed pages by lane
+    // card: a family — a row and the descendants nested in its panel —
+    // is the unit, and a family is never split across pages. Flat never
+    // hides a task behind a collapsed lane; it just does not mount every
+    // card at once.
+    const cards = () => root(view).querySelectorAll("[data-gantt-flat-card]");
+    expect(cards().length).toBeLessThanOrEqual(8);
+    act(() => {
+      observers[observers.length - 1]?.trigger(true);
+    });
+    await waitFor(() =>
+      expect(cards().length).toBeGreaterThan(8),
+    );
+    // Every task lands on the page once the feed has been walked.
+    expect(mounted()).toBe(laneRows);
+    vi.unstubAllGlobals();
+  });
+
+  it("says in the hint that the chart parts are never built", async () => {
+    const view = open();
+    await chooseTo(view, "format", "mobile");
+    expect(hint(view)).toContain("never built");
+  });
+
+  it("keeps the tablet rung a chart", async () => {
+    const view = open();
+    await chooseTo(view, "format", "tablet");
+    expect(root(view).querySelector("[data-gantt-bar]")).toBeTruthy();
+    expect(root(view).querySelector("[data-gantt-mobile]")).toBeNull();
+    expect(hint(view)).toContain("36px");
+  });
+
+  it("reads the list out as a list, not as a chart with no bars", async () => {
+    const view = open();
+    await chooseTo(view, "format", "mobile");
+    expect(rowsSaid(view)).toContain("lane card");
+    expect(barsSaid(view)).toContain("status pill");
+    expect(barsSaid(view)).toContain("no bars");
+    expect(headSaid(view)).toContain("switch");
+    expect(statesSaid(view)).toContain("no fixed table");
+    expect(todaySaid(view)).toContain("the rows speak their own dates");
+  });
+
+  it("says flat when the grouping switch flattens the cards away", async () => {
+    const view = open();
+    await chooseTo(view, "format", "mobile");
+    expect(rowsSaid(view)).toContain("lane card");
+    await chooseTo(view, "mobileGrouping", "flat");
+    expect(rowsSaid(view)).toContain("one flat list");
+  });
+
+  it("takes the tap on a row and says where the press landed", async () => {
+    const view = open();
+    await chooseTo(view, "format", "mobile");
+    const row = root(view).querySelector<HTMLElement>(
+      '[data-gantt-mobile] [data-row-key^="task:"] button',
+    );
+    if (!row) throw new Error("no list row to tap");
+    fireEvent.click(row);
+    await settle();
+    expect(caption(view)).toContain("The press is on");
+    expect(logLines(view).length).toBeGreaterThan(0);
   });
 });

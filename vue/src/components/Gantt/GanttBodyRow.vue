@@ -135,7 +135,11 @@ const lanePct = computed(
       <div
         :class="
           classNames(
-            'sticky left-0 z-20 flex items-stretch overflow-hidden border-r border-b bg-white dark:bg-neutral-900',
+            // The pinned block wears the card, not its own paint: the
+            // stylesheet's sticky-cell base composites the panel's surface to
+            // full alpha, so a tinted chart keeps its hue across the fixed
+            // columns.
+            'sticky left-0 z-20 flex items-stretch overflow-hidden border-r border-b ui-table-sticky-cell bg-transparent',
             divider,
           )
         "
@@ -204,7 +208,7 @@ const lanePct = computed(
            lane header note) -->
       <div
         :class="
-          classNames('sticky left-0 z-20 flex items-stretch overflow-hidden border-r border-b bg-white dark:bg-neutral-900', divider)
+          classNames('sticky left-0 z-20 flex items-stretch overflow-hidden border-r border-b ui-table-sticky-cell bg-transparent', divider)
         "
         :style="{ width: px(leftWidth) }"
       >

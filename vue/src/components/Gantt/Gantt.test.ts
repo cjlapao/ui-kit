@@ -79,17 +79,21 @@ describe("Gantt (Vue)", () => {
     expect(taskRow.className).not.toContain("overflow-hidden");
     const sticky = taskRow.querySelector(":scope > div.sticky") as HTMLElement;
     expect(sticky.className).toContain("border-b");
-    expect(sticky.className).toContain("bg-white");
+    // The pinned block wears the card, not its own paint: the stylesheet's
+    // sticky-cell base composites the panel surface to full alpha, so a tinted
+    // chart keeps its hue across the fixed columns.
+    expect(sticky.className).toContain("ui-table-sticky-cell");
+    expect(sticky.className).toContain("bg-transparent");
     // The sticky halves clip their own content to the row height.
     expect(sticky.className).toContain("overflow-hidden");
     const timelineHalf = taskRow.children[taskRow.children.length - 1] as HTMLElement;
     expect(timelineHalf.className).toContain("border-b");
     // The lane tint sits on an opaque surface inside the sticky block (the
-    // translucent band is an overlay), so scrolling never shows through the
-    // fixed lane cells.
+    // translucent band is an overlay on the blended card base), so scrolling
+    // never shows through the fixed lane cells.
     const laneRow = w.element.querySelector('[data-row-key="lane:design"]')!;
     const laneSticky = laneRow.querySelector(":scope > div.sticky") as HTMLElement;
-    expect(laneSticky.className).toContain("bg-white");
+    expect(laneSticky.className).toContain("ui-table-sticky-cell");
     expect(laneSticky.className).not.toContain("bg-violet-50/70");
     const overlay = laneSticky.querySelector(":scope > div.absolute") as HTMLElement;
     expect(overlay).toBeTruthy();
@@ -115,6 +119,34 @@ describe("Gantt (Vue)", () => {
     expect(sticky.className).toContain("border-r");
     expect(laneSticky.className).toContain("border-r");
     expect(laneSticky.className).toContain("overflow-hidden");
+    w.unmount();
+  });
+
+  it("hands the pinned blocks the card's blended surface when the chart is tinted", () => {
+    const w = mountGantt({ variant: "tonal", tone: "red" });
+    // The panel publishes its precomposed fill — the same variable the
+    // stylesheet's sticky-cell base reads, so pinned blocks and card agree.
+    const card = w.element.querySelector("[data-gantt]") as HTMLElement;
+    expect(card.className).toContain("ui-surface-fill");
+    expect(card.className).toContain("dark:[--ui-surface-color:var(--color-red-500)]");
+    expect(card.className).toContain("[--ui-surface-base:var(--color-white)]");
+    const wearsTheCard = (el: Element | null) => {
+      expect(el).toBeTruthy();
+      expect((el as HTMLElement).className).toContain("ui-table-sticky-cell");
+      expect((el as HTMLElement).className).toContain("bg-transparent");
+      expect((el as HTMLElement).className).not.toContain("bg-neutral-900");
+    };
+    // The detached header strip's first child is the fixed column-header box
+    // (no data hook of its own in the twin — same lookup as the divider test).
+    const headerRow = [...w.element.querySelectorAll("div")].find(
+      (el) =>
+        (el.className as string).includes("items-stretch") &&
+        (el.className as string).includes("border-b") &&
+        (el.children[0]?.getAttribute("class") || "").includes("border-r"),
+    ) as HTMLElement;
+    wearsTheCard(headerRow.children[0]);
+    wearsTheCard(w.element.querySelector('[data-row-key="task:research"] > div.sticky'));
+    wearsTheCard(w.element.querySelector('[data-row-key="lane:design"] > div.sticky'));
     w.unmount();
   });
 

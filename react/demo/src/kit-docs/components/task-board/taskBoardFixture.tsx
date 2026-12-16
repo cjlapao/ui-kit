@@ -56,6 +56,10 @@ export const SELECTORS = {
   board: "[data-taskboard]",
   live: "[data-taskboard-live]",
   columns: "[data-taskboard-columns]",
+  mobile: "[data-taskboard-mobile]",
+  chips: "[data-column-chip]",
+  chipActive: "[data-column-chip][data-active]",
+  cardMenu: "[data-card-menu]",
   header: "[data-taskboard-header]",
   people: "[data-taskboard-people]",
   column: "[data-column-id]",
@@ -290,6 +294,13 @@ export const TASKBOARD_PROPS: PropDoc[] = [
     description: "`columns` is the board; `lanes` crosses the same columns with `lanes`.",
   },
   {
+    name: "format",
+    type: `"desktop" | "tablet" | "mobile"`,
+    default: '"desktop"',
+    description:
+      "The view ladder rung. `desktop` is the full board; `tablet` is that same board at `sm` density (an explicit `size` still wins); `mobile` replaces the columns row with one column at a time — a chips controller in the columns' own colours, the open column's name and count, and its cards stacked in a feed, each wearing the … overflow that fires `onCardContextMenu` where right-click would. There `layout=\"lanes\"`, `editMode`, `columnWidth`, `columnCorner` and `autoCollapseEmpty` are ignored. The ladder is the theme's own `COMPONENT_FORMATS`, not a private union.",
+  },
+  {
     name: "cardLayout",
     type: "TaskBoardCardLayout",
     default: '"detailed"',
@@ -400,6 +411,12 @@ export const TASKBOARD_PROPS: PropDoc[] = [
     type: "(payload: TaskBoardContextMenuPayload) => void",
     description:
       "Right-click, Shift+F10 or the Menu key. The payload carries the card, its slot and the `x`/`y` to anchor your menu at — the element centre for the keyboard route.",
+  },
+  {
+    name: "cardHoverable",
+    type: "boolean",
+    description:
+      "Clickable cards answer the pointer. With a click opportunity — `onCardOpen` or `onCardContextMenu` — every card washes one step under the cursor, presses one further and ignites its rim: the kit's standard clickable-surface hover, in the hue the card already wears (its own `tone` → `cardTone` → the board's own hue; a card with no hue anywhere takes the kit's neutral veil). A card held by a peer and the in-flight drag placeholder never answer. Default `false`.",
   },
   {
     name: "onAddCard",
@@ -860,6 +877,14 @@ export interface StageFacts {
   grips: number;
   /** Whether the add-column slot is on the board. */
   addColumn: boolean;
+  /** Whether the phone feed — one column at a time — is mounted. */
+  mobile: boolean;
+  /** Column chips on the phone controller. */
+  chips: number;
+  /** The open chip's title, count stripped. */
+  activeChip: string;
+  /** The … overflow buttons the cards wear on the phone. */
+  cardMenus: number;
   /** Add card buttons, counted by their label text. */
   addCards: number;
   /** Strips marked `data-collapsed`. */
@@ -893,6 +918,10 @@ export const EMPTY_FACTS: StageFacts = {
   laneCells: 0,
   grips: 0,
   addColumn: false,
+  mobile: false,
+  chips: 0,
+  activeChip: "",
+  cardMenus: 0,
   addCards: 0,
   collapsed: 0,
   wipFull: 0,
@@ -948,6 +977,12 @@ export function stageFactsOf(root: HTMLElement | null): StageFacts {
     laneCells: countAll(root, SELECTORS.laneCell),
     grips: countAll(root, SELECTORS.grip),
     addColumn: has(SELECTORS.addColumn),
+    mobile: has(SELECTORS.mobile),
+    chips: countAll(root, SELECTORS.chips),
+    activeChip: (root.querySelector(SELECTORS.chipActive)?.textContent ?? "")
+      .replace(/\s*\d+( \/ \d+)?\s*$/, "")
+      .trim(),
+    cardMenus: countAll(root, SELECTORS.cardMenu),
     addCards: buttonCount(root, "Add card"),
     collapsed: countAll(root, SELECTORS.collapsed),
     wipFull,
@@ -973,7 +1008,11 @@ export function plural(count: number, one: string, other: string): string {
  */
 export function captionOf(facts: StageFacts, preset: TaskBoardPresetId): string {
   const shape =
-    facts.laneRows > 0
+    facts.mobile
+      ? `${plural(facts.chips, "chip", "chips")} — ${
+          facts.activeChip ? `${facts.activeChip} open` : "no column open"
+        }, one column at a time`
+      : facts.laneRows > 0
       ? `${plural(facts.laneRows, "lane", "lanes")} × ${plural(facts.columns, "column", "columns")} — ${facts.buckets} cells`
       : `${plural(facts.columns, "column", "columns")} in a row`;
   const body =

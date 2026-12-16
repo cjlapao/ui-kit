@@ -62,6 +62,10 @@ const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data, set }) => {
         corner={String(state.corner ?? "rounded-md") as SurfaceCorner}
         color={String(state.color ?? "blue") as TrueColor}
         raisedSurface={state.raisedSurface === true ? true : undefined}
+        format={(String(state.format ?? "desktop") as
+          | "desktop"
+          | "tablet"
+          | "mobile")}
         editorLabel={defined(state.editorLabel)}
       />
     </div>

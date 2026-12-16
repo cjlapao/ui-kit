@@ -239,4 +239,44 @@ describe("InfiniteScrollPanel", () => {
     setup({ getItemKey });
     expect(getItemKey).toHaveBeenCalledTimes(items.length);
   });
+
+  describe("scrollbars", () => {
+    // The thumb is the panel's ScrollArea's; a touch-first feed passes
+    // `scrollbarVariant="hidden"` so it never paints over the rows. The
+    // pair below pins the pass-through: same hover gesture, opposite bars.
+    const frame = () =>
+      document.querySelector('[data-slot="scrollarea"]') as HTMLElement;
+    const viewport = () =>
+      document.querySelector(
+        '[data-slot="scrollarea-viewport"]',
+      ) as HTMLElement;
+    const vBar = () =>
+      document.querySelector(
+        '[data-slot="scrollarea-scrollbar"][data-orientation="vertical"]',
+      ) as HTMLElement;
+    const overflowAndHover = () => {
+      Object.defineProperty(viewport(), "scrollHeight", {
+        configurable: true,
+        value: 1000,
+      });
+      Object.defineProperty(viewport(), "clientHeight", {
+        configurable: true,
+        value: 100,
+      });
+      fireEvent.scroll(viewport());
+      fireEvent.pointerEnter(frame());
+    };
+
+    it("draws the thumb on hover while the content overflows", () => {
+      setup();
+      overflowAndHover();
+      expect(vBar().getAttribute("data-state")).toBe("visible");
+    });
+
+    it("scrollbarVariant=\"hidden\" keeps the thumb away, hover or not", () => {
+      setup({ scrollbarVariant: "hidden" });
+      overflowAndHover();
+      expect(vBar().getAttribute("data-state")).toBe("hidden");
+    });
+  });
 });

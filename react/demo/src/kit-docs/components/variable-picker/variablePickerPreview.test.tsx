@@ -38,4 +38,36 @@ describe("VariablePicker playground", () => {
     const popup = document.querySelector('[data-slot="variablepicker-popup"]');
     expect(popup?.querySelector('[data-variant="outlined"]')?.className).toContain("rounded-4xl");
   });
+
+  // The rung the reader picks in the new `views` group: the same card, placed
+  // somewhere a thumb reaches, and the stage's own line naming which rung it is.
+  it("drops the card onto the bottom edge as a sheet on the mobile rung", () => {
+    const view = open();
+    choose(view, "format", "mobile");
+    fireEvent.click(within(stage(view)).getByRole("button", { name: /browse/i }));
+    const sheet = document.querySelector<HTMLElement>('[data-slot="variablepicker-popup"]')!;
+    expect(sheet.className).toContain("inset-x-0");
+    expect(sheet.className).toContain("bottom-0");
+    expect(sheet.className).toContain("max-h-[72vh]");
+    expect(sheet.getAttribute("role")).toBe("dialog");
+    expect(sheet.getAttribute("aria-modal")).toBe("true");
+    expect(sheet.getAttribute("aria-label")).toBe("Choose a variable");
+    const card = sheet.firstElementChild as HTMLElement;
+    expect(card.className).toContain("w-full");
+    expect(card.className).not.toContain("w-[26rem]");
+    // The grabber, and the page dimmed behind it.
+    expect(sheet.querySelector('[class~="w-9"]')).not.toBeNull();
+    expect(document.querySelector('[data-slot="variablepicker-scrim"]')).not.toBeNull();
+    expect(stage(view).textContent).toContain("Mobile rung");
+  });
+
+  it("keeps the docked 26rem card on the desktop rung", () => {
+    const view = open();
+    fireEvent.click(within(stage(view)).getByRole("button", { name: /browse/i }));
+    const popup = document.querySelector<HTMLElement>('[data-slot="variablepicker-popup"]')!;
+    expect(popup.className).toContain("w-[26rem]");
+    expect(popup.getAttribute("role")).toBeNull();
+    expect(document.querySelector('[data-slot="variablepicker-scrim"]')).toBeNull();
+    expect(stage(view).textContent).toContain("Desktop rung");
+  });
 });

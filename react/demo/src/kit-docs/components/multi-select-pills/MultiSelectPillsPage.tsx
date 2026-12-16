@@ -224,6 +224,13 @@ export const MultiSelectPillsPage: React.FC = () => (
             "Deprecated alias of `tone`, kept so older call sites still compile. It is read only as the fallback.",
         },
         {
+          name: "format",
+          type: "ComponentFormat",
+          default: '"desktop"',
+          description:
+            "The theme engine&rsquo;s shared ladder (`COMPONENT_FORMATS`), not a pills-private list. This row has no popup, so no rung moves it and none removes anything: every pill, its icon, the legend and the helper line are drawn at all three rungs, and there is deliberately no `+N` cap — that folklore belongs to `Picker`, whose pills live inside a one-line trigger, while here every pill is already its own control and hiding options on the smallest screen to save a row a finger can reach is the wrong trade. What a phone costs instead is reach. `desktop` is the row as it has always been: `size` draws the pill (`md` is `h-6 px-3 text-xs`) and nothing is floored. `tablet` adds `min-h-10` and `mobile` `min-h-11` — floors, not replacements, so the pill keeps the box `size` drew and the glyph and label it carries; the whole pill is the `<button>`, which is why flooring the pill is what floors the tap target. The wrapping row itself is left alone at every rung.",
+        },
+        {
           name: "size",
           type: "ControlSize",
           default: '"md"',

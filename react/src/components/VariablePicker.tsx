@@ -15,6 +15,7 @@ import { SmartVariableBadge } from "./SmartVariableParts";
 import { useFieldRow } from "../contexts/FieldRowContext";
 import { useMenuPopupZIndex } from "../contexts/MenuPopupContext";
 import { useAnchoredPopupPosition } from "../hooks/useAnchoredPopupPosition";
+import { useSheetScrollLock } from "../hooks/useSheetScrollLock";
 import { useKitT } from "../i18n";
 import {
   DEFAULT_GLOW_INTENSITY,
@@ -30,6 +31,8 @@ import {
   type SurfaceTone,
   type SurfaceVariant,
   type ControlSize,
+  COMPONENT_FORMATS,
+  type ComponentFormat,
   type OptionRowTone,
   getFieldMinHeightClass,
   getFieldSizeTokens,
@@ -39,6 +42,12 @@ import {
   resolveGlowGradient,
   stripBorderColor,
 } from "../theme";
+import {
+  pickPickerRung,
+  pickTriggerFloorClass,
+  pickerSheetListMaxHeightPx,
+} from "./pickerFormat";
+import { SHEET_SCRIM_CLASS } from "./thumbRung";
 import {
   findDefinition,
   parseSmartVariable,
@@ -170,6 +179,19 @@ export interface VariablePickerProps {
    * @default undefined
    */
   optionHoverTone?: OptionRowTone;
+
+  /**
+   * The view the control draws. `desktop` is today's field with the 26rem
+   * variable card docked under it; `tablet` is the same card dressed tighter;
+   * `mobile` gives the field a thumb-height floor, sets its text to 16px so
+   * iOS does not zoom the viewport on focus, and opens the card as a
+   * **bottom sheet** — full-bleed, thumb-tall rows, the card title as the
+   * sheet header and the source tabs as the segmented row under it. Nothing
+   * is dropped on that rung; what it ignores is geometry only — the 26rem
+   * width, the `calc(100vw-2rem)` cap and `panelCorner`.
+   * @default "desktop"
+   */
+  format?: VariablePickerFormat;
 }
 
 /**
@@ -191,6 +213,13 @@ export interface VariablePickerProps {
  * The card itself is `VariableMenu` — the same complex card `SmartInput` and
  * `MarkdownEditor` dock beside their carets, with their own SearchBar.
  */
+/**
+ * The views `VariablePicker` draws — `COMPONENT_FORMATS` itself, not a private
+ * list, so a layout component hands its rung straight down.
+ */
+export const VARIABLE_PICKER_FORMATS = COMPONENT_FORMATS;
+export type VariablePickerFormat = ComponentFormat;
+
 export const VariablePicker: React.FC<VariablePickerProps> = ({
   dropdownWidth = "100%",
   value,
@@ -221,6 +250,7 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
   panelCorner = "auto",
   raisedSurface = false,
   optionHoverTone,
+  format = "desktop",
 }) => {
   const t = useKitT();
   const effectiveTone = tone ?? color ?? "blue";
@@ -257,6 +287,13 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [open, setOpen] = useState(false);
+
+  // The format ladder (see VARIABLE_PICKER_FORMATS). Every rung moves a
+  // default; an explicit prop still wins.
+  const rung = pickPickerRung(format);
+  const isSheet = !!rung.sheet;
+  // A swipe that begins on the scrim must not scroll the page under the sheet.
+  useSheetScrollLock(open && isSheet);
   // The in-progress filter. The field's text owns it while typing; the caret
   // opens unfiltered (browsing is not a search for what is already written).
   const [query, setQuery] = useState("");
@@ -500,7 +537,9 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
         // the trailing icons the way it reaches an Input's leading icon.
         "group relative flex w-full items-center text-left transition",
         inRow && "h-full",
-        getFieldMinHeightClass(size, 1),
+        // The rung lifts a stubby field to thumb height; `lg`/`xl` already
+        // clear it and keep their own scale.
+        pickTriggerFloorClass(format, size) || getFieldMinHeightClass(size, 1),
         triggerGap,
         isUnderline
           ? sizeToken.underlinePy
@@ -753,17 +792,40 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
   const dropdown =
     open && typeof document !== "undefined"
       ? createPortal(
-          <div
-            ref={menuRef}
-            style={style ?? { visibility: "hidden" }}
-            data-slot="variablepicker-popup"
-            // The card paints its own surface; the wrapper only positions it.
-            className={classNames(
-              "flex",
-              "w-[26rem]",
-              "max-w-[calc(100vw-2rem)]",
+          <>
+            {/* A SIBLING of the popup root, not its parent: the existing
+              document `pointerdown` handler dismisses anything outside
+              `menuRef`, so the backdrop closes the sheet through the listener
+              that is already there — and it commits, because tapping away from
+              a sheet means what clicking away from a dropdown means. */}
+            {isSheet && style && (
+              <div
+                aria-hidden="true"
+                data-slot="variablepicker-scrim"
+                className={SHEET_SCRIM_CLASS}
+                style={{ zIndex: style.zIndex }}
+              />
             )}
-          >
+            <div
+              ref={menuRef}
+              // The sheet reads only `zIndex` from the anchor hook; position,
+              // width and the 26rem card belong to the rung.
+              style={
+                isSheet
+                  ? { zIndex: style?.zIndex, visibility: style ? undefined : "hidden" }
+                  : style ?? { visibility: "hidden" }
+              }
+              data-slot="variablepicker-popup"
+              // The card paints its own surface; the wrapper only positions it.
+              className={classNames(
+                "flex",
+                isSheet ? rung.sheet?.wrapperClass : "w-[26rem]",
+                !isSheet && "max-w-[calc(100vw-2rem)]",
+              )}
+              role={isSheet ? "dialog" : undefined}
+              aria-modal={isSheet ? true : undefined}
+              aria-label={isSheet ? t("kit.variablepicker.sheet") : undefined}
+            >
             <VariableMenu
               className="!w-full !max-w-full"
               groups={groups}
@@ -788,11 +850,20 @@ export const VariablePicker: React.FC<VariablePickerProps> = ({
               listId={listId}
               // The card's 16rem list cap, tightened when the popup opens
               // near the bottom edge — the rows scroll, the card never clips.
-              listMaxHeight={maxHeight ? Math.min(maxHeight, 256) : undefined}
+              listMaxHeight={
+                isSheet
+                  ? pickerSheetListMaxHeightPx()
+                  : maxHeight
+                    ? Math.min(maxHeight, 256)
+                    : undefined
+              }
+              // The card knows how to be a sheet; only this rung asks it to.
+              sheet={isSheet}
               onSelect={commitRef}
               onClose={closeAll}
             />
-          </div>,
+            </div>
+          </>,
           document.body,
         )
       : null;

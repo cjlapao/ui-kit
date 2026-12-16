@@ -925,6 +925,54 @@ describe("NetworkGraph full size modes", () => {
   });
 });
 
+describe("NetworkGraph minHeight", () => {
+  const boxOf = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>(".cj-network-graph__graph-box");
+  it("leaves the box untouched when unset, twin-identical", () => {
+    const { container } = render(<NetworkGraph {...props} />);
+    const { container: twin } = render(<NetworkGraph {...props} minHeight={undefined} />);
+    expect(boxOf(container)?.getAttribute("style")).toBe(boxOf(twin)?.getAttribute("style"));
+  });
+  it("raises a smaller height with a numeric minHeight", () => {
+    const { container } = render(<NetworkGraph {...props} height={200} minHeight={400} />);
+    expect(boxOf(container)?.style.height).toBe("400px");
+    expect(boxOf(container)?.style.minHeight).toBe("400px");
+  });
+  it("keeps the component floor when minHeight sits below it", () => {
+    const { container } = render(<NetworkGraph {...props} height={100} minHeight={50} />);
+    expect(boxOf(container)?.style.height).toBe("160px");
+    expect(boxOf(container)?.style.minHeight).toBe("160px");
+  });
+  it("floors the fixed box with a string minHeight, verbatim", () => {
+    const { container } = render(<NetworkGraph {...props} minHeight="40vh" />);
+    expect(boxOf(container)?.style.height).toBe("480px");
+    expect(boxOf(container)?.style.minHeight).toBe("40vh");
+  });
+  it("floors the fullHeight box with minHeight in both shapes", () => {
+    const numeric = render(<NetworkGraph {...props} fullHeight minHeight={400} />);
+    expect(boxOf(numeric.container)?.style.height).toBe("");
+    expect(boxOf(numeric.container)?.style.minHeight).toBe("400px");
+    numeric.unmount();
+    const text = render(<NetworkGraph {...props} fullHeight minHeight="12rem" />);
+    expect(boxOf(text.container)?.style.minHeight).toBe("12rem");
+  });
+  it("treats invalid minHeight values as unset", () => {
+    for (const invalid of [Number.NaN, -5, 0, "", "   "]) {
+      const { container } = render(<NetworkGraph {...props} minHeight={invalid} />);
+      expect(boxOf(container)?.style.height).toBe("480px");
+      expect(boxOf(container)?.style.minHeight).toBe("480px");
+    }
+  });
+  it("mirrors the floor into the loading skeleton", () => {
+    const { container } = render(<NetworkGraph {...props} loading height={200} minHeight={400} />);
+    const box = container.querySelector<HTMLElement>(
+      ".cj-network-graph__skeleton .cj-network-graph__graph-box",
+    );
+    expect(box?.style.height).toBe("400px");
+    expect(box?.style.minHeight).toBe("400px");
+  });
+});
+
 describe("NetworkGraph loading skeleton", () => {
   it("mirrors the real layout while loading", () => {
     const { container } = render(<NetworkGraph {...props} loading />);

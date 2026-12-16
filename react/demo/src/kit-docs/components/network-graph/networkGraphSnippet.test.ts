@@ -750,8 +750,8 @@ describe("the fixture's own claims", { timeout: 60000 }, () => {
     }
   });
 
-  it("keeps all forty-four levers addressable, grouped and cited nowhere", () => {
-    expect(FIELDS).toHaveLength(44);
+  it("keeps all forty-five levers addressable, grouped and cited nowhere", () => {
+    expect(FIELDS).toHaveLength(45);
     expect(new Set(FIELDS.map((field) => field.id)).size).toBe(FIELDS.length);
     const groups = new Set(GROUPS.map((group) => group.id));
     const real = realProps();

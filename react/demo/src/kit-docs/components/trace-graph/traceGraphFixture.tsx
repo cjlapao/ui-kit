@@ -326,6 +326,12 @@ export const TRACE_DATA_PROPS: PropDoc[] = [
       "CSS pixels for the region, ignored when fullHeight is on. The canvas is sized from the measured box, not from this number, so a parent that resizes re-frames the graph.",
   },
   {
+    name: "minHeight",
+    type: "number | string",
+    description:
+      "Floor for the region. A number raises a smaller height and floors a smaller fullHeight parent; a CSS length (\"40vh\", \"12rem\") rides on the canvas's own min-height, so percent and viewport floors work without the page measuring them. Unset — or a value that is not a usable length — is no floor.",
+  },
+  {
     name: "fullWidth",
     type: "boolean",
     default: "true",

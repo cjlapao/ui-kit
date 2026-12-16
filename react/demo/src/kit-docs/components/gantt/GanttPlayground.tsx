@@ -125,6 +125,13 @@ const EMPTY_FACTS: StageFacts = {
   todayChip: null,
   selectedBar: null,
   resizeHandles: 0,
+  mobile: false,
+  listRows: 0,
+  sections: 0,
+  pills: 0,
+  timeBars: 0,
+  listTabs: 0,
+  selectedRow: null,
 };
 
 function Stage({ state }: PlaygroundPreviewProps) {
@@ -306,14 +313,18 @@ function Stage({ state }: PlaygroundPreviewProps) {
           <span {...{ [REPORT_ATTR]: ROWS_REPORT }}>
             {facts.skeleton
               ? `no rows yet — ${plural(facts.skeletonRows, "skeleton row")} in their place`
-              : `${plural(facts.taskRows, "row")}${facts.laneRows > 0 ? ` in ${plural(facts.laneRows, "lane band")}` : " in one unband column"}`}
+              : facts.mobile
+                ? `${plural(facts.listRows, "row")}${facts.listRows === 0 ? " — the scope caught nothing" : facts.sections > 0 ? ` in ${plural(facts.sections, "lane card")}` : " in one flat list"}`
+                : `${plural(facts.taskRows, "row")}${facts.laneRows > 0 ? ` in ${plural(facts.laneRows, "lane band")}` : " in one unband column"}`}
           </span>
         </li>
         <li>
           <span {...{ [REPORT_ATTR]: BARS_REPORT }}>
             {facts.skeleton || facts.emptyText !== null
               ? "no bars drawn"
-              : `${plural(facts.bars, "bar")}${facts.milestones > 0 ? `, ${plural(facts.milestones, "of them a milestone")}` : ""}`}
+              : facts.mobile
+                ? `${plural(facts.pills, "status pill")}${facts.timeBars > 0 ? `, ${plural(facts.timeBars, "elapsed bar")} under the running ones` : ""} — no bars, this rung is a list`
+                : `${plural(facts.bars, "bar")}${facts.milestones > 0 ? `, ${plural(facts.milestones, "of them a milestone")}` : ""}`}
           </span>
         </li>
         <li>
@@ -331,9 +342,11 @@ function Stage({ state }: PlaygroundPreviewProps) {
                   facts.headerIcon ? "the icon tile" : null,
                   facts.headerPill ? `the ${quote(facts.headerPill)} pill` : null,
                   facts.headerButtons > 0
-                    ? `${plural(facts.headerButtons, "button")} beside the zoom pill`
+                    ? `${plural(facts.headerButtons, "button")} beside the ${facts.mobile ? "title" : "zoom pill"}`
                     : null,
-                  `${plural(facts.zoomButtons, "zoom control")}${facts.zoomFrozen ? ", frozen" : ""}`,
+                  facts.mobile
+                    ? `${plural(facts.listSwitches, "switch")} in place of the zoom pill`
+                    : `${plural(facts.zoomButtons, "zoom control")}${facts.zoomFrozen ? ", frozen" : ""}`,
                 ]
                   .filter((piece): piece is string => piece !== null)
                   .join(", ") || "the header is empty apart from the zoom pill"}
@@ -347,6 +360,8 @@ function Stage({ state }: PlaygroundPreviewProps) {
                 : "a loader floats over the rows instead of a skeleton"
               : facts.emptyText !== null
                 ? `the empty block reads ${quote(facts.emptyText)}`
+                : facts.mobile
+                  ? "no fixed table on this rung — every row carries its own dates"
                 : `${plural(facts.columnTitles.length, "column")} fixed on the left${facts.resizeHandles > 0 ? `, ${plural(facts.resizeHandles, "resize handle")} on its edges` : ""}`}
           </span>
         </li>
@@ -354,6 +369,8 @@ function Stage({ state }: PlaygroundPreviewProps) {
           <span {...{ [REPORT_ATTR]: TODAY_REPORT }}>
             {facts.todayChip !== null
               ? `the today line stands under ${quote(facts.todayChip)}`
+              : facts.mobile
+                ? "no today line — the rows speak their own dates"
               : "no today line — switched off, or nothing to cut"}
           </span>
         </li>
@@ -399,11 +416,22 @@ function Stage({ state }: PlaygroundPreviewProps) {
 /** A new plan is a new stage: the seeded arrays are taken at mount. */
 const Keyed = (props: PlaygroundPreviewProps) => {
   const view = previewPropsOf(props.state);
-  return <Stage key={`${view.preset}:${view.props.variant ?? ""}:${view.locale}`} {...props} />;
+  return (
+    <Stage
+      key={`${view.preset}:${view.props.variant ?? ""}:${view.props.format ?? ""}:${view.locale}`}
+      {...props}
+    />
+  );
 };
 
 const hintFor = (state: PlaygroundState): string => {
   const view = previewPropsOf(state);
+  if (view.props.format === "mobile") {
+    return "On this rung the scale, grid, bars, links and toolbar are not hidden — they are never built. The plan is a list: tap a lane to open it, tap a row to select it, and the switches trade sections for a flat list or the whole plan for today alone.";
+  }
+  if (view.props.format === "tablet") {
+    return "Same chart, same parts, smaller rows: the tablet rung drops the default row height to 36px — pin rowHeight yourself and your number wins, rung or no rung.";
+  }
   if (view.loading) {
     return "Loading is not a filter: the rows are still there underneath a skeleton, the zoom pill cannot be used, and the header has hidden everything but its title.";
   }

@@ -295,6 +295,7 @@ const Stage = ({ state, set }: PlaygroundPreviewProps) => {
     },
     disabled: disabledOf(state),
     size: sizeOf(state),
+    format: (state.format || "desktop") as MultiToggleProps["format"],
     tone: (state.tone || undefined) as MultiToggleProps["tone"],
     accentTone: (state.accentTone || undefined) as MultiToggleProps["accentTone"],
     fullWidth: state.fullWidth === true,

@@ -909,3 +909,49 @@ describe("the page's own account of itself", () => {
     expect(captionOf(view)).toContain("The field is reading");
   });
 });
+
+// ── The rung a thumb is given ────────────────────────────────────────────────
+
+describe("the view a thumb is given", () => {
+  it("lays the popup on the bottom edge and leaves one pill on the field", () => {
+    const view = open();
+    write(view, "pickedCount", "3");
+    choose(view, "format", "mobile");
+    clickField(view);
+    const sheet = mustPopup();
+    expect(hasToken(sheet, "inset-x-0")).toBe(true);
+    expect(hasToken(sheet, "bottom-0")).toBe(true);
+    expect(hasToken(sheet, "max-h-[72vh]")).toBe(true);
+    expect(sheet.getAttribute("role")).toBe("dialog");
+    expect(sheet.getAttribute("aria-modal")).toBe("true");
+    expect(sheet.style.top).toBe("");
+    // One pill, the rest behind the counter: the rung's cap, no `tagLimit` typed.
+    expect(removeButtons(view)).toHaveLength(1);
+    expect(moreButton(view)?.getAttribute("aria-label")).toBe("Show 2 more tags");
+    expect(hasToken(options()[0], "min-h-11")).toBe(true);
+    expect(captionOf(view)).toContain("the mobile rung caps the row at 1");
+  });
+
+  it("lets two pills through on the tablet rung and leaves the card hanging", () => {
+    const view = open();
+    write(view, "pickedCount", "3");
+    choose(view, "format", "tablet");
+    expect(removeButtons(view)).toHaveLength(2);
+    clickField(view);
+    expect(hasToken(mustPopup(), "inset-x-0")).toBe(false);
+    expect(mustPopup().getAttribute("role")).toBeNull();
+    expect(hasToken(options()[0], "min-h-11")).toBe(false);
+    expect(captionOf(view)).toContain("tablet rung");
+  });
+
+  it("changes nothing on the desktop rung, pills included", () => {
+    const view = open();
+    write(view, "pickedCount", "3");
+    expect(removeButtons(view)).toHaveLength(3);
+    clickField(view);
+    expect(hasToken(mustPopup(), "inset-x-0")).toBe(false);
+    expect(mustPopup().getAttribute("role")).toBeNull();
+    // Three of three fit, so nothing is hidden and the caption says so plainly.
+    expect(captionOf(view)).toContain("painted as 3 soft pills");
+  });
+});

@@ -121,6 +121,19 @@ export interface TaskBoardContextValue {
   /** The one tabbable card id — the actions row gates its buttons on it. */
   tabStop?: string | null;
   onCardContextMenu?: (payload: TaskBoardContextMenuPayload) => void;
+  /**
+   * The board is drawing the mobile rung (private — set only by
+   * `TaskBoardBody` when `format="mobile"`). Desktop never sets it, so every
+   * part that reads it stays byte-identical there. The card grows its "…"
+   * overflow — the touch twin of right-click — only under this flag.
+   */
+  mobile?: boolean;
+  /**
+   * The board opts its clickable cards into answering the pointer — see
+   * `TaskBoardProps.cardHoverable`. The board only says the offer is live;
+   * the card decides whether it has a click opportunity and what it wears.
+   */
+  cardHoverable?: boolean;
   onAddCard?: (target: { column: string; lane: string | null }) => void;
   /** Filter the Add card button per column / column × lane cell; absent = allow. */
   canAddCard?: (target: { column: string; lane: string | null }) => boolean;
@@ -151,6 +164,9 @@ export interface TaskBoardContextValue {
    *  one step deeper. Absent at `tone="none"`, where the neutral surfaces
    *  above are the whole paint. */
   boardTint?: TaskBoardBoardToneTokens;
+  /** The board's `tone` prop as named — `boardTint` above carries the paint
+   *  but no hue name; `resolveTaskBoardCardHoverHue` reads the hue from here. */
+  boardTone?: SurfaceTone;
   /**
    * The tone an untoned card wears — see `TaskBoardProps.cardTone`.
    * `undefined` follows the board tint, `"none"` stays plain.
@@ -203,4 +219,24 @@ export function resolveTaskBoardCardTone(
   }
   if (cardTone === "none") return null;
   return getTaskBoardCardToneTokens(cardTone);
+}
+
+/**
+ * The hue a card's hover wears — a one-for-one mirror of
+ * `resolveTaskBoardCardTone`'s chain: the card's own tone, then the board's
+ * default tone for untoned cards, then the board's own hue where untoned
+ * cards are inheriting the board tint. A hover that disagrees with the
+ * resting paint is the same wrongness as a button whose focus ring does not
+ * match its hover, so the two chains must never fork; a parity test walks
+ * them case-by-case. `undefined` means no hue anywhere — the hover takes
+ * the kit's neutral veil (`SURFACE_NEUTRAL_HOVER`) instead of a tinted wash.
+ */
+export function resolveTaskBoardCardHoverHue(
+  tone: TrueColor | undefined,
+  cardTone: SurfaceTone | undefined,
+  boardTone: SurfaceTone | undefined,
+): TrueColor | undefined {
+  if (tone) return tone;
+  if (cardTone !== undefined) return cardTone === "none" ? undefined : cardTone;
+  return boardTone === undefined || boardTone === "none" ? undefined : boardTone;
 }

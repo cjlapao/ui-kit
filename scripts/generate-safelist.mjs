@@ -658,7 +658,7 @@ L("");
 // the dark lane band (`dark:bg-{c}-950/40`), the bar rim
 // (`border-{c}-600/40`), the dark lane accent
 // (`dark:border-{c}-500/50`) and the selection ring
-// (`ring-{c}-400/50`) existed for 0 of the 21 tones.
+// (`ring-{c}-400/70`) existed for 0 of the 21 tones.
 src(`@source inline("bg-{COLOR}-700/70");`);
 src(`@source inline("bg-{COLOR}-300/70");`);
 src(`@source inline("dark:bg-{COLOR}-400/35");`);
@@ -668,7 +668,7 @@ src(`@source inline("dark:bg-{COLOR}-950");`);
 src(`@source inline("dark:bg-{COLOR}-950/40");`);
 src(`@source inline("border-{COLOR}-600/40");`);
 src(`@source inline("dark:border-{COLOR}-500/50");`);
-src(`@source inline("ring-{COLOR}-400/50");`);
+src(`@source inline("ring-{COLOR}-400/70");`);
 L("");
 
 // TaskBoard. common/taskboard/tokens.ts emits these per TrueColor: the
@@ -686,6 +686,7 @@ src(`@source inline("border-{COLOR}-500");`);
 src(`@source inline("bg-{COLOR}-500/10");`);
 src(`@source inline("bg-{COLOR}-500");`);
 src(`@source inline("ring-{COLOR}-400/50");`);
+src(`@source inline("ring-{COLOR}-500/50");`);
 // Card tones (getTaskBoardCardToneTokens): solid + glass tints.
 src(`@source inline("bg-{COLOR}-50");`);
 src(`@source inline("ring-{COLOR}-200");`);

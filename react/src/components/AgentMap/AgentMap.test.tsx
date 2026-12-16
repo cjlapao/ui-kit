@@ -731,3 +731,44 @@ describe("AgentMap — agent icons", () => {
     expect(container.querySelector(".cj-agent-map__orb svg")?.getAttribute("aria-hidden")).toBe("true");
   });
 });
+
+describe("AgentMap minHeight", () => {
+  const scroll = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>(".cj-agent-map__orbs-scroll");
+  const viewport = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>(".cj-agent-map__viewport");
+  it("keeps the 420px resting height when unset", () => {
+    const { container } = render(<AgentMap projects={projects} />);
+    expect(scroll(container)?.style.height).toBe("420px");
+    expect(scroll(container)?.style.minHeight).toBe("");
+    expect(viewport(container)?.style.minHeight).toBe("");
+  });
+  it("raises the layout itself with a numeric minHeight", () => {
+    const { container } = render(<AgentMap projects={projects} minHeight={500} />);
+    expect(scroll(container)?.style.height).toBe("500px");
+    expect(container.querySelector<HTMLElement>(".cj-agent-map__canvas")?.style.height).toBe("500px");
+  });
+  it("floors the viewport with a string minHeight, layout untouched", () => {
+    const { container } = render(<AgentMap projects={projects} minHeight="40vh" />);
+    expect(viewport(container)?.style.minHeight).toBe("40vh");
+    expect(scroll(container)?.style.height).toBe("420px");
+    expect(scroll(container)?.style.minHeight).toBe("40vh");
+  });
+  it("floors the fullHeight measurement with a numeric minHeight", () => {
+    const { container } = render(<AgentMap projects={projects} fullHeight minHeight={600} />);
+    expect(viewport(container)?.style.minHeight).toBe("600px");
+    expect(scroll(container)?.style.height).toBe("600px");
+  });
+  it("mirrors the floor into the loading skeleton", () => {
+    const { container } = render(<AgentMap projects={projects} loading loaderType="skeleton" minHeight={500} />);
+    expect(container.querySelector<HTMLElement>(".cj-agent-map__skeleton")?.style.minHeight).toBe("500px");
+  });
+  it("treats invalid minHeight values as unset", () => {
+    for (const invalid of [Number.NaN, -5, 0, "", "   "]) {
+      const { container } = render(<AgentMap projects={projects} minHeight={invalid} />);
+      expect(scroll(container)?.style.height).toBe("420px");
+      expect(scroll(container)?.style.minHeight).toBe("");
+      expect(viewport(container)?.style.minHeight).toBe("");
+    }
+  });
+});

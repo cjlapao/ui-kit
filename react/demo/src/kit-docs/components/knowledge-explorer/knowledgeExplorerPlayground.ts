@@ -305,6 +305,18 @@ export const KNOWLEDGE_EXPLORER_FIELDS: PlaygroundField[] = [
     when: atMap,
   },
   {
+    kind: "number",
+    id: "mapMinHeight",
+    label: "Canvas floor (px, 0 off)",
+    group: "map",
+    prop: null,
+    default: 0,
+    min: 0,
+    max: 640,
+    step: 20,
+    when: atMap,
+  },
+  {
     kind: "choice",
     id: "gridPattern",
     label: "Lattice",
@@ -605,6 +617,8 @@ export const mapAttribute = (state: PlaygroundState): string | null => {
     entries.push("showTitleDivider: true");
   if (shown("mapHeight", state) && typeof state.mapHeight === "number" && state.mapHeight !== 360)
     entries.push(`height: ${state.mapHeight}`);
+  if (shown("mapMinHeight", state) && typeof state.mapMinHeight === "number" && state.mapMinHeight > 0)
+    entries.push(`minHeight: ${state.mapMinHeight}`);
   if (shown("gridTone", state) && state.gridTone && state.gridTone !== "auto")
     entries.push(`gridTone: ${literal(String(state.gridTone))}`);
   const pattern = state.gridPattern ?? "dots";

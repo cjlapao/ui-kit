@@ -164,6 +164,7 @@ const Board = ({ state }: PlaygroundPreviewProps) => {
     agentIcon: agentIconOf(state) as AgentMapProps["agentIcon"],
     zoomable: zoomableOf(state),
     fullHeight: fullHeightOf(state),
+    minHeight: typeof state.minHeight === "number" && state.minHeight > 0 ? state.minHeight : undefined,
     fullWidth: fullWidthOf(state),
     inspectorWidth: typeof state.inspectorWidth === "number" ? state.inspectorWidth : 280,
     inspectorResizable: state.inspectorResizable === true,

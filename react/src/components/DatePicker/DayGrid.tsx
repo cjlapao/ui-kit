@@ -15,6 +15,7 @@ import { useKitEngine } from "../../i18n";
 import { useSurfaceText } from "../../contexts/SurfaceContext";
 import { useRovingGrid } from "./useRovingGrid";
 import type { TrueColor } from "../../theme/Theme";
+import type { DatePickerRung } from "./datePickerFormat";
 
 const ROWS = 6;
 const COLS = 7;
@@ -41,6 +42,21 @@ export interface DayGridProps {
   onYearNav: (delta: number) => void;
   /** Escape from the grid: close the overlay and refocus the input. */
   onEscape: () => void;
+  /**
+   * The format ladder's rung, handed down from `DatePicker` — see
+   * `DATEPICKER_FORMATS` in ./types. `dayCellClass` is the only field the grid
+   * reads, and it is `undefined` at `desktop`: seven cells at the phone floor is
+   * 308px, which a 390px screen can afford and a wider one is glad of.
+   */
+  rung: DatePickerRung;
+  /**
+   * The `mobile` rung's bottom sheet. The grid is `w-full` either way, but on the
+   * sheet the day cells fill their column too, which is the only way seven
+   * thumb-sized cells fit a narrow phone without the sheet clipping a column away.
+   * Off the sheet the cells stay `w-8`, sized to what they are — an in-flow card
+   * is as wide as its content, and a percentage of nothing is nothing.
+   */
+  isSheet?: boolean;
 }
 
 /**
@@ -57,6 +73,8 @@ const DayGrid: React.FC<DayGridProps> = ({
   weekStartsOn,
   showOtherMonths = true,
   tone,
+  rung,
+  isSheet = false,
   value,
   selectionMode,
   constraints,
@@ -236,6 +254,13 @@ const DayGrid: React.FC<DayGridProps> = ({
 
     const cellClass = classNames(
       "flex h-8 w-8 items-center justify-center rounded-full text-sm leading-none transition-colors duration-200",
+      // The rung floors both dimensions of the day: `h-8 w-8` is a 32px target,
+      // and this is the control a thumb actually hits. `min-*` beats the fixed
+      // `h-8 w-8`, so the desktop box is untouched when the rung says nothing.
+      rung.dayCellClass,
+      // The sheet's own contribution: share the row. No `min-w` on the rung, so
+      // nothing fights this — the cell is exactly as wide as its column.
+      isSheet && "w-full",
       // One focus class set — inset ring, tone colour, no `outline` beside it.
       `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-${tone}-400`,
       selected

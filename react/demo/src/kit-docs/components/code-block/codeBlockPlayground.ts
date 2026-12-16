@@ -174,6 +174,22 @@ export const codeBlockConfig: PlaygroundConfig = {
       // With both off there is no header row at all (:114).
       default: true,
     },
+    {
+      id: "format",
+      label: "Format",
+      group: "chrome",
+      kind: "choice",
+      prop: "format",
+      // `desktop` is today's composition; the rung only grows the copy button.
+      default: "desktop",
+      options: options([
+        { label: "Desktop", value: "desktop" },
+        { label: "Tablet", value: "tablet" },
+        { label: "Mobile", value: "mobile" },
+      ]),
+      emit: (value) =>
+        value === "desktop" ? null : `format="${value}"`,
+    },
 
     // ── The Panel the whole thing is wrapped in. ─────────────────────────────
     {

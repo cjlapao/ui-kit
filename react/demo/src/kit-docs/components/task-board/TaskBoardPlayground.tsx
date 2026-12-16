@@ -101,6 +101,9 @@ const labelsOverrideOf = (state: PlaygroundState) => {
 /* ── the hint, which speaks only what the knobs actually change ───────────── */
 
 const hintFor = (state: PlaygroundState): string => {
+  if (text(state, "format", "desktop") === "mobile") {
+    return "The ladder's phone rung: the columns row becomes a strip of chips in the columns' own colours, one column's cards stack in a feed, and each card wears an … that fires onCardContextMenu where right-click would. Lanes, edit mode and the column knobs are desktop's, ignored here.";
+  }
   if (isOn(state, "loading") && text(state, "loaderType", "skeleton") !== "skeleton") {
     return "Only the skeleton replaces the board. A spinner or a progress bar is an overlay: the real columns stay underneath it, empty state included.";
   }
@@ -245,6 +248,7 @@ function Stage({ state }: PlaygroundPreviewProps) {
     lanes: laneView ? lanes : undefined,
     priorities: data.sample.priorities,
     layout: text(state, "layout", "columns"),
+    format: text(state, "format", "desktop"),
     cardLayout: text(state, "cardLayout", "detailed"),
     subtaskMaxVisible: Number(text(state, "subtaskMaxVisible", "3")),
     size: text(state, "size", "md"),
@@ -323,6 +327,8 @@ function Stage({ state }: PlaygroundPreviewProps) {
       ? ({ card, x, y }: { card: TaskBoardCard; x: number; y: number }) =>
           write.current(`onCardContextMenu → ${card.id} @ ${Math.round(x)},${Math.round(y)}`)
       : undefined,
+    // The board itself keeps this inert without a click opportunity.
+    cardHoverable: isOn(state, "cardHoverable"),
     cardActions: isOn(state, "cardActions")
       ? (card: TaskBoardCard): TaskBoardCardAction[] => [
           {
@@ -490,6 +496,7 @@ function Stage({ state }: PlaygroundPreviewProps) {
 function Keyed(props: PlaygroundPreviewProps) {
   const key = [
     text(props.state, "layout", "columns"),
+    text(props.state, "format", "desktop"),
     text(props.state, "language", "en"),
     props.state.loading === true ? "loading" : "ready",
     props.state.error === true ? "error" : "ok",

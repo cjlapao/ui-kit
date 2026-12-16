@@ -39,6 +39,8 @@ import MetaStrip from "./examples/MetaStrip";
 import metaStripCode from "./examples/MetaStrip.tsx?raw";
 import Paged from "./examples/Paged";
 import pagedCode from "./examples/Paged.tsx?raw";
+import Mobile from "./examples/Mobile";
+import mobileCode from "./examples/Mobile.tsx?raw";
 import Progress from "./examples/Progress";
 import progressCode from "./examples/Progress.tsx?raw";
 import Selection from "./examples/Selection";
@@ -192,6 +194,14 @@ export default function StatCardPage() {
           filename="Paged.tsx"
         >
           <Paged />
+        </ExampleCard>
+        <ExampleCard
+          title="Mobile row"
+          description={'`format="mobile"` trades the stack for the one line a phone header has room for — glyph, figure, word. What the thumb has no room for is never mounted: no subtitle, no pill, no strip, no pager arrows — and a `tone` fills the whole item instead of just the chip. `square` and `iconPlacement` have no meaning in a row; `pages` keeps resolving its data.'}
+          code={mobileCode}
+          filename="Mobile.tsx"
+        >
+          <Mobile />
         </ExampleCard>
         <ExampleCard
           title="Health strip"

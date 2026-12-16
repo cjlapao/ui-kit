@@ -783,3 +783,81 @@ describe("MultiToggle separators, gap and background", () => {
     }
   });
 });
+
+describe("MultiToggle — mobile format", () => {
+  const track = (props: Record<string, unknown> = {}) =>
+    render(
+      <MultiToggle options={OPTIONS} value="a" onChange={vi.fn()} {...props} />,
+    ).container.querySelector('[role="radiogroup"]')!;
+
+  it("raises a stubby track to the thumb row on mobile", () => {
+    // The `lg` row is `h-11 text-base`: 44px and 16px, the floor and the
+    // readable label. The rung points at it rather than spelling new classes.
+    for (const size of ["xs", "sm", "md"] as const) {
+      const mobile = track({ size, format: "mobile" }).className;
+      expect(mobile).toContain("h-11");
+      expect(mobile).toContain("text-base");
+      expect(mobile).not.toContain("text-[11px]");
+    }
+  });
+
+  it("wears the sm row and up on tablet", () => {
+    expect(track({ size: "xs", format: "tablet" }).className).toContain("h-8");
+    // Above the floor already — tablet has nothing to say about it.
+    expect(track({ size: "md", format: "tablet" }).className).toContain("h-9");
+  });
+
+  it("raises a row and never pushes one down", () => {
+    for (const size of ["lg", "xl"] as const) {
+      const pinned = track({ size }).className;
+      expect(track({ size, format: "tablet" }).className).toBe(pinned);
+      expect(track({ size, format: "mobile" }).className).toBe(pinned);
+    }
+  });
+
+  it("is byte-identical to the default treatment when asked for desktop", () => {
+    const props = { size: "sm" as const, tone: "blue" as const, fullWidth: true };
+    const plain = render(
+      <MultiToggle options={OPTIONS} value="a" onChange={vi.fn()} {...props} />,
+    );
+    const explicit = render(
+      <MultiToggle
+        options={OPTIONS}
+        value="a"
+        onChange={vi.fn()}
+        {...props}
+        format="desktop"
+      />,
+    );
+    expect(explicit.container.innerHTML).toBe(plain.container.innerHTML);
+    const mobile = render(
+      <MultiToggle
+        options={OPTIONS}
+        value="a"
+        onChange={vi.fn()}
+        {...props}
+        format="mobile"
+      />,
+    );
+    expect(mobile.container.innerHTML).not.toBe(plain.container.innerHTML);
+  });
+
+  it("keeps every part of the group at mobile — the ladder sizes, it does not trim", () => {
+    const { container } = render(
+      <MultiToggle
+        options={[
+          { value: "a", label: "Alpha", icon: "Shop", tone: "blue" },
+          { value: "b", label: "Beta" },
+        ]}
+        value="a"
+        onChange={vi.fn()}
+        format="mobile"
+      />,
+    );
+    expect(container.textContent).toContain("Alpha");
+    expect(container.textContent).toContain("Beta");
+    // The icon, the tone dot and the sliding pill all survive the rung.
+    expect(container.querySelectorAll("svg").length).toBeGreaterThan(0);
+    expect(container.querySelector(".multi-toggle-indicator")).not.toBeNull();
+  });
+});

@@ -175,6 +175,7 @@ const REAL_PROPS = [
   "narrowBelow",
   "zoomable",
   "fullHeight",
+  "minHeight",
   "fullWidth",
   "className",
   "style",

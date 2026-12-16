@@ -230,6 +230,17 @@ export const FIELDS: PlaygroundField[] = [
     step: 20,
   },
   {
+    id: "minHeight",
+    label: "Canvas floor, in CSS pixels (0 for none)",
+    group: "graph",
+    kind: "number",
+    prop: "minHeight",
+    default: 0,
+    min: 0,
+    max: 1200,
+    step: 20,
+  },
+  {
     id: "showLabels",
     label: "Draw the node labels",
     group: "graph",
@@ -743,6 +754,7 @@ export function networkGraphPropsOf(state: PlaygroundState): NetworkGraphProps {
   const named = str(state, "ariaLabel", "");
   const titled = str(state, "inspectorTitle", "");
   const spare = str(state, "emptyMessage", "");
+  const floor = numOf(state, "minHeight", 0);
 
   return {
     nodes,
@@ -760,6 +772,7 @@ export function networkGraphPropsOf(state: PlaygroundState): NetworkGraphProps {
     raisedSurface: on(state, "raisedSurface"),
     ariaLabel: named === "" ? undefined : named,
     height: numOf(state, "height", 480),
+    minHeight: floor > 0 ? floor : undefined,
     fullHeight: on(state, "fullHeight"),
     fullWidth: on(state, "fullWidth"),
     showCommunities: on(state, "legend"),

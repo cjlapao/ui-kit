@@ -161,6 +161,10 @@ const choose = (view: View, id: string, wanted: string): void => {
   const button = Array.from(node.querySelectorAll("button")).find(
     (each) =>
       (each.textContent ?? "").trim().toLowerCase() === wanted.toLowerCase() ||
+      // A long option label answers to the word that opens it: the view ladder
+      // spells out what each rung does — "Mobile — one card per row…" — and a
+      // test should not have to recite the sentence to select the rung.
+      (each.textContent ?? "").trim().toLowerCase().startsWith(`${wanted.toLowerCase()} —`) ||
       each.getAttribute("aria-label")?.toLowerCase() === wanted.toLowerCase() ||
       each.getAttribute("title")?.toLowerCase() === wanted.toLowerCase(),
   );
@@ -584,7 +588,52 @@ describe("the controls move what their labels say they move", () => {
   });
 });
 
+// ── The view a thumb is given ───────────────────────────────────────────────
+
+describe("the view a thumb is given", () => {
+  it("floors the cards at the thumb’s 44px and lets the rung answer for the tracks", () => {
+    const view = open();
+    // Nobody pinned the tracks at rest, so it is the rung that answers — 2 on a
+    // desk, and nothing floored because a mouse does not need flooring.
+    expect(grid(view).style.gridTemplateColumns).toContain("repeat(2,");
+    expect(cards(view)[0].className).not.toContain("min-h-1");
+
+    choose(view, "format", "tablet");
+    expect(cards(view)[0].className).toContain("min-h-10");
+    expect(grid(view).style.gridTemplateColumns).toContain("repeat(2,");
+
+    choose(view, "format", "mobile");
+    expect(cards(view)[0].className).toContain("min-h-11");
+    expect(cards(view)[0].className).not.toContain("min-h-10");
+    expect(grid(view).style.gridTemplateColumns).toContain("repeat(1,");
+    expect(captionOf(view)).toContain("mobile rung");
+  });
+
+  it("keeps the tracks a caller pinned, awkward as the phone will find them", () => {
+    const view = open();
+    choose(view, "columns", "3");
+    choose(view, "format", "mobile");
+    // The rung is the default a silent caller gets, never an override of a
+    // decided one — so the floor arrives and the three tracks stay.
+    expect(grid(view).style.gridTemplateColumns).toContain("repeat(3,");
+    expect(cards(view)[0].className).toContain("min-h-11");
+    expect(captionOf(view)).toContain("not an override");
+  });
+
+  it("changes nothing at all on the desktop rung", () => {
+    const view = open();
+    const before = cards(view).map((node) => node.className);
+    const tracks = grid(view).style.gridTemplateColumns;
+    choose(view, "format", "desktop");
+    expect(cards(view).map((node) => node.className)).toEqual(before);
+    expect(grid(view).style.gridTemplateColumns).toBe(tracks);
+    expect(captionOf(view)).not.toContain("rung");
+  });
+
 // ── What the page itself promises ───────────────────────────────────────────
+
+
+});
 
 describe("the page's own account of itself", () => {
   it("promises exactly four topics, and no binding the source lacks", () => {

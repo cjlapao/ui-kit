@@ -92,3 +92,71 @@ describe("CodeBlock", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
+
+describe("CodeBlock — mobile format", () => {
+  const copyButton = (props: Record<string, unknown> = {}) =>
+    render(<CodeBlock value="const a = 1;" language="tsx" {...props} />).container.querySelector(
+      '[data-slot="code-block-header"] button',
+    ) as HTMLButtonElement;
+
+  it("puts the copy control on the thumb floor at mobile", () => {
+    const mobile = copyButton({ format: "mobile" }).className;
+    expect(mobile).toContain("min-h-11");
+    expect(mobile).toContain("min-w-11");
+    // The rung grows the target, not the glyph: `size` stays `xs`.
+    expect(mobile).not.toContain("min-h-12");
+  });
+
+  it("lifts it to 40px on tablet", () => {
+    const tablet = copyButton({ format: "tablet" }).className;
+    expect(tablet).toContain("min-h-10");
+    expect(tablet).not.toContain("min-h-11");
+  });
+
+  it("grows the target without growing the header row", () => {
+    // There is no `height` on the row to assert against: it is a flex row whose
+    // height is its tallest child plus its vertical padding, and jsdom lays
+    // nothing out. So the padding pair *is* the height claim — a 44px button
+    // with `py-0` is a 44px bar, whereas the 44px button over `py-2` was the
+    // 60px header that gave the rung away on a phone.
+    const header = (props: Record<string, unknown> = {}) =>
+      render(<CodeBlock value="const a = 1;" language="tsx" {...props} />).container.querySelector(
+        '[data-slot="code-block-header"]',
+      ) as HTMLElement;
+    expect(header().className).toContain("py-2");
+    for (const rung of ["tablet", "mobile"] as const) {
+      const row = header({ format: rung }).className;
+      expect(row).toContain("py-0");
+      expect(row).not.toContain("py-2");
+    }
+  });
+
+  it("is byte-identical to the default treatment when asked for desktop", () => {
+    const props = { value: "let x = 2;", language: "tsx", showLineNumbers: true };
+    // The tooltip wrapper mints a fresh `useId` per mount, so the comparison
+    // normalises those — everything else has to match character for character.
+    const markup = (container: HTMLElement) =>
+      container.innerHTML.replace(/_r_[a-z0-9]+/g, "_r_");
+    const plain = render(<CodeBlock {...props} />);
+    const explicit = render(<CodeBlock {...props} format="desktop" />);
+    expect(markup(explicit.container)).toBe(markup(plain.container));
+    const mobile = render(<CodeBlock {...props} format="mobile" />);
+    expect(markup(mobile.container)).not.toBe(markup(plain.container));
+  });
+
+  it("drops nothing — the header, the numbers and the copy name all survive mobile", () => {
+    const { container } = render(
+      <CodeBlock
+        value={"a\nb\nc"}
+        language="tsx"
+        filename="hidden.ts"
+        showLineNumbers
+        format="mobile"
+      />,
+    );
+    expect(container.querySelector('[data-slot="code-block-header"]')).not.toBeNull();
+    expect(container.textContent).toContain("hidden.ts");
+    expect(container.querySelectorAll(".ui-code-block-line-number")).toHaveLength(3);
+    expect(container.querySelector("button")?.getAttribute("aria-label")).toBe("Copy code");
+  });
+});

@@ -13,6 +13,7 @@ import {
   isSingle,
   legendOf,
   roleSentence,
+  rungOf,
   selectionSentence,
   sizeOf,
   specularOf,
@@ -106,6 +107,19 @@ const pillClause = (state: PlaygroundState): string => {
   );
 };
 
+/**
+ * Which rung the row is dressed for, said only when a rung adds something.
+ * `desktop` is the component thinking nothing — no floor at all, the pills the
+ * `size` scale draws — so the caption says nothing about it.
+ */
+const rungClause = (state: PlaygroundState): string => {
+  const rung = rungOf(state);
+  if (rung === "desktop") return "";
+  return rung === "tablet"
+    ? "this is the tablet rung: the same row in the same wrap, every pill floored at the pointer’s 40px"
+    : "this is the mobile rung: every pill floored at the thumb’s 44px, which is the tap target itself, since the whole pill is the button — and nothing is folded behind a +N to save the row that wrap costs";
+};
+
 const checkClause = (state: PlaygroundState): string =>
   state.checkmark === true
     ? "checkmark swaps a picked pill’s own icon for the kit’s Check, so the state is not carried by fill alone"
@@ -161,6 +175,7 @@ export const multiSelectPillsCaption = (
     (each: PlaygroundState) => pickClause(each),
     (each: PlaygroundState) => tabStopClause(each, selected),
     (each: PlaygroundState) => pillClause(each),
+    (each: PlaygroundState) => rungClause(each),
     (each: PlaygroundState) => checkClause(each),
     (each: PlaygroundState) => disabledClause(each),
     (each: PlaygroundState) => glassClause(each),
@@ -170,4 +185,3 @@ export const multiSelectPillsCaption = (
     .filter((clause) => clause !== "")
     .map(sentence)
     .join(" ");
-

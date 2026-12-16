@@ -361,3 +361,38 @@ describe("TraceGraph", () => {
     expect(within(dialog).getByRole("button", { name: "Close details" }).style.color).toBe("");
   });
 });
+
+describe("TraceGraph minHeight", () => {
+  const boxOf = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('[role="application"]')!;
+  it("leaves the canvas untouched when unset", () => {
+    const { container } = render(<TraceGraph nodes={nodes} edges={edges} />);
+    expect(boxOf(container).style.height).toBe("480px");
+    expect(boxOf(container).style.minHeight).toBe("");
+  });
+  it("raises a smaller height with a numeric minHeight", () => {
+    const { container } = render(<TraceGraph nodes={nodes} edges={edges} height={200} minHeight={400} />);
+    expect(boxOf(container).style.height).toBe("400px");
+  });
+  it("floors the fixed canvas verbatim with a string minHeight", () => {
+    const { container } = render(<TraceGraph nodes={nodes} edges={edges} minHeight="40vh" />);
+    expect(boxOf(container).style.height).toBe("480px");
+    expect(boxOf(container).style.minHeight).toBe("40vh");
+  });
+  it("floors the fullHeight canvas with a numeric minHeight", () => {
+    const { container } = render(<TraceGraph nodes={nodes} edges={edges} fullHeight minHeight={400} />);
+    expect(boxOf(container).style.height).toBe("100%");
+    expect(boxOf(container).style.minHeight).toBe("400px");
+  });
+  it("floors the fullHeight canvas with a string minHeight", () => {
+    const { container } = render(<TraceGraph nodes={nodes} edges={edges} fullHeight minHeight="12rem" />);
+    expect(boxOf(container).style.minHeight).toBe("12rem");
+  });
+  it("treats invalid minHeight values as unset", () => {
+    for (const invalid of [Number.NaN, -5, 0, "", "   "]) {
+      const { container } = render(<TraceGraph nodes={nodes} edges={edges} minHeight={invalid} />);
+      expect(boxOf(container).style.height).toBe("480px");
+      expect(boxOf(container).style.minHeight).toBe("");
+    }
+  });
+});

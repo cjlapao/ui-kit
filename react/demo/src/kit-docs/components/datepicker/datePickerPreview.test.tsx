@@ -208,21 +208,36 @@ const fieldBox = (view: View, label: string): HTMLElement => {
   return node;
 };
 
+/**
+ * An option answers to its value, to its exact words, or to the word that opens
+ * them: the view ladder spells out what each rung does — "Mobile — the calendar
+ * becomes a sheet on the bottom edge…" — and a test should not have to recite the
+ * sentence to select the rung.
+ */
+const suits = (node: HTMLElement, wanted: string): boolean => {
+  const text = (node.textContent ?? "").trim();
+  const want = wanted.toLowerCase();
+  return (
+    text === wanted ||
+    text.toLowerCase() === want ||
+    text.toLowerCase().startsWith(`${want} —`) ||
+    node.getAttribute("value")?.toLowerCase() === want
+  );
+};
+
 const choose = (view: View, label: string, value: string): void => {
   const node = fieldBox(view, label);
   const select = node.querySelector("select");
   if (select) {
     const option = Array.from(select.querySelectorAll("option")).find(
-      (each) =>
-        (each.textContent ?? "").trim().toLowerCase() === value.toLowerCase() ||
-        each.getAttribute("value") === value,
+      (each) => each.getAttribute("value") === value || suits(each, value),
     );
     if (!option) throw new Error(`"${value}" is not an option of "${label}"`);
     fireEvent.change(select, { target: { value: option.getAttribute("value") ?? value } });
     return;
   }
-  const button = Array.from(node.querySelectorAll("button")).find(
-    (each) => (each.textContent ?? "").trim().toLowerCase() === value.toLowerCase(),
+  const button = Array.from(node.querySelectorAll("button")).find((each) =>
+    suits(each, value),
   );
   if (!button) throw new Error(`"${value}" is not an option of "${label}"`);
   fireEvent.click(button);
@@ -258,7 +273,8 @@ const showCode = (view: View): string => {
 
 // The reader-facing labels, spelled exactly as the config spells them.
 const MODE = "selectionMode — one day, or a window";
-const FORMAT_CONTROL = "format — the date-fns tokens the input shows";
+const FORMAT_CONTROL = "dateFormat — the date-fns tokens the input shows";
+const VIEW_CONTROL = "format — the rung the field and its calendar dress themselves for";
 const PLACEHOLDER_CONTROL = "placeholder — what the field says when it is empty";
 const ARIA_CONTROL = "ariaLabel — a name of your own for the input";
 const SIZE = "size — the shared control scale";
@@ -757,12 +773,98 @@ describe("datepicker stage", () => {
     });
   });
 
+  describe("the view ladder", () => {
+    // The rung is the kit's ladder, not a page-local switch, so what is asserted
+    // here is that the control reaches the component: the wrapper's own classes,
+    // the dialog's own role, the cells' own floors.
+    const dayCells = (): HTMLElement[] =>
+      Array.from(document.querySelectorAll<HTMLElement>('[role="grid"] button'));
+
+    it("hangs the card under the field until a thumb asks for the bottom edge", async () => {
+      const view = open();
+      await openCalendar(view);
+      expect(overlayWrapper()?.className).not.toContain("bottom-0");
+      expect(overlayWrapper()?.className).not.toContain("--sheet");
+      expect(document.querySelector('[role="dialog"]')).not.toHaveAttribute(
+        "aria-modal",
+      );
+
+      choose(view, VIEW_CONTROL, "mobile");
+      const sheet = overlayWrapper();
+      if (!sheet) throw new Error("the mobile rung took the calendar away");
+      expect(sheet.className).toContain("dp-date-picker-overlay--sheet");
+      expect(sheet.className).toContain("inset-x-0");
+      expect(sheet.className).toContain("bottom-0");
+      expect(sheet.querySelector('[role="dialog"]')).toHaveAttribute(
+        "aria-modal",
+        "true",
+      );
+      // The scrim belongs beside the sheet: a tap on it has to read as a tap on
+      // the page, which is how the calendar gets dismissed.
+      expect(sheet.querySelector('[data-slot="datepicker-scrim"]')).toBeNull();
+      expect(document.querySelector('[data-slot="datepicker-scrim"]')).not.toBeNull();
+    });
+
+    it("stands the targets on the pointer's 40px and the thumb's 44px, one rung apart", async () => {
+      const view = open();
+      await openCalendar(view);
+      expect(dayCells()).toHaveLength(42);
+      expect(dayCells()[0].className).not.toContain("min-h-1");
+
+      choose(view, VIEW_CONTROL, "tablet");
+      expect(dayCells()[0].className).toContain("min-h-10");
+
+      choose(view, VIEW_CONTROL, "mobile");
+      // Seven cells at 44px do not fit a narrow phone, so the sheet gives the grid
+      // the row: the height is the floor, the width is whatever the phone has.
+      expect(dayCells()[0].className).toContain("min-h-11");
+      expect(dayCells()[0].className).toContain("w-full");
+
+      choose(view, VIEW_CONTROL, "desktop");
+      expect(dayCells()[0].className).not.toContain("min-h-1");
+      expect(dayCells()[0].className).toContain("w-8");
+    });
+
+    it("leaves the inline calendar out of the sheet at every rung", () => {
+      const view = open();
+      flip(view, INLINE);
+      choose(view, VIEW_CONTROL, "mobile");
+      expect(document.querySelector(`.${OVERLAY_CLASS}`)).toBeNull();
+      expect(document.querySelector('[data-slot="datepicker-scrim"]')).toBeNull();
+      expect(stage(view).querySelector('[role="grid"]')).not.toBeNull();
+    });
+
+    it("prints the rung the reader moved to, and no rung at rest", () => {
+      const view = open();
+      // `desktop` is the component thinking nothing, and a default is not
+      // printed; the two rungs below are decisions, so they are.
+      expect(showCode(view)).not.toContain("format=");
+      choose(view, VIEW_CONTROL, "mobile");
+      expect(showCode(view)).toContain('format="mobile"');
+    });
+
+    it("says in the caption what the rung changed", () => {
+      const view = open();
+      expect(caption(view)).not.toContain("44px");
+      expect(caption(view)).not.toContain("bottom edge");
+
+      choose(view, VIEW_CONTROL, "tablet");
+      expect(caption(view)).toContain("40px");
+      expect(caption(view)).not.toContain("bottom edge");
+
+      choose(view, VIEW_CONTROL, "mobile");
+      expect(caption(view)).toContain("bottom edge");
+      expect(caption(view)).toContain("44px");
+    });
+  });
+
   describe("the controls themselves", () => {
     it("offers every lever the page claims to offer", () => {
       const view = open();
       const labels = [
         MODE,
         FORMAT_CONTROL,
+        VIEW_CONTROL,
         PLACEHOLDER_CONTROL,
         ARIA_CONTROL,
         SIZE,

@@ -756,6 +756,12 @@ const GRAPH_ROWS: PropDoc[] = [
     description: "Canvas height in CSS pixels, with 160 as the floor.",
   },
   {
+    name: "minHeight",
+    type: "number | string",
+    description:
+      "Floor for the canvas. A number raises a smaller height; a CSS length (\"40vh\", \"12rem\") rides on the box's own min-height, so percent and viewport floors work without the page measuring them. It floors the parent's height under fullHeight too. Unset — or a value that is not a usable length — is no floor at all.",
+  },
+  {
     name: "selectedNodeId, defaultSelectedNodeId, onNodeSelect",
     type: "string | null, (node | null) => void",
     default: "null",

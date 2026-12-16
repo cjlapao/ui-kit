@@ -6,6 +6,7 @@ import { ScrollArea } from "./ScrollArea";
 import { useFieldRow } from "../contexts/FieldRowContext";
 import { useMenuPopupZIndex } from "../contexts/MenuPopupContext";
 import { useAnchoredPopupPosition } from "../hooks/useAnchoredPopupPosition";
+import { useSheetScrollLock } from "../hooks/useSheetScrollLock";
 import { useKitT } from "../i18n";
 import Pill from "./Pill";
 import Panel from "./Panel";
@@ -14,6 +15,8 @@ import CustomIcon from "./CustomIcon";
 import {
   type OptionRowTone,
   type ControlSize,
+  COMPONENT_FORMATS,
+  type ComponentFormat,
   DEFAULT_GLOW_INTENSITY,
   FIELD_STATUS_CLASSES,
   type GlowIntensity,
@@ -37,11 +40,35 @@ import {
   resolveOptionRowWash,
   stripBorderColor,
 } from "../theme";
+import { pickPickerRung, pickTriggerFloorClass } from "./pickerFormat";
+import {
+  SHEET_GRABBER_CLASS,
+  SHEET_GRABBER_ROW_CLASS,
+  SHEET_SCRIM_CLASS,
+} from "./thumbRung";
 import type { TreeTone } from "./TreeView/types";
 
 /** The shared control scale. Was a local `"sm" | "md"`, which left three sizes unreachable. */
 export type PickerSize = ControlSize;
 export type PickerValidationStatus = ValidationStatus;
+
+/**
+ * The views `Picker` draws — the theme's ladder itself, not a private list:
+ * these are `COMPONENT_FORMATS`, so a layout component can hand its own rung
+ * straight to the field it contains.
+ *
+ * `desktop` is today's field with the anchored card; `tablet` is the same
+ * card dressed tighter and pills capped at two; `mobile` gives the trigger a
+ * thumb-height floor and opens the card as a **bottom sheet** — full-bleed,
+ * 44px rows, `text-base` search, one pill, and a `Clear · N selected · Done`
+ * footer in multi mode. Nothing is hidden on that rung: search, the filter
+ * chip, group headers, `groupSelectable`, the create row and the loading and
+ * empty states all ride into the sheet. What it ignores is geometry only —
+ * `dropdownWidth` (the sheet is full-bleed) and `panelCorner` (its radius is
+ * top-only and belongs to the wrapper).
+ */
+export const PICKER_FORMATS = COMPONENT_FORMATS;
+export type PickerFormat = ComponentFormat;
 export { VALIDATION_STATUSES as PICKER_VALIDATION_STATUSES };
 
 /**
@@ -329,6 +356,13 @@ export interface PickerProps {
    * `subtitle` or `body` reserves the second line.
    */
   lines?: 1 | 2;
+
+  /**
+   * The view the control draws — see `PICKER_FORMATS` for what each rung
+   * renders and what `mobile` ignores.
+   * @default "desktop"
+   */
+  format?: PickerFormat;
 }
 
 // ── Picker ────────────────────────────────────────────────────────────────────
@@ -372,12 +406,16 @@ const Picker: React.FC<PickerProps> = ({
   multi = false,
   selectedIds: selectedIdsProp,
   onMultiChange,
-  maxPillsShown = 3,
+  // No default here, deliberately: resolution is `maxPillsShown ?? rung.pillCap
+  // ?? 3` below, and a destructuring default would make "the caller said 3"
+  // and "nobody spoke" the same value — the rung could never tell them apart.
+  maxPillsShown,
   groupSelectable = false,
   size = "md",
   fullWidth = true,
   fullHeight = false,
   lines,
+  format = "desktop",
 }) => {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -434,6 +472,20 @@ const Picker: React.FC<PickerProps> = ({
     lines ?? (items.some((i) => i.subtitle != null || i.body != null) ? 2 : 1);
   const triggerMinHeight =
     reservedLines === 2 ? getFieldMinHeightClass(size, 2) : "";
+
+  // The format ladder (see PICKER_FORMATS). Every rung moves a *default*; an
+  // explicit prop still wins, which is why `pillCap` and the trigger floor are
+  // resolved here rather than inside the table.
+  const rung = pickPickerRung(format);
+  // The popup is a bottom sheet rather than an anchored card.
+  const isSheet = !!rung.sheet;
+  const pillCap = maxPillsShown ?? rung.pillCap ?? 3;
+  // An explicit `lines` already asks for a taller trigger and keeps it.
+  const triggerFloor =
+    triggerMinHeight || pickTriggerFloorClass(format, size);
+  // A swipe that begins on the scrim must not scroll the page under the sheet.
+  useSheetScrollLock(open && isSheet);
+
   const fieldTokens = getFieldToneTokens(effectiveTone);
   const variantTokens = getInputVariantTokens(variant, effectiveTone, corner, {
     explicitTone: tone ?? color,
@@ -786,12 +838,43 @@ const Picker: React.FC<PickerProps> = ({
   const dropdown =
     open && PORTAL_ROOT
       ? createPortal(
-          <div
-            ref={dropdownRef}
-            style={style ?? { visibility: "hidden" }}
-            data-slot="picker-popup"
-            className={classNames("fixed", !style && "invisible opacity-0")}
-          >
+          <>
+            {/* The scrim is a SIBLING of the popup root, not its parent: the
+              click-outside handler below dismisses anything outside
+              `dropdownRef`, so the backdrop closes the sheet through the
+              listener that already exists — no second handler, and no backdrop
+              able to swallow a click that was meant for the field. It mounts
+              with the popup on the same frame the anchor is measured, so the
+              page never dims behind an invisible card. */}
+            {isSheet && style && (
+              <div
+                aria-hidden="true"
+                data-slot="picker-scrim"
+                className={SHEET_SCRIM_CLASS}
+                style={{ zIndex: style.zIndex }}
+              />
+            )}
+            <div
+              ref={dropdownRef}
+              // On the sheet the anchor hook is still called and still gates
+              // first paint, but only one thing is read out of its style:
+              // `zIndex`. Position and width come from the sheet classes — and
+              // keeping the hook's z is what stops the sheet disagreeing with
+              // the rest of the kit's stack, the SideMenu popup floor included.
+              style={
+                isSheet
+                  ? { zIndex: style?.zIndex, visibility: style ? undefined : "hidden" }
+                  : style ?? { visibility: "hidden" }
+              }
+              data-slot="picker-popup"
+              className={classNames(
+                isSheet ? rung.sheet?.wrapperClass : "fixed",
+                !style && "invisible opacity-0",
+              )}
+              role={isSheet ? "dialog" : undefined}
+              aria-modal={isSheet ? true : undefined}
+              aria-label={isSheet ? t("kit.picker.sheet") : undefined}
+            >
             {/* The card is a Panel from the container family — the same move
                 SmartInput's suggestion card makes — so `glass` fields get a
                 glass popup instead of an opaque slab. */}
@@ -803,12 +886,29 @@ const Picker: React.FC<PickerProps> = ({
               // uses - a hardcoded `rounded-lg` here could not follow the
               // theme, and a field sitting in a tight panel would still
               // open a balloon.
-              corner={panelCorner}
+              // On the sheet the card goes square and the wrapper's clip owns
+              // the radius: a sheet pinned to the bottom edge cannot have
+              // rounded bottom corners, it only shows a gap there.
+              corner={isSheet ? "none" : panelCorner}
               padding="none"
               scrollable={false}
             >
+              {isSheet && (
+                // The drag affordance, and deliberately not a control: this
+                // cut does not drag-to-dismiss, and a grabber that promises a
+                // gesture it does not perform is worse than none. `aria-hidden`
+                // so a reader is never told about a thing they cannot use.
+                <div aria-hidden="true" className={SHEET_GRABBER_ROW_CLASS}>
+                  <span className={SHEET_GRABBER_CLASS} />
+                </div>
+              )}
               {/* Search + filter row */}
-              <div className="flex items-center gap-2 border-b border-black/5 px-3 py-2 dark:border-white/10">
+              <div
+                className={classNames(
+                  "flex items-center gap-2 border-b border-black/5 dark:border-white/10",
+                  rung.searchRowClass,
+                )}
+              >
                 <svg
                   className={classNames("h-4 w-4 shrink-0", popupText.muted)}
                   viewBox="0 0 24 24"
@@ -875,7 +975,9 @@ const Picker: React.FC<PickerProps> = ({
                   }}
                   placeholder={resolvedSearchPlaceholder}
                   className={classNames(
-                    "min-w-0 flex-1 bg-transparent text-sm placeholder:text-neutral-400 focus:outline-none dark:placeholder:text-neutral-500",
+                    "min-w-0 flex-1 bg-transparent",
+                    rung.searchInputClass,
+                    "placeholder:text-neutral-400 focus:outline-none dark:placeholder:text-neutral-500",
                     popupText.body,
                   )}
                 />
@@ -904,7 +1006,9 @@ const Picker: React.FC<PickerProps> = ({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => setFilterActive((v) => !v)}
                     className={classNames(
-                      "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+                      "shrink-0 rounded px-1.5 py-0.5",
+                      rung.filterChipClass,
+                      "font-medium transition-colors",
                       filterActive
                         ? colorTokens.filterActive
                         : "bg-neutral-100 text-neutral-500 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400",
@@ -918,7 +1022,7 @@ const Picker: React.FC<PickerProps> = ({
               {/* Option list */}
               {/* Multi-select clear action — a button, kept out of the
                 listbox so the listbox contains only options. */}
-              {multi && (
+              {multi && !isSheet && (
                 <button
                   type="button"
                   disabled={effectiveSelectedIds.length === 0}
@@ -971,7 +1075,9 @@ const Picker: React.FC<PickerProps> = ({
                  `overflow-y-auto` with the browser's native scrollbar. The
                  frame carries the computed cap; the viewport inherits it. */
                 <ScrollArea
-                  style={{ maxHeight: computedMaxHeight }}
+                  // The sheet caps its own list; the anchored card is capped by
+                  // the viewport clamp the anchor hook computed.
+                  style={{ maxHeight: isSheet ? rung.sheet?.listMaxHeight : computedMaxHeight }}
                   variant="hover"
                   tabIndex={-1}
                 >
@@ -1050,6 +1156,7 @@ const Picker: React.FC<PickerProps> = ({
                         );
                         const headerClass = classNames(
                           "flex w-full items-center gap-3 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide",
+                          rung.rowClass,
                           popupText.muted,
                         );
                         header = (
@@ -1091,6 +1198,7 @@ const Picker: React.FC<PickerProps> = ({
                           onClick={() => handleSelect(item)}
                           className={classNames(
                             "m-0 flex w-full cursor-pointer select-none items-center gap-3 border-0 px-4 py-2.5 outline-none transition-colors",
+                            rung.rowClass,
                             isSelected
                               ? selectedFill
                               : rowWash.hover,
@@ -1268,6 +1376,7 @@ const Picker: React.FC<PickerProps> = ({
                         onClick={handleCreate}
                         className={classNames(
                           "m-0 flex w-full cursor-pointer select-none items-center gap-3 border-t border-black/5 px-4 py-2.5 text-sm outline-none transition-colors dark:border-white/10",
+                          rung.rowClass,
                           rowWash.hover,
                           activeIndex === createIndex &&
                             cursorByKeyboard &&
@@ -1307,8 +1416,63 @@ const Picker: React.FC<PickerProps> = ({
                   </ul>
                 </ScrollArea>
               )}
+
+              {/* The sheet's footer — multi only. In single mode a tap already
+                commits and closes, so a Done would be a lie. Done DISMISSES,
+                it does not commit: the selection has been live and controlled
+                since the first tap, and staging it here would fork this
+                component's contract for the sake of a button.
+                SKETCH: the anchored rungs keep their own clear row above the
+                list; folding the two into one row that changes furniture per
+                rung is polish work, not sketch work. */}
+              {multi && isSheet && (
+                <div
+                  data-slot="picker-sheet-footer"
+                  className={classNames(
+                    "flex items-center justify-between gap-3 border-t border-black/5 px-4 dark:border-white/10",
+                    popupText.muted,
+                  )}
+                  style={{
+                    // The home indicator must not eat the button.
+                    paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))",
+                    paddingTop: "0.625rem",
+                  }}
+                >
+                  <button
+                    type="button"
+                    disabled={effectiveSelectedIds.length === 0}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={handleClearMulti}
+                    className={classNames(
+                      "inline-flex min-h-11 items-center px-1 text-sm",
+                      effectiveSelectedIds.length === 0 && "invisible",
+                    )}
+                  >
+                    <span className="text-rose-500 hover:underline dark:text-rose-400">
+                      {t("kit.picker.clear")}
+                    </span>
+                  </button>
+                  <span className="min-w-0 truncate text-sm">
+                    {t("kit.picker.selectedCount", {
+                      count: effectiveSelectedIds.length,
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setOpen(false)}
+                    className={classNames(
+                      "inline-flex min-h-11 items-center px-2 text-sm font-semibold",
+                      rowWash.selected.text,
+                    )}
+                  >
+                    {t("kit.picker.done")}
+                  </button>
+                </div>
+              )}
             </Panel>
-          </div>,
+            </div>
+          </>,
           PORTAL_ROOT,
         )
       : null;
@@ -1338,7 +1502,7 @@ const Picker: React.FC<PickerProps> = ({
             </span>
           );
         }
-        const visibleIds = effectiveSelectedIds.slice(0, maxPillsShown);
+        const visibleIds = effectiveSelectedIds.slice(0, pillCap);
         const overflow = effectiveSelectedIds.length - visibleIds.length;
         return (
           <div className="flex flex-1 min-w-0 flex-wrap gap-1">
@@ -1402,7 +1566,7 @@ const Picker: React.FC<PickerProps> = ({
         // chevron the same way it reaches an Input's leading icon.
         "group relative flex w-full items-center text-left transition",
         growsFull && "h-full",
-        triggerMinHeight,
+        triggerFloor,
         // Underline drops the horizontal padding - there is no box to inset
         // from - exactly as Input lays it out.
         isUnderline

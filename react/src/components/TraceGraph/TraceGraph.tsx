@@ -7,6 +7,7 @@ import { useKitT } from "../../i18n";
 import { layoutTraceGraph, TraceHitIndex, type TracePoint, type TraceScene } from "../../../../common/traceGraph/model";
 import { fitTrace, screenPoint, traceNeedsFollow, worldPoint, zoomTraceAt, type TraceFollowMode, type TraceGraphViewport } from "../../../../common/traceGraph/camera";
 import { parseColor } from "../../../../common/labels";
+import { cssMinHeight, cssMinHeightPx } from "../../../../common/utils/cssLength";
 import { TraceRenderer, type TracePaint } from "./renderer";
 import type { TraceGraphHandle, TraceGraphProps } from "./types";
 
@@ -37,7 +38,7 @@ const LABEL_KEYS = {
 } as const satisfies Record<keyof NonNullable<TraceGraphProps["labels"]>, string>;
 
 export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function TraceGraph({
-  nodes, edges, layout = "dependency", backEdgeRoute = "rounded", height = 480, fullHeight = false, fullWidth = true, activeNodeIds, activeEdgeIds,
+  nodes, edges, layout = "dependency", backEdgeRoute = "rounded", height = 480, minHeight, fullHeight = false, fullWidth = true, activeNodeIds, activeEdgeIds,
   selectedNodeId, defaultSelectedNodeId = null, onNodeSelect, onEdgeSelect,
   renderNodeTooltip, renderNodePopover, followMode, defaultFollowMode = "off", onFollowModeChange,
   onViewportChange, onDiagnostics, onRendererChange, renderer = "auto", minZoom = .001, maxZoom = 8, disableZoomOutWhenFitted = false,
@@ -64,7 +65,16 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
   const previousScene = useRef<TraceScene | undefined>(undefined), previousMode = useRef(layout);
   const scene = useMemo(() => layoutTraceGraph(nodes, edges, layout, previousMode.current === layout ? previousScene.current : undefined, backEdgeRoute), [nodes, edges, layout, backEdgeRoute]);
   const hitIndex = useMemo(() => new TraceHitIndex(scene), [scene]);
-  const [size, setSize] = useState({ width: 1, height });
+  // The minHeight floor: a number clamps the fixed-mode height (and the size
+  // seed, so the first frame agrees with the box), while the CSS min-height —
+  // px from a number, verbatim from a string — floors what the ResizeObserver
+  // measures under fullHeight. Unset (or invalid) leaves every style exactly
+  // as it was before the prop existed.
+  const minHeightPx = cssMinHeightPx(minHeight);
+  const minHeightCss = cssMinHeight(minHeight);
+  const minHeightStr = typeof minHeight === "string" ? minHeightCss : undefined;
+  const fixedHeight = minHeightPx !== undefined ? Math.max(height, minHeightPx) : height;
+  const [size, setSize] = useState({ width: 1, height: fixedHeight });
   const [internalSelected, setInternalSelected] = useState<string | null>(defaultSelectedNodeId);
   const selection = selectedNodeId === undefined ? internalSelected : selectedNodeId;
   const selected = selection ? scene.byId.get(selection) : undefined;
@@ -329,7 +339,7 @@ export const TraceGraph = forwardRef<TraceGraphHandle, TraceGraphProps>(function
       <div ref={hostRef} role="application" tabIndex={disabled ? -1 : 0} aria-label={ariaLabel ?? t("kit.traceGraph.name")} aria-describedby={helpId}
         data-trace-renderer={backend} data-follow-mode={follow}
         className="relative touch-none overflow-hidden text-neutral-600 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 dark:text-neutral-300"
-        style={{ height: fullHeight ? "100%" : height, cursor: disabled ? "default" : hovered || hoveredEdge ? "pointer" : "grab", ...(gridEnabled ? { "--cj-trace-graph-grid-color": `var(--color-${resolvedGridTone}-500)` } : {}) } as React.CSSProperties}
+        style={{ height: fullHeight ? "100%" : fixedHeight, minHeight: fullHeight ? minHeightCss : minHeightStr, cursor: disabled ? "default" : hovered || hoveredEdge ? "pointer" : "grab", ...(gridEnabled ? { "--cj-trace-graph-grid-color": `var(--color-${resolvedGridTone}-500)` } : {}) } as React.CSSProperties}
         onPointerDown={event => {
           if (disabled || loading || event.button !== 0) return;
           const p = localPoint(event); fingers.current.set(event.pointerId, p);

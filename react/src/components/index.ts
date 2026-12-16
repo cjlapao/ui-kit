@@ -188,10 +188,12 @@ export {
 } from "./ExpandableButton";
 export {
   default as SpeedDial,
+  SPEED_DIAL_FORMATS,
   type SpeedDialProps,
   type SpeedDialItem,
   type SpeedDialType,
   type SpeedDialDirection,
+  type SpeedDialFormat,
 } from "./SpeedDial";
 export {
   default as DropdownButton,
@@ -301,11 +303,15 @@ export {
   type PickerTag,
   type PickerFilter,
   type PickerSize,
+  PICKER_FORMATS,
+  type PickerFormat,
 } from "./Picker";
 export {
   default as TagPicker,
   type TagPickerProps,
   type TagPickerItem,
+  TAG_PICKER_FORMATS,
+  type TagPickerFormat,
 } from "./TagPicker";
 export {
   default as TagPanel,
@@ -367,12 +373,14 @@ export {
   default as MultiToggle,
   MULTI_TOGGLE_VARIANTS,
   MULTI_TOGGLE_INDICATORS,
+  MULTI_TOGGLE_FORMATS,
   type MultiToggleProps,
   type MultiToggleOption,
   type MultiToggleVariant,
   type MultiToggleIndicator,
   // `rounded` is public, so its type has to be reachable too.
   type MultiToggleShape,
+  type MultiToggleFormat,
 } from "./MultiToggle";
 export {
   default as IconToggleGroup,
@@ -420,13 +428,17 @@ export {
 } from "./InputGroup";
 export {
   default as MultiSelectPills,
+  MULTI_SELECT_PILLS_FORMATS,
   type MultiSelectPillsProps,
+  type MultiSelectPillsFormat,
   type MultiSelectPillOption,
 } from "./MultiSelectPills";
 export {
   default as MultiSelectPanel,
   MULTI_SELECT_PANEL_LABEL_ALIGNS,
+  MULTI_SELECT_PANEL_FORMATS,
   type MultiSelectPanelLabelAlign,
+  type MultiSelectPanelFormat,
   type MultiSelectPanelProps,
   type MultiSelectPanelOption,
   type MultiSelectPanelSurfaceProps,
@@ -596,8 +608,10 @@ export {
 export {
   DatePicker,
   DATEPICKER_APPEND_TO,
+  DATEPICKER_FORMATS,
   DATEPICKER_SELECTION_MODES,
   type DatePickerAppendTo,
+  type DatePickerFormat,
   type DatePickerProps,
   type DatePickerSelectionMode,
   type DatePickerValue,
@@ -829,6 +843,7 @@ export {
   STAT_CARD_LOADERS,
   STAT_CARD_PROGRESS_TYPES,
   STAT_CARD_ICON_PLACEMENTS,
+  STAT_CARD_FORMATS,
   type StatCardProps,
   type StatCardTrend,
   type StatCardSize,
@@ -838,6 +853,7 @@ export {
   type StatCardLoader,
   type StatCardIconPlacement,
   type StatCardProgressType,
+  type StatCardFormat,
 } from "./StatCard";
 export {
   default as StatHealthCard,
@@ -874,6 +890,8 @@ export {
 export {
   default as VariablePicker,
   type VariablePickerProps,
+  VARIABLE_PICKER_FORMATS,
+  type VariablePickerFormat,
 } from "./VariablePicker";
 export {
   default as VariableMenu,
@@ -1018,7 +1036,12 @@ export * from "./knowledge";
 
 export { default as ContentActions, type ContentActionsProps } from "./ContentActions";
 
-export { default as CodeBlock, type CodeBlockProps } from "./CodeBlock";
+export {
+  default as CodeBlock,
+  CODE_BLOCK_FORMATS,
+  type CodeBlockProps,
+  type CodeBlockFormat,
+} from "./CodeBlock";
 
 export { FilterBar } from "./FilterBar";
 export type { FilterBarProps, FilterBarFilter, FilterBarOptionFilter, FilterBarTextFilter, FilterBarSingleFilter, FilterBarOption, FilterBarValue, FilterBarLoaderType } from "./FilterBar";

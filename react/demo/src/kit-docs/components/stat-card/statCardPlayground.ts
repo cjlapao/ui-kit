@@ -17,6 +17,7 @@ import type {
   PanelVariant,
   StatCardIconPlacement,
   StatCardLoader,
+  StatCardFormat,
   StatCardPage,
   StatCardProgressType,
   StatPagerPlacement,
@@ -134,6 +135,18 @@ const SURFACE_FIELDS: PlaygroundField[] = [
     group: "surface",
     default: "md",
     options: controlSizeOptions,
+  },
+  {
+    id: "format",
+    kind: "choice",
+    label: "Format",
+    group: "surface",
+    default: "desktop",
+    options: [
+      { label: "Desktop", value: "desktop" },
+      { label: "Tablet", value: "tablet" },
+      { label: "Mobile", value: "mobile" },
+    ],
   },
   {
     id: "padding",
@@ -593,6 +606,7 @@ export function statPropsOf(
   const variant = str(state, "variant", "elevated") as PanelVariant;
   const tone = str(state, "tone", "none") as SurfaceTone;
   const size = str(state, "size", "md") as StatCardSize;
+  const format = str(state, "format", "desktop") as StatCardFormat;
   const padding = str(state, "padding", "md") as PanelPadding;
   const corner = str(state, "corner", "rounded-lg") as PanelCorner;
   const decoration = str(state, "decoration", "none") as PanelDecoration;
@@ -608,8 +622,12 @@ export function statPropsOf(
     variant,
     tone,
     size,
-    padding,
-    corner,
+    format,
+    // The card defaults these per format itself — the row pins `xs` and
+    // `rounded-sm` — so the stage only speaks when its knobs were moved,
+    // leaving the preview and the snippet to show the card's own default.
+    padding: padding === "md" ? undefined : padding,
+    corner: corner === "rounded-lg" ? undefined : corner,
     decoration,
     raisedSurface: on(state, "raisedSurface"),
     square: on(state, "square"),
@@ -697,6 +715,16 @@ export function statCardCode({ state, data, h }: PlaygroundCodeContext): string 
 
 export function hintFor(state: PlaygroundState): string {
   const notes: string[] = [];
+  if (str(state, "format", "desktop") === "tablet") {
+    notes.push(
+      "The tablet rung wears the whole desktop composition — subtitle, pill, strip, progress, pager, nothing dropped — and only dresses tighter for the narrower shell: `sm` padding and a `rounded-md` corner, unless a knob pins its own.",
+    );
+  }
+  if (str(state, "format", "desktop") === "mobile") {
+    notes.push(
+      "The row keeps the three parts a thumb has room for — glyph, figure, word — and mounts none of the stack: the subtitle, the pill, the strip below it, the progress and the pager's arrows are gone, and a tone now fills the whole item instead of the chip alone. It dresses tighter too — `xs` padding and a `rounded-sm` corner, unless a knob pins its own.",
+    );
+  }
   if (on(state, "active") && str(state, "activeTone", "auto") !== "auto") {
     notes.push(
       "The selection rim, the wash and the hover all take the hue the card was chosen in, so a card painted in one hue can be chosen in another without the pointer contradicting it.",

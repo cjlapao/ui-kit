@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import StatCard, {
@@ -889,5 +889,234 @@ describe("StatCard — the hues a card can wear", () => {
     );
     expect(hoverHueOf(tile.cls)).toBe("rose");
     expect(tile.cls).toContain("outline-amber-500");
+  });
+});
+
+describe("StatCard — mobile format", () => {
+  /** Everything the desktop stack draws besides the row's own three parts. */
+  const extras = {
+    subtitle: "across 3 regions",
+    trend: { value: "+12%", direction: "up" as const, label: "vs. last week" },
+    meta: [{ text: "updated now" }],
+    footer: "Updated just now",
+    progress: 40,
+    actions: <button type="button">do-it</button>,
+    body: <span>body-content</span>,
+  };
+
+  const cardOf = (ui: ReactElement) =>
+    render(ui).container.querySelector("section")!;
+
+  it("draws one line — glyph, figure, word — and mounts none of the stack", () => {
+    const { container } = render(
+      <StatCard format="mobile" icon="Shop" label="Active" value={0} {...extras}>
+        child-content
+      </StatCard>,
+    );
+    // The row's own three parts. `0` is a real figure, not emptiness.
+    expect(container.textContent).toContain("Active");
+    expect(container.textContent).toContain("0");
+    expect(container.querySelectorAll("svg").length).toBeGreaterThan(0);
+    // Everything else is never mounted — not hidden, absent.
+    for (const gone of [
+      "across 3 regions",
+      "+12%",
+      "vs. last week",
+      "updated now",
+      "Updated just now",
+      "do-it",
+      "body-content",
+      "child-content",
+    ]) {
+      expect(container.textContent).not.toContain(gone);
+    }
+    expect(container.querySelector('[role="progressbar"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Previous page"]')).toBeNull();
+  });
+
+  it("is byte-identical to the default treatment when asked for desktop", () => {
+    const props = {
+      label: "Total balance",
+      value: "$1.42M",
+      icon: "Shop",
+      tone: "blue" as const,
+      trend: { value: "+12%", direction: "up" as const },
+      pages: [{ value: 1 }, { value: 2 }],
+    };
+    const plain = render(<StatCard {...props} />);
+    const explicit = render(<StatCard {...props} format="desktop" />);
+    expect(explicit.container.innerHTML).toBe(plain.container.innerHTML);
+    const mobile = render(<StatCard {...props} format="mobile" />);
+    expect(mobile.container.innerHTML).not.toBe(plain.container.innerHTML);
+    // The row still reads the page's data — only the arrows disappear.
+    expect(mobile.container.textContent).toContain("1");
+    expect(mobile.container.querySelector('[aria-label="Previous page"]')).toBeNull();
+  });
+
+  it("fills the whole item with the card's tone", () => {
+    const card = cardOf(
+      <StatCard format="mobile" label="Needs you" value={2} tone="amber" />,
+    );
+    // The wash arrives through Panel's fill-swap doors, not a loose `bg-*`
+    // class, so it *replaces* the variant's white instead of racing it.
+    expect(card.className).toMatch(/amber/);
+    expect(card.className).toContain("border-amber-300");
+    // `elevated` carries the colour without a width; the row adds the width.
+    expect(card.classList.contains("border")).toBe(true);
+  });
+
+  it("lets the gradient outrank the tone fill", () => {
+    const card = cardOf(
+      <StatCard format="mobile" label="Uptime" value="99.9%" tone="emerald" gradient />,
+    );
+    expect(card.style.background).toContain("linear-gradient");
+    expect(card.className).not.toContain("border-emerald-300");
+    expect(card.classList.contains("border")).toBe(false);
+  });
+
+  it("draws the row's own skeleton, not the stacked one", () => {
+    const { container } = render(
+      <StatCard format="mobile" label="Active" value={7} icon="Shop" loading />,
+    );
+    expect(container.textContent).not.toContain("Active");
+    expect(container.textContent).not.toContain("7");
+    const row = container.querySelector('[aria-hidden="true"]');
+    expect(row).not.toBeNull();
+    // dot, figure bar, word bar — the row's own order, pulsing.
+    expect(row!.querySelectorAll(".animate-pulse").length).toBe(3);
+  });
+
+  it("keeps the row's shape on failure — message and retry, nothing else", () => {
+    const onRetry = vi.fn();
+    const { container } = render(
+      <StatCard
+        format="mobile"
+        label="Active"
+        value={7}
+        icon="Shop"
+        error={{ message: "Registry unreachable", onRetry }}
+      />,
+    );
+    expect(container.textContent).toContain("Registry unreachable");
+    expect(container.textContent).not.toContain("Active");
+    expect(container.textContent).not.toContain("7");
+    const retry = [...container.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Try Again"),
+    );
+    expect(retry).toBeDefined();
+    retry!.click();
+    expect(onRetry).toHaveBeenCalled();
+  });
+
+  it("keeps the compact chip scale on the row", () => {
+    const card = cardOf(
+      <StatCard format="mobile" size="sm" icon="Shop" iconBackground value="1" />,
+    );
+    // `sm` means `h-6` on the row; the stack's `h-8` must not leak in.
+    expect(card.querySelector('[class*="h-6"]')).not.toBeNull();
+    expect(card.querySelector('[class*="h-8"]')).toBeNull();
+  });
+
+  it("dresses the row tighter by default", () => {
+    const props = { label: "A", value: "1" };
+    // The row's own default is what pinning `xs` / `rounded-sm` draws.
+    const auto = render(<StatCard {...props} format="mobile" />);
+    const pinned = render(
+      <StatCard {...props} format="mobile" padding="xs" corner="rounded-sm" />,
+    );
+    expect(pinned.container.innerHTML).toBe(auto.container.innerHTML);
+    // The stack keeps its roomier default either way.
+    const desktop = render(<StatCard {...props} />);
+    const desktopPinned = render(<StatCard {...props} padding="md" corner="rounded-lg" />);
+    expect(desktopPinned.container.innerHTML).toBe(desktop.container.innerHTML);
+    // A caller who pins their own keeps it, on either format.
+    const own = render(<StatCard {...props} format="mobile" padding="lg" corner="rounded-xl" />);
+    expect(own.container.innerHTML).not.toBe(auto.container.innerHTML);
+  });
+
+  it("is still a button when the row has a job", () => {
+    render(<StatCard format="mobile" label="A" value="1" onClick={() => {}} />);
+    const card = screen.getByRole("button");
+    expect(card.tagName).toBe("SECTION");
+  });
+});
+
+describe("StatCard — tablet format", () => {
+  /** The full desktop composition, in the mobile suite's own shape. */
+  const stack = {
+    label: "Active",
+    value: 0,
+    icon: "Shop",
+    subtitle: "across 3 regions",
+    trend: { value: "+12%", direction: "up" as const, label: "vs. last week" },
+    meta: [{ text: "updated now" }],
+    footer: "Updated just now",
+    progress: 40,
+    actions: <button type="button">do-it</button>,
+    pages: [{ value: 1 }, { value: 2 }],
+  };
+
+  it("wears the whole desktop composition — nothing dropped", () => {
+    const { container } = render(
+      <StatCard format="tablet" {...stack}>
+        child-content
+      </StatCard>,
+    );
+    // Everything the mobile row leaves unmounted is here, mounted.
+    for (const present of [
+      "Active",
+      "across 3 regions",
+      "+12%",
+      "vs. last week",
+      "updated now",
+      "Updated just now",
+      "do-it",
+      "child-content",
+    ]) {
+      expect(container.textContent).toContain(present);
+    }
+    expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Previous page"]')).not.toBeNull();
+  });
+
+  it("dresses the rung tighter by default", () => {
+    const props = { label: "A", value: "1" };
+    // The rung's own default is what pinning `sm` / `rounded-md` draws.
+    const auto = render(<StatCard {...props} format="tablet" />);
+    const pinned = render(
+      <StatCard {...props} format="tablet" padding="sm" corner="rounded-md" />,
+    );
+    expect(pinned.container.innerHTML).toBe(auto.container.innerHTML);
+    // Genuinely its own rung: neither the row's dressing nor the stack's.
+    const mobile = render(<StatCard {...props} format="mobile" />);
+    const desktop = render(<StatCard {...props} />);
+    expect(mobile.container.innerHTML).not.toBe(auto.container.innerHTML);
+    expect(desktop.container.innerHTML).not.toBe(auto.container.innerHTML);
+    // A caller who pins their own keeps it, on any rung.
+    const own = render(
+      <StatCard {...props} format="tablet" padding="lg" corner="rounded-xl" />,
+    );
+    expect(own.container.innerHTML).not.toBe(auto.container.innerHTML);
+  });
+
+  it("left the two older rungs byte-for-byte as they were", () => {
+    const props = {
+      label: "Total balance",
+      value: "$1.42M",
+      icon: "Shop",
+      tone: "blue" as const,
+    };
+    // The ladder widening touched the accepted values, not the renders:
+    // each older rung still matches its own pinned-dressing twin.
+    const plain = render(<StatCard {...props} />);
+    const desktop = render(<StatCard {...props} format="desktop" />);
+    expect(desktop.container.innerHTML).toBe(plain.container.innerHTML);
+    const desktopPinned = render(<StatCard {...props} padding="md" corner="rounded-lg" />);
+    expect(desktopPinned.container.innerHTML).toBe(plain.container.innerHTML);
+    const mobile = render(<StatCard {...props} format="mobile" />);
+    const mobilePinned = render(
+      <StatCard {...props} format="mobile" padding="xs" corner="rounded-sm" />,
+    );
+    expect(mobilePinned.container.innerHTML).toBe(mobile.container.innerHTML);
   });
 });

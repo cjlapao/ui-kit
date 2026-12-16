@@ -34,7 +34,7 @@ export const RANGE_PLACEHOLDER = "Pick a range";
 export const ARIA_LABEL = "Departure";
 
 /** What the field shows for those values in the default `MMM d, yyyy`. */
-export const FORMAT = "MMM d, yyyy";
+export const DATE_FORMAT = "MMM d, yyyy";
 export const TEXT_SINGLE = "Jun 12, 2026";
 export const TEXT_RANGE = "Jun 3, 2026 - Jun 9, 2026";
 
@@ -93,7 +93,19 @@ export const modeOf = (state: PlaygroundState): DatePickerSelectionMode =>
 
 export const isRange = (state: PlaygroundState): boolean => modeOf(state) === "range";
 
-export const formatOf = (state: PlaygroundState): string => read(state, "format", FORMAT);
+/** The date-fns tokens the reader typed — the prop that used to be called `format`. */
+export const dateFormatOf = (state: PlaygroundState): string =>
+  read(state, "dateFormat", DATE_FORMAT);
+
+/**
+ * The rung the field and the calendar dress themselves for. The unset answer is
+ * `desktop`, which is what the component's own default is, so the snippet prints
+ * nothing until the reader moves the control.
+ */
+export const rungOf = (state: PlaygroundState): "desktop" | "tablet" | "mobile" => {
+  const value = state.format;
+  return value === "mobile" || value === "tablet" ? value : "desktop";
+};
 
 /**
  * What the empty field says. The reader's words win; an empty box is not a
@@ -201,9 +213,9 @@ export const isoOf = (value: Date): string =>
     value.getDate(),
   ).padStart(2, "0")}`;
 
-/** What the field is holding, said in a way no `format` can contradict. */
+/** What the field is holding, said in a way no date token can contradict. */
 export const valueReadout = (state: PlaygroundState): string => {
-  const tokens = formatOf(state);
+  const tokens = dateFormatOf(state);
   return isRange(state)
     ? `${isoOf(RANGE_START)} → ${isoOf(RANGE_END)}, written as ${tokens}`
     : `${isoOf(SINGLE_VALUE)}, written as ${tokens}`;
@@ -211,7 +223,11 @@ export const valueReadout = (state: PlaygroundState): string => {
 
 /** What the input should be showing, in the default format only. */
 export const textOf = (state: PlaygroundState): string =>
-  formatOf(state) === FORMAT ? (isRange(state) ? TEXT_RANGE : TEXT_SINGLE) : "";
+  dateFormatOf(state) === DATE_FORMAT
+    ? isRange(state)
+      ? TEXT_RANGE
+      : TEXT_SINGLE
+    : "";
 
 /** The name the field's clear icon carries, or `null` when it is not drawn. */
 export const clearNameOf = (state: PlaygroundState): string | null => {

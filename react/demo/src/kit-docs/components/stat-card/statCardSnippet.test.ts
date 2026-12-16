@@ -14,6 +14,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { COMPONENT_FORMATS } from "@cjlapao/ui-kit";
 import { hasCitation } from "../../../../scripts/label-citations.mjs";
 import { createEmitter } from "../../shared/playground/emit";
 import type { PropDoc } from "../../shared/A11ySections";
@@ -56,6 +57,7 @@ import errorStateCode from "./examples/ErrorState.tsx?raw";
 import gradientCode from "./examples/Gradient.tsx?raw";
 import healthCode from "./examples/Health.tsx?raw";
 import metaStripCode from "./examples/MetaStrip.tsx?raw";
+import mobileCode from "./examples/Mobile.tsx?raw";
 import pagedCode from "./examples/Paged.tsx?raw";
 import progressCode from "./examples/Progress.tsx?raw";
 import selectionCode from "./examples/Selection.tsx?raw";
@@ -306,6 +308,7 @@ const EXAMPLES: [string, string][] = [
   ["Activatable.tsx", activatableCode],
   ["Drilldown.tsx", drilldownCode],
   ["MetaStrip.tsx", metaStripCode],
+  ["Mobile.tsx", mobileCode],
 ];
 
 /** Every knob setting the emitter is asked to render. */
@@ -388,6 +391,22 @@ describe("what the Code view prints", () => {
     expect(tagOf({ paged: true, pagerPlacement: "bottom" })).toContain(
       'pagerPlacement="bottom"',
     );
+  });
+
+  it("prints a ladder rung and omits the default one", { timeout: 30000 }, () => {
+    // `format` speaks the theme engine's ladder; `desktop` is the card's own
+    // default, so the reader's copy never restates it.
+    expect(tagOf()).not.toContain("format");
+    expect(tagOf({ format: "desktop" })).not.toContain("format");
+    expect(tagOf({ format: "tablet" })).toContain('format="tablet"');
+    expect(tagOf({ format: "mobile" })).toContain('format="mobile"');
+    // And the control column offers exactly the ladder — no extra rung,
+    // none missing.
+    const field = FIELDS.find((each) => each.id === "format");
+    expect(field).toBeTruthy();
+    expect(optionsOf(field!).map((option) => option.value)).toEqual([
+      ...COMPONENT_FORMATS,
+    ]);
   });
 
   it("keeps the stage's own measurements out of the code", { timeout: 30000 }, () => {
@@ -540,8 +559,14 @@ describe("the props tables", () => {
     const corner = TABLE_ROWS.find((row) => row.name === "corner");
     expect(corner).toBeTruthy();
     expect(prose(corner!.description)).toMatch(/rounded-lg/);
-    // `Panel` would have rounded to md; the card pins lg and says so here.
-    expect(component()).toContain('corner = "rounded-lg"');
+    // `Panel` would have rounded to md; the card pins lg for the stack, md
+    // for the tablet rung and one step tighter still for the row, and says
+    // so here.
+    expect(prose(corner!.description)).toMatch(/rounded-sm/);
+    expect(prose(corner!.description)).toMatch(/rounded-md/);
+    expect(component()).toContain(
+      'isMobile ? "rounded-sm" : isTablet ? "rounded-md" : "rounded-lg"',
+    );
     // And Panel really does start one step tighter, which is why the row exists.
     expect(read("../../../../../../react/src/theme/autoSurface.test.ts")).toContain(
       'expect(DEFAULT_SURFACE_CORNER).toBe("rounded-md")',
@@ -670,7 +695,7 @@ describe("the examples", () => {
       const cards = tagsIn(code).length + tagsIn(code, "StatHealthCard").length;
       expect(cards, `${name} renders no card`).toBeGreaterThan(0);
     }
-    expect(EXAMPLES.length).toBe(17);
+    expect(EXAMPLES.length).toBe(18);
   });
 
   it("use no prop the component does not declare", { timeout: 30000 }, () => {

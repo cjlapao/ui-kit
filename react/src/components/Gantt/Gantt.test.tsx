@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
-import { Gantt } from "./Gantt";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { Gantt, type GanttProps } from "./Gantt";
 import { getSurfaceTextTokens, getSurfaceVariantClasses, SURFACE_GLASS_RIM } from "../../theme/Theme";
 import {
   sampleGanttTasks,
@@ -82,17 +82,21 @@ describe("Gantt component", () => {
     expect(taskRow.className).not.toContain("overflow-hidden");
     const sticky = taskRow.querySelector<HTMLElement>(":scope > div.sticky")!;
     expect(sticky.className).toContain("border-b");
-    expect(sticky.className).toContain("bg-white");
+    // The pinned block wears the card, not its own paint: the stylesheet's
+    // sticky-cell base composites the panel surface to full alpha, so a tinted
+    // chart keeps its hue across the fixed columns.
+    expect(sticky.className).toContain("ui-table-sticky-cell");
+    expect(sticky.className).toContain("bg-transparent");
     // The sticky halves clip their own content to the row height.
     expect(sticky.className).toContain("overflow-hidden");
     const timelineHalf = taskRow.children[taskRow.children.length - 1] as HTMLElement;
     expect(timelineHalf.className).toContain("border-b");
     // The lane tint sits on an opaque surface inside the sticky block (the
-    // translucent band is an overlay), so scrolling never shows through the
-    // fixed lane cells.
+    // translucent band is an overlay on the blended card base), so scrolling
+    // never shows through the fixed lane cells.
     const laneRow = container.querySelector<HTMLElement>('[data-row-key="lane:design"]')!;
     const laneSticky = laneRow.querySelector<HTMLElement>(":scope > div.sticky")!;
-    expect(laneSticky.className).toContain("bg-white");
+    expect(laneSticky.className).toContain("ui-table-sticky-cell");
     expect(laneSticky.className).not.toContain("bg-violet-50/70");
     const overlay = laneSticky.querySelector<HTMLElement>(":scope > div.absolute");
     expect(overlay).toBeTruthy();
@@ -113,6 +117,35 @@ describe("Gantt component", () => {
     expect(sticky.className).toContain("border-r");
     expect(laneSticky.className).toContain("border-r");
     expect(laneSticky.className).toContain("overflow-hidden");
+  });
+
+  it("hands the pinned blocks the card's blended surface when the chart is tinted", () => {
+    const { container } = render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} variant="tonal" tone="red" />,
+    );
+    // The panel publishes its precomposed fill — the same variable the
+    // stylesheet's sticky-cell base reads, so pinned blocks and card agree.
+    const card = container.querySelector<HTMLElement>("[data-gantt]")!;
+    expect(card.className).toContain("ui-surface-fill");
+    expect(card.className).toContain("dark:[--ui-surface-color:var(--color-red-500)]");
+    expect(card.className).toContain("[--ui-surface-base:var(--color-white)]");
+    const wearsTheCard = (el: HTMLElement | null) => {
+      expect(el).toBeTruthy();
+      expect(el!.className).toContain("ui-table-sticky-cell");
+      expect(el!.className).toContain("bg-transparent");
+      expect(el!.className).not.toContain("bg-neutral-900");
+    };
+    wearsTheCard(container.querySelector<HTMLElement>("[data-gantt-columns]"));
+    wearsTheCard(
+      container
+        .querySelector<HTMLElement>('[data-row-key="task:research"]')!
+        .querySelector<HTMLElement>(":scope > div.sticky"),
+    );
+    wearsTheCard(
+      container
+        .querySelector<HTMLElement>('[data-row-key="lane:design"]')!
+        .querySelector<HTMLElement>(":scope > div.sticky"),
+    );
   });
 
   it("renders the optional chart header above the column header", () => {
@@ -2029,5 +2062,482 @@ describe("edge continuation (horizon clipping)", () => {
     const stubs = container.querySelectorAll<HTMLElement>("[data-gantt-link-stub]");
     expect(stubs.length).toBe(1);
     expect(stubs[0].dataset.ganttLinkStub).toBe("right");
+  });
+});
+
+// ── Format ladder rungs (spec 2026-12-15) ───────────────────────────────────
+
+describe("Gantt — mobile format", () => {
+  // Local-date fixtures: the suite runs on a Europe/London host, so UTC
+  // near-midnight ISO stamps would drift across the day boundary.
+  const M_NOW = new Date(2026, 7, 30, 12, 0); // Sunday, Aug 30 2026, local noon
+  const at = (dayOffset: number, h = 9, m = 0) =>
+    new Date(2026, 7, 30 + dayOffset, h, m).getTime();
+  const mTasks: GanttTask[] = [
+    { id: "run", name: "Polish onboarding", start: at(0, 4, 30), end: at(0, 16), progress: 0.4, lane: "design" },
+    { id: "soon", name: "Write launch copy", start: at(1, 9), end: at(2, 17), lane: "design" },
+    { id: "done", name: "Audit contrast", start: at(-1, 5, 10), end: at(0, 5, 42), progress: 1, lane: "launch" },
+    { id: "ms", name: "Beta cut", start: at(0, 15), end: at(0, 15), type: "milestone", lane: "launch" },
+  ];
+  const mLanes = [
+    { id: "design", label: "Design" },
+    { id: "launch", label: "Launch" },
+  ];
+  const mobile = (props: Partial<GanttProps> = {}) =>
+    render(<Gantt tasks={mTasks} lanes={mLanes} today={M_NOW} format="mobile" {...props} />);
+
+  it("renders the list instead of the chart — the chart parts are not mounted", () => {
+    const { container } = mobile();
+    expect(container.querySelector("[data-gantt-mobile]")).toBeTruthy();
+    // Not hidden — absent. The scale, grid, column header, bars, link layer
+    // and zoom toolbar never mount on this rung.
+    expect(container.querySelector("[data-gantt-bar]")).toBeNull();
+    expect(container.querySelector("[data-gantt-toolbar]")).toBeNull();
+    expect(container.querySelector("[data-gantt-link-layer]")).toBeNull();
+    expect(screen.queryByText("Owner")).toBeNull();
+    expect(screen.queryByText("Progress")).toBeNull();
+  });
+
+  it("renders lane sections with count chips, roll-up percents, status pills and time sentences", () => {
+    mobile();
+    expect(screen.getByText("Design")).toBeTruthy();
+    expect(screen.getByText("Launch")).toBeTruthy();
+    expect(screen.getAllByText("2 tasks")).toHaveLength(2);
+    // Lane roll-ups come from the engine's own time-weighted
+    // `laneRollupProgress` — the exact numbers the chart's lane headers show.
+    expect(screen.getByText("17%")).toBeTruthy();
+    expect(screen.getByText("51%")).toBeTruthy();
+    // Status derives from progress/type, one pill per state.
+    expect(screen.getByText("Running")).toBeTruthy();
+    expect(screen.getByText("Not started")).toBeTruthy();
+    expect(screen.getByText("Finished")).toBeTruthy();
+    expect(screen.getByText("Milestone")).toBeTruthy();
+    // Humanized times, relative to `today` — and the running row carries its
+    // elapsed bar with the start clock and the Now caption.
+    expect(screen.getByText(/Started today, 04:30/)).toBeTruthy();
+    expect(screen.getByText(/Starts tomorrow, 09:00/)).toBeTruthy();
+    expect(screen.getByText(/05:10\s*–\s*05:42/)).toBeTruthy();
+    expect(screen.getByText("Now")).toBeTruthy();
+  });
+
+  it("collapses a lane section and keeps the shared collapse semantics", () => {
+    mobile();
+    const header = screen.getByRole("button", { name: /Design/ });
+    expect(header.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(header);
+    expect(header.getAttribute("aria-expanded")).toBe("false");
+    // Closed content is inert (not focusable, not reachable) — the contract
+    // `CollapsiblePanel` keeps everywhere, animation included.
+    const contentId = header.getAttribute("aria-controls")!;
+    expect(document.getElementById(contentId)?.hasAttribute("inert")).toBe(true);
+    fireEvent.click(header);
+    expect(header.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("scrolls the feed through the kit's ScrollArea and pages as the sentinel arrives", async () => {
+    // jsdom has no IntersectionObserver — this stub records instances so the
+    // test can drive the sentinel (the InfiniteScrollPanel suite's idiom).
+    const observers: Array<{ trigger: (isIntersecting: boolean) => void }> = [];
+    class IO {
+      constructor(callback: IntersectionObserverCallback) {
+        observers.push({
+          trigger: (isIntersecting) =>
+            callback(
+              [{ isIntersecting }] as unknown as IntersectionObserverEntry[],
+              this as unknown as IntersectionObserver,
+            ),
+        });
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", IO);
+    const manyLanes = Array.from({ length: 10 }, (_, i) => ({
+      id: `lane-${i}`,
+      label: `Lane ${i}`,
+    }));
+    const manyTasks = Array.from({ length: 10 }, (_, i) => ({
+      id: `t-${i}`,
+      name: `Task ${i}`,
+      start: at(0, 9),
+      end: at(0, 17),
+      lane: `lane-${i}`,
+    }));
+    const { container } = render(
+      <Gantt tasks={manyTasks} lanes={manyLanes} today={M_NOW} format="mobile" />,
+    );
+    // The kit's own scrollbar — not the bare `overflow-y-auto` div the
+    // first build scrolled with.
+    expect(
+      container.querySelector("[data-gantt-mobile] [data-slot='scrollarea']"),
+    ).toBeTruthy();
+    // Only the first page of lane cards is mounted.
+    expect(container.querySelectorAll("[data-gantt-lane-card]").length).toBe(8);
+    // The sentinel entering the viewport reveals the rest.
+    act(() => {
+      observers[observers.length - 1]?.trigger(true);
+    });
+    await waitFor(() =>
+      expect(container.querySelectorAll("[data-gantt-lane-card]").length).toBe(10),
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it("the phone feed scrolls without a thumb smudging the lane cards", () => {
+    const observers: Array<{ trigger: (isIntersecting: boolean) => void }> = [];
+    class IO {
+      constructor(callback: IntersectionObserverCallback) {
+        observers.push({
+          trigger: (isIntersecting) =>
+            callback(
+              [{ isIntersecting }] as unknown as IntersectionObserverEntry[],
+              this as unknown as IntersectionObserver,
+            ),
+        });
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", IO);
+    const manyLanes = Array.from({ length: 10 }, (_, i) => ({
+      id: `lane-${i}`,
+      label: `Lane ${i}`,
+    }));
+    const manyTasks = Array.from({ length: 10 }, (_, i) => ({
+      id: `t-${i}`,
+      name: `Task ${i}`,
+      start: at(0, 9),
+      end: at(0, 17),
+      lane: `lane-${i}`,
+    }));
+    const { container } = render(
+      <Gantt tasks={manyTasks} lanes={manyLanes} today={M_NOW} format="mobile" />,
+    );
+    // The tabs strip above the feed owns an earlier ScrollArea; pin to the
+    // feed's own wrapper class so the gesture lands on the right region.
+    const wrap = container.querySelector(".gantt-mobile-scroll") as HTMLElement;
+    const frame = wrap.querySelector(
+      "[data-slot='scrollarea']",
+    ) as HTMLElement;
+    const feed = wrap.querySelector(
+      "[data-slot='scrollarea-viewport']",
+    ) as HTMLElement;
+    // Overflow the feed and hover it — the gesture that summons an `auto`
+    // thumb. The phone rung must stay clean: the thumb floating over the
+    // cards' right edge read as a selection cut short of its own card.
+    Object.defineProperty(feed, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(feed, "clientHeight", { configurable: true, value: 100 });
+    fireEvent.scroll(feed);
+    fireEvent.pointerEnter(frame);
+    const bars = frame.querySelectorAll("[role='scrollbar']");
+    expect(bars.length).toBeGreaterThan(0);
+    for (const bar of bars) {
+      expect(bar.getAttribute("data-state")).toBe("hidden");
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it("a lane card wears its lane's hue on the Panel surface scale", () => {
+    const { container } = mobile({
+      lanes: [
+        { id: "design", label: "Design", color: "rose" },
+        { id: "launch", label: "Launch" },
+      ],
+    });
+    const card = container.querySelector('[data-gantt-lane-card="design"]');
+    expect(card).toBeTruthy();
+    // Tonal fill from the theme's panel palette — the lane's own colour on
+    // the surface custom-property fill (`--ui-surface-color`) with its tint
+    // rim — not a bespoke border. The untinted lane falls back to the chart
+    // colour, so it cannot carry the rose hue.
+    expect(card!.className).toContain("--ui-surface-color:var(--color-rose-200)");
+    expect(card!.className).toContain("border-rose-300");
+    // ...and the items are Panels on the lane's tone, not rows between
+    // rules: the nesting ladder lifts a top-level item a rung off the
+    // card (the wash), and the row still carries the kit's focus ring in
+    // the lane's colour — never the browser's white box.
+    const roseSection = card!.querySelector("[data-gantt-section]");
+    expect(roseSection!.className).not.toContain("divide-y");
+    const items = card!.querySelectorAll("[data-gantt-item]");
+    expect(items.length).toBeGreaterThan(0);
+    expect(items[0]!.className).toContain(
+      "--ui-surface-color:var(--color-rose-200)",
+    );
+    expect(items[0]!.querySelector("[data-nested-panel-wash]")).toBeTruthy();
+    const roseRow = card!.querySelector("[data-row-key] button");
+    expect(roseRow!.className).toContain("focus-visible:ring-rose-400");
+    const plain = container.querySelector('[data-gantt-lane-card="launch"]');
+    expect(plain!.className).not.toContain("rose");
+  });
+
+  it("nests sub items inside their parent's panel — containment by surface, chevron inside the header", () => {
+    const tasks: GanttTask[] = [
+      { id: "visual", name: "Visual design", start: at(-5, 0), end: at(3, 0), progress: 0.5, lane: "design" },
+      { id: "tokens", name: "Design tokens", parent: "visual", start: at(-2, 0), end: at(-1, 0), progress: 1, lane: "design" },
+      { id: "mocks", name: "Flow mockups", parent: "visual", start: at(-2, 0), end: at(2, 0), progress: 0.3, lane: "design" },
+    ];
+    const { container } = render(
+      <Gantt tasks={tasks} lanes={mLanes} today={M_NOW} format="mobile" />,
+    );
+    const card = container.querySelector('[data-gantt-lane-card="design"]');
+    const group = card!.querySelector('[data-gantt-item="task:visual"]');
+    expect(group).toBeTruthy();
+    // Containment: the children live inside the parent's Panel the way the
+    // items live inside the card — one rung deeper on the nesting ladder
+    // (their own wash), never siblings squared off by a rule.
+    const kid = group!.querySelector('[data-gantt-item="task:tokens"]');
+    expect(kid).toBeTruthy();
+    expect(kid!.querySelector("[data-nested-panel-wash]")).toBeTruthy();
+    // The inside div carries the panel's own radius, so the pressed row's
+    // ring and fill curve with the item's corners instead of shearing into
+    // a square box at the rim.
+    const kidRow = kid!.querySelector("[data-row-key]")!;
+    expect(kidRow.className).toContain("rounded-md");
+    // One arc per surface: every pressed lane row — flush or nested —
+    // curves with the panel underneath it. Two radii at one corner read
+    // as a stray border, so ring, fill and wash share the panel's corner.
+    const rowButtons = (root: Element) =>
+      Array.from(root.querySelectorAll("[data-row-key] button")).filter(
+        (b) => b.closest("[data-gantt-item]") === root,
+      );
+    // The group row's first button is the fold chevron; the row itself is
+    // the last one.
+    const flushBtn = rowButtons(
+      card!.querySelector('[data-gantt-item="task:visual"]')!,
+    ).pop()!;
+    expect(flushBtn.className).toContain("rounded-2xl");
+    expect(flushBtn.className).not.toContain("rounded-md");
+    const kidBtn = rowButtons(kid!).pop()!;
+    expect(kidBtn.className).toContain("rounded-2xl");
+    expect(kidBtn.className).not.toContain("rounded-md");
+    // The panels agree too: every item panel is a raised card. The kit's
+    // semantic corner ladder renders corner="rounded-md" as `rounded-2xl`.
+    expect(card!.querySelector('[data-gantt-item="task:visual"]')!.className).toContain("rounded-2xl");
+    expect(kid!.className).toContain("rounded-2xl");
+    // The fold control belongs to the header: it floats inside the header
+    // box — a pressed group wears its ring around the chevron too — never a
+    // loose chevron stranded outside the frame.
+    const chevron = group!.querySelector("[data-row-key] [aria-expanded]");
+    expect(chevron).toBeTruthy();
+    expect(chevron!.className).toContain("absolute");
+    expect(chevron!.className).toContain("left-1");
+    expect(chevron!.className).toContain("focus-visible:ring-");
+    // Folding the group takes its children with it — the item collapses to
+    // its header alone.
+    fireEvent.click(chevron!);
+    expect(card!.querySelector('[data-gantt-item="task:tokens"]')).toBeNull();
+    expect(card!.querySelector('[data-gantt-item="task:mocks"]')).toBeNull();
+  });
+
+  it("flat grouping borrows the lane card's anatomy without the shell — stacked cards, contained children", () => {
+    const tasks: GanttTask[] = [
+      { id: "visual", name: "Visual design", start: at(-5, 0), end: at(3, 0), progress: 0.5, lane: "design" },
+      { id: "tokens", name: "Design tokens", parent: "visual", start: at(-2, 0), end: at(-1, 0), progress: 1, lane: "design" },
+      { id: "mocks", name: "Flow mockups", parent: "visual", start: at(-2, 0), end: at(2, 0), progress: 0.3, lane: "design" },
+    ];
+    const { container } = render(
+      <Gantt tasks={tasks} lanes={mLanes} today={M_NOW} format="mobile" />,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Flat" }));
+    // The flat rung is the lane card's design system without the shell:
+    // items are Panels — a wash, a raised surface, the kit's corner —
+    // children live inside their parent's panel, and the fold sits in
+    // the header box. Only the lane shell is gone.
+    expect(container.querySelector("[data-gantt-lane-card]")).toBeNull();
+    const root = container.querySelector("[data-gantt-mobile]")!;
+    const group = root.querySelector('[data-gantt-item="task:visual"]')!;
+    expect(group).toBeTruthy();
+    expect(group.querySelector("[data-nested-panel-wash]")).toBeTruthy();
+    expect(group.className).toContain("rounded-2xl");
+    // The pressed row shares its panel's arc, and the fold is inside
+    // the header box — the exact anatomy the lane card draws.
+    const groupBtn = [...group.querySelectorAll("[data-row-key] button")].pop()!;
+    expect(groupBtn.className).toContain("rounded-2xl");
+    const chevron = group.querySelector("[data-row-key] [aria-expanded]")!;
+    expect(chevron.className).toContain("left-1");
+    const kid = group.querySelector('[data-gantt-item="task:tokens"]')!;
+    expect(kid).toBeTruthy();
+    expect(kid.querySelector("[data-nested-panel-wash]")).toBeTruthy();
+    // Folding the group takes its children with it — containment, not
+    // indentation guessing.
+    fireEvent.click(chevron);
+    expect(root.querySelector('[data-gantt-item="task:tokens"]')).toBeNull();
+  });
+
+  it("keeps every lane card when every lane is collapsed — collapse is not emptiness", () => {
+    const { container } = mobile();
+    // The parent's model hides a closed lane's rows; the feed must not read
+    // that as "no tasks" and swap the cards for the empty contract.
+    fireEvent.click(screen.getByRole("button", { name: "Design" }));
+    fireEvent.click(screen.getByRole("button", { name: "Launch" }));
+    expect(container.querySelectorAll("[data-gantt-lane-card]").length).toBe(2);
+    expect(container.querySelector("[data-gantt-empty]")).toBeNull();
+    // Re-opening a shut lane hands its rows straight back.
+    fireEvent.click(screen.getByRole("button", { name: "Design" }));
+    expect(
+      container.querySelectorAll('[data-gantt-lane-card="design"] [data-row-key]').length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("rules the feed with the card's tint, keeping the neutral hairline when untinted", () => {
+    const tinted = render(
+      <Gantt tasks={mTasks} lanes={mLanes} today={M_NOW} format="mobile" tone="amber" />,
+    );
+    // Strips and row rules now carry the tone's own divider pair (the
+    // StatTile precedent) instead of the grey ladder.
+    expect(tinted.container.querySelector("[class~='border-amber-200']")).toBeTruthy();
+    expect(tinted.container.querySelector("[class~='dark:border-amber-800']")).toBeTruthy();
+    const { container } = mobile();
+    // `tone="none"` keeps the variant's own hairline byte-identical.
+    expect(container.querySelector("[class~='border-neutral-200']")).toBeTruthy();
+    expect(container.querySelector("[class~='border-amber-200']")).toBeNull();
+  });
+
+  it("flat grouping drops the sections and lists every task once", () => {
+    const { container } = mobile();
+    fireEvent.click(screen.getByRole("radio", { name: "Flat" }));
+    expect(container.querySelectorAll("[data-row-key]").length).toBe(4);
+    expect(screen.queryByText("2 tasks")).toBeNull();
+    // One section per lane before the switch; none after.
+  });
+
+  it("date scope Today hides what does not overlap the day", () => {
+    mobile();
+    fireEvent.click(screen.getByRole("radio", { name: "Today" }));
+    expect(screen.queryByText("Write launch copy")).toBeNull();
+    expect(screen.getByText("Polish onboarding")).toBeTruthy();
+    expect(screen.getByText("Audit contrast")).toBeTruthy();
+    expect(screen.getByText("Beta cut")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "All" }));
+    expect(screen.getByText("Write launch copy")).toBeTruthy();
+  });
+
+  it("date scope Week hides the next week's tasks but keeps the ISO week", () => {
+    mobile();
+    fireEvent.click(screen.getByRole("radio", { name: "This week" }));
+    expect(screen.getByText("Polish onboarding")).toBeTruthy();
+    expect(screen.getByText("Audit contrast")).toBeTruthy();
+    expect(screen.queryByText("Write launch copy")).toBeNull();
+  });
+
+  it("tapping a row selects it and reports through onSelect", () => {
+    const onSelect = vi.fn();
+    mobile({ onSelect });
+    fireEvent.click(screen.getByText("Polish onboarding"));
+    expect(onSelect).toHaveBeenCalledWith("run");
+  });
+
+  it("loading swaps in the skeleton and freezes the controls", () => {
+    const { container } = mobile({ loading: true });
+    expect(container.querySelector("[data-gantt]")?.getAttribute("aria-busy")).toBe("true");
+    expect(container.querySelector("[data-gantt-skeleton]")).toBeTruthy();
+    for (const tab of screen.getAllByRole("radio")) {
+      expect(tab.hasAttribute("disabled")).toBe(true);
+    }
+  });
+
+  it("empty data shows the empty contract, and emptyState overrides it", () => {
+    const { container } = mobile({ tasks: [] });
+    expect(container.querySelector("[data-gantt-empty]")).toBeTruthy();
+    expect(screen.getByText("No tasks to display")).toBeTruthy();
+    render(
+      <Gantt
+        tasks={[]}
+        lanes={mLanes}
+        today={M_NOW}
+        format="mobile"
+        emptyState={<span>Nothing scheduled</span>}
+      />,
+    );
+    expect(screen.getByText("Nothing scheduled")).toBeTruthy();
+  });
+
+  it("renderMobileTask replaces the row content", () => {
+    mobile({ renderMobileTask: (task) => <span>row:{task.name}</span> });
+    expect(screen.getByText("row:Polish onboarding")).toBeTruthy();
+    expect(screen.queryByText("Running")).toBeNull();
+  });
+
+  it("renderMobileLane replaces the section header", () => {
+    mobile({
+      renderMobileLane: (lane, stats) => (
+        <span>{lane.label} · {stats.taskCount} · {Math.round(stats.progress * 100)}%</span>
+      ),
+    });
+    expect(screen.getByText("Design · 2 · 17%")).toBeTruthy();
+    expect(screen.queryByText("2 tasks")).toBeNull();
+  });
+
+  it("mobileStatusTones re-skins the pills without touching the chart tokens", () => {
+    // Asserted through the pill's soft-fill class family — identity of the
+    // tone, not of any chart token.
+    const { container } = mobile({ mobileStatusTones: { running: "rose" } });
+    expect(container.querySelector('[data-gantt-mobile] [class*="bg-rose-"]')).toBeTruthy();
+  });
+
+  it("the desktop default render is untouched by the fork", () => {
+    // The fork is a JSX swap above the chart; the desktop tree must be
+    // byte-identical with and without the pinned `format`. Ids are the only
+    // volatile parts between two independent renders (useId, clip/pattern
+    // urls), so they are normalized before the comparison.
+    const normalize = (html: string) =>
+      html
+        .replace(/\s(?:id|for|aria-controls|aria-labelledby)="[^"]*"/g, "")
+        .replace(/url\(#\w+\)/g, "url(#)");
+    const a = normalize(
+      render(<Gantt tasks={tasks} lanes={sampleGanttLanes} today={NOW} zoom={16} />).container.innerHTML,
+    );
+    const b = normalize(
+      render(
+        <Gantt tasks={tasks} lanes={sampleGanttLanes} today={NOW} zoom={16} format="desktop" />,
+      ).container.innerHTML,
+    );
+    expect(a).toBe(b);
+  });
+});
+
+describe("Gantt — tablet format", () => {
+  const rowHeightOf = (container: HTMLElement, key: string) =>
+    (container.querySelector(`[data-row-key="${key}"]`) as HTMLElement)?.style.height;
+
+  it("is the same chart, denser: the default rows match the pinned 36px twin", () => {
+    const tablet = render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} today={NOW} zoom={16} format="tablet" />,
+    ).container;
+    const pinned = render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} today={NOW} zoom={16} format="tablet" rowHeight={36} />,
+    ).container;
+    expect(rowHeightOf(tablet, "task:api")).toBe(rowHeightOf(pinned, "task:api"));
+    expect(rowHeightOf(tablet, "task:api")).toBe("36px");
+  });
+
+  it("is NOT the desktop default — the rung really changes the density", () => {
+    const tablet = render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} today={NOW} zoom={16} format="tablet" />,
+    ).container;
+    const desktop = render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} today={NOW} zoom={16} />,
+    ).container;
+    expect(rowHeightOf(desktop, "task:api")).toBe("44px");
+    expect(rowHeightOf(tablet, "task:api")).not.toBe(rowHeightOf(desktop, "task:api"));
+  });
+
+  it("a pinned rowHeight wins over the rung default", () => {
+    const { container } = render(
+      <Gantt tasks={tasks} lanes={sampleGanttLanes} today={NOW} zoom={16} format="tablet" rowHeight={50} />,
+    );
+    expect(rowHeightOf(container, "task:api")).toBe("50px");
+  });
+
+  it("keeps every chart part mounted — tablet drops nothing", () => {
+    const { container } = render(
+      <Gantt tasks={tasks} links={links} lanes={sampleGanttLanes} today={NOW} zoom={16} format="tablet" />,
+    );
+    expect(container.querySelector("[data-gantt-bar]")).toBeTruthy();
+    expect(container.querySelector("[data-gantt-toolbar]")).toBeTruthy();
+    expect(container.querySelector("[data-gantt-link-layer]")).toBeTruthy();
+    expect(container.querySelector("[data-gantt-mobile]")).toBeNull();
   });
 });

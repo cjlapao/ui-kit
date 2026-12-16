@@ -1,16 +1,17 @@
 import type { PlaygroundState } from "../../shared/playground/schema";
 import {
-  FORMAT,
+  DATE_FORMAT,
   TOGGLE_NAME,
   TOGGLE_RANGE_NAME,
   appendToOf,
   barOf,
   disabledOf,
   fillToneOf,
-  formatOf,
+  dateFormatOf,
   glowOf,
   inlineOf,
   isRange,
+  rungOf,
   otherMonthsOf,
   panelCornerOf,
   panelToneOf,
@@ -46,9 +47,9 @@ const quoted = (value: string): string => `“${value}”`;
 const valueClause = (state: PlaygroundState): string => {
   const shown = textOf(state);
   const written =
-    formatOf(state) === FORMAT
-      ? `reads ${quoted(shown)} in ${quoted(FORMAT)}`
-      : `is written by ${quoted(formatOf(state))}`;
+    dateFormatOf(state) === DATE_FORMAT
+      ? `reads ${quoted(shown)} in ${quoted(DATE_FORMAT)}`
+      : `is written by ${quoted(dateFormatOf(state))}`;
   return isRange(state)
     ? `the field holds a window of two dates and ${written} — the two ends joined by the separator the kit picks, a plain ${quoted(
         " - ",
@@ -146,9 +147,32 @@ const panelClause = (state: PlaygroundState): string => {
     : `the card is told otherwise: ${pinned.join(", ")}, each of them independent of what the field wears`;
 };
 
+/**
+ * What the rung changes, said only when it changes something. `desktop` is the
+ * component thinking nothing, and a caption that describes an absent decision is
+ * noise; the two lower rungs each get one sentence, because they are the whole
+ * difference between them.
+ */
+const viewsClause = (state: PlaygroundState): string => {
+  const rung = rungOf(state);
+  if (rung === "desktop") return "";
+  if (rung === "tablet")
+    return `the view is the pointer’s: the same card in the same place, with every target — the day cells, the month navigation, the two title buttons, the field’s icons — standing on the 40px floor`;
+  return inlineOf(state)
+    ? `the view is the thumb’s: every target on the 44px floor, the day cells as wide as the seven columns of the phone allow, and since ${quoted(
+        "inline",
+      )} has no overlay to promote there is no sheet to speak of`
+    : appendToOf(state) === "self"
+      ? `the view is the thumb’s — every target on the 44px floor — though ${quoted(
+          "self",
+        )} keeps the calendar in flow, where it is a card with a tall set of day cells rather than a sheet`
+      : `the view is the thumb’s: the calendar lies along the bottom edge of the viewport as a sheet with a scrim of its own and the page held still behind it, every target on the 44px floor, and the day cells as wide as the seven columns of the phone allow`;
+};
+
 export const datePickerCaption = (state: PlaygroundState): string =>
   [
     valueClause(state),
+    viewsClause(state),
     fieldClause(state),
     overlayClause(state),
     gridClause(state),

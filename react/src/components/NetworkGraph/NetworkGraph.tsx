@@ -12,6 +12,7 @@ import Checkbox from "../Checkbox";
 import Combobox from "../Combobox";
 import { ScrollArea } from "../ScrollArea";
 import { useKitT } from "../../i18n";
+import { cssMinHeight, cssMinHeightPx } from "../../../../common/utils/cssLength";
 import { buildNetwork, pickNode } from "./model";
 import { useNetworkCanvas } from "./useNetworkCanvas";
 import type {
@@ -36,6 +37,7 @@ export function NetworkGraph({
   edges,
   communities = NO_COMMUNITIES,
   height = 480,
+  minHeight,
   selectedNodeId,
   defaultSelectedNodeId = null,
   onNodeSelect,
@@ -332,7 +334,16 @@ export function NetworkGraph({
       .slice(0, 50)
       .map((n) => ({ value: n.id, label: n.label ?? n.id }));
   }, [visibleNodes, query]);
-  const graphHeight = Number.isFinite(height) ? Math.max(160, height) : 480;
+  // The minHeight floor: a number clamps the height at its source, so the
+  // box, the legend cap and the skeleton agree on one number; a string rides
+  // on the box's CSS min-height and CSS resolves the max. Unset (or invalid)
+  // leaves every style object exactly as it was before the prop existed.
+  const minHeightPx = cssMinHeightPx(minHeight);
+  const minHeightCss = cssMinHeight(minHeight);
+  const minHeightStr = typeof minHeight === "string" ? minHeightCss : undefined;
+  const graphHeight = Number.isFinite(height)
+    ? Math.max(160, height, minHeightPx ?? 0)
+    : Math.max(480, minHeightPx ?? 0);
   const gridEnabled = grid !== false;
   const gridOverrides = typeof grid === "object" ? grid : undefined;
   const resolvedLegendTone = legendTone === "auto" ? surfaceTone : legendTone;
@@ -648,6 +659,8 @@ export function NetworkGraph({
             <GraphSkeleton
               graphHeight={graphHeight}
               fullHeight={fullHeight}
+              minHeightCss={minHeightCss}
+              minHeightStr={minHeightStr}
               legendOnRight={legendOnRight}
               showLegend={showCommunities && model.groups.length > 0}
               legendPanel={legendPanel}
@@ -693,8 +706,13 @@ export function NetworkGraph({
             style={
               {
                 ...(fullHeight
-                  ? {}
-                  : { height: graphHeight, minHeight: graphHeight }),
+                ? minHeightCss !== undefined
+                  ? { minHeight: minHeightCss }
+                  : {}
+                : {
+                    height: graphHeight,
+                    minHeight: minHeightStr ?? graphHeight,
+                  }),
                 ...(legendRight
                   ? { marginRight: legendWidth + 16 }
                   : {}),
@@ -920,6 +938,8 @@ export function NetworkGraph({
 function GraphSkeleton({
   graphHeight,
   fullHeight,
+  minHeightCss,
+  minHeightStr,
   legendOnRight,
   showLegend,
   legendPanel,
@@ -928,6 +948,8 @@ function GraphSkeleton({
 }: {
   graphHeight: number;
   fullHeight: boolean;
+  minHeightCss?: string;
+  minHeightStr?: string;
   legendOnRight: boolean;
   showLegend: boolean;
   legendPanel: boolean;
@@ -950,8 +972,10 @@ function GraphSkeleton({
           className="cj-network-graph__graph-box relative min-w-0 flex-1"
           style={
             fullHeight
-              ? undefined
-              : { height: graphHeight, minHeight: graphHeight }
+              ? minHeightCss !== undefined
+                ? { minHeight: minHeightCss }
+                : undefined
+              : { height: graphHeight, minHeight: minHeightStr ?? graphHeight }
           }
         >
           <div className="block h-full w-full rounded-md bg-black/10 dark:bg-white/10" />

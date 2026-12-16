@@ -167,6 +167,19 @@ export const toneOf = (state: PlaygroundState): TrueColor =>
 export const sizeOf = (state: PlaygroundState): ControlSize =>
   (textOf(state, "size") || "md") as ControlSize;
 
+/**
+ * The rung the row dresses itself for — the theme engine’s ladder
+ * (`COMPONENT_FORMATS`), of which `desktop` is the default. The stage hands the
+ * word straight to the component, because that is the only way a reader ever
+ * sees a rung.
+ */
+export const rungOf = (
+  state: PlaygroundState,
+): "desktop" | "tablet" | "mobile" => {
+  const rung = textOf(state, "format");
+  return rung === "tablet" || rung === "mobile" ? rung : "desktop";
+};
+
 export const cornerOf = (state: PlaygroundState): PillCorner =>
   (textOf(state, "corner") || "full") as PillCorner;
 

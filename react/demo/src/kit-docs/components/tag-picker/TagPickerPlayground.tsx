@@ -18,6 +18,7 @@ import {
   disabledOf,
   emptyMessageOf,
   glowIntensityOf,
+  formatOf,
   highlightNewOf,
   itemColorOf,
   itemsOf,
@@ -444,7 +445,11 @@ const Stage = ({ state, set }: PlaygroundPreviewProps) => {
   if (normalizeOf(state)) props.normalizeValue = (v) => v.toUpperCase();
 
   props.multi = multiOf(state);
-  props.tagLimit = tagLimitOf(state);
+  // Only a number the reader chose is a `tagLimit`. Left at its default, the
+  // control is silent and the rung decides how many pills a thumb gets.
+  const tagLimit = tagLimitOf(state);
+  if (tagLimit !== undefined) props.tagLimit = tagLimit;
+  props.format = formatOf(state) as TagPickerProps["format"];
   if (!highlightNewOf(state)) props.highlightNew = false;
   if (readOnlyOf(state)) props.readOnly = true;
 

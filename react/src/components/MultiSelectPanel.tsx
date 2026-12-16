@@ -5,6 +5,9 @@ import Panel, { type PanelProps } from "./Panel";
 import Checkbox from "./Checkbox";
 import Pill, { type PillVariant } from "./Pill";
 import { GAP_CLASSES } from "./MultiSelectPills";
+import { COMPONENT_FORMATS } from "../theme/Theme";
+import type { ComponentFormat } from "../theme/Theme";
+import { pickMultiSelectPanelRung } from "./multiSelectFormat";
 import { renderIcon } from "../utils/renderIcon";
 import type {
   ControlSize,
@@ -150,6 +153,20 @@ export interface MultiSelectPanelProps extends MultiSelectPanelSurfaceProps {
 
   /** Grid tracks, clamped to 1–6. Every card is then the same width. @default 2 */
   columns?: number;
+
+  /**
+   * Which rung of the kit's view ladder to draw — see
+   * `MULTI_SELECT_PANEL_FORMATS` for what each one renders.
+   *
+   * A rung moves *defaults*, never decisions: `columns` always wins over the
+   * rung's column count, so a caller who pinned three tracks keeps three tracks
+   * on a phone. Leaving `columns` unset is what lets `mobile` collapse the grid
+   * to one column, and it is also why the desktop render is untouched — with
+   * neither prop set, the group resolves exactly the 2 tracks it always did.
+   *
+   * @default "desktop"
+   */
+  format?: MultiSelectPanelFormat;
   /** Space between cards, on the shared control scale. @default "md" */
   gap?: ControlSize;
   /** Card typography, icon and box size, on the shared control scale. @default "md" */
@@ -186,6 +203,27 @@ export interface MultiSelectPanelProps extends MultiSelectPanelSurfaceProps {
   className?: string;
 }
 
+/**
+ * The format ladder as `MultiSelectPanel` wears it.
+ *
+ * `desktop` is the group exactly as drawn today — `columns` tracks (2 when
+ * nobody said otherwise), cards at their own `padding`, the `Checkbox` and the
+ * `labels` pills at their sizes. `tablet` keeps the composition and the column
+ * count and stands each card on a 40px box, for a pointer that is not a thumb.
+ * `mobile` stands each card on the kit's 44px thumb floor and, only when
+ * `columns` was left unset, collapses the grid to a single column: at two, a
+ * card on a 390px screen is roughly 180px wide and a two-word option wraps into
+ * the floor, so the width the phone does not have is spent on the target.
+ *
+ * Nothing is dropped at any rung. No option, no `subtitle`, no `labels` pill,
+ * no legend, no helper text — the card *is* the control (`Panel` carries the
+ * `role` and the `onClick`), so flooring the card is the whole fix; the 20px
+ * checkbox box inside it is presentation by comparison, and growing that would
+ * drag the label to `text-lg` to buy reach the card already provides.
+ */
+export const MULTI_SELECT_PANEL_FORMATS = COMPONENT_FORMATS;
+export type MultiSelectPanelFormat = ComponentFormat;
+
 const ARROWS_BACKWARD = ["ArrowUp", "ArrowLeft"];
 const ARROWS_FORWARD = ["ArrowDown", "ArrowRight"];
 
@@ -213,7 +251,7 @@ export const MultiSelectPanel: React.FC<MultiSelectPanelProps> = ({
   selectionMode = "multiple",
   allowDeselect = true,
   disabled = false,
-  columns = 2,
+  columns,
   gap = "md",
   size = "md",
   checkboxVariant = "flat",
@@ -240,8 +278,12 @@ export const MultiSelectPanel: React.FC<MultiSelectPanelProps> = ({
   specularMode,
   raisedSurface = false,
   className,
+  format = "desktop",
 }) => {
   const groupId = useId();
+  // The format ladder (see MULTI_SELECT_PANEL_FORMATS). Every rung moves a
+  // *default*; `columns` below is the caller's and outranks it.
+  const rung = pickMultiSelectPanelRung(format);
   const legendId = `${groupId}-label`;
   const helperId = `${groupId}-helper`;
   const isSingle = selectionMode === "single";
@@ -393,9 +435,15 @@ export const MultiSelectPanel: React.FC<MultiSelectPanelProps> = ({
     ],
   );
 
-  const trackCount = Number.isFinite(columns)
-    ? Math.max(1, Math.min(MAX_COLUMNS, Math.round(columns)))
-    : 2;
+  // `columns` no longer carries a destructuring default, because a default here
+  // would be indistinguishable from the caller's 2 and the mobile rung could
+  // never collapse the grid. Silence now reaches the rung, and both roads still
+  // end at 2 for desktop — `Number.isFinite` alone would not narrow `undefined`,
+  // hence the explicit `typeof`.
+  const trackCount =
+    typeof columns === "number" && Number.isFinite(columns)
+      ? Math.max(1, Math.min(MAX_COLUMNS, Math.round(columns)))
+      : (rung.columns ?? 2);
 
   return (
     <fieldset
@@ -510,7 +558,7 @@ export const MultiSelectPanel: React.FC<MultiSelectPanelProps> = ({
               vibrancy={vibrancy}
               specularMode={specularMode}
               raisedSurface={raisedSurface}
-              className="h-full"
+              className={classNames("h-full", rung.cardFloorClass)}
               data-multiselect-card={option.value}
             >
               <Checkbox

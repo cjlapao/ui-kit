@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { TableProps } from "../Table";
+import type { TableLoaderType, TableProps } from "../Table";
 import classNames from "classnames";
 import Panel from "../Panel";
 import IconButton from "../IconButton";
@@ -16,8 +16,9 @@ import { useIconRenderer } from "../../contexts/IconContext";
 import { getBadgeColorClasses, getSurfaceTextTokens, getTableDensityTokens, isGlassSurface, NEUTRAL_TONES, type TrueColor } from "../../theme/Theme";
 import { DEFAULT_BACKLOG_SCHEMA, moveBacklogItem, BACKLOG_PRIORITIES, BACKLOG_PRIORITY_LABELS, BACKLOG_PRIORITY_TONES, type BacklogItem, type BacklogItemAction, type BacklogSchema } from "./model";
 import { useBacklogDrag, type BacklogDrop, type BacklogRow } from "./useBacklogDrag";
-import { BACKLOG_COLUMNS, useBacklogColumns, type BacklogColumnId } from "./useBacklogColumns";
+import { BACKLOG_COLUMNS, backlogColumnWidth, useBacklogColumns, type BacklogColumnId } from "./useBacklogColumns";
 import BacklogRowActions, { type BacklogRowMenuProps } from "./BacklogRowActions";
+import { BacklogTableSkeletonBand, BacklogTableSkeletonTable } from "./BacklogTableSkeleton";
 import type { IconButtonProps } from "../IconButton";
 
 /** FilterBar options. Search callbacks are composed with the backlog's own search. */
@@ -77,6 +78,33 @@ export interface BacklogTableProps extends Pick<TableProps<BacklogItem>, "varian
   /** Enables moving; persist or store the returned hierarchy in the consumer. */
   onItemsChange?: (items: BacklogItem[], move: { itemId: string; parentId: string | null; index: number }) => void;
   defaultExpandedIds?: string[];
+  /**
+   * The backlog is being fetched. Under the default `loaderType` the whole
+   * interior — header band, column headers and rows — becomes a placeholder
+   * shaped like this table: the filter bar's chips, facets and result count are
+   * all derived from the data in flight, so leaving them live would offer
+   * controls whose numbers are about to be wrong. Under `"spinner"` or
+   * `"progress"` the rows stay on screen under a `Panel` overlay, which is what
+   * a refresh that must not pull the reader's data out from under them is for.
+   * `filterBarProps.loading` means something narrower — the facets themselves
+   * are fetching — and is untouched by this; set both and the skeleton wins,
+   * because the filter bar is not rendered at all.
+   * @default false
+   */
+  loading?: boolean;
+  /**
+   * How `loading` is shown, matching `Panel` and `Table`: a `"skeleton"` of
+   * pulsing bars shaped like the backlog, or a `"spinner"` or `"progress"`
+   * overlay over the rows that are still on screen.
+   * @default "skeleton"
+   */
+  loaderType?: TableLoaderType;
+  /** Determinate value for `loaderType="progress"`, 0–100. */
+  loaderProgress?: number;
+  /** Announced while loading. The skeleton itself is decoration and says nothing. */
+  loadingMessage?: string;
+  /** Rows drawn by `loaderType="skeleton"`. @default 6 */
+  skeletonRows?: number;
   className?: string;
 }
 
@@ -87,7 +115,7 @@ const TREE_INDENT = 28;
 const UNASSIGNED = "unassigned";
 const assigneeKey = (item: BacklogItem) => item.assignee?.name ? `name:${item.assignee.name}` : UNASSIGNED;
 
-export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, title = "Backlog", subtitle, showTitle = true, showSubtitle = true, showSearch = true, showFilter = true, showColumnSelector = true, fullHeight = false, filterBarProps, showItemIds = false, showItemType = false, showItemMenu = false, itemMenuProps, getItemMenu, onItemMenuSelect, getItemActions, onItemActionSelect, itemActionProps, showTypeIcons = true, showItemPopovers = true, renderItemPopover, popoverPlacement = "auto", popoverDelay = 1000, onItemClick, variant = "outlined", density = "compact", tone, color, corner, striped, bordered, noBorders, hoverable = true, stickyHeader, resizableColumns, onItemsChange, defaultExpandedIds = [], className }: BacklogTableProps) {
+export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, title = "Backlog", subtitle, showTitle = true, showSubtitle = true, showSearch = true, showFilter = true, showColumnSelector = true, fullHeight = false, filterBarProps, showItemIds = false, showItemType = false, showItemMenu = false, itemMenuProps, getItemMenu, onItemMenuSelect, getItemActions, onItemActionSelect, itemActionProps, showTypeIcons = true, showItemPopovers = true, renderItemPopover, popoverPlacement = "auto", popoverDelay = 1000, onItemClick, variant = "outlined", density = "compact", tone, color, corner, striped, bordered, noBorders, hoverable = true, stickyHeader, resizableColumns, onItemsChange, defaultExpandedIds = [], loading = false, loaderType = "skeleton", loaderProgress, loadingMessage, skeletonRows = 6, className }: BacklogTableProps) {
   const [expanded, setExpanded] = useState(() => new Set(defaultExpandedIds));
   const [query, setQuery] = useState(() => filterBarProps?.searchProps?.initialValue ?? "");
   const [uncontrolledFilters, setFilters] = useState<FilterBarValue>(() => filterBarProps?.defaultValue ?? {});
@@ -196,6 +224,10 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
   }
   const { drag, pointerDown, keyDown, blur } = useBacklogDrag({ items, schema, rows, rootRef, onMove: move, onExpand: id => setExpanded(current => current.has(id) ? current : new Set([...current, id])), announce: setNotice });
   const densityTokens = getTableDensityTokens(density);
+  // The card draws its own placeholder; Panel keeps the overlay treatments. Handing
+  // Panel `loading` in skeleton mode would nest PanelSkeleton — a card of media,
+  // title and text lines — inside a placeholder that is already shaped like a table.
+  const showSkeleton = loading && loaderType === "skeleton";
   const surfaceText = getSurfaceTextTokens(variant);
   const controlColor: TrueColor = color ?? (!tone || tone === "none" || tone === "neutral" ? "blue" : tone);
   const hasTint = !!tone && tone !== "none" && !NEUTRAL_TONES.includes(tone);
@@ -264,9 +296,10 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
     }
   };
 
-  return <div ref={rootRef} className={classNames(fullHeight && "h-full w-full min-h-0", className)}>
-    <Panel variant={variant} tone={tone} corner={corner} padding="none" scrollable={false} flexBody={fullHeight} className={classNames("min-w-0 max-w-full", fullHeight && "h-full min-h-0")}>
-      {(showTitle || (showSubtitle && subtitle) || searchVisible || showFilter || showColumnSelector || filterBarProps?.showResultCount || filterBarProps?.loading || filterBarProps?.leading != null || filterBarProps?.trailing != null) && <div className={classNames("flex min-w-0 items-center gap-4 border-b px-6 py-3", fullHeight && "shrink-0", surfaceText.divider)}>
+  return <div ref={rootRef} aria-busy={loading || undefined} className={classNames(fullHeight && "h-full w-full min-h-0", className)}>
+    <Panel variant={variant} tone={tone} corner={corner} padding="none" scrollable={false} flexBody={fullHeight} loading={loading && !showSkeleton} loaderType={loaderType} loaderProgress={loaderProgress} loaderMessage={loadingMessage} className={classNames("min-w-0 max-w-full", fullHeight && "h-full min-h-0")}>
+      {(showSkeleton || showTitle || (showSubtitle && subtitle) || searchVisible || showFilter || showColumnSelector || filterBarProps?.showResultCount || filterBarProps?.loading || filterBarProps?.leading != null || filterBarProps?.trailing != null) && <div className={classNames("flex min-w-0 items-center gap-4 border-b px-6 py-3", fullHeight && "shrink-0", surfaceText.divider)}>
+        {showSkeleton ? <div aria-hidden="true" data-backlog-skeleton="band" className="contents"><BacklogTableSkeletonBand showTitle={showTitle} showSubtitle={Boolean(showSubtitle && subtitle)} showSearch={searchVisible} showFilters={showFilter} showColumnSelector={showColumnSelector} /></div> : <>
         {(showTitle || (showSubtitle && subtitle)) && <div className="min-w-0 shrink">{showTitle && <div className={classNames("truncate text-xl font-semibold", surfaceText.heading)}>{title}</div>}{showSubtitle && subtitle && <div className={classNames("mt-1 truncate text-xs", surfaceText.muted)}>{subtitle}</div>}</div>}
         <div aria-hidden="true" className={classNames("min-w-0", filterBarProps?.fullWidth ? "w-0" : "flex-1")} />
         <FilterBar key={searchVisible ? "search-visible" : "search-hidden"} variant="none" tone="none" corner="none" padding="none" size="sm" color={controlColor}
@@ -277,10 +310,11 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
           trailing={(showColumnSelector || filterBarProps?.trailing != null) ? <>{filterBarProps?.trailing}{showColumnSelector && <Popover trigger={<IconButton icon="EyeOpen" size="xs" variant="ghost" color={controlColor} aria-label={t("kit.table.toggleColumnVisibility")} />} placement="bottom" align="end" arrow={false}>
             <div className="flex min-w-36 flex-col gap-3"><div className="text-xs font-semibold">{t("kit.table.columns")}</div>{BACKLOG_COLUMNS.filter(column => column.id !== "item").map(column => <Checkbox key={column.id} size="sm" label={column.label} tone={controlColor} checked={!hidden.includes(column.id)} onChange={() => toggle(column.id)} />)}</div>
           </Popover>}</> : undefined} />
+        </>}
       </div>}
       <div data-backlog-viewport className={classNames("min-w-0 max-w-full overflow-auto", fullHeight && "min-h-0 flex-1")}>
-        <table ref={tableRef} className="min-w-full table-fixed border-collapse text-left" style={{ minWidth: resized ? totalWidth : 800, width: resized ? `max(100%, ${totalWidth}px)` : "100%" }}>
-          <colgroup>{columns.map(column => <col key={column.id} style={{ width: widths[column.id] ?? `${column.width / 980 * 100}%` }} />)}</colgroup>
+        {showSkeleton ? <BacklogTableSkeletonTable columns={columns} widths={widths} cellClass={densityTokens.cell} headerClass={headerClass} stickyHeader={stickyHeader} grid={grid} rows={skeletonRows} indent={TREE_INDENT} movable={Boolean(onItemsChange)} /> : <table ref={tableRef} className="min-w-full table-fixed border-collapse text-left" style={{ minWidth: resized ? totalWidth : 800, width: resized ? `max(100%, ${totalWidth}px)` : "100%" }}>
+          <colgroup>{columns.map(column => <col key={column.id} style={{ width: backlogColumnWidth(column, widths) }} />)}</colgroup>
           <thead><tr className={classNames("border-b", headerClass)}>{columns.map((column, index) => <th key={column.id} scope="col" data-backlog-column={column.id} className={classNames("relative text-left text-xs font-semibold uppercase tracking-wide", densityTokens.cell, stickyHeader && "sticky top-0 z-10", stickyHeader && headerClass, grid && index > 0 && "border-l border-neutral-200 dark:border-neutral-700")}>
             {column.label}
             {resizableColumns && <button type="button" aria-label={`Resize ${column.label} column`} title="Drag or use the arrow keys to resize" className="absolute inset-y-0 right-0 z-10 w-2 cursor-col-resize touch-none hover:bg-blue-400/50 focus-visible:bg-blue-400/50 focus-visible:outline-none" onPointerDown={event => resize(column.id, event)} onKeyDown={event => resizeKey(column.id, event)} />}
@@ -298,12 +332,12 @@ export default function BacklogTable({ items, schema = DEFAULT_BACKLOG_SCHEMA, t
             </tr>;
             return [...(ghostIndex === index ? [ghost] : []), bodyRow, ...(ghostIndex === displayedRows.length && index === displayedRows.length - 1 ? [ghost] : [])];
           }) : <tr><td colSpan={columns.length} className="px-6 py-16 text-center text-sm text-neutral-500">No work items found</td></tr>}</tbody>
-        </table>
+        </table>}
       </div>
     </Panel>
     <div role="status" className="sr-only">{notice}</div>
     {drag && !drag.keyboard && drag.clone && typeof document !== "undefined" && createPortal(<div data-backlog-drag-clone="true" aria-hidden="true" inert className={classNames("pointer-events-none fixed z-50 overflow-hidden rounded-lg shadow-2xl ring-1 backdrop-blur-sm", drag.target && "bg-white/95 ring-black/10 dark:bg-neutral-900/95 dark:ring-white/20")} style={{ left: Math.max(0, Math.min(drag.x - drag.clone.grabX, window.innerWidth - drag.clone.width)), top: drag.y - drag.clone.grabY, width: drag.clone.width, backgroundColor: drag.target ? undefined : "#9f1239", color: drag.target ? undefined : "#fff", outline: drag.target ? undefined : "1px solid #fb7185" }}>
-      <div className="overflow-hidden"><table className="table-fixed border-collapse text-left" style={{ width: drag.clone.tableWidth, transform: `translateX(${-drag.clone.scrollLeft}px)` }}><colgroup>{columns.map(column => <col key={column.id} style={{ width: widths[column.id] ?? `${column.width / 980 * 100}%` }} />)}</colgroup><tbody>{draggedRows.map(row => <tr key={row.item.id} data-backlog-clone-row={row.item.id} className="border-b border-neutral-200 dark:border-neutral-700">{columns.map(column => <td key={column.id} className={classNames("align-middle text-sm", densityTokens.cell, column.id === "item" && "overflow-hidden")}>{column.id === "item" ? <div className="flex min-w-0 items-center gap-2"><span className="flex h-5 w-4 shrink-0 items-center justify-center" style={{ color: `var(--color-${controlColor}-500)` }}>{renderIcon("Drag", "xs")}</span><div className="flex min-w-0 items-center gap-2" style={{ marginInlineStart: row.depth * TREE_INDENT }}>
+      <div className="overflow-hidden"><table className="table-fixed border-collapse text-left" style={{ width: drag.clone.tableWidth, transform: `translateX(${-drag.clone.scrollLeft}px)` }}><colgroup>{columns.map(column => <col key={column.id} style={{ width: backlogColumnWidth(column, widths) }} />)}</colgroup><tbody>{draggedRows.map(row => <tr key={row.item.id} data-backlog-clone-row={row.item.id} className="border-b border-neutral-200 dark:border-neutral-700">{columns.map(column => <td key={column.id} className={classNames("align-middle text-sm", densityTokens.cell, column.id === "item" && "overflow-hidden")}>{column.id === "item" ? <div className="flex min-w-0 items-center gap-2"><span className="flex h-5 w-4 shrink-0 items-center justify-center" style={{ color: `var(--color-${controlColor}-500)` }}>{renderIcon("Drag", "xs")}</span><div className="flex min-w-0 items-center gap-2" style={{ marginInlineStart: row.depth * TREE_INDENT }}>
         {row.item.children?.length ? <span className="grid h-5 w-5 shrink-0 place-items-center text-neutral-500"><span className={classNames("flex", expanded.has(row.item.id) && "rotate-90")}>{renderIcon("ChevronRight", "xs")}</span></span> : <span className="h-5 w-5 shrink-0" />}
         <span className={classNames("grid h-5 w-5 shrink-0 place-items-center rounded-sm", getBadgeColorClasses(schema.types[row.item.type]?.tone ?? "neutral"))}>{showTypeIcons && schema.types[row.item.type]?.icon ? renderIcon(schema.types[row.item.type].icon, "xs", "h-3 w-3") : null}</span>
         {(showItemType || showItemIds) && <span className="shrink-0 text-xs font-semibold uppercase">{showItemType && (schema.types[row.item.type]?.label ?? row.item.type)}{showItemType && showItemIds && " "}{showItemIds && row.item.id}</span>}<span className="truncate">{row.item.title}</span>

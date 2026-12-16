@@ -111,8 +111,30 @@ export const pickedCountOf = (state: PlaygroundState) =>
   Math.max(0, Math.min(IDS.length, count(state, "pickedCount", DEFAULT_PICKED)));
 export const selectionOf = (state: PlaygroundState) =>
   String(state.selection ?? DEFAULT_SELECTION);
-export const tagLimitOf = (state: PlaygroundState) =>
-  Math.max(0, Math.min(IDS.length, count(state, "tagLimit", 3)));
+/** The pill control's own default — which means *no opinion*, not three. */
+const DEFAULT_PILLS = 3;
+
+/** The pills a rung paints when the caller has no opinion of its own. Mirrors
+ *  `pickerFormat.ts`; the kit keeps the table private, the page quotes it. */
+const RUNG_PILL_CAP: Record<string, number> = { desktop: 3, tablet: 2, mobile: 1 };
+
+export const formatOf = (state: PlaygroundState) =>
+  String(state.format ?? "desktop");
+
+/**
+ * What the reader holds for `tagLimit`, or nothing when the control is simply
+ * sitting at its default on a rung that has a cap of its own. A number typed
+ * by hand — or the desktop rung, where both answers are 3 — still passes.
+ */
+export const tagLimitOf = (state: PlaygroundState): number | undefined => {
+  const value = count(state, "tagLimit", DEFAULT_PILLS);
+  if (value === DEFAULT_PILLS && formatOf(state) !== "desktop") return undefined;
+  return Math.max(0, Math.min(IDS.length, value));
+};
+
+/** The pills actually painted: the caller's number first, then the rung's. */
+export const tagCapOf = (state: PlaygroundState): number =>
+  tagLimitOf(state) ?? RUNG_PILL_CAP[formatOf(state)] ?? DEFAULT_PILLS;
 
 export const variantOf = (state: PlaygroundState) =>
   (String(state.variant ?? "flat") as string) ?? "flat";
@@ -195,7 +217,7 @@ export const OPEN_HINT =
  */
 export function tagPickerCaption(state: PlaygroundState): string[] {
   const multi = multiOf(state);
-  const limit = tagLimitOf(state);
+  const limit = tagCapOf(state);
   const picked = valueOf(state).length;
   const lines: string[] = [];
   if (loadingOf(state)) {
@@ -216,7 +238,11 @@ export function tagPickerCaption(state: PlaygroundState): string[] {
     );
   } else if (picked > limit) {
     lines.push(
-      `value holds ${picked} ids but tagLimit is ${limit}, so the field paints ${limit} pills and hides the rest behind a neutral +${picked - limit} button that expands in place.`,
+      `value holds ${picked} ids but ${
+        tagLimitOf(state) === undefined
+          ? `the ${formatOf(state)} rung caps the row at ${limit}`
+          : `tagLimit is ${limit}`
+      }, so the field paints ${limit} pills and hides the rest behind a neutral +${picked - limit} button that expands in place.`,
     );
   } else {
     lines.push(
@@ -233,5 +259,13 @@ export function tagPickerCaption(state: PlaygroundState): string[] {
       `Anything added after the field mounted wears emerald rather than the field's own hue — the kit remembers which pills the reader just made.`,
     );
   }
+  const format = formatOf(state);
+  lines.push(
+    format === "mobile"
+      ? `On the mobile rung the popup has left the field behind: a sheet pinned to the bottom edge and capped at 72% of the viewport, with a grabber above the header, rows a thumb can hit, a search box big enough that the browser will not zoom, and one pill on the field before the counter.`
+      : format === "tablet"
+        ? `On the tablet rung the card keeps its anchor and every row — what changed is the dressing a thumb needs: a tighter search row and two pills before the counter.`
+        : `On the desktop rung nothing has moved: the card hangs from the field exactly where it always did.`,
+  );
   return lines;
 }

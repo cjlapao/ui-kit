@@ -183,6 +183,10 @@ export interface TaskBoardLabels {
   cancel: string;
   maxItems: string;
   maxItemsHint: string;
+  /** Accessible name of the mobile rung's chips controller (the column tabs). */
+  columns: string;
+  /** Caption of a card's mobile overflow button — the touch twin of right-click. */
+  cardMenu: string;
 }
 
 export const DEFAULT_TASKBOARD_LABELS: TaskBoardLabels = {
@@ -228,4 +232,6 @@ export const DEFAULT_TASKBOARD_LABELS: TaskBoardLabels = {
   cancel: "Cancel",
   maxItems: "Max items",
   maxItemsHint: "Empty uses the board default.",
+  columns: "Columns",
+  cardMenu: "More actions",
 };

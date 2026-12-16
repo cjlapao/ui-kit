@@ -144,6 +144,9 @@ const declaredIn = (changes: Partial<PlaygroundState> = {}): string[] => {
 const MATRIX: Partial<PlaygroundState>[] = [
   {},
   { layout: "lanes" },
+  { format: "tablet" },
+  { format: "mobile" },
+  { layout: "lanes", format: "mobile" },
   { layout: "lanes", collapsible: false },
   { cardLayout: "compact", size: "xl", color: "rose" },
   { collapsible: false },
@@ -402,6 +405,7 @@ describe("the attributes the tag carries", () => {
   it("stays quiet about a prop that is already the default", () => {
     const quiet = attributesOf();
     expect(quiet).not.toContain("layout");
+    expect(quiet).not.toContain("format");
     expect(quiet).not.toContain("size");
     expect(quiet).not.toContain("variant");
     expect(quiet).not.toContain("color");
@@ -413,6 +417,9 @@ describe("the attributes the tag carries", () => {
 
   it("says the thing the moment a knob moves it", () => {
     expect(attributesOf({ cardLayout: "compact" })).toContain("cardLayout");
+    expect(attributesOf({ format: "tablet" })).toContain("format");
+    expect(attributesOf({ format: "mobile" })).toContain("format");
+    expect(tagOf({ format: "mobile" })).toContain('format="mobile"');
     expect(attributesOf({ size: "xl" })).toContain("size");
     expect(attributesOf({ variant: "plain" })).toContain("variant");
     expect(attributesOf({ color: "rose" })).toContain("color");
@@ -469,6 +476,11 @@ describe("the attributes the tag carries", () => {
     expect(attributesOf({ layout: "lanes" })).toContain("onLanesChange");
     expect(attributesOf()).not.toContain("onLanesChange");
     expect(attributesOf({ error: true })).toContain("onRetry");
+    // The hover prop is inert without a click opportunity, so the tag says nothing.
+    expect(attributesOf()).not.toContain("cardHoverable");
+    expect(attributesOf({ cardHoverable: true })).toContain("cardHoverable");
+    expect(attributesOf({ cardHoverable: true, openable: false, contextMenu: true })).toContain("cardHoverable");
+    expect(attributesOf({ cardHoverable: true, openable: false, contextMenu: false })).not.toContain("cardHoverable");
   });
 
   it("takes the header apart piece by piece", () => {

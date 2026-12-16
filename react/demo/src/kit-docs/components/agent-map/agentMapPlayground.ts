@@ -181,6 +181,7 @@ export const AGENT_MAP_FIELDS: PlaygroundField[] = [
   },
   { id: "zoomable", label: "Zoom controls", group: "fleet", kind: "toggle", default: true },
   { id: "fullHeight", label: "Full height", group: "fleet", kind: "toggle", default: false },
+  { id: "minHeight", label: "Floor the height at (px, 0 off)", group: "fleet", kind: "number", default: 0, min: 0, max: 1200, step: 20 },
   { id: "fullWidth", label: "Full width", group: "fleet", kind: "toggle", default: true },
   { id: "inspectorWidth", label: "Inspector width", group: "fleet", kind: "number", default: 280, min: 180, max: 900, step: 20 },
   { id: "inspectorResizable", label: "Resize inspector", group: "fleet", kind: "toggle", default: false },

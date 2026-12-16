@@ -34,6 +34,7 @@ import {
   pulseToneOf,
   raisedSurfaceOf,
   roleSentence,
+  rungOf,
   seedOf,
   sizeOf,
   specularOf,
@@ -85,6 +86,7 @@ const Stage = ({ state }: PlaygroundPreviewProps) => {
       description={descriptionOf(state) || undefined}
       disabled={disabledOf(state)}
       columns={columnsOf(state)}
+      format={rungOf(state)}
       gap={gapOf(state)}
       size={sizeOf(state)}
       selectionMode={modeOf(state)}
@@ -174,6 +176,12 @@ export function MultiSelectPanelPlayground() {
           form field wearing <C>display: none</C>. Click a card: the array below
           is the one <C>onChange</C> handed back, and the line of roles and tab
           stops is what the kit actually put in the DOM.
+          {" "}Take <C>format</C> down to <C>mobile</C> and leave{" "}
+          <C>columns</C> on <C>Let the rung answer</C>: the grid drops to one
+          card per row and every card stands on the thumb’s 44px floor,{" "}
+          <C>tablet</C> in between keeping the columns and taking the pointer’s
+          40px. A rung is a default, not an override — pin <C>columns</C> to a
+          number and the phone keeps it, awkward as that will be.
         </p>
       }
     />

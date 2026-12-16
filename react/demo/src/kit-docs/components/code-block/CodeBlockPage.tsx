@@ -296,6 +296,28 @@ export const CODEBLOCK_PROPS: PropDoc[] = [
     ),
   },
   {
+    name: "format",
+    type: '"desktop" | "tablet" | "mobile"',
+    default: '"desktop"',
+    description: (
+      <>
+        The theme engine&rsquo;s shared ladder (<C>ComponentFormat</C>), not a
+        block-private list. Nothing is dropped at any rung — the header, the
+        filename, the syntax colours and the editable textarea all survive
+        <C>mobile</C> — the ladder only grows the one control a thumb has to
+        hit: <C>tablet</C> puts the copy button on a 40px box, <C>mobile</C> on
+        the kit&rsquo;s 44px floor. The glyph keeps its <C>xs</C> size either
+        way; the rung is the target, not the icon (:117). Both rungs also take
+        the header row&rsquo;s own <C>py-2</C> back as they grow the button — it
+        is a flex row as tall as its tallest child, and desktop&rsquo;s bar is
+        already 44px (an <C>h-7</C> button over <C>py-2</C>), so growing the
+        button alone gave a phone a 60px header and a tablet a 56px one. With
+        the padding taken back, <C>mobile</C> sits on 44px — the same line
+        <C>desktop</C> draws — and <C>tablet</C> tightens to 40px.
+      </>
+    ),
+  },
+  {
     name: "showLineNumbers",
     type: "boolean",
     default: "false",

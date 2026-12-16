@@ -51,6 +51,8 @@ const KEYS: Record<keyof TaskBoardLabels, string> = {
   cancel: "kit.taskboard.cancel",
   maxItems: "kit.taskboard.maxItems",
   maxItemsHint: "kit.taskboard.maxItemsHint",
+  columns: "kit.taskboard.columns",
+  cardMenu: "kit.taskboard.cardMenu",
 };
 
 export type TaskBoardText = (key: keyof TaskBoardLabels, values?: Record<string, unknown>) => string;

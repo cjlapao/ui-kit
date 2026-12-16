@@ -30,4 +30,9 @@ describe("VariablePicker playground code", () => {
     expect(code).toContain('inputFillTone="rose"');
     expect(code).toContain('optionHoverTone="selected"');
   });
+  it("names the rung only once the card leaves the desktop position it docks to by default", () => {
+    expect(snippet()).not.toMatch(/\sformat=/);
+    expect(snippet({ format: "tablet" })).toContain('format="tablet"');
+    expect(snippet({ format: "mobile" })).toContain('format="mobile"');
+  });
 });

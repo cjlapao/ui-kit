@@ -327,3 +327,17 @@ export const DEFAULT_GANTT_LABELS: GanttLabels = {
   duration: "Duration",
   task: "Task",
 };
+
+// ── Mobile-view vocabularies (shared: both kits' mobile lists read them) ────
+
+/** How the mobile list groups its rows: per swimlane, or one flat list. */
+export const GANTT_MOBILE_GROUPINGS = ["lane", "flat"] as const;
+export type GanttMobileGrouping = (typeof GANTT_MOBILE_GROUPINGS)[number];
+
+/**
+ * Which tasks the mobile list shows, relative to the `today` anchor: that
+ * day, its ISO week, or everything. The date-window twin of the chart's
+ * zoom ladder — on a phone the window is a choice, not a drag.
+ */
+export const GANTT_MOBILE_DATE_SCOPES = ["today", "week", "all"] as const;
+export type GanttMobileDateScope = (typeof GANTT_MOBILE_DATE_SCOPES)[number];

@@ -1092,3 +1092,49 @@ describe("knowledge parts", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("knowledge map minHeight", () => {
+  const hostOf = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>(".kit-knowledge-canvas")!;
+  it("leaves the height prop sole ruler when unset", () => {
+    const { container } = render(<KnowledgeMap memories={records} />);
+    expect(hostOf(container).style.height).toBe("360px");
+    expect(hostOf(container).style.minHeight).toBe("");
+  });
+  it("raises a smaller height with a numeric minHeight", () => {
+    const { container } = render(<KnowledgeMap memories={records} height={200} minHeight={400} />);
+    expect(hostOf(container).style.height).toBe("400px");
+    expect(hostOf(container).style.minHeight).toBe("");
+  });
+  it("keeps its own 120px floor above a smaller minHeight", () => {
+    const { container } = render(<KnowledgeMap memories={records} height={100} minHeight={50} />);
+    expect(hostOf(container).style.height).toBe("120px");
+  });
+  it("floors the fixed host verbatim with a string minHeight", () => {
+    const { container } = render(<KnowledgeMap memories={records} minHeight="40vh" />);
+    expect(hostOf(container).style.height).toBe("360px");
+    expect(hostOf(container).style.minHeight).toBe("40vh");
+  });
+  it("floors the fullHeight host with a numeric minHeight", () => {
+    const { container } = render(<KnowledgeMap memories={records} fullHeight minHeight={500} />);
+    expect(hostOf(container).style.height).toBe("");
+    expect(hostOf(container).style.minHeight).toBe("500px");
+  });
+  it("floors the fullHeight host with a string minHeight", () => {
+    const { container } = render(<KnowledgeMap memories={records} fullHeight minHeight="40vh" />);
+    expect(hostOf(container).style.minHeight).toBe("40vh");
+  });
+  it("treats invalid minHeight values as unset", () => {
+    for (const invalid of [Number.NaN, -5, 0, "", "   "]) {
+      const { container } = render(<KnowledgeMap memories={records} minHeight={invalid} />);
+      expect(hostOf(container).style.height).toBe("360px");
+      expect(hostOf(container).style.minHeight).toBe("");
+    }
+  });
+  it("forwards map.minHeight through the explorer", () => {
+    const { container } = render(
+      <KnowledgeExplorer memories={records} defaultView="map" map={{ minHeight: 500 }} />,
+    );
+    expect(container.querySelector<HTMLElement>(".kit-knowledge-canvas")?.style.height).toBe("500px");
+  });
+});

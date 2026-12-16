@@ -32,6 +32,8 @@ import LanesExample from "./examples/Lanes";
 import lanesCode from "./examples/Lanes.tsx?raw";
 import DenseRoutingExample from "./examples/DenseRouting";
 import denseRoutingCode from "./examples/DenseRouting.tsx?raw";
+import MobileExample from "./examples/Mobile";
+import mobileCode from "./examples/Mobile.tsx?raw";
 
 export default function GanttPage() {
   return (
@@ -102,6 +104,15 @@ export default function GanttPage() {
         filename="Lanes.tsx"
       >
         <LanesExample />
+      </ExampleCard>
+
+      <ExampleCard
+        title="Mobile rung — the expandable list"
+        description="`format: 'mobile'` hands over the whole chart — scale, grid, bars, link layer, toolbar — and puts a thumb-sized card feed in its place: one tonal lane card per swimlane on an infinite scroll that pages as you go, each with its count and time-weighted roll-up, a status pill and a spoken date on every row, an elapsed bar under the running ones, and segmented switches for grouping and date scope. The rows keep their `data-row-key`, their selection and the shared collapse semantics; the ladder is the theme's `COMPONENT_FORMATS`, and `tablet` in between is the same chart at 36px rows."
+        code={mobileCode}
+        filename="Mobile.tsx"
+      >
+        <MobileExample />
       </ExampleCard>
 
       <A11ySection>

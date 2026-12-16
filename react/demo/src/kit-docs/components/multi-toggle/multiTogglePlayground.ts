@@ -374,6 +374,20 @@ export const multiToggleConfig: PlaygroundConfig = {
       options: fixed(controlSizeOptions),
     },
     {
+      id: "format",
+      label: "format — the theme's thumb ladder",
+      group: "sizing",
+      kind: "choice",
+      prop: "format",
+      docDefault: "desktop",
+      default: "desktop",
+      options: fixed([
+        { value: "desktop", label: "desktop" },
+        { value: "tablet", label: "tablet" },
+        { value: "mobile", label: "mobile" },
+      ]),
+    },
+    {
       id: "fullWidth",
       label: "fullWidth — share the width out evenly",
       group: "sizing",

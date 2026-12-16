@@ -142,6 +142,10 @@ const isGlassy = (state: PlaygroundState): boolean =>
 
 const isEditable = (state: PlaygroundState): boolean => isOn(state, "editable");
 
+/** The mobile rung replaced the chart with the list — its knobs are live only
+ *  there, and printing one on the desktop screen would lie to the reader. */
+const isMobileRung = (state: PlaygroundState): boolean => state.format === "mobile";
+
 /* ── the fields ───────────────────────────────────────────────────────────── */
 
 export const GANTT_FIELDS: PlaygroundField[] = [
@@ -227,6 +231,18 @@ export const GANTT_FIELDS: PlaygroundField[] = [
   },
 
   /* — surface —————————————————───────────────────────────────────────────────── */
+  {
+    kind: "choice",
+    id: "format",
+    label: "Format",
+    group: "surface",
+    default: "desktop",
+    options: [
+      option("desktop", "Desktop — the full chart"),
+      option("tablet", "Tablet — the chart, denser"),
+      option("mobile", "Mobile — the expandable list"),
+    ],
+  },
   {
     kind: "choice",
     id: "variant",
@@ -405,6 +421,94 @@ export const GANTT_FIELDS: PlaygroundField[] = [
     label: "Full width",
     group: "layout",
     default: false,
+  },
+
+  /* — mobile —————————————————─────────────────────────────────────────────────── */
+  {
+    kind: "choice",
+    id: "mobileGrouping",
+    label: "Sections or a flat list",
+    group: "mobile",
+    default: "lane",
+    options: [option("lane", "Lanes as sections"), option("flat", "One flat list")],
+    when: isMobileRung,
+  },
+  {
+    kind: "choice",
+    id: "mobileDateScope",
+    label: "Which days to show",
+    group: "mobile",
+    default: "all",
+    options: [
+      option("all", "The whole plan"),
+      option("today", "Only today"),
+      option("week", "Only this week"),
+    ],
+    when: isMobileRung,
+  },
+  {
+    kind: "toggle",
+    id: "mobileShowGrouping",
+    label: "Grouping switch",
+    group: "mobile",
+    default: true,
+    when: isMobileRung,
+  },
+  {
+    kind: "toggle",
+    id: "mobileShowDateScope",
+    label: "Date filter",
+    group: "mobile",
+    default: true,
+    when: isMobileRung,
+  },
+  {
+    kind: "toggle",
+    id: "mobileLaneCount",
+    label: "Task count on sections",
+    group: "mobile",
+    default: true,
+    when: isMobileRung,
+  },
+  {
+    kind: "toggle",
+    id: "mobileLaneProgress",
+    label: "Roll-up on sections",
+    group: "mobile",
+    default: true,
+    when: isMobileRung,
+  },
+  {
+    kind: "toggle",
+    id: "mobileStatus",
+    label: "Status pills",
+    group: "mobile",
+    default: true,
+    when: isMobileRung,
+  },
+  {
+    kind: "toggle",
+    id: "mobileTimes",
+    label: "Time sentences",
+    group: "mobile",
+    default: true,
+    when: isMobileRung,
+  },
+  {
+    kind: "toggle",
+    id: "mobileTimeBar",
+    label: "Elapsed bar on running rows",
+    group: "mobile",
+    default: true,
+    when: isMobileRung,
+  },
+  {
+    kind: "toggle",
+    id: "mobileOpenAll",
+    label: "Sections start open",
+    group: "mobile",
+    default: true,
+    when: isMobileRung,
   },
 
   /* — header —————————————————──────────────────────────────────────────────────── */
@@ -620,6 +724,7 @@ export const GANTT_GROUPS: PlaygroundGroup[] = [
   { id: "interaction", title: "Interaction" },
   { id: "surface", title: "Surface" },
   { id: "layout", title: "Layout" },
+  { id: "mobile", title: "Mobile" },
   { id: "header", title: "Header" },
   { id: "states", title: "States" },
   { id: "copy", title: "Copy" },
@@ -663,6 +768,7 @@ export const printedAttributes = (): string[] =>
     "continuationStyle",
     "editable",
     "emptyState",
+    "format",
     "fullHeight",
     "fullWidth",
     "glassOpacity",
@@ -677,6 +783,16 @@ export const printedAttributes = (): string[] =>
     "loading",
     "loaderType",
     "locale",
+    "mobileDateScope",
+    "mobileGrouping",
+    "mobileLaneCount",
+    "mobileLaneProgress",
+    "mobileOpenAll",
+    "mobileShowDateScope",
+    "mobileShowGrouping",
+    "mobileStatus",
+    "mobileTimeBar",
+    "mobileTimes",
     "padding",
     "raisedSurface",
     "resizableColumns",

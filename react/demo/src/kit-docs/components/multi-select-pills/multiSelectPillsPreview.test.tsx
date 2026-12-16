@@ -143,6 +143,11 @@ const choose = (view: View, id: string, wanted: string): void => {
   const button = Array.from(node.querySelectorAll("button")).find(
     (each) =>
       (each.textContent ?? "").trim().toLowerCase() === wanted.toLowerCase() ||
+      // A long option label answers to the word that opens it: the view ladder
+      // spells out what each rung does — "Mobile — the same row, every pill on
+      // the thumb's 44px floor" — and a test should not have to recite the
+      // sentence to select the rung.
+      (each.textContent ?? "").trim().toLowerCase().startsWith(`${wanted.toLowerCase()} —`) ||
       each.getAttribute("aria-label")?.toLowerCase() === wanted.toLowerCase() ||
       each.getAttribute("title")?.toLowerCase() === wanted.toLowerCase(),
   );
@@ -425,6 +430,44 @@ describe("the controls and the group they decide", () => {
     choose(view, "selectionMode", MODE);
     expect(captionOf(view)).toContain('role="radio"');
     expect(captionOf(view)).toContain("clicking the picked pill clears the group");
+  });
+});
+
+// ── The view a thumb is given ───────────────────────────────────────────────
+
+describe("the view a thumb is given", () => {
+  it("floors every pill at the thumb’s 44px without touching the box size draws", () => {
+    const view = open();
+    // At rest the row is what `size` drew, floors and all — nothing floored.
+    expect(pills(view)[0].className).not.toContain("min-h-1");
+
+    choose(view, "format", "tablet");
+    expect(pills(view)[0].className).toContain("min-h-10");
+
+    choose(view, "format", "mobile");
+    expect(pills(view)[0].className).toContain("min-h-11");
+    expect(pills(view)[0].className).not.toContain("min-h-10");
+    // A floor, not a replacement: the pill keeps the box the scale drew.
+    expect(pills(view)[0].className).toContain("h-6");
+    expect(captionOf(view)).toContain("mobile rung");
+  });
+
+  it("floors the picked and the unpicked pill alike, and folds nothing behind a +N", () => {
+    const view = open();
+    const before = pills(view).length;
+    choose(view, "format", "mobile");
+    fireEvent.click(pillFor(view, "logs"));
+    const row = pills(view);
+    expect(row).toHaveLength(before);
+    for (const node of row) expect(node.className).toContain("min-h-11");
+  });
+
+  it("changes nothing at all on the desktop rung", () => {
+    const view = open();
+    const before = pills(view).map((node) => node.className);
+    choose(view, "format", "desktop");
+    expect(pills(view).map((node) => node.className)).toEqual(before);
+    expect(captionOf(view)).not.toContain("rung");
   });
 });
 

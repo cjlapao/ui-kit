@@ -15,8 +15,10 @@ import {
   isSingle,
   labelOf,
   roleSentence,
+  rungOf,
   submitString,
   toneOf,
+  tracksOf,
 } from "./multiSelectPanelFixture";
 
 /**
@@ -43,8 +45,24 @@ const nameClause = (state: PlaygroundState): string | null => {
 };
 
 const gridClause = (state: PlaygroundState): string => {
-  const tracks = columnsOf(state);
+  const tracks = tracksOf(state);
   return `${tracks} equal ${tracks === 1 ? "track" : "tracks"}, one row height for the whole grid, cards ${gapOf(state)} apart`;
+};
+
+/**
+ * Which rung the group is dressed for, said only when a rung says something the
+ * rest of the caption has not. `desktop` is the component thinking nothing: no
+ * floor, no column count, the same render this page has always shown.
+ */
+const rungClause = (state: PlaygroundState): string | null => {
+  const rung = rungOf(state);
+  if (rung === "desktop") return null;
+  const pinned = columnsOf(state) !== undefined;
+  if (rung === "tablet")
+    return "this is the tablet rung: the same cards in the same tracks, every one of them floored at the pointer’s 40px so a hand on a tablet can be trusted with a tap";
+  return pinned
+    ? "this is the mobile rung: cards floored at the thumb’s 44px, and the tracks stay where the caller pinned them because a rung is a default and not an override"
+    : "this is the mobile rung: cards floored at the thumb’s 44px and one card per row, since nobody pinned the tracks and a two-word option in a 180px card wraps into the floor";
 };
 
 const valueClause = (selected: string[]): string => {
@@ -109,6 +127,7 @@ export const multiSelectPanelCaption = (
     nameClause(state),
     roleSentence(state),
     gridClause(state),
+    rungClause(state),
     valueClause(selected),
     submitClause(state, selected),
     pickClause(state),

@@ -11,8 +11,10 @@
  */
 
 export { TaskBoard } from "./TaskBoard";
+export { TASKBOARD_FORMATS } from "./TaskBoard";
 export type {
   TaskBoardProps,
+  TaskBoardFormat,
   TaskBoardVariant,
   TaskBoardCorner,
   TaskBoardPadding,

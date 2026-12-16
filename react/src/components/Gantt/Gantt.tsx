@@ -78,8 +78,17 @@ import {
   applyRowReorder,
   reorderPreviewTop,
   reorderDragSubtree,
+  type GanttStatus,
+  type GanttMobileGrouping,
+  type GanttMobileDateScope,
 } from "../../../../common/gantt";
-import { getSurfaceTextTokens, getSurfaceVariantClasses, getSurfaceCornerRem } from "../../theme/Theme";
+import {
+  COMPONENT_FORMATS,
+  getSurfaceTextTokens,
+  getSurfaceVariantClasses,
+  getSurfaceCornerRem,
+  type ComponentFormat,
+} from "../../theme/Theme";
 import Panel, { type PanelCorner, type PanelLoaderType, type PanelPadding, type PanelVariant } from "../Panel";
 import ScrollArea from "../ScrollArea";
 import Loader, { type LoaderColor } from "../Loader";
@@ -89,6 +98,7 @@ import { GanttScale } from "./GanttScale";
 import { GanttLinkLayer } from "./GanttLinkLayer";
 import { GanttBodyRow } from "./GanttBodyRow";
 import { GanttToolbar } from "./GanttToolbar";
+import { GanttMobileList } from "./GanttMobileList";
 import { useGanttDrag } from "./useGanttDrag";
 
 export type { GanttTask, GanttLink, GanttLane, GanttColumn, GanttSnap, GanttLabels, GanttZoomTier, TrueColor };
@@ -99,7 +109,33 @@ export type GanttCorner = PanelCorner;
 /** The shared container padding scale (re-exported Panel `padding` scale). */
 export type GanttPadding = PanelPadding;
 
+/**
+ * The chart's treatment — the theme engine's shared ladder, not a private
+ * list: these are `COMPONENT_FORMATS` themselves, so a layout component can
+ * hand its `format` straight down.
+ *
+ * `desktop` — the default — is the full composition the chart has always
+ * drawn: the chart header, the detached column header, lane and task rows,
+ * bars, the link layer, the zoom toolbar. `tablet` wears exactly that
+ * composition, denser for the narrower shell — `rowHeight` defaults to 36
+ * instead of 44 unless a knob pins its own; nothing is dropped. `mobile`
+ * draws the other view of the same data: an expandable list — lane sections
+ * with a task-count chip and a rolled-up percent bar, whose rows carry a
+ * derived status pill and humanized execution times, with the date and
+ * grouping controls kept at the top. There the scale, grid, column header,
+ * bars, link layer and zoom toolbar are not mounted at all, and the props
+ * that only drive them — the zoom family, `snap`, `continuationStyle`,
+ * `links`, `resizableColumns`/`columnWidths`/`onColumnWidthChange`,
+ * `columnEdges`, `rowHeight`, `editable` pointer edits and `renderBar` —
+ * are accepted and ignored. `renderCell` still feeds the rows' `values`;
+ * `renderMobileTask` and `renderMobileLane` are the row-level overrides.
+ */
+export const GANTT_FORMATS = COMPONENT_FORMATS;
+export type GanttFormat = ComponentFormat;
+
 const HEADER_HEIGHT = 52;
+/** The tablet rung's denser rows — the chart, just more of it on screen. */
+const TABLET_ROW_HEIGHT = 36;
 /** Grip/caret column width (w-9) — part of the left block, so `leftWidth`
  *  includes it: the left block, the grid lines and the scale window all
  *  start at `leftWidth`, and the columns never overflow into the timeline. */
@@ -239,6 +275,106 @@ export interface GanttProps {
   /** Container tint, separate from task accent colors. @default "none" */
   tone?: SurfaceTone;
   /**
+   * The chart's treatment, from the theme engine's shared ladder. `desktop`
+   * — the default — is the full composition; `tablet` wears it denser
+   * (`rowHeight` defaults to 36); `mobile` replaces the chart with the
+   * expandable list — sections, status pills, times — and does not mount
+   * the scale, grid, column header, bars, link layer or zoom toolbar at
+   * all. See `GANTT_FORMATS` for what each rung draws and drops.
+   * @default "desktop"
+   */
+  format?: GanttFormat;
+  /**
+   * Mobile view: how the list groups its rows — `"lane"` is one expandable
+   * section per swimlane (the "epic" list), `"flat"` one plain list of
+   * top-level tasks. Ignored off `mobile`.
+   * @default "lane"
+   */
+  mobileGrouping?: GanttMobileGrouping;
+  /** Called when the user switches the mobile grouping control. */
+  onMobileGroupingChange?: (grouping: GanttMobileGrouping) => void;
+  /**
+   * Mobile view: which tasks the list shows — `"today"` keeps those
+   * overlapping the `today` day, `"week"` those in its ISO week, `"all"`
+   * everything. The date-window twin of the zoom ladder. Ignored off
+   * `mobile`.
+   * @default "all"
+   */
+  mobileDateScope?: GanttMobileDateScope;
+  /** Called when the user switches the mobile date-scope control. */
+  onMobileDateScopeChange?: (scope: GanttMobileDateScope) => void;
+  /**
+   * Mobile view: show the kit's grouping segmented control (By lane |
+   * Flat). Turn it off when the host renders its own. Ignored off `mobile`.
+   * @default true
+   */
+  mobileShowGrouping?: boolean;
+  /**
+   * Mobile view: show the kit's date-scope segmented control (Today | This
+   * week | All). Turn it off when the host renders its own. Ignored off
+   * `mobile`.
+   * @default true
+   */
+  mobileShowDateScope?: boolean;
+  /**
+   * Mobile view: the lane sections' "N tasks" count chip. Ignored off
+   * `mobile`.
+   * @default true
+   */
+  mobileLaneCount?: boolean;
+  /**
+   * Mobile view: the lane sections' rolled-up percent label and slim bar.
+   * Ignored off `mobile`.
+   * @default true
+   */
+  mobileLaneProgress?: boolean;
+  /**
+   * Mobile view: the task rows' status pill, derived from `progress` /
+   * `type` (with `badge`/`badgeColor` as the explicit override). Ignored
+   * off `mobile`.
+   * @default true
+   */
+  mobileStatus?: boolean;
+  /**
+   * Mobile view: the task rows' humanized time sentence, derived from the
+   * planned `start`/`end` — the model carries no created/started stamps,
+   * so it says *Starts/Started*, not *Created*. Ignored off `mobile`.
+   * @default true
+   */
+  mobileTimes?: boolean;
+  /**
+   * Mobile view: the elapsed hairline bar on running rows (start clock,
+   * progress fill, Now handle). Ignored off `mobile`.
+   * @default true
+   */
+  mobileTimeBar?: boolean;
+  /**
+   * Mobile view: pill tones per derived status. Defaults: running `amber`,
+   * not-started `neutral`, finished `green`, milestone `blue`. Ignored off
+   * `mobile`.
+   */
+  mobileStatusTones?: Partial<Record<GanttStatus, TrueColor>>;
+  /**
+   * Mobile view: whether lane sections start expanded when neither
+   * `lane.open` nor a user toggle has spoken. Ignored off `mobile`.
+   * @default true
+   */
+  mobileOpenAll?: boolean;
+  /**
+   * Mobile view: custom task-row content — the row-level twin of
+   * `renderBar` (`renderMobileTask(task, lane)`; `lane` is null under flat
+   * grouping).
+   */
+  renderMobileTask?: (task: GanttTask, lane: GanttLane | null) => React.ReactNode;
+  /**
+   * Mobile view: custom lane-section header (`renderMobileLane(lane,
+   * stats)`; `stats` carries `taskCount` and the rolled-up `progress`).
+   */
+  renderMobileLane?: (
+    lane: GanttLane,
+    stats: { taskCount: number; progress: number },
+  ) => React.ReactNode;
+  /**
    * Surface variant for the zoom controls (the Hour/Day/Week/Month/Quarter pill
    * with its ± buttons). Defaults to the chart's own `variant` — pin it to
    * take the controls out of the chart's surface family, e.g. a `none`
@@ -359,13 +495,29 @@ export const Gantt: React.FC<GanttProps> = ({
   showToday = true,
   today,
   autoScrollToToday = true,
-  rowHeight = DEFAULT_ROW_HEIGHT,
+  rowHeight: rowHeightProp,
   height = 520,
   fullHeight = false,
   fullWidth = false,
   color = "blue",
   variant = "elevated",
   tone = "none",
+  format = "desktop",
+  mobileGrouping: mobileGroupingProp,
+  onMobileGroupingChange,
+  mobileDateScope: mobileDateScopeProp,
+  onMobileDateScopeChange,
+  mobileShowGrouping = true,
+  mobileShowDateScope = true,
+  mobileLaneCount = true,
+  mobileLaneProgress = true,
+  mobileStatus = true,
+  mobileTimes = true,
+  mobileTimeBar = true,
+  mobileStatusTones,
+  mobileOpenAll = true,
+  renderMobileTask,
+  renderMobileLane,
   controlsVariant,
   controlsTone,
   corner = "rounded-sm",
@@ -441,6 +593,14 @@ export const Gantt: React.FC<GanttProps> = ({
   // `columnEdges` yields its left line to the frame (same pixel, once).
   const tableFramed = variant === "none";
   const cornerRem = getSurfaceCornerRem(corner);
+
+  // The format ladder (see GANTT_FORMATS): desktop is the chart, tablet the
+  // same chart denser, mobile a different view entirely — the list below
+  // never mounts the scale, grid, column header, bars or link layer.
+  const isMobile = format === "mobile";
+  const isTablet = format === "tablet";
+  const rowHeight =
+    rowHeightProp ?? (isTablet ? TABLET_ROW_HEIGHT : DEFAULT_ROW_HEIGHT);
 
   // ── Zoom (controlled or internal) ─────────────────────────────────────────
   const [internalZoom, setInternalZoom] = useState(
@@ -1395,6 +1555,57 @@ export const Gantt: React.FC<GanttProps> = ({
       onPointerDown={handleRootPointerDown}
     >
       <div className="flex h-full min-h-0 flex-col">
+        {isMobile ? (
+          /* The mobile rung draws the other view of the same data — the
+             expandable list. The chart below (header strip, detached column
+             header, scale, grid, rows, link layer, zoom toolbar, loader
+             overlay) is not mounted at all, only swapped out. */
+          <GanttMobileList
+            tasks={tasks}
+            rows={committedModel.rows}
+            lanes={effectiveLanes}
+            columns={resolvedColumns}
+            selectedId={selectedId}
+            onSelect={setSelected}
+            today={today}
+            dateLocale={dateLocale}
+            color={color}
+            variant={variant}
+            tone={tone}
+            labels={allLabels}
+            loading={loading}
+            loaderType={loaderType}
+            loadingState={loadingState}
+            emptyState={emptyState}
+            closedLanes={closedLanes}
+            onToggleLane={toggleLane}
+            collapsed={collapsed}
+            onToggleCollapse={toggleCollapse}
+            icon={icon}
+            subtitle={subtitle}
+            title={title}
+            actions={actions}
+            headerActions={headerActions}
+            headerActionsAlign={headerActionsAlign}
+            grouping={mobileGroupingProp}
+            onGroupingChange={onMobileGroupingChange}
+            dateScope={mobileDateScopeProp}
+            onDateScopeChange={onMobileDateScopeChange}
+            showGrouping={mobileShowGrouping}
+            showDateScope={mobileShowDateScope}
+            laneCount={mobileLaneCount}
+            laneProgress={mobileLaneProgress}
+            status={mobileStatus}
+            times={mobileTimes}
+            timeBar={mobileTimeBar}
+            statusTones={mobileStatusTones}
+            openAll={mobileOpenAll}
+            renderCell={renderCell}
+            renderMobileTask={renderMobileTask}
+            renderMobileLane={renderMobileLane}
+          />
+        ) : (
+          <>
         {/* ── Chart header (always rendered; icon | eyebrow + title | actions
               | zoom selector). The zoom selector always lives here — it never
               floats over the scale window. ── */}
@@ -1495,7 +1706,10 @@ export const Gantt: React.FC<GanttProps> = ({
           <div
             data-gantt-columns
             className={classNames(
-              "flex items-stretch border-r bg-white dark:bg-neutral-900",
+              // The fixed column headers wear the blended card, like the body's
+              // pinned blocks — `relative` so the blend's base paints inside
+              // this box, not the whole strip.
+              "relative flex items-stretch border-r ui-table-sticky-cell bg-transparent",
               surfaceText.divider,
               // The frame's left border is this same pixel on a framed
               // table — drawing both is the double line.
@@ -1893,6 +2107,8 @@ export const Gantt: React.FC<GanttProps> = ({
           </div>
         )}
         </div>
+          </>
+        )}
       </div>
     </Panel>
   );
@@ -1927,7 +2143,7 @@ const GanttSkeleton: React.FC<{
       <div key={i} className="flex" style={{ height: rowHeight }}>
         <div
           className={classNames(
-            "sticky left-0 flex items-center border-b border-neutral-100 bg-white px-3 dark:border-neutral-800 dark:bg-neutral-900",
+            "sticky left-0 flex items-center border-b border-neutral-100 ui-table-sticky-cell bg-transparent px-3 dark:border-neutral-800",
             columnEdges && "border-l",
           )}
           style={{ width: leftWidth }}

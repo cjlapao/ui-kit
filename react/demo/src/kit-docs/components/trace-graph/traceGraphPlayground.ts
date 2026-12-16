@@ -359,6 +359,17 @@ export const TRACE_FIELDS: PlaygroundField[] = [
     default: false,
   },
   {
+    id: "minHeight",
+    label: "Floor the height at (px, 0 off)",
+    group: "camera",
+    prop: "minHeight",
+    kind: "number",
+    default: 0,
+    min: 0,
+    max: 1200,
+    step: 20,
+  },
+  {
     id: "fullWidth",
     label: "Fill the available width",
     group: "camera",

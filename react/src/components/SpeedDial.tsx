@@ -12,6 +12,17 @@ import {
   type GlassVibrancy,
   type SpecularMode,
 } from "../theme/glass";
+import {
+  COMPONENT_FORMATS,
+  type ComponentFormat,
+} from "../theme/Theme";
+
+/**
+ * The ladder is the theme's (`common/theme/ComponentFormat.ts`); these are the
+ * names this component's docs and playground use, the way `StatCard` does.
+ */
+export const SPEED_DIAL_FORMATS = COMPONENT_FORMATS;
+export type SpeedDialFormat = ComponentFormat;
 
 export type SpeedDialType = "linear" | "semi-circle" | "quarter-circle" | "circle";
 export type SpeedDialDirection =
@@ -60,6 +71,26 @@ export interface SpeedDialProps
   itemVariant?: ButtonVariant;
   itemColor?: ButtonColor;
   itemSize?: ButtonSize;
+  /**
+   * Which rung of the theme's ladder the dial draws.
+   *
+   * `desktop` — the default — is today's composition verbatim: every button at
+   * the size it was given, and a `circle` fan's labels hidden until the pointer
+   * hovers the item. `tablet` renders no button below the `md` row (40px);
+   * `mobile` renders none below `lg` (48px), the thumb floor — a `xs` item is a
+   * 28px target, which is a toolbar's density and not a hand's.
+   *
+   * On both handheld rungs a `circle` fan's labels ride the open state instead
+   * of the hover, because a thumb has no hover to borrow; the same happens on a
+   * desktop rung on a device that reports `(hover: none)`, so a phone is never
+   * left with nameless buttons just because nobody passed `format`. Nothing is
+   * dropped at any rung — `mask`, `radius`, `direction`, `rotateAnimation` and
+   * every per-item override still resolve; the rung raises sizes and reveals
+   * labels, and the fan geometry (`radius` fallback, spacing) is computed from
+   * the sizes it actually drew.
+   * @default "desktop"
+   */
+  format?: SpeedDialFormat;
   /** Backdrop vibrancy of a glass main button. */
   vibrancy?: GlassVibrancy;
   /** Glass fill transparency of a glass main button. */
@@ -76,6 +107,53 @@ const SIZE_PX: Record<ButtonSize, number> = {
   lg: 48,
   xl: 56,
 };
+
+/** Smallest → largest. The rung talks in rows of `SIZE_PX`, and this is the order. */
+const SIZE_ORDER: ButtonSize[] = ["xs", "sm", "md", "lg", "xl"];
+
+/**
+ * The size a rung draws for a button: never below the caller's own choice,
+ * never below the rung's floor.
+ *
+ * The rung climbs the table the component already has rather than inventing a
+ * fourth size — `lg` is 48px, which clears a thumb, and `xs` is 28px, which is
+ * a desktop toolbar's target. Both `size` and `itemSize` default to `lg`
+ * already, so on the common path the rung has nothing to raise; it exists for
+ * the host that pinned a stubby one and still ends up on a phone.
+ */
+function raiseItemSize(rung: SpeedDialFormat, size: ButtonSize): ButtonSize {
+  const floor: ButtonSize | undefined =
+    rung === "mobile" ? "lg" : rung === "tablet" ? "md" : undefined;
+  if (!floor) return size;
+  return SIZE_ORDER.indexOf(size) < SIZE_ORDER.indexOf(floor) ? floor : size;
+}
+
+/**
+ * Can anything on this device hover?
+ *
+ * A `circle` fan hides each item's label behind `group-hover`, which is a
+ * affordance a thumb cannot perform — so on a device that answers `(hover:
+ * none)` the label has to ride the open state instead. `ExpandableButton` asks
+ * the same question for the same reason.
+ *
+ * It starts `true` and is corrected in an effect: the first paint keeps the
+ * desktop class list (which is what the byte-identical tests pin, and what
+ * server markup renders), and a `change` listener covers the mouse that gets
+ * unplugged. A missing `matchMedia` — jsdom, an old WebView — leaves it `true`,
+ * which is why the rung, not the media query, is the dependable half.
+ */
+function useCanHover(): boolean {
+  const [canHover, setCanHover] = useState(true);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return undefined;
+    const query = window.matchMedia("(hover: none)");
+    const report = () => setCanHover(!query.matches);
+    report();
+    query.addEventListener?.("change", report);
+    return () => query.removeEventListener?.("change", report);
+  }, []);
+  return canHover;
+}
 
 const VALID_DIRECTIONS: Record<SpeedDialType, SpeedDialDirection[]> = {
   linear: ["up", "down", "left", "right"],
@@ -185,6 +263,7 @@ const SpeedDial: React.FC<SpeedDialProps> = ({
   itemVariant,
   itemColor,
   itemSize,
+  format = "desktop",
   vibrancy,
   glassOpacity,
   specularMode,
@@ -214,14 +293,27 @@ const SpeedDial: React.FC<SpeedDialProps> = ({
     ? direction
     : FALLBACK_DIRECTIONS[type];
 
+  const canHover = useCanHover();
+  // The rung raises the rows first, so the spacing below is driven by the
+  // buttons the dial actually draws and not by the ones it no longer does — a
+  // fan laid out for 28px buttons and then rendered at 48px collides.
+  const mainSize = raiseItemSize(format, size);
+  const resolvedItemSize = raiseItemSize(format, itemSize ?? size);
   // Spacing is driven by the largest button in play (main or any item) so a
   // single oversized item never collides with its neighbours.
   const unit =
     Math.max(
-      SIZE_PX[size] ?? SIZE_PX.lg,
-      ...items.map((item) => SIZE_PX[item.size ?? size] ?? SIZE_PX.lg),
+      SIZE_PX[mainSize] ?? SIZE_PX.lg,
+      ...items.map(
+        (item) =>
+          SIZE_PX[raiseItemSize(format, item.size ?? size)] ?? SIZE_PX.lg,
+      ),
     ) + GAP;
-  const resolvedItemSize = itemSize ?? size;
+  // A `circle` fan's labels hang off a hover. With no hover to perform — on a
+  // handheld rung, or on any device that reports it cannot hover — they show
+  // while the fan is open instead. Every other type already reveals on
+  // `expanded`, which is why this only branches for `circle`.
+  const hoverOnlyLabels = type === "circle" && canHover && format === "desktop";
   const resolvedItemVariant = itemVariant ?? (variant === "glass" ? "glass" : "soft");
   const resolvedItemColor = itemColor ?? color;
   const labelOnTop = effectiveDirection === "left" || effectiveDirection === "right";
@@ -280,7 +372,7 @@ const SpeedDial: React.FC<SpeedDialProps> = ({
       <IconButton
         ref={mainButtonRef}
         icon={expanded && expandedIcon ? expandedIcon : mainIcon}
-        size={size}
+        size={mainSize}
         variant={variant}
         color={color}
         rounded="full"
@@ -308,7 +400,7 @@ const SpeedDial: React.FC<SpeedDialProps> = ({
             radius,
           );
           const delay = `${index * transitionDelay}ms`;
-          const labelVisible = showLabels && !!item.label && (type === "circle" ? false : expanded);
+          const labelVisible = showLabels && !!item.label && (type === "circle" ? !hoverOnlyLabels && expanded : expanded);
 
           return (
             <div
@@ -325,7 +417,7 @@ const SpeedDial: React.FC<SpeedDialProps> = ({
             >
               <IconButton
                 icon={item.icon}
-                size={item.size ?? resolvedItemSize}
+                size={raiseItemSize(format, item.size ?? resolvedItemSize)}
                 variant={item.variant ?? resolvedItemVariant}
                 color={item.color ?? resolvedItemColor}
                 rounded="full"
@@ -345,7 +437,7 @@ const SpeedDial: React.FC<SpeedDialProps> = ({
                     labelOnTop
                       ? "bottom-full left-1/2 -translate-x-1/2 mb-2"
                       : "right-full top-1/2 -translate-y-1/2 mr-2",
-                    type === "circle"
+                    hoverOnlyLabels
                       ? "opacity-0 group-hover:opacity-100"
                       : labelVisible
                         ? "opacity-100"

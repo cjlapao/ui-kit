@@ -249,6 +249,12 @@ export const AgentMapPage: React.FC = () => (
             "Fills the height of a parent that has a defined one, sizing the canvas from what the viewport measures minus the notice above it (AgentMap.tsx:120-121, 184).",
         },
         {
+          name: "minHeight",
+          type: "number | string",
+          description:
+            "Floor for the map viewport (AgentMap.tsx:254-261). A number raises the 420px resting height and floors a smaller full-height parent; a CSS length like `40vh` rides on the viewport&rsquo;s own min-height, so percent and viewport floors work without anyone measuring them. Unset — or a value that is not a usable length — is no floor.",
+        },
+        {
           name: "fullWidth",
           type: "boolean",
           default: "true",

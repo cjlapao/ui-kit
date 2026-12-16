@@ -24,6 +24,7 @@ import {
   modeOf,
   nameOf,
   roleSentence,
+  rungOf,
   seedOf,
   sizeOf,
   specularOf,
@@ -80,6 +81,7 @@ const Stage = ({ state }: PlaygroundPreviewProps) => {
       unselectedVariant={unselectedVariantOf(state)}
       tone={toneOf(state)}
       size={sizeOf(state)}
+      format={rungOf(state)}
       corner={cornerOf(state)}
       glassOpacity={glassOpacityOf(state)}
       vibrancy={vibrancyOf(state)}
@@ -150,6 +152,12 @@ export function MultiSelectPillsPlayground() {
           in multiple mode, a plain radio field in single. Click a pill: the array
           below is the one <C>onChange</C> handed back, and the line of roles and
           tab stops is what the kit actually put in the DOM.
+          {" "}Take <C>format</C> down to <C>mobile</C> and every pill stands on
+          the thumb&rsquo;s 44px floor — the whole pill is the button, so the
+          floor is the tap target, while <C>size</C> keeps drawing the box inside
+          it. <C>tablet</C> in between takes the pointer&rsquo;s 40px. Nothing is
+          dropped at either rung and nothing is capped with <C>+N</C>: a row that
+          wraps is cheaper for a finger than a choice it cannot see.
         </p>
       }
     />

@@ -5,6 +5,7 @@ import classNames from "classnames";
 import { useKitT } from "../i18n";
 import { useFieldRow } from "../contexts/FieldRowContext";
 import { useAnchoredPopupPosition } from "../hooks/useAnchoredPopupPosition";
+import { useSheetScrollLock } from "../hooks/useSheetScrollLock";
 import Panel from "./Panel";
 import Pill from "./Pill";
 import { ScrollArea } from "./ScrollArea";
@@ -12,6 +13,8 @@ import Spinner from "./Spinner";
 import {
   type OptionRowTone,
   type ControlSize,
+  COMPONENT_FORMATS,
+  type ComponentFormat,
   DEFAULT_GLOW_INTENSITY,
   FIELD_STATUS_CLASSES,
   type GlowIntensity,
@@ -36,9 +39,30 @@ import {
   resolveOptionRowWash,
 } from "../theme";
 import type { PickerTag } from "./Picker";
+import { pickPickerRung, pickTriggerFloorClass } from "./pickerFormat";
+import {
+  SHEET_GRABBER_CLASS,
+  SHEET_GRABBER_ROW_CLASS,
+  SHEET_SCRIM_CLASS,
+} from "./thumbRung";
 
 /** The shared control scale. The trigger had no size prop at all before. */
 export type TagPickerSize = ControlSize;
+
+/**
+ * The views `TagPicker` draws — `COMPONENT_FORMATS` itself, not a private
+ * list, so a layout component hands its rung straight down.
+ *
+ * `desktop` is today's field and anchored card; `tablet` is the same card
+ * dressed tighter with the trigger showing two tag pills before "+N";
+ * `mobile` gives the field a thumb-height floor and opens the card as a
+ * bottom sheet — full-bleed, 44px rows, `text-base` search, one pill, and a
+ * `Done` footer in multi mode. Nothing is dropped: search, the create row and
+ * the loading and empty states ride into the sheet. What `mobile` ignores is
+ * geometry only — `dropdownWidth` and `panelCorner`.
+ */
+export const TAG_PICKER_FORMATS = COMPONENT_FORMATS;
+export type TagPickerFormat = ComponentFormat;
 export type TagPickerValidationStatus = ValidationStatus;
 export { VALIDATION_STATUSES as TAG_PICKER_VALIDATION_STATUSES };
 
@@ -255,6 +279,13 @@ export interface TagPickerProps {
    * Example: `(v) => v.toUpperCase()`
    */
   normalizeValue?: (value: string) => string;
+
+  /**
+   * The view the control draws — see `TAG_PICKER_FORMATS` for what each rung
+   * renders and what `mobile` ignores.
+   * @default "desktop"
+   */
+  format?: TagPickerFormat;
 }
 
 // ── TagPicker ─────────────────────────────────────────────────────────────────
@@ -288,12 +319,16 @@ const TagPicker: React.FC<TagPickerProps> = ({
   panelTone = "auto",
   panelCorner = "auto",
   raisedSurface = false,
-  tagLimit = 3,
+  // No destructuring default: `tagCap` below resolves caller ▸ rung ▸ today,
+  // and a default here would make "the caller said 3" and "nobody spoke" the
+  // same value, leaving the rung no way to lose to an explicit prop.
+  tagLimit,
   highlightNew = true,
   className,
   disabled = false,
   readOnly = false,
   normalizeValue,
+  format = "desktop",
 }) => {
   const t = useKitT();
   const uid = useId();
@@ -330,6 +365,15 @@ const TagPicker: React.FC<TagPickerProps> = ({
   });
   // The field system, shared with Input, Select, SearchBar and Picker.
   const sizeToken = getFieldSizeTokens(size);
+
+  // The format ladder (see TAG_PICKER_FORMATS). Every rung moves a *default*;
+  // an explicit prop still wins, which is why the pill cap and the trigger
+  // floor are resolved here rather than inside the table.
+  const rung = pickPickerRung(format);
+  const isSheet = !!rung.sheet;
+  const tagCap = tagLimit ?? rung.pillCap ?? 3;
+  // A swipe that begins on the scrim must not scroll the page under the sheet.
+  useSheetScrollLock(open && isSheet);
   // In a `FieldRow` the shared control band owns the height.
   const { inRow } = useFieldRow();
   const fieldTokens = getFieldToneTokens(effectiveTone);
@@ -546,12 +590,39 @@ const TagPicker: React.FC<TagPickerProps> = ({
   const dropdown =
     open && PORTAL_ROOT
       ? createPortal(
-          <div
-            ref={dropdownRef}
-            style={style ?? { visibility: "hidden" }}
-            data-slot="tagpicker-popup"
-            className={classNames("fixed", !style && "invisible opacity-0")}
-          >
+          <>
+            {/* A SIBLING of the popup root, not its parent: the existing
+              click-outside handler dismisses anything outside `dropdownRef`,
+              so the backdrop closes the sheet through the listener that is
+              already there. Same frame as the popup, so the page never dims
+              behind a card that has not been measured yet. */}
+            {isSheet && style && (
+              <div
+                aria-hidden="true"
+                data-slot="tagpicker-scrim"
+                className={SHEET_SCRIM_CLASS}
+                style={{ zIndex: style.zIndex }}
+              />
+            )}
+            <div
+              ref={dropdownRef}
+              // On the sheet only `zIndex` survives from the anchor hook —
+              // position and width belong to the sheet classes — while the
+              // hook still gates first paint.
+              style={
+                isSheet
+                  ? { zIndex: style?.zIndex, visibility: style ? undefined : "hidden" }
+                  : style ?? { visibility: "hidden" }
+              }
+              data-slot="tagpicker-popup"
+              className={classNames(
+                isSheet ? rung.sheet?.wrapperClass : "fixed",
+                !style && "invisible opacity-0",
+              )}
+              role={isSheet ? "dialog" : undefined}
+              aria-modal={isSheet ? true : undefined}
+              aria-label={isSheet ? t("kit.tagpicker.sheet") : undefined}
+            >
             {/* The card is a Panel from the container family - the same move
                 SmartInput's suggestion card makes - so a `glass` field gets a
                 glass popup instead of the opaque white slab this used to be. */}
@@ -559,14 +630,23 @@ const TagPicker: React.FC<TagPickerProps> = ({
               variant={resolvedPanelVariant}
               raisedSurface={raisedSurface}
               tone={panelTone === "auto" ? PANEL_TONE_FOR_FIELD : panelTone}
-              corner={panelCorner}
+              // The sheet's radius is top-only and belongs to the wrapper's
+              // clip; a card rounded at the bottom against the screen edge
+              // only shows a gap.
+              corner={isSheet ? "none" : panelCorner}
               padding="none"
               scrollable={false}
             >
+              {isSheet && (
+                <div aria-hidden="true" className={SHEET_GRABBER_ROW_CLASS}>
+                  <span className={SHEET_GRABBER_CLASS} />
+                </div>
+              )}
               {/* Search row */}
               <div
                 className={classNames(
-                  "flex items-center gap-2 border-b border-black/5 px-3 py-2 dark:border-white/10",
+                  "flex items-center gap-2 border-b border-black/5 dark:border-white/10",
+                  rung.searchRowClass,
                 )}
               >
                 <svg
@@ -600,7 +680,9 @@ const TagPicker: React.FC<TagPickerProps> = ({
                   onKeyDown={handleKeyDown}
                   placeholder={resolvedSearchPlaceholder}
                   className={classNames(
-                    "min-w-0 flex-1 bg-transparent text-sm placeholder:text-neutral-400 focus:outline-none dark:placeholder:text-neutral-500",
+                    "min-w-0 flex-1 bg-transparent",
+                    rung.searchInputClass,
+                    "placeholder:text-neutral-400 focus:outline-none dark:placeholder:text-neutral-500",
                     popupText.body,
                   )}
                 />
@@ -631,7 +713,7 @@ const TagPicker: React.FC<TagPickerProps> = ({
                 overlay bars every other kit list gets, not the browser's
                 native bar. */}
               <ScrollArea
-                style={{ maxHeight: computedMaxHeight }}
+                style={{ maxHeight: isSheet ? rung.sheet?.listMaxHeight : computedMaxHeight }}
                 variant="hover"
                 tabIndex={-1}
               >
@@ -702,6 +784,7 @@ const TagPicker: React.FC<TagPickerProps> = ({
                           }}
                           className={classNames(
                             "flex cursor-pointer select-none items-center gap-3 px-4 py-2.5 transition-colors",
+                            rung.rowClass,
                             isSelected
                               ? isNew
                                 ? "bg-emerald-50 dark:bg-emerald-900/20"
@@ -816,6 +899,7 @@ const TagPicker: React.FC<TagPickerProps> = ({
                       onClick={handleCreate}
                       className={classNames(
                         "flex cursor-pointer select-none items-center gap-2 border-t border-black/5 px-4 py-2.5 text-sm transition-colors dark:border-white/10",
+                        rung.rowClass,
                         rowWash.hover,
                         focusedIndex === filtered.length &&
                           rowWash.cursor,
@@ -853,8 +937,40 @@ const TagPicker: React.FC<TagPickerProps> = ({
                   )}
                 </ul>
               </ScrollArea>
+
+              {/* The sheet's footer — multi only, and `Done` only. In single
+                mode a tap already commits and closes, so a Done would be a
+                lie; and there is no Clear here because TagPicker has no
+                bulk-clear affordance on any rung — a rung is dressing, not a
+                feature the desktop card never had. `Done` dismisses; it does
+                not commit — the selection has been live since the first tap. */}
+              {multi && isSheet && (
+                <div
+                  className={classNames(
+                    "flex items-center justify-end border-t border-black/5 px-4 dark:border-white/10",
+                  )}
+                  style={{
+                    // The home indicator must not eat the button.
+                    paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))",
+                    paddingTop: "0.625rem",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setOpen(false)}
+                    className={classNames(
+                      "inline-flex min-h-11 items-center px-2 text-sm font-semibold",
+                      rowWash.selected.text,
+                    )}
+                  >
+                    {t("kit.tagpicker.done")}
+                  </button>
+                </div>
+              )}
             </Panel>
-          </div>,
+            </div>
+          </>,
           PORTAL_ROOT,
         )
       : null;
@@ -880,7 +996,9 @@ const TagPicker: React.FC<TagPickerProps> = ({
         "group relative flex w-full flex-wrap items-start gap-1.5 text-left transition",
         // The trigger is a div (role=button), so pointer cursor is explicit.
         !disabled && !loading && "cursor-pointer",
-        getFieldMinHeightClass(size, 1),
+        // The rung lifts a stubby field to thumb height; `lg`/`xl` keep their
+        // own, which already clear it.
+        pickTriggerFloorClass(format, size) || getFieldMinHeightClass(size, 1),
         // Underline is laid out like Input's: the underline padding scale,
         // no horizontal inset, and no box ring around a borderless rule.
         isUnderline
@@ -934,8 +1052,8 @@ const TagPicker: React.FC<TagPickerProps> = ({
         </span>
       ) : value.length > 0 ? (
         <span className="flex flex-1 flex-wrap items-center gap-1.5">
-          {(multi && tagLimit > 0 && !showAllTags
-            ? value.slice(0, tagLimit)
+          {(multi && tagCap > 0 && !showAllTags
+            ? value.slice(0, tagCap)
             : value
           ).map((v) => (
             <span key={v} className="inline-flex items-center">
@@ -979,7 +1097,7 @@ const TagPicker: React.FC<TagPickerProps> = ({
               )}
             </span>
           ))}
-          {multi && tagLimit > 0 && value.length > tagLimit && !showAllTags && (
+          {multi && tagCap > 0 && value.length > tagCap && !showAllTags && (
             <button
               type="button"
               onPointerDown={(e) => {
@@ -992,15 +1110,15 @@ const TagPicker: React.FC<TagPickerProps> = ({
               }}
               className="inline-flex"
               aria-label={t("kit.tagpicker.showMore", {
-                count: value.length - tagLimit,
+                count: value.length - tagCap,
               })}
             >
               <Pill size={size === "xs" || size === "sm" ? "xs" : "sm"} tone="neutral" variant="soft">
-                +{value.length - tagLimit}
+                +{value.length - tagCap}
               </Pill>
             </button>
           )}
-          {multi && tagLimit > 0 && showAllTags && value.length > tagLimit && (
+          {multi && tagCap > 0 && showAllTags && value.length > tagCap && (
             <button
               type="button"
               onPointerDown={(e) => {

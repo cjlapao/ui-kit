@@ -20,6 +20,7 @@ import {
   emptyMessageOf,
   filterOf,
   glowIntensityOf,
+  formatOf,
   groupSelectableOf,
   hideCaretOf,
   inputFillToneOf,
@@ -193,8 +194,8 @@ const Stage = ({ state, set }: PlaygroundPreviewProps) => {
       parts.push(
         counter
           ? `its content is ${chips.length - 1} tinted chip${
-              chips.length === 2 ? "" : "s"
-            } plus the counter ${quote(textOf(counter))}, which is what maxPillsShown leaves behind`
+            chips.length === 2 ? "" : "s"
+          } plus the counter ${quote(textOf(counter))}, which is what the pill cap leaves behind — maxPillsShown, or the rung's own number while that control sits at its default`
           : `its content is ${chips.length} tinted chip${
               chips.length === 1 ? "" : "s"
             }, each one the text of a picked row`,
@@ -360,6 +361,18 @@ const Stage = ({ state, set }: PlaygroundPreviewProps) => {
           }`,
         );
       }
+      // The sheet has no picked-count row — the tally moved down to the footer,
+      // where a thumb can reach it, so the page says where the words live now.
+      const footer = popup?.querySelector<HTMLElement>(
+        '[data-slot="picker-sheet-footer"]',
+      );
+      if (multi && footer) {
+        wordParts.push(
+          `on the sheet the tally has moved out of the list into a footer reading ${quote(
+            textOf(footer),
+          )} — its Clear empties every picked row at once, and its Done only puts the sheet away without changing what is picked`,
+        );
+      }
     }
     wordParts.push(
       placeholderOf(state)
@@ -460,6 +473,9 @@ const Stage = ({ state, set }: PlaygroundPreviewProps) => {
     props.optionHoverTone = optionHoverTone as PickerProps["optionHoverTone"];
 
   props.size = sizeOf(state) as PickerProps["size"];
+  // The rung is passed explicitly even at `desktop`, because the stage prints
+  // what the reader is looking at — and `desktop` is the component's default.
+  props.format = formatOf(state) as PickerProps["format"];
   const corner = cornerOf(state);
   if (corner) props.corner = corner as PickerProps["corner"];
   const panelVariant = panelVariantOf(state);

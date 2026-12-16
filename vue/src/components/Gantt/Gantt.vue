@@ -1343,7 +1343,7 @@ const colJustify = (col: GanttColumn) =>
         :style="{ height: px(HEADER_HEIGHT) }"
       >
         <div
-          :class="classNames('flex items-stretch border-r bg-white dark:bg-neutral-900', surfaceText.divider)"
+          :class="classNames('relative flex items-stretch border-r ui-table-sticky-cell bg-transparent', surfaceText.divider)"
           :style="{ width: px(leftWidth) }"
         >
           <!-- Grip/caret column — no label (the name column carries it). -->
@@ -1416,7 +1416,7 @@ const colJustify = (col: GanttColumn) =>
             <div data-gantt-skeleton class="h-full overflow-hidden animate-pulse motion-reduce:animate-none" aria-busy="true">
             <div v-for="i in 12" :key="i" class="flex" :style="{ height: px(rowHeight) }">
               <div
-                class="sticky left-0 flex items-center border-b border-neutral-100 bg-white px-3 dark:border-neutral-800 dark:bg-neutral-900"
+                class="sticky left-0 flex items-center border-b border-neutral-100 ui-table-sticky-cell bg-transparent px-3 dark:border-neutral-800"
                 :style="{ width: px(leftWidth) }"
               >
                 <div

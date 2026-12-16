@@ -17,6 +17,7 @@ import {
   isGlassSurface,
 } from "../theme/Theme";
 import { groupToVariables } from "../utils/smartVariables";
+import { SHEET_GRABBER_CLASS, SHEET_GRABBER_ROW_CLASS } from "./thumbRung";
 import type {
   ControlSize,
   SurfaceCorner,
@@ -152,6 +153,19 @@ export interface VariableMenuProps {
   listMaxHeight?: number;
 
   title?: string;
+  /**
+   * Draw the card as a bottom sheet: full-bleed instead of the 26rem card,
+   * square corners so the host's wrapper clip owns the radius, a grabber
+   * above the header, and thumb-height rows.
+   *
+   * Only a host that has opened the card as a sheet sets this — today that is
+   * `VariablePicker` on its `mobile` rung. It is additive on purpose: the
+   * card's composition does not change and `SmartInput` and `MarkdownEditor`,
+   * which dock this same card beside their carets, never pass it and keep
+   * rendering exactly what they render today.
+   * @default false
+   */
+  sheet?: boolean;
   className?: string;
 }
 
@@ -164,6 +178,8 @@ const VariableRow: React.FC<{
   /** The keyboard cursor, when a host drives one (see `activeIndex`). */
   active?: boolean;
   optionId?: string;
+  /** Thumb-height rows, for the sheet rung (see `VariableMenuProps.sheet`). */
+  thumb?: boolean;
 }> = ({
   variable,
   tone,
@@ -172,6 +188,7 @@ const VariableRow: React.FC<{
   onSelect,
   active,
   optionId,
+  thumb,
 }) => {
   const surface = useSurfaceText();
   const trigger = getSurfaceTriggerTokens(tone);
@@ -194,6 +211,9 @@ const VariableRow: React.FC<{
       onClick={() => onSelect(variable)}
       className={classNames(
         "flex w-full cursor-pointer flex-col items-start gap-1 rounded-lg px-3 py-2.5 text-left transition",
+        // The thumb floor, and only on the sheet: a row the finger has to hit
+        // on a phone clears 44px. A row with a resolved value grows past it.
+        thumb && "min-h-11",
         // The list doctrine, not the surface-trigger family: option rows
         // wash neutral on hover. A tone wash here - tinted per group, so
         // one tab hovers green and the next purple - reads as selection
@@ -274,6 +294,7 @@ export const VariableMenu: React.FC<VariableMenuProps> = ({
   listId,
   listMaxHeight,
   title,
+  sheet = false,
   className,
 }) => {
   const t = useKitT();
@@ -370,6 +391,7 @@ export const VariableMenu: React.FC<VariableMenuProps> = ({
                     onSelect={onSelect}
                     active={isActive && activeIndex === index}
                     optionId={isActive ? getOptionId?.(index) : undefined}
+                    thumb={sheet}
                   />
                 ))}
               </div>
@@ -416,13 +438,29 @@ export const VariableMenu: React.FC<VariableMenuProps> = ({
     <Panel
       variant={variant}
       tone={panelTone === "auto" ? PANEL_TONE_FOR_FIELD : panelTone}
-      corner={corner}
+      // On the sheet the host's wrapper clips a top-only radius; a card
+      // rounded at its bottom edge against the screen edge shows a gap.
+      corner={sheet ? "none" : corner}
       padding="none"
       raisedSurface={raisedSurface}
       scrollable={false}
-      className={classNames("w-[26rem] max-w-[calc(100vw-2rem)]", className)}
+      className={classNames(
+        // Full-bleed on the sheet — a sheet that keeps a 26rem card floating
+        // in the middle of it is a dropdown with a scrim over it.
+        sheet ? "w-full max-w-full" : "w-[26rem] max-w-[calc(100vw-2rem)]",
+        className,
+      )}
       onKeyDown={handleKeyDown}
     >
+      {sheet && (
+        // The drag affordance, and deliberately not a control: this cut does
+        // not drag-to-dismiss, and a grabber that promises a gesture it does
+        // not perform is worse than none. `aria-hidden` so a reader is never
+        // told about a thing they cannot use.
+        <div aria-hidden="true" className={SHEET_GRABBER_ROW_CLASS}>
+          <span className={SHEET_GRABBER_CLASS} />
+        </div>
+      )}
       <Header
         title={title ?? t("kit.variablepicker.title")}
         onClose={onClose}

@@ -243,6 +243,17 @@ export interface KnowledgeMapProps extends KnowledgeSurfaceProps, MemorySelectio
   showLabels?: boolean;
   height?: number;
   /**
+   * Minimum height of the map canvas, in CSS pixels (number) or any CSS
+   * length (string, e.g. `"40vh"`, `"12rem"`). Unset — the current behavior:
+   * `height` (or the measured parent under `fullHeight`) rules alone. Set —
+   * the canvas never renders shorter than this, raising a smaller `height`
+   * and flooring a smaller `fullHeight` parent (the component's own hard
+   * floor still applies); a string rides on the canvas host's CSS
+   * `min-height`, so `%`/`vh` floors work without the kit measuring them. An
+   * invalid value — NaN, negative, blank — behaves as unset.
+   */
+  minHeight?: number | string;
+  /**
    * Fill the height of a parent with a defined height (overrides `height`).
    * The panel stretches with the parent and the canvas fills it, measured
    * live, the NetworkGraph fullHeight contract.
@@ -318,6 +329,8 @@ export type KnowledgeExplorerView = Exclude<KnowledgeRegion, "detail">;
  * showing, and the inspector follows it while its own chrome stays `"auto"`. */
 export interface KnowledgeMapSurfaceProps {
   height?: number;
+  /** Minimum height of the map canvas — the KnowledgeMap prop, forwarded as-is. */
+  minHeight?: number | string;
   /** @default false — fill a defined-height parent, overriding `height` (NetworkGraph's fullHeight) */
   fullHeight?: boolean;
   glow?: boolean;

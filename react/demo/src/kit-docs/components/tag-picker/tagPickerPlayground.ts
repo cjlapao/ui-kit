@@ -156,6 +156,7 @@ export const tagPickerConfig: PlaygroundConfig = {
   groups: [
     { id: "list", title: "What the list holds", defaultOpen: true },
     { id: "picking", title: "What is in value, and how", defaultOpen: true },
+    { id: "views", title: "Which view it draws", defaultOpen: true },
     { id: "field", title: "What the field wears" },
     { id: "popup", title: "What the popup wears" },
     { id: "states", title: "When the field cannot be used" },
@@ -266,6 +267,23 @@ export const tagPickerConfig: PlaygroundConfig = {
       prop: "readOnly",
       docDefault: false,
       default: false,
+    },
+
+    // ── The view. ───────────────────────────────────────────────────────────
+    {
+      id: "format",
+      label:
+        "format — the rung the field and its popup draw themselves for, thumb-sized from here down",
+      group: "views",
+      kind: "choice",
+      prop: "format",
+      docDefault: "desktop",
+      default: "desktop",
+      options: fixed([
+        { value: "desktop", label: "Desktop — the card hung from the field, as always" },
+        { value: "tablet", label: "Tablet — the same card, two pills before +N" },
+        { value: "mobile", label: "Mobile — the popup becomes a sheet on the bottom edge" },
+      ]),
     },
 
     // ── The field. ──────────────────────────────────────────────────────────

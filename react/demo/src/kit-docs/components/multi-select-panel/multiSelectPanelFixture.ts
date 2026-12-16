@@ -159,11 +159,37 @@ export const labelOf = (state: PlaygroundState): string =>
 export const descriptionOf = (state: PlaygroundState): string =>
   read(state, "description", GROUP_DESCRIPTION);
 
-/** `columns` arrives as a string from a choice; the kit wants a number. */
-export const columnsOf = (state: PlaygroundState): number => {
-  const raw = Number(read<string>(state, "columns", "2"));
-  return Number.isFinite(raw) ? raw : 2;
+/**
+ * The rung the group dresses itself for. The ladder is the theme engine’s
+ * (`COMPONENT_FORMATS`), `desktop` is its default, and the stage passes the
+ * word straight through — it is the only way a reader can see a rung at all.
+ */
+export const rungOf = (
+  state: PlaygroundState,
+): "desktop" | "tablet" | "mobile" => {
+  const raw = read<string>(state, "format", "desktop");
+  return raw === "mobile" || raw === "tablet" ? raw : "desktop";
 };
+
+/**
+ * `columns` arrives as a string from a choice; the kit wants a number — or
+ * nothing at all. The unset answer is the honest one to offer, because it is
+ * the only way to watch the rung answer the question the caller did not.
+ */
+export const columnsOf = (state: PlaygroundState): number | undefined => {
+  const raw = read<string>(state, "columns", "").trim();
+  if (raw === "") return undefined;
+  const tracks = Number(raw);
+  return Number.isFinite(tracks) ? tracks : undefined;
+};
+
+/**
+ * What the grid resolves to, spelled out for the caption: the caller’s number
+ * if there is one, and the rung’s own answer otherwise — one card per row
+ * where a thumb lives, two everywhere else.
+ */
+export const tracksOf = (state: PlaygroundState): number =>
+  columnsOf(state) ?? (rungOf(state) === "mobile" ? 1 : 2);
 
 export const gapOf = (state: PlaygroundState): ControlSize =>
   read(state, "gap", "md");

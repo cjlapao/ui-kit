@@ -1,4 +1,5 @@
-import type { SurfaceTone } from "../../theme/Theme";
+import { COMPONENT_FORMATS } from "../../theme/Theme";
+import type { ComponentFormat, SurfaceTone } from "../../theme/Theme";
 import type React from "react";
 import type {
   ControlSize,
@@ -31,6 +32,30 @@ export const DATEPICKER_APPEND_TO = ["body", "self"] as const;
 export type DatePickerAppendTo = (typeof DATEPICKER_APPEND_TO)[number];
 
 /**
+ * The format ladder as `DatePicker` wears it — see
+ * `DatePicker/datePickerFormat.ts` for what each rung renders.
+ *
+ * `desktop` is the field and the anchored card exactly as drawn today: `h-8`
+ * day cells, `h-9` month and year cells, the `h-5` trailing buttons, the
+ * field's own `sizeToken` heights, and the panel positioned by
+ * `useOverlayPosition`. `tablet` keeps all of that and stands every one of those
+ * targets on a 40px box, for a pointer that is not a thumb. `mobile` puts the
+ * targets on the kit's 44px thumb floor, sets the input to `text-base` so iOS
+ * does not zoom the page when the field takes focus, and — the one structural
+ * change — turns the anchored card into a full-bleed bottom sheet with a
+ * grabber, because a card anchored under a field near the bottom of a phone has
+ * no room to open into.
+ *
+ * Nothing is dropped at any rung. `showOtherMonths` days, the weekday header,
+ * the Today/Clear bar, the month and the year picker ride into `mobile`: the
+ * sheet changes where the calendar lives, not what is in it. The grabber is the
+ * sheet's only addition, and it is `aria-hidden` decoration — the dialog already
+ * has its name.
+ */
+export const DATEPICKER_FORMATS = COMPONENT_FORMATS;
+export type DatePickerFormat = ComponentFormat;
+
+/**
  * The native `value`/`defaultValue`/`onChange` are the component's own
  * (value-based) props, so they are `Omit`ted from the input attributes rather
  * than shadowed — a shadowed name would spread the native one over the
@@ -49,8 +74,38 @@ export interface DatePickerProps extends Omit<
   defaultValue?: DatePickerValue;
   /** Fires on every commit: calendar pick, valid typed date, Today, Clear. */
   onChange?: (value: DatePickerValue) => void;
-  /** date-fns token format for the input text. @default "MMM d, yyyy" */
-  format?: string;
+  /**
+   * date-fns token format for the input text — the *date* format, not the
+   * format ladder. This component's `format` is the kit's shared view prop
+   * (`ComponentFormat`), and the ladder's name is not forkable per component;
+   * the token format moved here so both can exist.
+   *
+   * @default "MMM d, yyyy"
+   */
+  dateFormat?: string;
+  /**
+   * The kit's shared view prop — see `DATEPICKER_FORMATS` for what each rung
+   * renders. `undefined` is `desktop`, which is the component as drawn today.
+   *
+   * `tablet` and `mobile` put every target on the pointer's 40px and the thumb's
+   * 44px floor, grow the field's glyphs one step with the boxes they sit in — a
+   * floored box holding a 20px glyph reads as a padded field rather than a
+   * thumb-sized one — and take the field's own vertical padding out, so its height
+   * is the floor rather than the floor plus padding — while `mobile` additionally
+   * lays the calendar on the bottom edge as a sheet and takes the input to
+   * `text-base`. Nothing is dropped at any rung.
+   *
+   * It also still accepts the **deprecated** date-fns token format, because this
+   * prop used to be only that: a caller mid-migration may pass `"d MMMM yyyy"`,
+   * and a value that is not a rung name is read as the token. The two cannot be
+   * confused — date-fns throws on an unrecognised word, so no legal token has
+   * ever been `"desktop"`, `"tablet"` or `"mobile"`.
+   *
+   * @deprecated for the token meaning: use `dateFormat`, which wins when both
+   * are given. The rung meaning is not deprecated; it is the reason this name was
+   * freed.
+   */
+  format?: ComponentFormat | string;
 
   // ── Constraints ───────────────────────────────────────────────────────────
   /** Earliest selectable day. `Date` or ISO-ish string. */

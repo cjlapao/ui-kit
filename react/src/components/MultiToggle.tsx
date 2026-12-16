@@ -25,6 +25,8 @@ import {
   getSurfaceVariantClasses,
   getSurfaceTriggerTokens,
   getTrueColorDotClass,
+  COMPONENT_FORMATS,
+  type ComponentFormat,
   type ControlSize,
   type SurfaceVariant,
   type TrueColor,
@@ -36,6 +38,12 @@ import type { IconSize } from "../types/Icon";
  * could not line up with the `xs` or `xl` Button beside it.
  */
 export type MultiToggleSize = ControlSize;
+/**
+ * The ladder is the theme's (`common/theme/ComponentFormat.ts`); these are the
+ * names this component's docs and playground use, the way `StatCard` does.
+ */
+export const MULTI_TOGGLE_FORMATS = COMPONENT_FORMATS;
+export type MultiToggleFormat = ComponentFormat;
 export type MultiToggleShape =
   | "none"
   | "xs"
@@ -137,6 +145,22 @@ export interface MultiToggleProps
 
   onChange: (value: string) => void;
   size?: MultiToggleSize;
+  /**
+   * Which rung of the theme's ladder the track draws.
+   *
+   * `desktop` — the default — is today's composition: the caller's `size` row
+   * of the geometry table, with nothing dropped. `tablet` renders the `sm` row
+   * and up, so a `xs` group in a narrow pane stops being a 28px strip. `mobile`
+   * renders the `lg` row and up — a 44px track carrying a 16px label — which is
+   * the touch floor the kit holds itself to.
+   *
+   * The rung only ever *raises* the row a silent caller got; `lg` and `xl` draw
+   * as pinned on all three rungs. Nothing is dropped at any rung — a segmented
+   * control has no part to spare (labels, icons, tone dots, separators and the
+   * pill all survive `mobile`), so this ladder sizes and never trims.
+   * @default "desktop"
+   */
+  format?: MultiToggleFormat;
   /** Accent for the indicator, the active label and the focus ring. @default "blue" */
   tone?: TrueColor;
   /** @deprecated Use `tone`, which is what every other control calls it. */
@@ -258,6 +282,30 @@ const sizeTokens: Record<
   },
 };
 
+/**
+ * The row of `sizeTokens` a rung draws.
+ *
+ * Both handheld rungs work by *wearing a taller row of the table above* rather
+ * than by inventing classes: the `lg` row is `h-11 text-base` — 44px tall, 16px
+ * label — which is already the thumb floor and already drawn on desktop, and
+ * the `xs` row is 28px at 11px type, a desktop toolbar's density and not a
+ * hand's. So a rung here is a pointer into a geometry the kit already ships,
+ * not a second set of literals to keep in step.
+ *
+ * A rung lifts a row and never pushes one down: `lg` and `xl` stay exactly as
+ * pinned on every rung, because making an `xl` track *shorter* to reach 44px
+ * would be the opposite of what the rung is for.
+ */
+function resolveRungSize(
+  rung: MultiToggleFormat,
+  size: MultiToggleSize,
+): MultiToggleSize {
+  if (rung === "mobile")
+    return size === "xs" || size === "sm" || size === "md" ? "lg" : size;
+  if (rung === "tablet") return size === "xs" ? "sm" : size;
+  return size;
+}
+
 // Must match the track's px-1 — the fallback indicator geometry reads it.
 const CONTAINER_HORIZONTAL_PADDING = 4;
 const INDICATOR_MARGIN = 1;
@@ -287,6 +335,7 @@ const MultiToggle: React.FC<MultiToggleProps> = ({
   value,
   onChange,
   size = "md",
+  format = "desktop",
   tone,
   color,
   fullWidth = false,
@@ -403,7 +452,8 @@ const MultiToggle: React.FC<MultiToggleProps> = ({
     (activeRawIndex === -1 && visibleRawIndices.length > 0);
   // Index among rendered segments for the even-segment maths.
   const visibleActiveIndex = hasVisibleActive ? matchedVisible : 0;
-  const sizeStyles = sizeTokens[size] ?? sizeTokens.md;
+  const resolvedSize = resolveRungSize(format, size);
+  const sizeStyles = sizeTokens[resolvedSize] ?? sizeTokens.md;
   // `color` is the old name for `tone`.
   const resolvedTone = tone ?? color ?? "blue";
   // A selected option's own tone **owns the active state**: the pill, the
@@ -632,7 +682,7 @@ const MultiToggle: React.FC<MultiToggleProps> = ({
     const constrainedWidth = Math.min(largestWidth, containerInnerWidth);
 
     setMaxOptionWidth(constrainedWidth || undefined);
-  }, [shouldLockToMaxWidth, layoutSignature, size, optionMaxWidth]);
+  }, [shouldLockToMaxWidth, layoutSignature, resolvedSize, optionMaxWidth]);
 
   useLayoutEffect(() => {
     if (typeof window === "undefined") {

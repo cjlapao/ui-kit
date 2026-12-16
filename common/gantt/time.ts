@@ -158,6 +158,34 @@ export function formatDayPeriod(ms: number, locale?: LabelLocale): string {
   return formatter(locale, { dayPeriod: "short" }).format(new Date(ms));
 }
 
+const rtfCache = new Map<string, Intl.RelativeTimeFormat>();
+
+function relativeFormatter(locale: LabelLocale): Intl.RelativeTimeFormat {
+  const key = locale ?? "en";
+  let f = rtfCache.get(key);
+  if (!f) {
+    f = new Intl.RelativeTimeFormat(key, { numeric: "auto" });
+    rtfCache.set(key, f);
+  }
+  return f;
+}
+
+/**
+ * The day of `ms` spoken relative to the day of `referenceMs`: "Today",
+ * "Yesterday", "Tomorrow", "in 3 days"… (Intl `numeric: "auto"`, so the
+ * three near-days get their words). Whole calendar days are compared, so
+ * 23:00 and 01:00 either side of midnight are one day apart, not two, and
+ * `Math.round` absorbs DST-shortened/lengthened days.
+ */
+export function formatRelativeDay(
+  ms: number,
+  referenceMs: number,
+  locale?: LabelLocale,
+): string {
+  const days = Math.round((startOfDay(ms) - startOfDay(referenceMs)) / MS_PER_DAY);
+  return relativeFormatter(locale).format(days, "day");
+}
+
 export function formatWeekday(ms: number, locale?: LabelLocale): string {
   return formatter(locale, { weekday: "short" }).format(new Date(ms));
 }

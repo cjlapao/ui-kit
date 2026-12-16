@@ -8,6 +8,7 @@ import {
 } from "./glass";
 import { getSurfaceTransparencyClasses, type SurfaceTransparency } from "./surfaceTransparency";
 export { SURFACE_TRANSPARENCIES, resolveSurfaceTransparency, getSurfaceTransparencyClasses, type SurfaceTransparency } from "./surfaceTransparency";
+export { COMPONENT_FORMATS, type ComponentFormat } from "./ComponentFormat";
 
 export const BUTTON_VARIANTS = [
   "solid",

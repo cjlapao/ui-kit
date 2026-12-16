@@ -12,6 +12,13 @@ import type { TaskBoardPriority } from "./types";
 export interface TaskBoardColumnTokens {
   /** Coloured top edge of a column well. */
   edge: string;
+  /** The selected chip's rim and wash on the mobile rung — the column's
+   *  colour as the thumb knows it: identity around the name, not a top edge. */
+  chip: string;
+  /** An idle chip's rim on the mobile rung — the column's colour, the
+   *  border only and half-voiced, so the row reads as a palette before
+   *  anything is picked; selection still raises it to the full `chip`. */
+  chipIdle: string;
   /** WIP readout when the column is at or over its limit. */
   wipFull: string;
 }
@@ -19,6 +26,8 @@ export interface TaskBoardColumnTokens {
 export function getTaskBoardColumnTokens(c: TrueColor): TaskBoardColumnTokens {
   return {
     edge: `border-t-${c}-500`,
+    chip: `ring-${c}-500 bg-${c}-500/10`,
+    chipIdle: `ring-${c}-500/50`,
     wipFull: `text-${c}-600 dark:text-${c}-400`,
   };
 }

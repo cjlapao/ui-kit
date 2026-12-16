@@ -403,6 +403,24 @@ describe("what the board has been handed", () => {
     expect(toned[0].getAttribute("data-tone")).not.toBe(null);
   });
 
+  it("answers the pointer on clickable cards when the hover knob is on", async () => {
+    const view = open();
+    await settle();
+    await flipTo(view, "tones");
+    const shells = () => nodesIn(root(view), "[data-card-shell]");
+    expect(shells().length).toBeGreaterThan(0);
+    expect(shells().some((shell) => /hover:bg-/.test(shell.className))).toBe(false);
+    await flipTo(view, "cardHoverable");
+    // Every tinted card washes and ignites its rim — the knob reaches the
+    // stage's board, not just the printed snippet.
+    for (const shell of shells()) {
+      expect(/hover:bg-/.test(shell.className)).toBe(true);
+      expect(/hover:ring-1/.test(shell.className)).toBe(true);
+    }
+    await flipTo(view, "cardHoverable");
+    expect(shells().some((shell) => /hover:bg-/.test(shell.className))).toBe(false);
+  });
+
   it("hides Add card in every column the cap has filled", async () => {
     const view = open();
     await settle();
@@ -1152,5 +1170,86 @@ describe("the controls themselves", () => {
     expect(onStage(view, "editMode")).toBe(true);
     await flipTo(view, "collapsible");
     expect(onStage(view, "editMode")).toBe(false);
+  });
+});
+
+/* ------------------------------------------------------ the format ladder */
+
+/** A chip tap is the board's own state — no knob moves, so the stage's facts
+ *  only refresh through its MutationObserver's animation frame. Outwait it. */
+const settleFrame = async (): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  });
+};
+
+describe("the format ladder", () => {
+  it("arrives on the desktop rung — the full board", async () => {
+    const view = open();
+    await settle();
+    expect(nodesIn(board(view), SELECTORS.columns)).toHaveLength(1);
+    expect(facts(view).mobile).toBe(false);
+    expect(facts(view).chips).toBe(0);
+  });
+
+  it("the tablet rung is that same board, denser — nothing is dropped", async () => {
+    const view = open();
+    await settle();
+    await chooseTo(view, "format", "tablet");
+    expect(nodesIn(board(view), SELECTORS.columns)).toHaveLength(1);
+    expect(facts(view).mobile).toBe(false);
+    expect(facts(view).chips).toBe(0);
+  });
+
+  it("the mobile rung opens one column at a time, chips and all", async () => {
+    const view = open();
+    await settle();
+    await chooseTo(view, "format", "mobile");
+    const b = board(view);
+    expect(b.querySelector(SELECTORS.mobile)).toBeTruthy();
+    expect(b.querySelector(SELECTORS.columns)).toBeNull();
+    const sample = sampleOf("roadmap");
+    expect(facts(view).chips).toBe(sample.columns.length);
+    const openColumn = sample.columns[0];
+    expect(caption(view)).toContain(`${openColumn.title} open`);
+    expect(caption(view)).toContain("one column at a time");
+    expect(facts(view).cards).toBe(sample.cards.filter((c) => c.column === openColumn.id).length);
+  });
+
+  it("tapping another chip opens that column and the caption follows", async () => {
+    const view = open();
+    await settle();
+    await chooseTo(view, "format", "mobile");
+    const chips = nodesIn(board(view), SELECTORS.chips);
+    const second = sampleOf("roadmap").columns[1];
+    fireEvent.click(chips[1]);
+    await settleFrame();
+    expect(chips[1].getAttribute("data-active")).not.toBeNull();
+    expect(chips[0].getAttribute("data-active")).toBeNull();
+    expect(caption(view)).toContain(`${second.title} open`);
+    expect(facts(view).cards).toBe(
+      sampleOf("roadmap").cards.filter((c) => c.column === second.id).length,
+    );
+  });
+
+  it("each card wears the … that fires the menu the log reads back", async () => {
+    const view = open();
+    await settle();
+    await flipTo(view, "contextMenu");
+    await chooseTo(view, "format", "mobile");
+    const menus = nodesIn(board(view), SELECTORS.cardMenu);
+    expect(menus.length).toBeGreaterThan(0);
+    expect(menus.length).toBe(facts(view).cards);
+    fireEvent.click(menus[0]);
+    await settle();
+    expect(logLines(view).some((line) => line.includes("onCardContextMenu"))).toBe(true);
+  });
+
+  it("no menu knob, no … buttons — the button is the prop's twin", async () => {
+    const view = open();
+    await settle();
+    await chooseTo(view, "format", "mobile");
+    expect(facts(view).cardMenus).toBe(0);
   });
 });

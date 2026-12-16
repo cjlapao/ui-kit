@@ -169,7 +169,12 @@ export const GanttBodyRow: React.FC<GanttBodyRowProps> = ({
               content to the row height. */}
           <div
             className={classNames(
-              "sticky left-0 z-20 flex items-stretch overflow-hidden border-r border-b bg-white dark:bg-neutral-900",
+              // The pinned block wears the card, not its own paint: the
+              // stylesheet's sticky-cell base composites the panel's surface to
+              // full alpha (`--ui-table-sticky-base`), so a tinted chart keeps
+              // its hue across the fixed columns. `bg-transparent` keeps the
+              // cell's own background out of the way of that base.
+              "sticky left-0 z-20 flex items-stretch overflow-hidden border-r border-b ui-table-sticky-cell bg-transparent",
               dividerClass,
               columnEdges && "border-l",
             )}
@@ -280,7 +285,9 @@ const LaneHeader: React.FC<{
           timeline can never show through the fixed lane cells. */}
       <div
         className={classNames(
-          "sticky left-0 z-20 flex items-stretch overflow-hidden border-r border-b bg-white dark:bg-neutral-900",
+          // The lane tint sits on the blended card surface, exactly like the
+          // task rows' pinned block — the band overlay lands on top of it.
+          "sticky left-0 z-20 flex items-stretch overflow-hidden border-r border-b ui-table-sticky-cell bg-transparent",
           dividerClass,
           columnEdges && "border-l",
         )}

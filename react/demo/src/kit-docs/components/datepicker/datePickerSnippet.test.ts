@@ -9,7 +9,7 @@ import type {
 import { datePickerCode, datePickerConfig } from "./datePickerPlayground";
 import {
   ARIA_LABEL,
-  FORMAT,
+  DATE_FORMAT,
   MAX_DATE,
   MIN_DATE,
   PLACEHOLDER,
@@ -145,7 +145,7 @@ const TABLES = [VALUE_PROPS, FIELD_PROPS, CATALOG_PROPS];
 
 /** What a control is pushed to so that it differs from its own default. */
 const TEXT_PROBE: Record<string, string> = {
-  format: "yyyy-MM-dd",
+  dateFormat: "yyyy-MM-dd",
   placeholder: "Ship on",
   ariaLabel: ARIA_LABEL,
   minDate: MIN_DATE,
@@ -283,8 +283,10 @@ describe("datepicker snippet", () => {
   });
 
   it("prints the field's own words and keeps the prompt the mode brings", () => {
-    expect(snippet({ format: "yyyy-MM-dd" })).toContain('format="yyyy-MM-dd"');
-    expect(snippet({ format: FORMAT })).not.toContain("format=");
+    expect(snippet({ dateFormat: "yyyy-MM-dd" })).toContain(
+      'dateFormat="yyyy-MM-dd"',
+    );
+    expect(snippet({ dateFormat: DATE_FORMAT })).not.toContain("dateFormat=");
     expect(snippet({ ariaLabel: ARIA_LABEL })).toContain(`ariaLabel="${ARIA_LABEL}"`);
     expect(snippet({ ariaLabel: "" })).not.toContain("ariaLabel=");
     expect(snippet({ placeholder: "" })).toContain(`placeholder="${PLACEHOLDER}"`);

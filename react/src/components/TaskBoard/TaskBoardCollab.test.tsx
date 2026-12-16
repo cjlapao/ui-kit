@@ -71,6 +71,19 @@ describe("TaskBoard collaboration", () => {
     expect(cardEl("r1").getAttribute("data-grabbed")).toBeNull();
   });
 
+  it("a held card never answers the pointer, hoverable board or not", () => {
+    const t = fakeTransport();
+    renderBoard(t, { cardHoverable: true, onCardOpen: () => {} });
+    t.emit({ type: "presence", user: BEN, at: Date.now() });
+    t.emit({ type: "grab", userId: "ben", cardId: "r1", at: Date.now() });
+    const shell = cardEl("r1").closest("[data-card-shell]") as HTMLElement;
+    expect(cardEl("r1").getAttribute("data-held-by")).toBe("ben");
+    // No wash, no pressed, no ignition — and no veil group either.
+    expect(shell.className).not.toMatch(/hover:/);
+    expect(shell.classList.contains("group")).toBe(false);
+    expect(shell.querySelector("span.rounded-\\[inherit\\]")).toBeNull();
+  });
+
   it("a peer's hover renders a ghost with their name in the target bucket", () => {
     const t = fakeTransport();
     renderBoard(t);

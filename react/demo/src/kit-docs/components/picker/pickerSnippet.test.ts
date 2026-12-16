@@ -538,3 +538,16 @@ describe("what the page never says", () => {
     }
   });
 });
+
+// ── The rung the Code view names ─────────────────────────────────────────────
+
+describe("the rung the Code view prints", () => {
+  it("says nothing while the field draws the rung it draws by default", () => {
+    expect(element({})).not.toMatch(/\sformat=/);
+  });
+
+  it("names the rung once the reader moves off it", () => {
+    expect(element({ format: "tablet" })).toContain('format="tablet"');
+    expect(element({ format: "mobile" })).toContain('format="mobile"');
+  });
+});

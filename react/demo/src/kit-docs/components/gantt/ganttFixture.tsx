@@ -97,6 +97,14 @@ export const SELECTORS = {
   headerButton: `[${ROOT_ATTR}] [data-gantt-header-btn]`,
   headerPill: `[${ROOT_ATTR}] [data-gantt-chart-actions]`,
   headerIcon: `[${ROOT_ATTR}] [data-gantt-chart-icon]`,
+  /** The mobile list's body — its presence is what says the rung is the list. */
+  mobile: `[${ROOT_ATTR}] [data-gantt-mobile]`,
+  /** One lane card of the feed, wrapping its divided rows. */
+  section: `[${ROOT_ATTR}] [data-gantt-section]`,
+  /** A row's status pill, wrapped in the status's own name. */
+  pill: `[${ROOT_ATTR}] [data-gantt-pill]`,
+  /** The elapsed bar under a running row. */
+  timeBar: `[${ROOT_ATTR}] [data-gantt-timebar]`,
   /** The table box the `corner` step rounds on a `variant="none"` chart. */
   frame: `[${ROOT_ATTR}] [data-gantt-frame]`,
 } as const;
@@ -574,7 +582,8 @@ export const GANTT_PROPS: PropDoc[] = [
     name: "rowHeight",
     type: "number",
     default: "44",
-    description: "Height of a task row in pixels.",
+    description:
+      "Height of a task row in pixels. Unset, the desktop and tablet rungs fall back to 44 and 36; the value you pin outranks both.",
   },
   {
     name: "height",
@@ -734,6 +743,103 @@ export const GANTT_PROPS: PropDoc[] = [
     default: "the kit's active locale",
     description:
       "Locale for the scale and date labels. Unset, the chart follows the mounted kit i18n provider.",
+  },
+  {
+    name: "format",
+    type: `"desktop" | "tablet" | "mobile"`,
+    default: '"desktop"',
+    description:
+      "The view ladder rung. `desktop` is the full chart; `tablet` is the same chart with rows at 36px (an explicit `rowHeight` still wins); `mobile` replaces the whole chart — scale, grid, bars, link layer and toolbar — with the expandable list below. The ladder is the theme's own `COMPONENT_FORMATS`, not a private union.",
+  },
+  {
+    name: "mobileGrouping",
+    type: `"lane" | "flat"`,
+    default: '"lane"',
+    description:
+      "The list's grouping. `lane` cards each swimlane as its own collapsible card on an infinite feed that pages as you scroll; `flat` is a single divided list in the same feed. The grouping switch itself can be switched away with `mobileShowGrouping`.",
+  },
+  {
+    name: "mobileDateScope",
+    type: `"today" | "week" | "all"`,
+    default: '"all"',
+    description:
+      "The list's date filter: only rows whose span overlaps today, only this week (the locale's week start), or the whole plan. Filtering changes what the list contains, never the data.",
+  },
+  {
+    name: "mobileShowGrouping",
+    type: "boolean",
+    default: "true",
+    description:
+      "Show the segmented switch that moves the list between lane cards and flat. Off, the list keeps whatever `mobileGrouping` says.",
+  },
+  {
+    name: "mobileShowDateScope",
+    type: "boolean",
+    default: "true",
+    description:
+      "Show the segmented switch that scopes the list to today, the week or everything.",
+  },
+  {
+    name: "mobileLaneCount",
+    type: "boolean",
+    default: "true",
+    description:
+      "Print each section's task count beside its title — the plural is the catalog's, so translated kits translate it.",
+  },
+  {
+    name: "mobileLaneProgress",
+    type: "boolean",
+    default: "true",
+    description:
+      "Print each section's roll-up bar and percent. It is the engine's own time-weighted `laneRollupProgress` — the number the chart's lane header shows.",
+  },
+  {
+    name: "mobileStatus",
+    type: "boolean",
+    default: "true",
+    description:
+      "Wear a status pill on every row: not started, running, finished, or milestone. The derivation lives in the engine — `type: 'milestone'` wins over progress.",
+  },
+  {
+    name: "mobileTimes",
+    type: "boolean",
+    default: "true",
+    description:
+      "Speak each row's dates in words — Started/Starts plus a relative day and a clock, and a finished row's span sentence. The relative day follows `dateLocale`.",
+  },
+  {
+    name: "mobileTimeBar",
+    type: "boolean",
+    default: "true",
+    description:
+      "Under a running row, draw the elapsed bar: the track, the fill the task's progress has earned, its start clock at one end and Now at the other. Only running rows get one.",
+  },
+  {
+    name: "mobileStatusTones",
+    type: "Partial<Record<GanttStatus, TrueColor>>",
+    default: "undefined",
+    description:
+      "Re-skin one status pill's colour without touching the chart's tokens — `{ running: \"rose\" }` recolours running rows only.",
+  },
+  {
+    name: "mobileOpenAll",
+    type: "boolean",
+    default: "true",
+    description:
+      "Whether sections start open when nobody has toggled them. A lane's own `open` and the shared `closedLanes` still outrank it.",
+  },
+  {
+    name: "renderMobileTask",
+    type: "(task: GanttTask, lane: GanttLane | null) => ReactNode",
+    description:
+      "Replace a row's content wholesale. The row keeps its key, its button shell and its selection tap — everything inside the row is yours.",
+  },
+  {
+    name: "renderMobileLane",
+    type:
+      "(lane: GanttLane, stats: { taskCount: number; progress: number }) => ReactNode",
+    description:
+      "Replace a section's header — title, count chip and roll-up bar all give way to what you return; the chevron and the tap-to-collapse stay.",
   },
 ];
 
@@ -945,6 +1051,20 @@ export interface StageFacts {
   selectedBar: string | null;
   /** Column-edge resize handles. */
   resizeHandles: number;
+  /** Whether the body is the mobile list rather than the chart. */
+  mobile: boolean;
+  /** The list's task rows — keyed `task:` like the chart's, counted here. */
+  listRows: number;
+  /** Lane cards the feed drew, one per visible lane. */
+  sections: number;
+  /** Status pills across the rows shown. */
+  pills: number;
+  /** Elapsed bars — one per running row that wears them. */
+  timeBars: number;
+  /** Radios inside the list's segmented switches. */
+  listSwitches: number;
+  /** The id of the row taking the selection, or `null`. */
+  selectedRow: string | null;
 }
 
 /** Everything the stage reads out of one render. */
@@ -953,6 +1073,9 @@ export const stageFactsOf = (
   /** The word the today chip should carry in the chart's current language. */
   todayWord: string = CATALOG_COPY.en.today,
 ): StageFacts => {
+  const mobileRoot = nodesIn(root, SELECTORS.mobile)[0] ?? null;
+  const pressed = mobileRoot?.querySelector('[aria-pressed="true"]');
+  const pressedKey = pressed?.closest("[data-row-key]")?.getAttribute("data-row-key") ?? null;
   const bars = nodesIn(root, SELECTORS.bar);
   const skeleton = nodesIn(root, SELECTORS.skeleton);
   const empty = nodesIn(root, SELECTORS.empty);
@@ -963,7 +1086,10 @@ export const stageFactsOf = (
     : [];
   const columns = nodesIn(root, SELECTORS.columns)[0] ?? null;
   const chips = nodesIn(root, `[${ROOT_ATTR}] span`).filter(
-    (node) => (node.textContent ?? "").trim() === todayWord,
+    (node) =>
+      (node.textContent ?? "").trim() === todayWord &&
+      // A scope switch wearing the same word is a switch radio, not the chip.
+      node.closest('[role="radio"]') === null,
   );
 
   return {
@@ -989,10 +1115,27 @@ export const stageFactsOf = (
       : [],
     todayChip: chips.length > 0 ? todayWord : null,
     selectedBar:
-      bars.find((bar) => /ring-2/.test(bar.getAttribute("class") ?? ""))?.getAttribute(
+      // The ring is the selection's mark on the bar. Match a bare
+      // `ring-{n}` loosely — the unfixed weight is a token choice (it is
+      // one pixel today), never the contract the probe is reading.
+      bars.find((bar) => /ring-\d/.test(bar.getAttribute("class") ?? ""))?.getAttribute(
         "data-gantt-bar",
       ) ?? null,
     resizeHandles: nodesIn(root, SELECTORS.colResize).length,
+    mobile: mobileRoot !== null,
+    listRows: mobileRoot
+      ? mobileRoot.querySelectorAll('[data-row-key^="task:"]').length
+      : 0,
+    sections: nodesIn(root, SELECTORS.section).length,
+    pills: nodesIn(root, SELECTORS.pill).length,
+    timeBars: nodesIn(root, SELECTORS.timeBar).length,
+    listSwitches: mobileRoot
+      ? mobileRoot.querySelectorAll('[role="radio"]').length
+      : 0,
+    selectedRow:
+      pressedKey !== null && pressedKey.startsWith("task:")
+        ? pressedKey.slice("task:".length)
+        : null,
   };
 };
 
@@ -1017,6 +1160,27 @@ const plural = (count: number, one: string, many?: string): string =>
 export const captionOf = (facts: StageFacts, scene: GanttScene): string => {
   if (facts.skeleton) {
     return `The body is ${plural(facts.skeletonRows, "row")} of skeleton pulsing where the plan will be, the zoom pill is frozen, and the header has put its pill and its buttons away until the data lands.`;
+  }
+  if (facts.mobile) {
+    if (facts.emptyText !== null) {
+      return `Nothing falls inside the scope: the list prints “${facts.emptyText}” and the switches stay put, waiting for a wider day.`;
+    }
+    const parts = [
+      `${plural(facts.listRows, "row")} laid out as a list`,
+      facts.sections > 0
+        ? `${plural(facts.sections, "lane card")}`
+        : "one flat list",
+      facts.pills > 0 ? `${plural(facts.pills, "status pill")}` : null,
+      facts.timeBars > 0
+        ? `${plural(facts.timeBars, "elapsed bar")} under the running rows`
+        : null,
+    ].filter((piece): piece is string => piece !== null);
+    if (!scene.editable) parts.push("read-only, because a list with nowhere to send an edit does not offer drags");
+    const tail =
+      facts.selectedRow !== null
+        ? `The press is on “${facts.selectedRow}”.`
+        : "Tap a row and it takes the selection.";
+    return `${parts.join(", ")} — no scale, no grid, no bars. ${tail}`;
   }
   if (facts.emptyText !== null) {
     return `Nothing has arrived: the body prints “${facts.emptyText}” and the today line is withheld, because there is no timeline for it to cut.`;

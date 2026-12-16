@@ -26,6 +26,17 @@ export interface TraceGraphProps extends Omit<PanelProps, "children" | "tone"> {
   /** Shape of return connections. Same-column connections always use an arc. @default "rounded" */
   backEdgeRoute?: TraceBackEdgeRoute;
   height?: number;
+  /**
+   * Minimum height of the graph viewport, in CSS pixels (number) or any CSS
+   * length (string, e.g. `"40vh"`, `"12rem"`). Unset — the current behavior:
+   * `height` (or the measured parent under `fullHeight`) rules alone. Set —
+   * the viewport never renders shorter than this: a number raises a smaller
+   * `height` and floors a smaller `fullHeight` parent; a string rides on the
+   * canvas's CSS `min-height`, so `%`/`vh` floors work without the kit
+   * measuring them. An invalid value — NaN, negative, blank — behaves as
+   * unset.
+   */
+  minHeight?: number | string;
   /** Fill the height of a parent with a defined height (overrides `height`). */
   fullHeight?: boolean;
   /** Fill the available width. @default true */

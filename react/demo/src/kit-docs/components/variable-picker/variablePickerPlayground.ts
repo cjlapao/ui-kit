@@ -7,11 +7,13 @@ const auto = { value: "auto", label: "Auto" };
 
 export const variablePickerConfig: PlaygroundConfig = {
   groups: [
+    { id: "views", title: "Which view it draws", defaultOpen: true },
     { id: "field", title: "Input appearance", defaultOpen: true },
     { id: "panel", title: "Dropdown appearance", defaultOpen: true },
     { id: "data", title: "Data and state" },
   ],
   fields: [
+    { id: "format", label: "Format", group: "views", kind: "choice", control: "select", default: "desktop", options: [{ value: "desktop", label: "Desktop — the card docked beside the caret" }, { value: "tablet", label: "Tablet — the same card, dressed for thumbs" }, { value: "mobile", label: "Mobile — the card becomes a sheet on the bottom edge" }] },
     { id: "variant", label: "Input variant", group: "field", kind: "choice", default: "flat", options: choices(inputVariantOptions) },
     { id: "corner", label: "Input corner", group: "field", kind: "choice", default: "auto", options: choices(panelCornerOptions) },
     { id: "size", label: "Input size", group: "field", kind: "choice", default: "md", options: choices(controlSizeOptions) },

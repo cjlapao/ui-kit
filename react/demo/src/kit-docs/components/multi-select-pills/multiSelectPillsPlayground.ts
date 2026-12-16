@@ -46,6 +46,7 @@ import {
 export const PILLS_GROUPS: PlaygroundGroup[] = [
   { id: "selection", title: "What can be picked", defaultOpen: true },
   { id: "group", title: "The group and its words", defaultOpen: true },
+  { id: "views", title: "Which view it draws", defaultOpen: true },
   { id: "pill", title: "The pill each state wears" },
   { id: "glass", title: "The glass pair" },
 ];
@@ -61,6 +62,26 @@ const PRESET_OPTIONS: PlaygroundOption[] = Object.keys(PRESETS).map((key) => ({
   label: PRESET_LABELS[key] ?? key,
   value: key,
 }));
+
+/**
+ * The theme engine’s ladder, spelled out. Not a pills-private list — the same
+ * three rungs every component with views answers to, and each label says what
+ * that rung does to *this* row rather than restating the word.
+ */
+const FORMAT_OPTIONS: PlaygroundOption[] = [
+  {
+    value: "desktop",
+    label: "Desktop — the wrapping row as it has always been, pills sized by `size`",
+  },
+  {
+    value: "tablet",
+    label: "Tablet — the same row, every pill on the pointer’s 40px floor",
+  },
+  {
+    value: "mobile",
+    label: "Mobile — the same row, every pill on the thumb’s 44px floor",
+  },
+];
 
 const MODE_OPTIONS: PlaygroundOption[] = [
   { label: "Many — checkboxes", value: "multiple" },
@@ -237,6 +258,19 @@ const FIELDS: PlaygroundField[] = [
     options: fixed(pillCornerOptions),
     default: "full",
     prop: "corner",
+  },
+
+  /* ── The view ─────────────────────────────────────────────────────────── */
+  {
+    id: "format",
+    label:
+      "format — the rung the row dresses itself for, thumb-sized from here down",
+    group: "views",
+    kind: "choice",
+    prop: "format",
+    docDefault: "desktop",
+    default: "desktop",
+    options: FORMAT_OPTIONS,
   },
 
   /* ── The glass pair ───────────────────────────────────────────────────── */

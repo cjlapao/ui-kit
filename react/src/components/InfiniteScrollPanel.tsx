@@ -13,7 +13,7 @@ import Button from "./Button";
 import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
 import { useScrollOverflow } from "../hooks/useScrollOverflow";
 import Panel from "./Panel";
-import { ScrollArea } from "./ScrollArea";
+import { ScrollArea, type ScrollAreaVariant } from "./ScrollArea";
 import Spinner from "./Spinner";
 import { useSurfaceText } from "../contexts/SurfaceContext";
 import {
@@ -141,6 +141,23 @@ export interface InfiniteScrollPanelProps<T> {
   className?: string;
   /** Class for the scrolling element itself. */
   bodyClassName?: string;
+  /**
+   * Reserve the `ScrollArea` overlay bar's 10px lane on the content's right
+   * edge. A caller whose rows already trail their own ≥10px inset — or that
+   * deliberately bleeds them edge-to-edge, like the Gantt mobile card feed —
+   * refunds it with `false` so the content keeps an equal inset on both
+   * edges and the thumb floats over the trailing inset instead of stacking a
+   * second lane beside it. See `ScrollArea`'s `gutter`. @default true
+   */
+  gutter?: boolean;
+  /**
+   * Bar visibility for the region's overlay scrollbars. A touch-first
+   * surface — a phone feed — has no use for a thumb it never grabs:
+   * wheel and touch scroll the content either way, and a thumb floating
+   * over the rows' right edge only reads as smudge. `@default "auto"`
+   * (the `ScrollArea` default: macOS-style, visible on hover/scroll).
+   */
+  scrollbarVariant?: ScrollAreaVariant;
 }
 
 interface ScrollBodyProps<T>
@@ -181,6 +198,8 @@ function ScrollBody<T>({
   height,
   minHeight,
   bodyClassName,
+  gutter = true,
+  scrollbarVariant,
 }: ScrollBodyProps<T>) {
   const surface = useSurfaceText();
 
@@ -423,6 +442,8 @@ function ScrollBody<T>({
     <ScrollArea
       viewportRef={containerRef}
       horizontal={false}
+      gutter={gutter}
+      variant={scrollbarVariant}
       className={classNames("h-full min-h-0", bodyClassName)}
       viewportClassName={classNames(
         "flex flex-col",

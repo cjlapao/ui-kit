@@ -20,7 +20,7 @@ import {
   weekStartsOnOptions,
 } from "../../shared/options";
 import {
-  FORMAT,
+  DATE_FORMAT,
   RANGE_END,
   RANGE_START,
   SINGLE_VALUE,
@@ -40,6 +40,7 @@ import {
 
 export const DATEPICKER_GROUPS: PlaygroundGroup[] = [
   { id: "value", title: "The value and its text", defaultOpen: true },
+  { id: "views", title: "The view", defaultOpen: true },
   { id: "field", title: "The field", defaultOpen: true },
   { id: "calendar", title: "The calendar" },
   { id: "panel", title: "The card around it" },
@@ -66,6 +67,26 @@ const PANEL_TONE_OPTIONS = [
   { label: "Rose", value: "rose" },
   { label: "Amber", value: "amber" },
 ];
+
+/**
+ * The theme engine’s ladder, spelled out for this field. Not a DatePicker-private
+ * list — the same three rungs every component with views answers to, and each
+ * label says what the rung does to *this* control rather than restating the word.
+ */
+const FORMAT_OPTIONS = fixed([
+  {
+    label: "Desktop — the card hung under the field, every part at the size scale",
+    value: "desktop",
+  },
+  {
+    label: "Tablet — the same card, with every target on the pointer’s 40px floor",
+    value: "tablet",
+  },
+  {
+    label: "Mobile — the calendar becomes a sheet on the bottom edge, on the thumb’s 44px floor",
+    value: "mobile",
+  },
+]);
 
 const dateLiteral = (value: Date): string =>
   `new Date(${String(value.getFullYear())}, ${String(value.getMonth())}, ${String(
@@ -94,12 +115,12 @@ export const datePickerConfig: PlaygroundConfig = {
       default: "single",
     },
     {
-      id: "format",
-      label: "format — the date-fns tokens the input shows",
+      id: "dateFormat",
+      label: "dateFormat — the date-fns tokens the input shows",
       group: "value",
       kind: "text",
-      prop: "format",
-      default: FORMAT,
+      prop: "dateFormat",
+      default: DATE_FORMAT,
     },
     {
       id: "placeholder",
@@ -118,6 +139,19 @@ export const datePickerConfig: PlaygroundConfig = {
       kind: "text",
       prop: "ariaLabel",
       default: "",
+    },
+
+    // ── The view. ───────────────────────────────────────────────────────────
+    {
+      id: "format",
+      label:
+        "format — the rung the field and its calendar dress themselves for",
+      group: "views",
+      kind: "choice",
+      prop: "format",
+      docDefault: "desktop",
+      default: "desktop",
+      options: FORMAT_OPTIONS,
     },
 
     // ── The field. ──────────────────────────────────────────────────────────

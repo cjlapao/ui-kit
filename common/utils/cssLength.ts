@@ -18,3 +18,24 @@ export const cssLength = (value?: number | string): string | undefined =>
 export const hasCssLength = (
   ...values: Array<number | string | undefined>
 ): boolean => values.some((value) => value != null);
+
+/**
+ * The numeric face of a `minHeight`-style prop: a finite, positive `number`
+ * is the floor in px and comes back as one, so JS layout math can clamp
+ * against it. Anything else — `undefined`, a string, `NaN`, `0`, a negative —
+ * is `undefined`, meaning "no numeric floor".
+ */
+export const cssMinHeightPx = (value?: number | string): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+
+/**
+ * The inline-style face of a `minHeight`-style prop: a valid number becomes
+ * px, a non-blank string passes through untouched (`"40vh"`, `"12rem"`), and
+ * an invalid value — NaN, negative, blank — behaves as unset: `undefined`,
+ * which React omits so the element's own sizing stands.
+ */
+export const cssMinHeight = (value?: number | string): string | undefined => {
+  const px = cssMinHeightPx(value);
+  if (px !== undefined) return `${px}px`;
+  return typeof value === "string" && value.trim() !== "" ? value : undefined;
+};

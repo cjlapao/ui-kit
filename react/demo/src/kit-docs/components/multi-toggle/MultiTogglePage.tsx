@@ -137,6 +137,13 @@ export const MultiTogglePage: React.FC = () => (
             "The shared control scale — an `xs` or `xl` toggle lines up with the Button of the same size beside it. It used to declare its own three sizes.",
         },
         {
+          name: "format",
+          type: '"desktop" | "tablet" | "mobile"',
+          default: '"desktop"',
+          description:
+            "The theme engine's shared ladder (`ComponentFormat`), not a track-private list. Nothing is dropped at any rung — a segmented group has no part to spare — so the ladder only raises the row of the size table the group wears: `tablet` renders the `sm` row and up, `mobile` the `lg` row and up, which is `h-11 text-base` — a 44px track carrying a 16px label. A pinned `lg` or `xl` draws as pinned on all three.",
+        },
+        {
           name: "rounded",
           type: "MultiToggleShape",
           default: '"lg"',

@@ -471,6 +471,8 @@ export const revealOf = (state: PlaygroundState): boolean =>
 export const dividerOf = (state: PlaygroundState): boolean => boolOf(state, "showTitleDivider");
 export const mapHeightOf = (state: PlaygroundState): number =>
   numOf(state, "mapHeight") ?? 360;
+export const mapFloorOf = (state: PlaygroundState): number =>
+  numOf(state, "mapMinHeight") ?? 0;
 
 /** `true` when the reader asked for a plain canvas — the only case where the
  * `grid` prop is passed as `false`. */
@@ -951,6 +953,12 @@ export const MAP_PROPS: PropRow[] = [
     default: "360",
     description:
       "The canvas box in CSS pixels; `fullHeight` overrides it when the explorer is stretched (KnowledgeMap.tsx:24, 336 — the box never goes under 120px).",
+  },
+  {
+    name: "minHeight",
+    type: "number | string",
+    description:
+      "The floor under the canvas box: a number lifts a smaller `height` and floors a smaller `fullHeight` parent, while a CSS length rides on the box's own `min-height`, so percent and viewport floors work without the kit measuring them (KnowledgeMap.tsx:54-57, 390 — the box still never goes under 120px).",
   },
   {
     name: "legendPosition",

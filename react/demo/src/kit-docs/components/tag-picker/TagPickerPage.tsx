@@ -69,6 +69,13 @@ export const TagPickerPage: React.FC = () => (
             "How many pills are painted before the rest hide behind a neutral `+N`. That counter is a real button named `Show {count} more tags`; clicking it expands in place and a text button reading `Show less` collapses it again. `0` means no limit — every pill is painted and there is nothing to expand.",
         },
         {
+          name: "format",
+          type: "ComponentFormat",
+          default: '"desktop"',
+          description:
+            "The theme engine&rsquo;s shared ladder, not a TagPicker-private list. `desktop` is the card hung under the field as it always was, three pills before the counter. `tablet` is that same card at the same anchor with nothing dropped — the search row tightens and two pills fit. `mobile` lays the card on the bottom edge instead: full-bleed, capped at 72% of the viewport, a grabber above the header, thumb-height rows, a 16px search box so the browser will not zoom, one pill. Left alone, `tagLimit` follows the rung; a number typed into it wins on every rung. The mobile footer carries `Done` and nothing else — TagPicker has no bulk-clear on any rung, and `Done` only puts the sheet away.",
+        },
+        {
           name: "highlightNew",
           type: "boolean",
           default: "true",

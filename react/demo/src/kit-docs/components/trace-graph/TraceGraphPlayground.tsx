@@ -403,6 +403,7 @@ function Stage({ state, set }: PlaygroundPreviewProps) {
             layout={state.layout === "timeline" ? "timeline" : "dependency"}
             backEdgeRoute={state.backEdgeRoute === "arc" ? "arc" : "rounded"}
             height={Number(state.height ?? 480)}
+            minHeight={Number(state.minHeight ?? 0) > 0 ? Number(state.minHeight) : undefined}
             fullHeight={state.fullHeight === true}
             fullWidth={state.fullWidth !== false}
             disableZoomOutWhenFitted={state.disableZoomOutWhenFitted === true}

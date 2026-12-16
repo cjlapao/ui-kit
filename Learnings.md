@@ -2768,11 +2768,22 @@ tintable from CSS `color`, the theme, or a `text-*` utility. So on the way in:
 - SVG Repo's carrier groups (`SVGRepo_bgCarrier`, `SVGRepo_tracerCarrier`,
   `SVGRepo_iconCarrier`) and its upload comments come out — no shipped
   component carries them, and the two carriers only re-declare stroke defaults
-  that never apply to an empty group.
+  that never apply to an empty group. The `InProgress` paste added a third
+  class of debris: a `<style type="text/css">.st0{fill:none;}</style>` block
+  plus the `<rect class="st0">` it styled — an invisible canvas-padding rect
+  from the export tool. The style block goes (a class rule inside an icon is
+  global-pollution bait, and `class=` itself fails the guard), and then the
+  styled-only rect has no reason to exist: strip the pair together, since
+  keeping the "inert" rect alone would have it inherit paint instead.
 - Kebab-case is a silent dropper, not a warning: React drops `stroke-width=`
   in a JSX attribute position while logging, so the icon renders subtly wrong
   at a glance. The vitest guard checks attribute positions only — deliberately
-  not inside `d="…"`, where a kebab spelling is just path data.
+  not inside `d="…"`, where a kebab spelling is just path data. This is not
+  decoration to tidy: the `Clipboard` paste carved its checkmark out of the
+  board with `fill-rule="evenodd" clip-rule="evenodd"` — kebab, so unrenamed
+  React drops it and the check floods into a blob. Read every paste's
+  `fill-rule` before deciding what a path is supposed to look like, and note
+  the Vue emitter renames back (`fillRule` → `fill-rule=`) so both kits agree.
 - The Vue generator is strict on purpose: any camelCase SVG attribute outside
   its `ATTR_RENAMES`/`KEEP_CAMEL` maps throws per-file instead of emitting a
   silently-renamed attribute. If a paste uses a new attribute spelling, that

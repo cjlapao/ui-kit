@@ -38,6 +38,7 @@ import {
   limitOf,
   loadingOf,
   mapHeightOf,
+  mapFloorOf,
   maxHeightOf,
   memoryOf,
   minMainWidthOf,
@@ -569,6 +570,7 @@ const Workspace = ({ state }: PlaygroundPreviewProps) => {
               ...(revealOf(state) ? {} : { autoRevealSelected: false }),
               ...(dividerOf(state) ? { showTitleDivider: true } : {}),
               ...(mapHeightOf(state) !== 360 ? { height: mapHeightOf(state) } : {}),
+              ...(mapFloorOf(state) > 0 ? { minHeight: mapFloorOf(state) } : {}),
               ...(gridToneOf(state) ? { gridTone: gridToneOf(state) as never } : {}),
               ...(gridOffOf(state) ? { grid: false } : grid ? { grid } : {}),
             }}

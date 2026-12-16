@@ -18,7 +18,7 @@ import {
   ariaLabelOf,
   disabledOf,
   fillToneOf,
-  formatOf,
+  dateFormatOf,
   glowOf,
   inlineOf,
   isoOf,
@@ -32,6 +32,7 @@ import {
   placeholderOf,
   raisedOf,
   readonlyOf,
+  rungOf,
   selectOtherOf,
   showBarOf,
   showClearOf,
@@ -68,7 +69,7 @@ const held = (value: DatePickerValue): string => {
 const Stage = ({ state }: PlaygroundPreviewProps) => {
   const [value, setValue] = useState<DatePickerValue>(valueOf(state));
   const mode = modeOf(state);
-  const format = formatOf(state);
+  const dateFormat = dateFormatOf(state);
 
   // The specimen holds a June 2026 day, or the June window, because the
   // calendar needs a value to open on. Crossing modes swaps the shape.
@@ -84,7 +85,8 @@ const Stage = ({ state }: PlaygroundPreviewProps) => {
           value={value}
           onChange={setValue}
           selectionMode={mode}
-          format={format}
+          dateFormat={dateFormat}
+          format={rungOf(state)}
           placeholder={placeholderOf(state)}
           ariaLabel={ariaLabelOf(state)}
           size={sizeOf(state)}
@@ -121,7 +123,7 @@ const Stage = ({ state }: PlaygroundPreviewProps) => {
           {held(value)}
         </span>
         {", written as "}
-        <code className="font-mono text-xs">{format}</code>
+        <code className="font-mono text-xs">{dateFormat}</code>
         {" · "}
         <span data-report={CONSTRAINT_REPORT}>
           {windowOf(state) === null
@@ -155,6 +157,15 @@ export function DatePickerPlayground() {
           <C>showOnFocus</C> is on by default, with a click in the text. Take{" "}
           <C>inline</C> on to see the same grid with no field and no overlay
           under it.
+          {" "}Take{" "}
+          <C>format</C> down to <C>mobile</C> and the calendar stops hanging off
+          the field at all: it lies along the bottom edge as a sheet, on the
+          thumb’s 44px floor, with <C>tablet</C> in between — the same card, the
+          pointer’s 40px. The field dresses itself with the rung too: the glyphs
+          inside its buttons grow a step as the boxes grow, the margin in front of
+          them lets go, and the field’s own vertical padding steps out so the height
+          is the floor and not the floor plus padding — which is the difference
+          between a thumb-sized field and a padded one.
         </p>
       }
     />

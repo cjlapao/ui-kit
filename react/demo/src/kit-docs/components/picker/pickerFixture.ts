@@ -142,8 +142,19 @@ export const hasGroups = (state: PlaygroundState): boolean =>
   GROUPED_SHAPES.includes(shapeOf(state));
 
 /** `maxPillsShown` only means anything while the trigger is holding chips. */
-export const maxPillsShownOf = (state: PlaygroundState): number | undefined =>
-  multiOf(state) ? number(state, "maxPillsShown") : undefined;
+/** The pill control's own default — which means *no opinion*, not three. */
+const DEFAULT_PILLS = 3;
+
+/**
+ * The chip count the reader asked for, or nothing when the control is simply
+ * sitting at its default: silence is what lets the rung hand a phone one chip
+ * and a tablet two. A number typed by hand always wins.
+ */
+export const maxPillsShownOf = (state: PlaygroundState): number | undefined => {
+  if (!multiOf(state)) return undefined;
+  const value = number(state, "maxPillsShown");
+  return value === DEFAULT_PILLS ? undefined : value;
+};
 
 /** Group headers are only clickable while they exist *and* the list multi-selects. */
 export const groupSelectableOf = (state: PlaygroundState): boolean | undefined =>
@@ -182,6 +193,14 @@ export const optionHoverToneOf = (state: PlaygroundState): string =>
   text(state, "optionHoverTone");
 
 export const sizeOf = (state: PlaygroundState): string => text(state, "size") || "md";
+
+/**
+ * The rung the field and its popup draw themselves for. `desktop` is passed
+ * explicitly rather than omitted — the stage prints what the reader sees, and
+ * the desktop rung is the component's own default anyway.
+ */
+export const formatOf = (state: PlaygroundState): string =>
+  text(state, "format") || "desktop";
 
 export const cornerOf = (state: PlaygroundState): string | undefined =>
   text(state, "corner") || undefined;
@@ -329,6 +348,15 @@ export function pickerCaption(state: PlaygroundState): string {
       "The list is allowed to offer what the caller never handed it: a query no row carries becomes one more option — the query itself — and it is the ring's last stop.",
     );
   }
+
+  const format = formatOf(state);
+  parts.push(
+    format === "mobile"
+      ? "This is the mobile rung, so the popup has left its anchor altogether: a sheet pinned to the bottom edge of the viewport and capped at 72% of it, with a grabber above the header, rows a thumb can hit, a search box big enough that the browser will not zoom, and the page behind it dimmed."
+      : format === "tablet"
+        ? "This is the tablet rung: the card stays where the field hung it and nothing is dropped — what changed is the dressing a thumb needs, a tighter search row and two chips on the trigger before the counter."
+        : "This is the desktop rung, which is the card this page has always shown: hung under the field, measured against the viewport, nothing left out.",
+  );
 
   return parts.join(" ");
 }

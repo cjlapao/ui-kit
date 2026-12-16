@@ -44,7 +44,13 @@ import {
   type TaskBoardUser,
   type TrueColor,
 } from "../../../../common/taskboard";
-import { getSurfaceCornerClass, type ControlSize, type PlainSurfaceVariant } from "../../theme/Theme";
+import {
+  COMPONENT_FORMATS,
+  getSurfaceCornerClass,
+  type ComponentFormat,
+  type ControlSize,
+  type PlainSurfaceVariant,
+} from "../../theme/Theme";
 import type { GlassOpacity, GlassVibrancy } from "../../theme/glass";
 import { useSurfaceText } from "../../contexts/SurfaceContext";
 import { useKitEngine } from "../../i18n";
@@ -60,6 +66,7 @@ import type { MenuProps } from "../Menu/types";
 import type { PopoverProps } from "../Popover";
 import { TaskBoardColumn as Column } from "./TaskBoardColumn";
 import { TaskBoardHeader } from "./TaskBoardHeader";
+import { TaskBoardMobile, TaskBoardMobileSkeleton } from "./TaskBoardMobile";
 import { TaskBoardLaneGrid } from "./TaskBoardLaneGrid";
 import { TaskBoardDragLayer } from "./TaskBoardDragLayer";
 import { useTaskBoardDrag } from "./useTaskBoardDrag";
@@ -169,6 +176,18 @@ export interface TaskBoardProps {
 
   /** Click or Enter on a card — open your editor. */
   onCardOpen?: (card: TaskBoardCard) => void;
+  /**
+   * Clickable cards answer the pointer. When set and the board has a click
+   * opportunity — `onCardOpen` or `onCardContextMenu` — every card washes one
+   * step under the cursor, presses one further and ignites its rim: the kit's
+   * standard clickable-surface hover (`getSurfaceHoverTokens`), in the hue the
+   * card already wears (its own `tone` → the board's `cardTone` → the board's
+   * own hue where untoned cards inherit the board tint; a card with no hue
+   * anywhere takes the kit's neutral veil instead). Off by default, so a
+   * board that never asks for it renders exactly as before. A card held by a
+   * peer and the in-flight drag placeholder never answer. @default false
+   */
+  cardHoverable?: boolean;
   /**
    * The card's bottom action row. The board renders every action the same
    * way — one place, one look, and the shell handles the rest: an action
@@ -281,6 +300,24 @@ export interface TaskBoardProps {
   className?: string;
   /** Board height (the columns scroll inside it). */
   height?: number | string;
+  /**
+   * The board's rung on the theme engine's shared ladder. `desktop` — the
+   * default — is the full composition: the columns row (or the swimlane
+   * grid), the header, every column with its own well. `tablet` wears that
+   * same composition, denser — `size` defaults to `sm` instead of `md`
+   * unless the host pins one. `mobile` draws the other view of the same
+   * data: one column at a time — a chips controller in the columns' own
+   * colours, the column's name and count, and its cards stacked in a
+   * scrollable feed, each wearing the "…" overflow that opens
+   * `onCardContextMenu` where right-click would. Cards keep their drag
+   * inside the visible column; moving a card to another column is the
+   * app's menu, not a thumb's reach. There `layout="lanes"`, `editMode`,
+   * `columnWidth`, `columnCorner` and `autoCollapseEmpty` are ignored —
+   * every column is a chip, collapsed or not.
+   * See `TASKBOARD_FORMATS` for what each rung draws and drops.
+   * @default "desktop"
+   */
+  format?: TaskBoardFormat;
 }
 
 /** How long the "Ben has this" note stays on a card after a lost grab race. */
@@ -294,6 +331,27 @@ const SOLID_WELL = "bg-black/[0.03] dark:bg-neutral-100/[0.04]";
 const GLASS_WELL = "bg-white/25 dark:bg-neutral-100/5";
 const SOLID_STICKY = "bg-white dark:bg-neutral-900";
 const GLASS_STICKY = "bg-white/80 backdrop-blur-md dark:bg-neutral-900/70";
+
+/**
+ * The board's treatment — the theme engine's shared ladder, not a private
+ * list: these are `COMPONENT_FORMATS` themselves, so a layout component can
+ * hand its `format` straight down.
+ *
+ * `desktop` — the default — is the full composition the board has always
+ * drawn: the header, the horizontally scrolling columns row (or the
+ * swimlane grid), each column a well with its edge, header, caret and
+ * editor. `tablet` wears exactly that composition, denser for the narrower
+ * shell — `size` defaults to `sm` instead of `md` unless a knob pins its
+ * own; nothing is dropped. `mobile` draws the other view of the same data:
+ * one column at a time — a chips controller wearing each column's colour,
+ * the visible column's name and count, and its cards stacked in a feed,
+ * each wearing the "…" overflow that opens `onCardContextMenu` where
+ * right-click would. There the lanes grid, the column-editing chrome, the
+ * collapse caret and the horizontal row scroll are not mounted at all, and
+ * cards cross columns through the app's own menu, not by drag.
+ */
+export const TASKBOARD_FORMATS = COMPONENT_FORMATS;
+export type TaskBoardFormat = ComponentFormat;
 
 type BodyProps = TaskBoardProps & { surfaceVariant: Exclude<TaskBoardVariant, "plain"> };
 
@@ -317,6 +375,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
     autoCollapseEmpty = false,
     maxItems,
     onCardOpen,
+    cardHoverable,
     cardActions,
     cardActionsAlign = "start",
     renderCardLinks,
@@ -342,7 +401,8 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
     color = "blue",
     tone,
     cardTone,
-    size = "md",
+    size,
+    format = "desktop",
     columnWidth = "auto",
     labels,
     columnCorner = "rounded-md",
@@ -355,9 +415,15 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
     raisedSurface,
   } = props;
   const surface = useSurfaceText();
+  // The format ladder (see TASKBOARD_FORMATS): desktop is the board, tablet
+  // the same board denser, mobile the one-column feed. A pinned `size`
+  // always outranks the rung's own density.
+  const isMobile = format === "mobile";
+  const isTablet = format === "tablet";
+  const rungSize = size ?? (isTablet ? "sm" : "md");
   const text = useTaskBoardText(labels);
   const { locale } = useKitEngine();
-  const sizeTokens = TASKBOARD_SIZES[size] ?? TASKBOARD_SIZES.md;
+  const sizeTokens = TASKBOARD_SIZES[rungSize] ?? TASKBOARD_SIZES.md;
   const normalizedColumnWidth =
     typeof columnWidth === "string" ? columnWidth.trim() : columnWidth;
   const resolvedColumnWidth =
@@ -417,9 +483,9 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
       vibrancy: priorityMenuProps?.vibrancy ?? vibrancy,
       specularMode: priorityMenuProps?.specularMode ?? specularMode,
       raisedSurface: priorityMenuProps?.raisedSurface ?? raisedSurface,
-      size: priorityMenuProps?.size ?? size,
+      size: priorityMenuProps?.size ?? rungSize,
     }),
-    [priorityMenuProps, boardPopupVariant, tone, corner, glassOpacity, vibrancy, specularMode, raisedSurface, size],
+    [priorityMenuProps, boardPopupVariant, tone, corner, glassOpacity, vibrancy, specularMode, raisedSurface, rungSize],
   );
   const linksPopoverChrome = useMemo<TaskBoardLinksPopoverProps>(
     () => ({
@@ -520,13 +586,14 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
       color,
       size: sizeTokens,
       columnWidth: resolvedColumnWidth,
-      controlSize: size,
+      controlSize: rungSize,
       cardLayout,
       priorities: new Map((priorities ?? DEFAULT_TASKBOARD_PRIORITIES).map((p) => [p.id, p])),
       locale,
       editable: isEditable,
       renderCard,
       onCardOpen,
+      cardHoverable,
       cardActions,
       cardActionsAlign,
       setCardPriority,
@@ -534,6 +601,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
       priorityMenuChrome,
       linksPopoverChrome,
       onCardContextMenu,
+      mobile: isMobile || undefined,
       onAddCard,
       canAddCard,
       tabStop: keyboard.tabStop,
@@ -551,6 +619,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
       // the light rung, lane chrome the deep one. tone="none" → undefined,
       // which leaves every neutral surface class above exactly as it is.
       boardTint: tone && tone !== "none" ? getTaskBoardBoardToneTokens(tone) : undefined,
+      boardTone: tone,
       cardTone,
       cardState: (card) => ({
         held: heldPeer(card.id),
@@ -567,7 +636,7 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
           ? { bucket: bucketKey(drag.to.column, drag.to.lane), index: drag.to.index, valid: false }
           : null,
     }),
-    [text, surface, tone, cardTone, color, sizeTokens, resolvedColumnWidth, size, cardLayout, subtaskMaxVisible, priorities, locale, isEditable, renderCard, onCardOpen, cardActions, cardActionsAlign, setCardPriority, renderCardLinks, priorityMenuChrome, linksPopoverChrome, onCardContextMenu, onAddCard, wellSurface, columnCornerClass, columnEditing, columnDrag.gripProps, columnDrag.drag, editColumn, columns, maxItems, selected, drag, pending, cardHandlers, keyboardProps, keyboard.tabStop, heldPeer, notice],
+    [text, surface, tone, cardTone, color, sizeTokens, resolvedColumnWidth, rungSize, cardLayout, subtaskMaxVisible, priorities, locale, isEditable, renderCard, onCardOpen, cardHoverable, cardActions, cardActionsAlign, setCardPriority, renderCardLinks, priorityMenuChrome, linksPopoverChrome, onCardContextMenu, isMobile, onAddCard, wellSurface, columnCornerClass, columnEditing, columnDrag.gripProps, columnDrag.drag, editColumn, columns, maxItems, selected, drag, pending, cardHandlers, keyboardProps, keyboard.tabStop, heldPeer, notice],
   );
 
   // Buckets and counts follow the live preview, so WIP readouts move with the card.
@@ -620,7 +689,9 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
 
   let content: ReactNode;
   if (showSkeleton) {
-    content = (
+    content = isMobile ? (
+      <TaskBoardMobileSkeleton />
+    ) : (
       <TaskBoardSkeleton
         columns={columns.length || 4}
         columnWidth={resolvedColumnWidth}
@@ -647,7 +718,9 @@ const TaskBoardBody: React.FC<BodyProps> = (props) => {
             {emptyState ?? text("empty")}
           </div>
         )}
-        {laneView ? (
+        {isMobile ? (
+          <TaskBoardMobile columns={viewColumns} buckets={buckets} cards={previewCards} />
+        ) : laneView ? (
           <TaskBoardLaneGrid
             cards={previewCards}
             columns={viewColumns}

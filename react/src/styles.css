@@ -7,6 +7,9 @@
 @import "../../common/safelist.css";
 @import "../../common/surface-transparency.css";
 @import "../../common/multi-toggle.css";
+/* The pinned-cell blend — opaque backing from the card's own surface — for
+   Table sticky cells and both kits' Gantt pins. */
+@import "../../common/table-sticky-surface.css";
 @import "@xterm/xterm/css/xterm.css";
 @import "./components/Led.css";
 @import "./components/CodeBlock.css";
@@ -851,6 +854,17 @@
    would otherwise float in a sparse table. */
 .dp-date-picker-overlay {
   max-width: 320px;
+}
+
+/* The `mobile` rung's bottom sheet: the same wrapper element, the same keyframes
+   and the same phase machine — only where it lives changes. `max-width` above is
+   scoped to the anchored card (it is what keeps the 32px day cells from floating
+   in a sparse table on a wide field), so the sheet lifts it here rather than the
+   card losing it there. Positioning, the corner treatment and the scrim come from
+   the shared sheet classes in `src/components/thumbRung.ts`; this rule is the one
+   thing the stylesheet has to say about the view. */
+.dp-date-picker-overlay--sheet {
+  max-width: none;
 }
 
 /* ---- Popover overlay ----
@@ -1711,58 +1725,9 @@
    supplies no tab panels here, so only the tab-strip content is affected. */
 .kit-terminal-tabs [data-slot="scrollarea-content"] { padding-bottom: 12px; }
 
-
-/* Sticky cells need an opaque backing beneath translucent stripe, selection,
-   and hover fills. Keep both layers inside the cell's stacking context so
-   scrolling text cannot paint through, and ScrollArea bars stay above it. */
-.ui-table-sticky-cell {
-  isolation: isolate;
-  --ui-table-sticky-base: var(--ui-surface-opaque, var(--color-white));
-  --ui-table-row-stripe: var(--ui-table-row-stripe-light, transparent);
-}
-.ui-table-sticky-cell:where(.dark, .dark *):not(:where([data-color-scheme="light"], [data-color-scheme="light"] *)) {
-  --ui-table-sticky-base: var(--ui-surface-opaque, var(--color-neutral-900));
-  --ui-table-row-stripe: var(--ui-table-row-stripe-dark, transparent);
-}
-.ui-table-sticky-cell::before,
-.ui-table-sticky-cell::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.ui-table-sticky-cell::before {
-  z-index: -2;
-  background-color: var(--ui-table-sticky-base);
-  background-image: linear-gradient(var(--ui-table-row-stripe), var(--ui-table-row-stripe));
-  /* A row-level `border-b` (a group row's bottom rule, say) is painted at the
-     row's layer, and this cell — positioned, opaque base — paints above it:
-     the rule dies under the pin while the rest of the row keeps it. The cell's
-     shades for the rule arrive as custom properties (a `dark:` variant on the
-     pseudo-element's subject never matches); with none set, this border is
-     transparent and invisible, exactly as before. */
-  border-bottom: 1px solid var(--ui-table-sticky-rule, transparent);
-}
-/* When a cell declares a rule, the backing must reach the grid line itself:
-   the cell box stops above the collapsed border's row, and the pseudo-element
-   border would sit one pixel early. One pixel down lands it on the line, and
-   the base — with its own rule painted — covers the row-layer copy beneath. */
-.ui-table-sticky-cell[class*="--ui-table-sticky-rule"]::before {
-  bottom: -1px;
-}
-/* And the caller's paint (`::after`) must cover it like the `tr` background
-   covers the rule on the unpinned side: there the line reads as the row's
-   wash plus the rule stacked; a shorter `::after` would leave the rule's
-   lower row with only one of the two, and the line would dissolve into the
-   wash — same colour, same alpha. */
-.ui-table-sticky-cell[class*="--ui-table-sticky-rule"]::after {
-  bottom: -1px;
-}
-.ui-table-sticky-cell::after {
-  z-index: -1;
-  background-color: inherit;
-  transition: inherit;
-}
+/* The sticky-cell blend (.ui-table-sticky-cell and the Gantt pinned-pane
+   nudge) lives in common/table-sticky-surface.css, imported up top with the
+   other cross-kit layers. */
 
 /* Docked-panel sweep for `motion="slide"` (SidePanel, WorkflowTrackerRail).
    A layout sweep makes every observer of the animating subtree re-run inside

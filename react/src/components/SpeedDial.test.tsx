@@ -277,3 +277,120 @@ describe("SpeedDial — icon rotation", () => {
     expect(mainButton().querySelector("[class*='rotate-45']")).toBeNull();
   });
 });
+
+describe("SpeedDial — mobile format", () => {
+  const openDial = (props: Record<string, unknown> = {}) => {
+    const utils = render(<SpeedDial items={ITEMS} {...props} />);
+    const trigger = utils.container.querySelector(
+      'button[aria-haspopup="menu"]',
+    ) as HTMLButtonElement;
+    fireEvent.click(trigger);
+    return { ...utils, trigger };
+  };
+
+  const fan = (container: HTMLElement) => ({
+    buttons: [
+      ...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ],
+    transforms: [
+      ...container.querySelectorAll<HTMLElement>('[role="menu"] > div'),
+    ].map((node) => node.style.transform),
+    label: (text: string) =>
+      [...container.querySelectorAll("span")].find(
+        (node) => node.textContent === text && !node.classList.contains("sr-only"),
+      ),
+  });
+
+  // `useId` mints a fresh id per mount, so the byte-comparison normalises them.
+  const markup = (container: HTMLElement) =>
+    container.innerHTML.replace(/_r_[a-z0-9]+/g, "_r_");
+
+  it("raises a stubby fan to the thumb row on mobile", () => {
+    const thumb = openDial({ size: "xs", format: "mobile" });
+    // Raising means wearing the row the kit already draws for `lg` (48px),
+    // not inventing a fourth size.
+    expect(thumb.trigger.className).toBe(
+      openDial({ size: "lg" }).trigger.className,
+    );
+    // And the fan is laid out for the buttons it actually drew, not the ones
+    // it dropped — a 28px layout holding 48px buttons collides.
+    expect(fan(thumb.container).transforms).toEqual(
+      fan(openDial({ size: "lg" }).container).transforms,
+    );
+    expect(fan(thumb.container).transforms).not.toEqual(
+      fan(openDial({ size: "xs" }).container).transforms,
+    );
+  });
+
+  it("raises a per-item override as well", () => {
+    const mobile = openDial({
+      items: [{ icon: "Edit", label: "Edit", size: "xs" }],
+      format: "mobile",
+    });
+    const pinned = openDial({
+      items: [{ icon: "Edit", label: "Edit", size: "lg" }],
+    });
+    expect(fan(mobile.container).buttons[0].className).toBe(
+      fan(pinned.container).buttons[0].className,
+    );
+  });
+
+  it("lifts to the md row on tablet", () => {
+    const tablet = openDial({ size: "xs", format: "tablet" });
+    expect(tablet.trigger.className).toBe(
+      openDial({ size: "md" }).trigger.className,
+    );
+  });
+
+  it("reveals a circle fan's labels on open instead of on hover", () => {
+    const props = { type: "circle" as const, direction: "up" as const, showLabels: true };
+    const mouse = fan(openDial(props).container).label("Edit")?.className;
+    expect(mouse).toContain("group-hover:opacity-100");
+
+    const phone = fan(
+      openDial({ ...props, format: "mobile" }).container,
+    ).label("Edit")?.className;
+    expect(phone).toContain("opacity-100");
+    expect(phone).not.toContain("group-hover");
+  });
+
+  it("reveals them on a device that cannot hover, with no format set", () => {
+    const previous = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(hover: none)",
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const phone = fan(
+        openDial({
+          type: "circle" as const,
+          direction: "up" as const,
+          showLabels: true,
+        }).container,
+      ).label("Edit")?.className;
+      expect(phone).toContain("opacity-100");
+    } finally {
+      window.matchMedia = previous;
+    }
+  });
+
+  it("is byte-identical to the default treatment when asked for desktop", () => {
+    const props = {
+      size: "sm" as const,
+      type: "circle" as const,
+      direction: "up" as const,
+      showLabels: true,
+    };
+    const plain = render(<SpeedDial items={ITEMS} {...props} />);
+    const explicit = render(
+      <SpeedDial items={ITEMS} {...props} format="desktop" />,
+    );
+    expect(markup(explicit.container)).toBe(markup(plain.container));
+    const mobile = render(
+      <SpeedDial items={ITEMS} {...props} format="mobile" />,
+    );
+    expect(markup(mobile.container)).not.toBe(markup(plain.container));
+  });
+});

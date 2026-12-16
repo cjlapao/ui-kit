@@ -114,6 +114,17 @@ const fixed = (options: readonly { value: string; label: string }[]) =>
 const labelled = (labels: Record<string, string>) =>
   Object.entries(labels).map(([value, label]) => ({ value, label }));
 
+/**
+ * The theme engine's ladder, spelled out. Not a Picker-private list — the same
+ * three rungs every component with views answers to, and each label says what
+ * that rung does to *this* control rather than restating the word.
+ */
+const FORMAT_OPTIONS = fixed([
+  { value: "desktop", label: "Desktop — the card hung from the field, as always" },
+  { value: "tablet", label: "Tablet — the same card, dressed for thumbs" },
+  { value: "mobile", label: "Mobile — the popup becomes a sheet on the bottom edge" },
+]);
+
 /** A hue control whose unset value means *do not pass the prop at all*. */
 const hueField = (
   id: string,
@@ -158,6 +169,7 @@ export const pickerConfig: PlaygroundConfig = {
   groups: [
     { id: "list", title: "What the list holds", defaultOpen: true },
     { id: "picking", title: "What is picked, and how", defaultOpen: true },
+    { id: "views", title: "Which view it draws", defaultOpen: true },
     { id: "field", title: "What the trigger wears" },
     { id: "popup", title: "What the popup wears" },
     { id: "states", title: "When the field cannot be used" },
@@ -249,6 +261,19 @@ export const pickerConfig: PlaygroundConfig = {
       default: false,
       // The row is a state of the *search*, not of the field: the switch only says
       // the offer is allowed, and the popup decides whether anything is missing.
+    },
+
+    // ── The view. ───────────────────────────────────────────────────────────
+    {
+      id: "format",
+      label:
+        "format — the rung the field and its popup draw themselves for, thumb-sized from here down",
+      group: "views",
+      kind: "choice",
+      prop: "format",
+      docDefault: "desktop",
+      default: "desktop",
+      options: FORMAT_OPTIONS,
     },
 
     // ── The trigger. ────────────────────────────────────────────────────────

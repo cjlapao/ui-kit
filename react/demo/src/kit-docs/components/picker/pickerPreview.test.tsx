@@ -469,7 +469,7 @@ describe("what multi changes", () => {
     expect(chips.length).toBe(4);
     expect(chips[3].textContent).toBe("+3");
     expect(report(view, TRIGGER_REPORT)).toContain(
-      'plus the counter “+3”, which is what maxPillsShown leaves behind',
+      'plus the counter “+3”, which is what the pill cap leaves behind',
     );
     write(view, "maxPillsShown", "5");
     const wider = Array.from(trigger(view).querySelectorAll("span")).filter((span) =>
@@ -986,5 +986,49 @@ describe("the page's own account of itself", () => {
     write(view, "emptyMessage", "Nothing here yet.");
     choose(view, "shape", "empty");
     expect(captionOf(view)).toContain("the kit’s own empty sentence is what appears");
+  });
+});
+
+// ── The rung a thumb is given ────────────────────────────────────────────────
+
+describe("the view a thumb is given", () => {
+  it("lays the popup on the bottom edge and moves the tally into a footer", () => {
+    const view = open();
+    flip(view, "multi");
+    write(view, "pickedCount", "4");
+    choose(view, "format", "mobile");
+    clickField(view);
+    const sheet = mustPopup();
+    // A sheet is geometry, not a second component: the same popup, placed.
+    expect(hasToken(sheet, "inset-x-0")).toBe(true);
+    expect(hasToken(sheet, "bottom-0")).toBe(true);
+    expect(hasToken(sheet, "max-h-[72vh]")).toBe(true);
+    expect(sheet.getAttribute("role")).toBe("dialog");
+    expect(sheet.getAttribute("aria-modal")).toBe("true");
+    expect(sheet.style.top).toBe("");
+    expect(hasToken(trigger(view), "min-h-11")).toBe(true);
+    expect(hasToken(options()[0], "min-h-11")).toBe(true);
+    expect(hasToken(searchBox(), "text-base")).toBe(true);
+    expect(report(view, WORDS_REPORT)).toContain("moved out of the list into a footer");
+    expect(captionOf(view)).toContain("mobile rung");
+  });
+
+  it("keeps the card where it hangs on the tablet rung, and tightens only the row", () => {
+    const view = open();
+    choose(view, "format", "tablet");
+    clickField(view);
+    expect(hasToken(mustPopup(), "inset-x-0")).toBe(false);
+    expect(mustPopup().getAttribute("role")).toBeNull();
+    expect(hasToken(options()[0], "min-h-11")).toBe(false);
+    expect(captionOf(view)).toContain("tablet rung");
+  });
+
+  it("changes nothing at all on the desktop rung", () => {
+    const view = open();
+    clickField(view);
+    expect(hasToken(mustPopup(), "inset-x-0")).toBe(false);
+    expect(mustPopup().getAttribute("role")).toBeNull();
+    expect(hasToken(options()[0], "min-h-11")).toBe(false);
+    expect(captionOf(view)).toContain("desktop rung");
   });
 });

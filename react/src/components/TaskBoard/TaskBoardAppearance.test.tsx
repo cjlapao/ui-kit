@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
-import { getSurfaceCornerClass, SURFACE_CORNERS } from "../../theme/Theme";
+import { getSurfaceCornerClass, getSurfaceHoverTokens, SURFACE_CORNERS, SURFACE_NEUTRAL_HOVER } from "../../theme/Theme";
 import { getTaskBoardBoardToneTokens, getTaskBoardCardToneTokens } from "../../../../common/taskboard";
+import { resolveTaskBoardCardHoverHue, resolveTaskBoardCardTone } from "./context";
 import { TaskBoard, sampleTaskBoard, type TaskBoardCard } from "./index";
 
 const roadmap = sampleTaskBoard.roadmap();
@@ -198,5 +199,153 @@ describe("TaskBoard dark surfaces", () => {
     expect(clone.classList.contains("dark:bg-neutral-800")).toBe(true);
     expect(clone.classList.contains("dark:ring-neutral-100/10")).toBe(true);
     fireEvent(window, new PointerEvent("pointerup", { clientX: 60, clientY: 60 }));
+  });
+});
+
+describe("TaskBoard card hover — clickable cards answer the pointer", () => {
+  const open = () => {};
+  const toned: TaskBoardCard[] = roadmap.cards.map((c) =>
+    c.id === "r1" ? { ...c, tone: "rose" } : c.id === "r2" ? { ...c, tone: "emerald" } : c,
+  );
+  const shellClasses = (id: string) => cardShell(id).className;
+  // The additive neutral veil — the shell's own layer, matched by the one
+  // class nothing else on the card wears.
+  const hoverVeil = (shell: Element) =>
+    Array.from(shell.querySelectorAll("span")).find((s) => s.classList.contains("rounded-[inherit]")) ?? null;
+
+  it("leaves the shell byte-identical when unset, off, or with nothing to click", () => {
+    const untouched = render(<TaskBoard cards={toned} columns={roadmap.columns} />);
+    const baseline = [shellClasses("r1"), shellClasses("r3")];
+    untouched.unmount();
+    expect(baseline[0]).not.toMatch(/hover:/);
+    const optedOut = render(
+      <TaskBoard cards={toned} columns={roadmap.columns} cardHoverable={false} onCardOpen={open} />,
+    );
+    expect([shellClasses("r1"), shellClasses("r3")]).toEqual(baseline);
+    optedOut.unmount();
+    const noOpportunity = render(<TaskBoard cards={toned} columns={roadmap.columns} cardHoverable />);
+    expect([shellClasses("r1"), shellClasses("r3")]).toEqual(baseline);
+    noOpportunity.unmount();
+  });
+
+  it("a tinted card washes, presses and ignites its rim in its own hue", () => {
+    const hover = getSurfaceHoverTokens("elevated", "rose", "ring");
+    render(<TaskBoard cards={toned} columns={roadmap.columns} cardHoverable onCardOpen={open} />);
+    const shell = cardShell("r1");
+    expect(hasAll(shell, hover.wash)).toBe(true);
+    expect(hasAll(shell, hover.pressed)).toBe(true);
+    expect(hasAll(shell, hover.rim)).toBe(true);
+    expect(shell.classList.contains("transition-[background-color,box-shadow]")).toBe(true);
+    expect(shell.classList.contains("transition-shadow")).toBe(false);
+    expect(hoverVeil(shell)).toBeNull();
+    // The hover follows the resting paint: a neighbouring card hovers its own
+    // colour, not the board's accent.
+    const emerald = getSurfaceHoverTokens("elevated", "emerald", "ring");
+    expect(hasAll(cardShell("r2"), emerald.wash)).toBe(true);
+    expect(cardShell("r2").classList.contains(hover.wash.split(" ")[0])).toBe(false);
+  });
+
+  it("the right-click menu is an opportunity all by itself", () => {
+    const hover = getSurfaceHoverTokens("elevated", "rose", "ring");
+    render(<TaskBoard cards={toned} columns={roadmap.columns} cardHoverable onCardContextMenu={() => {}} />);
+    expect(hasAll(cardShell("r1"), hover.wash)).toBe(true);
+    expect(hasAll(cardShell("r1"), hover.rim)).toBe(true);
+  });
+
+  it("an untoned card hovers in the board's default tone", () => {
+    const hover = getSurfaceHoverTokens("elevated", "emerald", "ring");
+    render(
+      <TaskBoard cards={roadmap.cards} columns={roadmap.columns} cardHoverable cardTone="emerald" onCardOpen={open} />,
+    );
+    expect(hasAll(cardShell("r3"), hover.wash)).toBe(true);
+    expect(hasAll(cardShell("r3"), hover.rim)).toBe(true);
+  });
+
+  it("with no default tone, untoned cards take the board's own hue", () => {
+    const hover = getSurfaceHoverTokens("elevated", "violet", "ring");
+    render(<TaskBoard cards={roadmap.cards} columns={roadmap.columns} cardHoverable tone="violet" onCardOpen={open} />);
+    expect(hasAll(cardShell("r3"), hover.wash)).toBe(true);
+  });
+
+  it("a card that opted out of the hue takes the neutral veil instead", () => {
+    render(
+      <TaskBoard cards={roadmap.cards} columns={roadmap.columns} cardHoverable tone="violet" cardTone="none" onCardOpen={open} />,
+    );
+    const shell = cardShell("r3");
+    expect(shell.className).not.toMatch(/hover:bg-violet/);
+    expect(shell.classList.contains("group")).toBe(true);
+    const veil = hoverVeil(shell);
+    expect(veil).toBeTruthy();
+    expect(hasAll(veil!, SURFACE_NEUTRAL_HOVER.wash)).toBe(true);
+    expect(hasAll(veil!, SURFACE_NEUTRAL_HOVER.pressed)).toBe(true);
+  });
+
+  it("a plain card on a plain board takes the veil too", () => {
+    render(<TaskBoard cards={roadmap.cards} columns={roadmap.columns} cardHoverable onCardOpen={open} />);
+    const shell = cardShell("r3");
+    expect(shell.classList.contains("group")).toBe(true);
+    const veil = hoverVeil(shell);
+    expect(veil).toBeTruthy();
+    expect(hasAll(veil!, SURFACE_NEUTRAL_HOVER.wash)).toBe(true);
+  });
+
+  it("a translucent board's cards hover on the glass rung", () => {
+    const hover = getSurfaceHoverTokens("glass", "rose", "ring");
+    render(<TaskBoard cards={toned} columns={roadmap.columns} cardHoverable variant="glass" onCardOpen={open} />);
+    expect(hasAll(cardShell("r1"), hover.wash)).toBe(true);
+    expect(hasAll(cardShell("r1"), hover.rim)).toBe(true);
+  });
+
+  it("the in-flight placeholder never answers", () => {
+    render(
+      <TaskBoard cards={toned} columns={roadmap.columns} cardHoverable onCardOpen={open} onCardsChange={() => {}} />,
+    );
+    fireEvent.pointerDown(cardEl("r1"), { clientX: 10, clientY: 10, button: 0 });
+    fireEvent(window, new PointerEvent("pointermove", { clientX: 60, clientY: 60 }));
+    const shell = cardShell("r1");
+    expect(shell.classList.contains("opacity-40")).toBe(true);
+    expect(shell.className).not.toMatch(/hover:bg-rose/);
+    expect(shell.classList.contains("transition-[background-color,box-shadow]")).toBe(false);
+    fireEvent(window, new PointerEvent("pointerup", { clientX: 60, clientY: 60 }));
+  });
+
+  it("a selected card keeps its selection rim — the ignition yields", () => {
+    const hover = getSurfaceHoverTokens("elevated", "rose", "ring");
+    render(
+      <TaskBoard cards={toned} columns={roadmap.columns} cardHoverable selectedIds={["r1"]} onCardOpen={open} />,
+    );
+    const shell = cardShell("r1");
+    expect(cardEl("r1").getAttribute("data-selected")).toBe("true");
+    expect(hasAll(shell, hover.wash)).toBe(true);
+    expect(hasAll(shell, hover.pressed)).toBe(true);
+    // None of the ignition's classes — the resting ring-2 owns the box-shadow.
+    expect(hover.rim.split(" ").some((c) => shell.classList.contains(c))).toBe(false);
+    expect(shell.classList.contains("ring-2")).toBe(true);
+  });
+
+  it("the hover chain and the paint chain never disagree", () => {
+    for (const own of [undefined, "rose", "emerald"] as const)
+      for (const cardTone of [undefined, "none", "violet"] as const)
+        for (const boardTone of [undefined, "none", "blue"] as const) {
+          const where = `${own ?? "-"} / ${cardTone ?? "-"} / ${boardTone ?? "-"}`;
+          const hue = resolveTaskBoardCardHoverHue(own, cardTone, boardTone);
+          const paint = resolveTaskBoardCardTone(
+            own,
+            cardTone,
+            boardTone && boardTone !== "none" ? getTaskBoardBoardToneTokens(boardTone) : undefined,
+          );
+          // A tinted paint pairs with a tinted hover; a plain card with the veil.
+          expect(hue === undefined, where).toBe(paint === null);
+          const expected =
+            own ??
+            (cardTone !== undefined
+              ? cardTone === "none"
+                ? undefined
+                : cardTone
+              : boardTone !== undefined && boardTone !== "none"
+                ? boardTone
+                : undefined);
+          expect(hue, where).toBe(expected);
+        }
   });
 });

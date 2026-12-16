@@ -6,6 +6,7 @@ import IconButton from "../IconButton";
 import Panel from "../Panel";
 import ScrollArea from "../ScrollArea";
 import { buildKnowledgeScene } from "../../../../common/knowledge/model";
+import { cssMinHeight, cssMinHeightPx } from "../../../../common/utils/cssLength";
 import type { KnowledgeScenePoint, KnowledgeRelationship } from "../../../../common/knowledge/model";
 import { labelMaxWidth, labelPalette, parseColor, paintLabelPanel, placeLabels, type KeepOut, type LabelEntry } from "../../../../common/labels";
 import { resolveControlChain, useKnowledgeCopy, useKnowledgeState } from "./shared";
@@ -27,7 +28,7 @@ const LABEL_FONT = "12px Inter, system-ui, sans-serif";
 const noSurface = (value: string) => !value || value === "transparent" || parseColor(value)?.[3] === 0;
 
 export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(function KnowledgeMap({ memories, points, relationships = NO_RELATIONSHIPS, selectedId, defaultSelectedId = null,
-  onSelectionChange, highlightedIds = [], selectedTopic, onTopicSelect, legendPosition = "auto", showLegend = true, showTitleDivider = false, height = 360, fullHeight = false, glow = true, showControls = true, onShowLibrary, hoverHighlight = true, grid = true, gridTone = "auto",
+  onSelectionChange, highlightedIds = [], selectedTopic, onTopicSelect, legendPosition = "auto", showLegend = true, showTitleDivider = false, height = 360, minHeight, fullHeight = false, glow = true, showControls = true, onShowLibrary, hoverHighlight = true, grid = true, gridTone = "auto",
   showLabels = true,
   autoRevealSelected = true, autoCenterSelected = true, autoFitOnInspector = false, onViewportChange,
   size: controlSize = "sm", controlsTone = "auto",
@@ -46,7 +47,14 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
   const [selection, select] = useKnowledgeState(selectedId, defaultSelectedId, onSelectionChange);
   const canvasRef = useRef<HTMLCanvasElement>(null), hostRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; camera: Camera; moved: boolean } | null>(null);
-  const [camera, setCamera] = useState(INITIAL_CAMERA), [size, setSize] = useState({ width: 640, height });
+  // The minHeight floor: a number clamps the fixed-mode height at its source
+  // (seed included), while the CSS min-height — px from a number, verbatim
+  // from a string — floors the host box the measure below reads. Unset (or
+  // invalid) leaves every style exactly as it was before the prop existed.
+  const minHeightPx = cssMinHeightPx(minHeight);
+  const minHeightCss = cssMinHeight(minHeight);
+  const minHeightStr = typeof minHeight === "string" ? minHeightCss : undefined;
+  const [camera, setCamera] = useState(INITIAL_CAMERA), [size, setSize] = useState({ width: 640, height: minHeightPx !== undefined ? Math.max(height, minHeightPx) : height });
   // The graph's passive hover preview: an id, never a selection. Paint reads
   // it through a gate so disabled/loading canvases can never show a rim.
   const [hovered, setHovered] = useState<string | null>(null);
@@ -215,8 +223,10 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
     const update = () => {
       const rect = host.getBoundingClientRect();
       // Full-height mode takes the canvas box from the stretched host, like
-      // NetworkGraph's fullHeight; otherwise the height prop rules.
-      const next = { width: Math.max(1, rect.width), height: fullHeight ? Math.max(120, rect.height) : Math.max(120, height) };
+      // NetworkGraph's fullHeight; a string floor also reads the host, whose
+      // CSS min-height the rect already reflects; otherwise the height prop
+      // rules, with a numeric floor clamped in.
+      const next = { width: Math.max(1, rect.width), height: fullHeight || minHeightStr !== undefined ? Math.max(120, rect.height) : Math.max(120, height, minHeightPx ?? 0) };
       const prev = sizeRef.current;
       if (prev.width === next.width && prev.height === next.height) return;
       // NetworkGraph holds its viewport across container resizes; the map
@@ -237,7 +247,7 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(update); observer.observe(host);
     return () => observer.disconnect();
-  }, [height, fullHeight, bounds, scene.points.length, commitCamera]);
+  }, [height, minHeight, fullHeight, bounds, scene.points.length, commitCamera]);
   const panFrame = useRef<number | null>(null);
   const cancelPan = useCallback(() => { if (panFrame.current !== null) { cancelAnimationFrame(panFrame.current); panFrame.current = null; } }, []);
   // The graph's 300ms cubic ease-out pan; reduced motion jumps straight to
@@ -377,7 +387,7 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
         drops below) — NetworkGraph's layoutRef contract, with the placement
         recorded on the element for CSS and tests to read. */}
     <div ref={layoutRef} className={`relative flex min-w-0 gap-4${fullHeight ? " min-h-0 flex-1" : ""}`} style={{ flexDirection: legendOnRight ? "row" : "column" }} data-legend-position={legendOnRight ? "right" : "bottom"}>
-      <div ref={hostRef} className={`kit-knowledge-canvas min-w-0 flex-1${fullHeight ? " kit-knowledge-canvas--fill" : ""}`} data-hovered={hoverId ?? undefined} style={{ height: fullHeight ? undefined : Math.max(120, height), ...(gridEnabled ? { "--kit-knowledge-map-grid-color": `var(--color-${resolvedGridTone}-500)` } : {}) } as React.CSSProperties}>
+      <div ref={hostRef} className={`kit-knowledge-canvas min-w-0 flex-1${fullHeight ? " kit-knowledge-canvas--fill" : ""}`} data-hovered={hoverId ?? undefined} style={{ height: fullHeight ? undefined : Math.max(120, height, minHeightPx ?? 0), minHeight: fullHeight ? minHeightCss : minHeightStr, ...(gridEnabled ? { "--kit-knowledge-map-grid-color": `var(--color-${resolvedGridTone}-500)` } : {}) } as React.CSSProperties}>
       {gridEnabled && <GridBackground className="kit-knowledge-map-grid" pattern="dots" size={32} lineColor="var(--kit-knowledge-map-grid-color, var(--color-blue-500, #3b82f6))" dotSize={1.5} opacity={0.35} fade="radial" {...gridOverrides} />}
       {showSkeleton && <div className="kit-knowledge-map-skeleton animate-pulse motion-reduce:animate-none" role="status" aria-label={typeof loaderMessage === "string" ? loaderMessage : copy("loading")}><div aria-hidden="true">{Array.from({ length: 15 }, (_, index) => <span key={index} />)}</div></div>}
       <canvas ref={canvasRef} className="relative" style={{ width: "100%", height: "100%", display: showSkeleton ? "none" : undefined }} tabIndex={disabled || loading ? -1 : 0} role="img" aria-label={copy("map")} aria-describedby={helpId}

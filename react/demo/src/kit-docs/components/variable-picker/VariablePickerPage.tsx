@@ -21,6 +21,7 @@ export const VariablePickerPage: React.FC = () => (
       { name: "onSelectVariable", type: "(variable: SmartVariable) => void", description: "Called when a variable reference is committed." },
       { name: "variant / corner / size", type: "InputVariant / SurfaceCorner / ControlSize", description: "Style the editable field. The default variant is flat." },
       { name: "panelVariant / panelCorner / panelTone", type: "SurfaceVariant | auto / SurfaceCorner / SurfaceTone | auto", description: "Style the dropdown independently. Auto panel variant follows the field." },
+      { name: "format", type: "ComponentFormat", default: '"desktop"', description: "The theme engine&rsquo;s shared ladder. `desktop` docks the 26rem card beside the caret as always; `tablet` keeps that card and tightens its search row; `mobile` docks the same card to the bottom edge as a sheet — full-bleed, capped at 72% of the viewport, a grabber above the header and thumb-height rows, with the page dimmed behind it. Nothing is dropped on any rung, and `Done` is not among them: the tap that chose a variable already committed it." },
       { name: "tone / inputFillTone / optionHoverTone", type: "TrueColor / TrueColor / OptionRowTone", description: "Set the accent, input fill and menu row hover colours." },
       { name: "resolve", type: "SmartVariableResolver", description: "Provides resolved values; secrets are masked." },
       { name: "loading / disabled", type: "boolean", description: "Show loading state or disable the field." },

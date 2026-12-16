@@ -7,6 +7,9 @@
 @import "../../common/safelist.css";
 @import "../../common/surface-transparency.css";
 @import "../../common/multi-toggle.css";
+/* The pinned-cell blend — opaque backing from the card's own surface — for
+   both kits' Gantt pins (and any Table sticky cells the twin adopts). */
+@import "../../common/table-sticky-surface.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

@@ -28,7 +28,7 @@ import {
   type TaskBoardTag,
   type TaskBoardUser,
 } from "../../../../common/taskboard";
-import { getSurfaceTriggerTokens } from "../../theme/Theme";
+import { getSurfaceHoverTokens, getSurfaceTriggerTokens, SURFACE_NEUTRAL_HOVER } from "../../theme/Theme";
 import AvatarGroup from "../AvatarGroup";
 import DotStepper from "../DotStepper";
 import Button from "../Button";
@@ -44,7 +44,8 @@ import {
 import { Calendar } from "../../icons/components/Calendar";
 import { CheckCircle } from "../../icons/components/CheckCircle";
 import { Details } from "../../icons/components/Details";
-import { resolveTaskBoardCardTone, useTaskBoard, type TaskBoardCardState } from "./context";
+import { Dots } from "../../icons/components/Dots";
+import { resolveTaskBoardCardHoverHue, resolveTaskBoardCardTone, useTaskBoard, type TaskBoardCardState } from "./context";
 import type { TaskBoardCardAction } from "./context";
 
 export interface TaskBoardCardProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -404,7 +405,7 @@ export const TaskBoardCard = React.forwardRef<HTMLDivElement, TaskBoardCardProps
     ref,
   ) => {
     const ctx = useTaskBoard();
-    const { renderCard, onCardOpen, onCardContextMenu, cardActions, cardSurface, boardTint, cardTone, size, color } = ctx;
+    const { renderCard, onCardOpen, onCardContextMenu, cardHoverable, cardActions, cardSurface, boardTint, boardTone, cardTone, size, color } = ctx;
     // React synthetic events follow the COMPONENT tree, so a pointer or key
     // event inside a portaled popup this card hosts — an opened priority
     // picker, a links popover — still arrives here as if it happened inside
@@ -418,6 +419,27 @@ export const TaskBoardCard = React.forwardRef<HTMLDivElement, TaskBoardCardProps
     // Own tone, the board's default tone for untoned cards, or the inherited
     // board hue one step lighter — one chain, shared with the clones.
     const tone = resolveTaskBoardCardTone(card.tone, cardTone, boardTint);
+    // Clickable cards answer the pointer — the kit's standard surface hover,
+    // in the hue the card already wears (see TaskBoardProps.cardHoverable).
+    // The board's own handlers are the opportunity's truth: the card's own
+    // onClick prop is no signal — the board rides its keyboard selection
+    // handler on every card, click or no click opportunity. A card a peer
+    // holds functionally refuses and the drag placeholder is already a
+    // dimmed ghost: neither answers the pointer.
+    const hoverable =
+      Boolean(cardHoverable) &&
+      !state.held &&
+      !state.dragging &&
+      Boolean(onCardOpen || onCardContextMenu);
+    const hoverHue = hoverable ? resolveTaskBoardCardHoverHue(card.tone, cardTone, boardTone) : undefined;
+    // The rim grammar the card actually wears — every rung carries a ring-1
+    // (the tone tokens' or cardSurface's) — measured on the variant it rests
+    // on: a translucent board's card sits on the sheer rung, which the
+    // sheer depth step clears and the plain one would not.
+    const hoverTokens =
+      hoverable && hoverHue !== undefined
+        ? getSurfaceHoverTokens(ctx.surface.translucent ? "glass" : "elevated", hoverHue, "ring")
+        : null;
     const heldTone = state.held ? (state.held.color ?? peerColor(state.held.id)) : null;
     const held = heldTone ? getTaskBoardPeerTokens(heldTone) : null;
     const actions = cardActions?.(card);
@@ -426,10 +448,22 @@ export const TaskBoardCard = React.forwardRef<HTMLDivElement, TaskBoardCardProps
         ref={ref}
         data-card-shell
         className={classNames(
-          "relative rounded-lg transition-shadow",
+          "relative rounded-lg",
+          // One transition list, never two: when the hover paints, the wash
+          // and the rim it ignites are both on the properties it animates.
+          hoverTokens ? "transition-[background-color,box-shadow] duration-200" : "transition-shadow",
           tone
             ? classNames("shadow-sm ring-1", ctx.surface.translucent ? classNames("backdrop-blur-md", tone.glass) : tone.solid)
             : cardSurface,
+          // The card answers the pointer: wash and press in the hue it rests
+          // in …
+          hoverTokens && classNames(hoverTokens.wash, hoverTokens.pressed),
+          // … but the rim ignition yields to the selection and grabbed rings.
+          // Those wear the one box-shadow at rest; a hover:ring-1 would thin
+          // the ring the reader is looking hardest at.
+          hoverTokens && !state.selected && !state.grabbed && hoverTokens.rim,
+          // The hueless hover: the additive veil below, lit through this group.
+          hoverable && hoverHue === undefined && "group",
           state.selected && selection.ring,
           state.grabbed && selection.clone,
           state.pending && "animate-pulse motion-reduce:animate-none",
@@ -495,6 +529,31 @@ export const TaskBoardCard = React.forwardRef<HTMLDivElement, TaskBoardCardProps
         >
           {renderCard ? renderCard(card, state) : <TaskBoardCardBody card={card} />}
         </div>
+        {ctx.mobile && onCardContextMenu && !state.held && !state.dragging && (
+          // The touch twin of right-click, drawn only on the mobile rung (and
+          // only where a menu exists to open). A sibling of the card body,
+          // never a child: the press cannot open the card, arm a drag or
+          // change selection, and the menu opens under the button's corner —
+          // where a thumb just was, not where a pointer would have been.
+          <button
+            type="button"
+            data-card-menu
+            aria-label={ctx.text("cardMenu", { name: card.title })}
+            tabIndex={ctx.tabStop === card.id ? 0 : -1}
+            className={classNames(
+              "absolute right-1 top-1 z-10 rounded p-1",
+              ctx.surface.muted,
+              getSurfaceTriggerTokens(color).hover,
+              getSurfaceTriggerTokens(color).focusRing,
+            )}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              onCardContextMenu({ card, column, lane, index, x: r.left, y: r.bottom, event: e });
+            }}
+          >
+            <Dots className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
         {actions && actions.length > 0 && <CardActions card={card} state={state} actions={actions} />}
         {state.held && heldTone && (
           <>
@@ -518,6 +577,19 @@ export const TaskBoardCard = React.forwardRef<HTMLDivElement, TaskBoardCardProps
           >
             {state.notice}
           </span>
+        )}
+        {hoverable && hoverHue === undefined && (
+          // A card with no hue anywhere has no wash to paint with, so it
+          // takes the kit's neutral veil — Panel's fallback, compositing
+          // correctly over whatever surface the card is.
+          <span
+            aria-hidden="true"
+            className={classNames(
+              "pointer-events-none absolute inset-0 rounded-[inherit] bg-transparent transition-colors duration-200",
+              SURFACE_NEUTRAL_HOVER.wash,
+              SURFACE_NEUTRAL_HOVER.pressed,
+            )}
+          />
         )}
       </div>
     );

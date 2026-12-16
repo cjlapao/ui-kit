@@ -52,6 +52,7 @@ import {
 export const PANEL_GROUPS: PlaygroundGroup[] = [
   { id: "cards", title: "What can be picked", defaultOpen: true },
   { id: "words", title: "The group and its words", defaultOpen: true },
+  { id: "views", title: "Which view it draws", defaultOpen: true },
   { id: "surface", title: "The card every state wears" },
   { id: "hues", title: "The hues a card may keep to itself" },
   { id: "labels", title: "The pills on the title row" },
@@ -75,10 +76,36 @@ const MODE_OPTIONS: PlaygroundOption[] = [
   { label: "One — radios", value: "single" },
 ];
 
-const COLUMN_OPTIONS: PlaygroundOption[] = [1, 2, 3, 4, 5, 6].map((n) => ({
-  label: `${n} ${n === 1 ? "track" : "tracks"}`,
-  value: String(n),
-}));
+/**
+ * The theme engine’s ladder, spelled out. Not a panel-private list — the same
+ * three rungs every component with views answers to, and each label says what
+ * that rung does to *this* group rather than restating the word.
+ */
+const FORMAT_OPTIONS = fixed([
+  {
+    value: "desktop",
+    label: "Desktop — the grid as it has always been, cards sized by `size`",
+  },
+  {
+    value: "tablet",
+    label: "Tablet — the same grid, every card on the pointer’s 40px floor",
+  },
+  {
+    value: "mobile",
+    label: "Mobile — one card per row, every card on the thumb’s 44px floor",
+  },
+]);
+
+const COLUMN_OPTIONS: PlaygroundOption[] = [
+  {
+    label: "Let the rung answer — two tracks, or one where a thumb lives",
+    value: "",
+  },
+  ...[1, 2, 3, 4, 5, 6].map((n) => ({
+    label: `${n} ${n === 1 ? "track" : "tracks"}`,
+    value: String(n),
+  })),
+];
 
 /** Panel and Checkbox own these, so the playground has to be able to pass nothing. */
 const withAuto = (list: PlaygroundOption[], owner: string): PlaygroundOption[] => [
@@ -182,7 +209,7 @@ const FIELDS: PlaygroundField[] = [
     group: "words",
     kind: "choice",
     options: COLUMN_OPTIONS,
-    default: "2",
+    default: "",
     valueType: "number",
     prop: "columns",
   },
@@ -204,6 +231,20 @@ const FIELDS: PlaygroundField[] = [
     default: "md",
     prop: "size",
   },
+
+  // ── The view. ─────────────────────────────────────────────────────────────
+  {
+    id: "format",
+    label:
+      "format — the rung the grid dresses itself for, thumb-sized from here down",
+    group: "views",
+    kind: "choice",
+    prop: "format",
+    docDefault: "desktop",
+    default: "desktop",
+    options: FORMAT_OPTIONS,
+  },
+
   {
     id: "host",
     label: "host — what the demo puts the grid inside",

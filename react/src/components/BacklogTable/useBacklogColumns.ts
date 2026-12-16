@@ -8,6 +8,17 @@ export const BACKLOG_COLUMNS = [
   { id: "iteration", label: "Iteration", width: 150 },
 ] as const;
 export type BacklogColumnId = (typeof BACKLOG_COLUMNS)[number]["id"];
+/** One column of the backlog table: its identity, its label, its design-time width. */
+export type BacklogColumn = (typeof BACKLOG_COLUMNS)[number];
+
+/**
+ * The one owner of a column's rendered width: pixels once someone drags the
+ * divider, otherwise a share of the 980px design width. The table, the drag
+ * clone and the skeleton all read it, so they cannot disagree about where the
+ * columns fall — which is the whole job of the skeleton.
+ */
+export const backlogColumnWidth = (column: BacklogColumn, widths: Partial<Record<BacklogColumnId, number>>) =>
+  widths[column.id] ?? `${column.width / 980 * 100}%`;
 
 /**
  * The two columns people consult least start out of the way and come back from

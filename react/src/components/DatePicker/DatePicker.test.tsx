@@ -667,3 +667,38 @@ it("auto panel surfaces follow the field", async () => {
   // blue stays in the selected days, not in the fill.
   expect(surface()).not.toContain("bg-blue");
 });
+
+describe("dateFormat — the name that freed `format` for the ladder", () => {
+  // `format` used to be the date-fns token here. It is the ladder's name now
+  // (AGENTS.md does not allow a component to rename a view prop), and the token
+  // moved to `dateFormat`. The alias keeps working — that is what makes the
+  // rename non-breaking — but the canonical spelling has to win, or a caller
+  // mid-migration gets a rendering it never asked for.
+  const AUG_18 = new Date(2026, 7, 18);
+
+  it("formats the input text through dateFormat", () => {
+    render(<DatePicker defaultValue={AUG_18} dateFormat="d MMMM yyyy" />);
+    expect(input()).toHaveValue("18 August 2026");
+  });
+
+  it("still formats through the deprecated format", () => {
+    render(<DatePicker defaultValue={AUG_18} format="d MMMM yyyy" />);
+    expect(input()).toHaveValue("18 August 2026");
+  });
+
+  it("lets dateFormat win when a caller passes both", () => {
+    render(
+      <DatePicker
+        defaultValue={AUG_18}
+        format="yyyy-MM-dd"
+        dateFormat="d MMMM yyyy"
+      />,
+    );
+    expect(input()).toHaveValue("18 August 2026");
+  });
+
+  it("falls back to the documented default with neither", () => {
+    render(<DatePicker defaultValue={AUG_18} />);
+    expect(input()).toHaveValue("Aug 18, 2026");
+  });
+});

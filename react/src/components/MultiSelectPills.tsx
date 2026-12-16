@@ -4,7 +4,13 @@ import classNames from "classnames";
 import Pill from "./Pill";
 import { useSurfaceText } from "../contexts/SurfaceContext";
 import type { PillCorner, PillVariant } from "./Pill";
-import type { ControlSize, TrueColor } from "../theme/Theme";
+import type {
+  ComponentFormat,
+  ControlSize,
+  TrueColor,
+} from "../theme/Theme";
+import { COMPONENT_FORMATS } from "../theme/Theme";
+import { pickMultiSelectPillsRung } from "./multiSelectFormat";
 import type { GlassOpacity, GlassVibrancy, SpecularMode } from "../theme/glass";
 
 export interface MultiSelectPillOption {
@@ -70,7 +76,34 @@ export interface MultiSelectPillsProps {
   vibrancy?: GlassVibrancy;
   /** Specular highlight, when a glass variant is used. */
   specularMode?: SpecularMode;
+  /**
+   * Which rung of the kit's view ladder to draw — see
+   * `MULTI_SELECT_PILLS_FORMATS` for what each one renders. The pills' own
+   * `size`, `corner`, `variant` and gap are untouched by it: the rung moves the
+   * tap target, not the decoration.
+   *
+   * @default "desktop"
+   */
+  format?: MultiSelectPillsFormat;
 }
+
+/**
+ * The format ladder as `MultiSelectPills` wears it.
+ *
+ * `desktop` is the row exactly as drawn today — pills at their `size` scale,
+ * wrapping freely, every option visible. `tablet` keeps that composition and
+ * stands each pill on a 40px box, for a pointer that is not a thumb. `mobile`
+ * stands each pill on the kit's 44px thumb floor, which matters because a
+ * `size="md"` pill is a 24px-tall button and the pill *is* the control — it
+ * renders a `<button>`, so its box is the tap target.
+ *
+ * Nothing is dropped or hidden at any rung: no option, no `description`, no
+ * legend, and — unlike `Picker`, whose pills live inside a one-line trigger —
+ * no `+N` cap. Here every pill is already its own control, and hiding options
+ * on the smallest screen to save a row a finger can reach is the wrong trade.
+ */
+export const MULTI_SELECT_PILLS_FORMATS = COMPONENT_FORMATS;
+export type MultiSelectPillsFormat = ComponentFormat;
 
 /** Space between pills. Also the grid's column gap in `MultiSelectPanel` —
  * one scale for the space between selectable cards, whichever shape they take. */
@@ -106,8 +139,12 @@ const MultiSelectPills: React.FC<MultiSelectPillsProps> = ({
   glassOpacity,
   vibrancy,
   specularMode,
+  format = "desktop",
 }) => {
   const generatedId = useId();
+  // The format ladder (see MULTI_SELECT_PILLS_FORMATS). A rung moves a
+  // *default* — nothing here overrides what the caller pinned.
+  const rung = pickMultiSelectPillsRung(format);
   const isControlled = value !== undefined;
   // The group is a form control, not a card, so it never renders a Panel of
   // its own — it can read the surface its host published directly. Hardcoded
@@ -296,6 +333,7 @@ const MultiSelectPills: React.FC<MultiSelectPillsProps> = ({
                 role={isSingle ? "radio" : "checkbox"}
                 aria-checked={isSelected}
                 tabIndex={isSingle ? radioTabIndex : undefined}
+                className={rung.pillFloorClass}
                 onKeyDown={
                   isSingle
                     ? (event) => handleRadioKeyDown(event, index)

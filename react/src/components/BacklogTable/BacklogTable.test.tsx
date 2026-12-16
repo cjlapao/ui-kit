@@ -584,4 +584,47 @@ describe("backlog hierarchy", () => {
     expect(screen.queryByText("Ranked", { selector: "span" })).toBeNull();
     expect(screen.getByText("2 of 3 work items")).toBeTruthy();
   });
+
+  it("skeletons the whole card while loading, leaving nothing stale or reachable", () => {
+    const { container } = render(<BacklogTable items={[]} schema={schema} loading onItemsChange={() => {}} getItemActions={() => [{ id: "reassign", label: "Reassign", icon: "User" }]} />);
+    // The placeholder owns both blocks, and the table's lives inside the scroller.
+    expect(container.querySelector("[data-backlog-skeleton]")).toBeTruthy();
+    expect(container.querySelector("[data-backlog-viewport] [data-backlog-skeleton]")).toBeTruthy();
+    // Nothing of the real card survives: no rows, no empty state, no column header, no filter affordance.
+    expect(container.querySelector("[data-backlog-row]")).toBeNull();
+    expect(screen.queryByText("No work items found")).toBeNull();
+    expect(screen.queryByText("Work item")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add filter" })).toBeNull();
+    // The placeholder is decoration: no bar is a control, whatever the row would have had.
+    expect(container.querySelectorAll("[data-backlog-skeleton] button, [data-backlog-skeleton] a, [data-backlog-skeleton] input")).toHaveLength(0);
+    // Panel's own busy flag is withheld in skeleton mode, so the region carries it.
+    expect((container.firstElementChild as HTMLElement).getAttribute("aria-busy")).toBe("true");
+    expect(container.querySelector("section")?.getAttribute("aria-busy")).not.toBe("true");
+    // And PanelSkeleton must not nest inside a placeholder already shaped like a table.
+    expect(container.querySelector("section [role='status']")).toBeNull();
+  });
+
+  it("draws skeletonRows rows in the hierarchy pattern, for the visible columns only", () => {
+    const { container } = render(<BacklogTable items={items} schema={schema} loading skeletonRows={3} onItemsChange={() => {}} />);
+    const rows = Array.from(container.querySelectorAll("[data-backlog-skeleton] tbody tr"));
+    expect(rows).toHaveLength(3);
+    // item, state, assignee: priority and iteration start hidden and draw no bars for themselves.
+    expect(container.querySelectorAll("[data-backlog-skeleton] thead th")).toHaveLength(3);
+    // The tree keeps its rail: the pattern's second row is a child, indented by the real 28px.
+    expect(rows[1].querySelector("[style*='margin-inline-start: 28px']")).toBeTruthy();
+    expect(rows[0].querySelector("[style*='margin-inline-start: 28px']")).toBeNull();
+    // The drag handle is the one slot whose presence is conditional in real rows.
+    expect(rows[0].querySelector(".h-5.w-4")).toBeTruthy();
+    const { container: still } = render(<BacklogTable items={items} schema={schema} loading skeletonRows={1} />);
+    expect(still.querySelector("[data-backlog-skeleton] tbody tr .h-5.w-4")).toBeNull();
+  });
+
+  it("keeps the rows on screen under a spinner, so a refresh does not pull them away", () => {
+    const { container } = render(<BacklogTable items={items} schema={schema} loading loaderType="spinner" loadingMessage="Loading the backlog" />);
+    expect(container.querySelector("[data-backlog-skeleton]")).toBeNull();
+    expect(container.querySelectorAll("[data-backlog-row]").length).toBeGreaterThan(0);
+    expect(container.querySelector("section")?.getAttribute("aria-busy")).toBe("true");
+    expect(container.querySelector("section [role='status']")).toBeTruthy();
+    expect(screen.getByText("Loading the backlog")).toBeTruthy();
+  });
 });

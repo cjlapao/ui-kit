@@ -48,6 +48,13 @@ const option = (value: string, label?: string) => ({
 });
 
 const LAYOUTS = [option("columns"), option("lanes")];
+// The shared ladder — the same rungs `COMPONENT_FORMATS` names, drawn the
+// way the board draws them.
+const FORMATS = [
+  option("desktop", "Desktop — the full board"),
+  option("tablet", "Tablet — the board, denser"),
+  option("mobile", "Mobile — one column at a time"),
+];
 const CARD_LAYOUTS = [option("detailed"), option("compact")];
 const SIZES = ["xs", "sm", "md", "lg", "xl"].map((v) => option(v, v.toUpperCase()));
 const VARIANTS = [
@@ -253,6 +260,7 @@ export function printedAttributes(): string[] {
     "lanes",
     "priorities",
     "layout",
+    "format",
     "cardLayout",
     "subtaskMaxVisible",
     "size",
@@ -272,6 +280,7 @@ export function printedAttributes(): string[] {
     "canAddCard",
     "cardActions",
     "cardActionsAlign",
+    "cardHoverable",
     "renderCardLinks",
     "priorityMenuProps",
     "linksPopoverProps",
@@ -312,6 +321,8 @@ export function taskBoardAttributes(state: PlaygroundState): string[] {
 
   const layout = text(state, "layout", "columns");
   if (layout !== "columns") attributes.push(`layout=${lit(layout)}`);
+  const format = text(state, "format", "desktop");
+  if (format !== "desktop") attributes.push(`format=${lit(format)}`);
   const cardLayout = text(state, "cardLayout", "detailed");
   if (cardLayout !== "detailed") attributes.push(`cardLayout=${lit(cardLayout)}`);
   const subtasks = text(state, "subtaskMaxVisible", "3");
@@ -363,6 +374,9 @@ export function taskBoardAttributes(state: PlaygroundState): string[] {
   if (isOn(state, "addCard")) handlers.push("onAddCard={handleAddCard}");
   if (isOn(state, "openable")) handlers.push("onCardOpen={handleOpen}");
   if (isOn(state, "contextMenu")) handlers.push("onCardContextMenu={handleMenu}");
+  // The prop is inert without a click opportunity — the tag stays quiet about it.
+  if (isOn(state, "cardHoverable") && (isOn(state, "openable") || isOn(state, "contextMenu")))
+    attributes.push("cardHoverable");
   if (isOn(state, "cardActions")) handlers.push("cardActions={cardActionsFor}");
   if (isOn(state, "cardActions") && text(state, "actionsAlign", "start") !== "start") {
     attributes.push(`cardActionsAlign=${lit(text(state, "actionsAlign", "start"))}`);
@@ -600,6 +614,16 @@ export function taskBoardCode(context: PlaygroundCodeContext): string {
 /* ── the fields ────────────────────────────────────────────────────────────── */
 
 export const TASKBOARD_FIELDS: PlaygroundField[] = [
+  {
+    id: "format",
+    label: "Format",
+    group: "board",
+    kind: "choice",
+    default: "desktop",
+    docDefault: "desktop",
+    prop: "format",
+    options: FORMATS,
+  },
   {
     id: "layout",
     label: "Layout",
@@ -855,6 +879,16 @@ export const TASKBOARD_FIELDS: PlaygroundField[] = [
     default: false,
     docDefault: false,
     prop: null,
+  },
+  {
+    id: "cardHoverable",
+    label: "Clickable cards hover",
+    group: "behaviour",
+    kind: "toggle",
+    default: false,
+    docDefault: false,
+    prop: null,
+    when: (state) => isOn(state, "openable") || isOn(state, "contextMenu"),
   },
   {
     id: "cardActions",

@@ -45,6 +45,7 @@ import groupsCode from "./examples/Groups.tsx?raw";
 import milestonesCode from "./examples/Milestones.tsx?raw";
 import lanesCode from "./examples/Lanes.tsx?raw";
 import denseCode from "./examples/DenseRouting.tsx?raw";
+import mobileCode from "./examples/Mobile.tsx?raw";
 import pageCode from "./GanttPage.tsx?raw";
 import stageCode from "./GanttPlayground.tsx?raw";
 
@@ -158,6 +159,9 @@ const MATRIX: Partial<PlaygroundState>[] = [
   { span: "10min", snap: "hour" },
   { emptyWords: "The board is clear", preset: "empty" },
   { controlsVariant: "elevated", controlsTone: "colored", columnEdges: true },
+  { format: "tablet" },
+  { format: "mobile" },
+  { format: "mobile", mobileGrouping: "flat", mobileDateScope: "today", mobileTimeBar: false },
 ];
 
 /* ----------------------------------------------------- what the source says */
@@ -227,6 +231,7 @@ const EXAMPLES: [string, string][] = [
   ["Milestones.tsx", milestonesCode],
   ["Lanes.tsx", lanesCode],
   ["DenseRouting.tsx", denseCode],
+  ["Mobile.tsx", mobileCode],
 ];
 
 it("publishes the barrels the snippet leans on", () => {
@@ -341,6 +346,10 @@ describe("what each knob is worth in the code", () => {
     ["buttons on the left", { headerActionsAlign: "start" }, 'headerActionsAlign="start"'],
     ["a wider grid", { rowHeight: 56 }, "rowHeight={56}"],
     ["edges on the fixed table", { columnEdges: true }, "columnEdges"],
+    ["the phone rung", { format: "mobile" }, 'format="mobile"'],
+    ["the denser rung", { format: "tablet" }, 'format="tablet"'],
+    ["a flat mobile list", { format: "mobile", mobileGrouping: "flat" }, 'mobileGrouping="flat"'],
+    ["a day-filtered list", { format: "mobile", mobileDateScope: "today" }, 'mobileDateScope="today"'],
   ];
 
   for (const [what, settings, printed] of PRINTS) {
@@ -368,6 +377,29 @@ describe("what each knob is worth in the code", () => {
     const bare = attributesOf({ variant: "none" });
     expect(bare).not.toContain("tone");
     expect(bare).not.toContain("raisedSurface");
+    // The mobile knobs belong to the mobile rung alone.
+    const desktop = attributesOf();
+    for (const name of [
+      "format",
+      "mobileGrouping",
+      "mobileDateScope",
+      "mobileShowGrouping",
+      "mobileShowDateScope",
+      "mobileLaneCount",
+      "mobileLaneProgress",
+      "mobileStatus",
+      "mobileTimes",
+      "mobileTimeBar",
+    ]) {
+      expect(desktop, name).not.toContain(name);
+    }
+    const tabletTag = attributesOf({ format: "tablet" });
+    for (const name of ["mobileGrouping", "mobileDateScope", "mobileStatus"]) {
+      expect(tabletTag, name).not.toContain(name);
+    }
+    // And the list switches switched off print nothing either.
+    const list = attributesOf({ format: "mobile" });
+    expect(list).toContain("format");
   });
 
   it("wraps the chart in a provider only when the chrome changes language", () => {
@@ -561,7 +593,8 @@ describe("the API tables", () => {
   it("states the default the component really falls back to", () => {
     const source = component();
     expect(source).toContain('color = "blue"');
-    expect(source).toContain("rowHeight = DEFAULT_ROW_HEIGHT");
+    expect(source).toContain("TABLET_ROW_HEIGHT = 36;");
+    expect(source).toContain("rowHeightProp ?? (isTablet ? TABLET_ROW_HEIGHT : DEFAULT_ROW_HEIGHT)");
     expect(source).toContain("height = 520");
     expect(source).toContain('snap = "day"');
     expect(source).toContain("showToday = true");

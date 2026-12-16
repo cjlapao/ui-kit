@@ -54,11 +54,11 @@ export const VALUE_PROPS = [
       "Every commit: a calendar pick, a typed date that parsed, Today, Clear. A date that does not parse is not a commit — it goes to `onInvalidInputChange` instead.",
   },
   {
-    name: "format",
+    name: "dateFormat",
     type: "string",
     default: '"MMM d, yyyy"',
     description:
-      "date-fns tokens for the text in the field, and the pattern typed text is parsed against. Month and weekday names for that parsing come from the active locale; the names the field prints do not — see Internationalization.",
+      "date-fns tokens for the text in the field, and the pattern typed text is parsed against. Month and weekday names for that parsing come from the active locale; the names the field prints do not — see Internationalization. Until the view ladder needed the name this was `format`: passing a token through `format` still works and always will, and `dateFormat` is the one that wins when a half-migrated caller passes both.",
   },
   {
     name: "minDate / maxDate",
@@ -159,6 +159,13 @@ export const VALUE_PROPS = [
 ] as const;
 
 export const FIELD_PROPS = [
+  {
+    name: "format",
+    type: "ComponentFormat",
+    default: '"desktop"',
+    description:
+      "The theme engine&rsquo;s shared ladder (`COMPONENT_FORMATS`), not a DatePicker-private list. Nothing is dropped at any rung — `tablet` and `mobile` draw the same grid, the same weekday header, the same month and year views and the same Today/Clear bar; what changes is where the calendar lives and how big its targets are. `desktop` is the component as it has always been: the card hung under the field at the ceiling the card has, every part sized by `size`. `tablet` leaves the card where it is and floors the targets — day cells, month and year tiles, the month navigation, the two title buttons and the field&rsquo;s own icons all stand on the pointer&rsquo;s 40px — and each glyph grows a step inside the box it sits in (20px to 24px at the default `size`), with the 8px margin in front of the trailing buttons let go, because a floored box holding a small glyph and still carrying the margin that once separated two small boxes is exactly what makes a thumb-sized field look like it has more padding inside it than the desktop one. The field&rsquo;s own vertical padding steps out at both rungs too, because the floored button lives inside it: leave it on and the field is 44px of button plus 8px above and below — a third taller than desktop, and reading as padded rather than thumb-sized. The horizontal inset never moves: `px-3`, 12px, on every rung, which is why the text&rsquo;s left edge lines up across all three. `mobile` takes the calendar off the anchor and lays it on the bottom edge of the viewport: full-bleed, capped at 72% of the height, a grabber above the header, a scrim of its own and the page held still behind it, with the day cells as wide as the phone&rsquo;s seven columns allow and the input at 16px so iOS will not zoom on focus. `inline` and `appendTo=\"self\"` keep their own surfaces at every rung — a calendar that is part of the page has no bottom edge to move to. The prop is also still the date token it used to be, so its declared type is `ComponentFormat | string`: a rung name selects the ladder, anything else is the token whose canonical home is now `dateFormat`.",
+  },
   {
     name: "size",
     type: "ControlSize",
@@ -647,8 +654,9 @@ dialog             name="Choose a date"
           can hold it.
         </p>
         <p>
-          Two things do not follow it. The text the field prints is date-fns
-          <C>format</C> with no locale passed, so <C>“MMM d, yyyy”</C> renders{" "}
+          Two things do not follow it. The text the field prints is date-fns’
+          <C>format</C> function with no locale passed, so <C>“MMM d, yyyy”</C>{" "}
+          renders{" "}
           <C>"Jun 12, 2026"</C> in every language. Each day cell’s name is built
           the same way, from one pattern of its own:{" "}
         </p>

@@ -35,6 +35,7 @@ import { Book } from "./components/Book";
 import { BookBookmark } from "./components/BookBookmark";
 import { Box } from "./components/Box";
 import { BoxAlt } from "./components/BoxAlt";
+import { BoxAlt2 } from "./components/BoxAlt2";
 import { Brain } from "./components/Brain";
 import { Broom } from "./components/Broom";
 import { Bug } from "./components/Bug";
@@ -60,6 +61,7 @@ import { Claim } from "./components/Claim";
 import { Claims } from "./components/Claims";
 import { Clean } from "./components/Clean";
 import { CleanBrush } from "./components/CleanBrush";
+import { Clipboard } from "./components/Clipboard";
 import { Clock } from "./components/Clock";
 import { Clone } from "./components/Clone";
 import { Close } from "./components/Close";
@@ -125,6 +127,7 @@ import { Host } from "./components/Host";
 import { Idea } from "./components/Idea";
 import { Ideate } from "./components/Ideate";
 import { Image } from "./components/Image";
+import { InProgress } from "./components/InProgress";
 import { Info } from "./components/Info";
 import { Install } from "./components/Install";
 import { Investigator } from "./components/Investigator";
@@ -306,6 +309,7 @@ export type IconName =
   | "BookBookmark"
   | "Box"
   | "BoxAlt"
+  | "BoxAlt2"
   | "Brain"
   | "Broom"
   | "Bug"
@@ -331,6 +335,7 @@ export type IconName =
   | "Claims"
   | "Clean"
   | "CleanBrush"
+  | "Clipboard"
   | "Clock"
   | "Clone"
   | "Close"
@@ -396,6 +401,7 @@ export type IconName =
   | "Idea"
   | "Ideate"
   | "Image"
+  | "InProgress"
   | "Info"
   | "Install"
   | "Investigator"
@@ -575,6 +581,7 @@ export const iconRegistry: Record<IconName, VueComponent> = {
   BookBookmark: BookBookmark,
   Box: Box,
   BoxAlt: BoxAlt,
+  BoxAlt2: BoxAlt2,
   Brain: Brain,
   Broom: Broom,
   Bug: Bug,
@@ -600,6 +607,7 @@ export const iconRegistry: Record<IconName, VueComponent> = {
   Claims: Claims,
   Clean: Clean,
   CleanBrush: CleanBrush,
+  Clipboard: Clipboard,
   Clock: Clock,
   Clone: Clone,
   Close: Close,
@@ -665,6 +673,7 @@ export const iconRegistry: Record<IconName, VueComponent> = {
   Idea: Idea,
   Ideate: Ideate,
   Image: Image,
+  InProgress: InProgress,
   Info: Info,
   Install: Install,
   Investigator: Investigator,

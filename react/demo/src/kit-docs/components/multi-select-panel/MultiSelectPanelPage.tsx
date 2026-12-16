@@ -134,11 +134,18 @@ export const MultiSelectPanelPage: React.FC = () => (
             "In single mode, whether clicking the selected card clears the group. Off makes the choice required. The arrow keys move to a different card and pick it, so they only ever clear it in the one case where they land on the card already picked — Home or End on the first or last usable card while that is the selected one, which is a click like any other.",
         },
         {
+          name: "format",
+          type: "ComponentFormat",
+          default: '"desktop"',
+          description:
+            "The theme engine&rsquo;s shared ladder (`COMPONENT_FORMATS`), not a panel-private list. This group has no popup, so no rung moves it and none removes anything: every option, description, label pill, legend and helper line is drawn at all three rungs, and there is deliberately no `+N` cap — hiding options on the smallest screen to save a row a finger can reach is the wrong trade. What a phone costs instead is reach. `desktop` is the grid as it has always been, cards sized by `size`. `tablet` keeps the composition and the tracks and floors every card at the pointer&rsquo;s 40px — the card is the control (it carries the `role` and the click), so flooring it floors the tap target, while the 20px box inside stays decoration. `mobile` floors at the thumb&rsquo;s 44px and, when `columns` was left unset, drops the grid to one card per row: at two, a card on a 390px screen is about 180px wide and a two-word title wraps into the floor. Both answers are defaults — `columns={3}` keeps 3 tracks on a phone.",
+        },
+        {
           name: "columns",
           type: "number",
           default: "2",
           description:
-            "Grid tracks, clamped to 1–6. Every card is then the same width, and `grid-auto-rows: 1fr` gives every row one height, so a card with a subtitle and three pills is exactly as tall as one with only a title.",
+            "Grid tracks, clamped to 1–6. Every card is then the same width, and `grid-auto-rows: 1fr` gives every row one height, so a card with a subtitle and three pills is exactly as tall as one with only a title. Left unset, the rung answers: 2 on `desktop` and `tablet`, 1 on `mobile`.",
         },
         {
           name: "gap",
