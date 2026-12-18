@@ -23,10 +23,13 @@ import {
   showFilterLabelOf,
   showLeadingOf,
   showMenuCountsOf,
+  resultCountShownOf,
   showResultCountOf,
   showSearchOf,
   showTrailingOf,
   sizeOf,
+  effectiveSizeOf,
+  formatOf,
   variantOf,
   vibrancyOf,
   glassOpacityOf,
@@ -47,12 +50,26 @@ const sentence = (text: string): string =>
 
 const quoted = (text: string): string => `“${text}”`;
 
-/** The strip, its surface and its size — said once, in the reader's words. */
+/**
+ * The strip, its view and the scale its controls actually wear — said once, in
+ * the reader's words. Two facts and not one, because the rung picks the scale
+ * and the reader may pin over it: naming only the `size` control would tell a
+ * reader who left it at Auto that the strip is `md` when the view is drawing it
+ * at `xs`. And the size scale is a *scale*, not a rung — the ladder's word
+ * belongs to the view alone.
+ */
 const surfaceClause = (state: PlaygroundState): string => {
   const variant = variantOf(state);
-  const size = sizeOf(state);
+  const pinned = sizeOf(state) !== undefined;
+  const size = effectiveSizeOf(state);
   const padding = paddingOf(state);
-  const pieces = [`the strip is a ${quoted(variant)} panel at the ${quoted(size)} rung with ${quoted(padding)} inset`];
+  const pieces = [
+    `the strip is a ${quoted(variant)} panel drawing the ${quoted(formatOf(state))} view`,
+    pinned
+      ? `its controls are pinned to the ${quoted(size)} scale by size`
+      : `its controls take the ${quoted(size)} scale that view hands them`,
+    `with ${quoted(padding)} inset`,
+  ];
   if (isGlass(state)) {
     pieces.push(`on a glass face at ${quoted(glassOpacityOf(state) ?? "frosted")} opacity, ${quoted(vibrancyOf(state) ?? "medium")} vibrancy`);
   }
@@ -127,8 +144,10 @@ const summaryClause = (state: PlaygroundState): string => {
   const query = searchTextOf(state);
   const shown = resultsFor(state, query, value).length;
   const total = DEVICES.length;
-  if (!showResultCountOf(state)) {
-    return "the result summary is switched off, so the actions are the last thing on the strip";
+  if (!resultCountShownOf(state)) {
+    return showResultCountOf(state) === false
+      ? "the result summary is switched off, so the actions are the last thing on the strip"
+      : "the view leaves the result summary out, so the actions are the last thing on the strip and the chips have the line to themselves";
   }
   const counts = showMenuCountsOf(state)
     ? "the popup badges each category and option with how many devices carry it"

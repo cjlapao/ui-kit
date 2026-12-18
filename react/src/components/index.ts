@@ -1043,8 +1043,8 @@ export {
   type CodeBlockFormat,
 } from "./CodeBlock";
 
-export { FilterBar } from "./FilterBar";
-export type { FilterBarProps, FilterBarFilter, FilterBarOptionFilter, FilterBarTextFilter, FilterBarSingleFilter, FilterBarOption, FilterBarValue, FilterBarLoaderType } from "./FilterBar";
+export { FilterBar, FILTER_BAR_FORMATS } from "./FilterBar";
+export type { FilterBarProps, FilterBarFormat, FilterBarFilter, FilterBarOptionFilter, FilterBarTextFilter, FilterBarSingleFilter, FilterBarOption, FilterBarValue, FilterBarLoaderType } from "./FilterBar";
 
 export * from "./AiRobot";
 export * from "./AgentMap";

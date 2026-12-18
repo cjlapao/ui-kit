@@ -130,7 +130,9 @@ const EVERY_STATE: Partial<PlaygroundState>[] = [
   { searchText: "build" },
   { itemLabel: "machines" },
   { showSearch: false, showFilterLabel: false, showEmptyState: false, showClearAll: false },
-  { showResultCount: false, showMenuCounts: false },
+  { showResultCount: "hidden", showMenuCounts: false },
+  { format: "mobile" },
+  { format: "tablet" },
   { showLeading: true, showTrailing: true },
   { size: "lg", variant: "glass", transparency: "medium", glassOpacity: "heavy" },
   { tone: "none" },
@@ -287,9 +289,27 @@ describe("Filter Bar snippet — the Code view", () => {
       "disabled",
       "showSearch",
       "showMenuCounts",
+      "showResultCount",
+      "format",
     ]) {
       expect(names).not.toContain(untouched);
     }
+  });
+
+  it("names the view only when the reader moved off the default one", () => {
+    expect(attributes(snippet())).not.toContain("format");
+    expect(openingTag(snippet({ format: "tablet" }))).toContain('format="tablet"');
+    // `size` at Auto is the prop absent — the only thing that lets the rung
+    // answer for the controls — and a pinned scale prints as any other prop.
+    expect(openingTag(snippet({ format: "mobile", size: "lg" }))).toContain('size="lg"');
+  });
+
+  it("prints the summary as the three answers it now has", () => {
+    // Auto is not a value: it is the rung's answer, so it prints nothing even on
+    // the one view whose own answer is *off*.
+    expect(attributes(snippet({ format: "mobile" }))).not.toContain("showResultCount");
+    expect(openingTag(snippet({ showResultCount: "shown" }))).toMatch(/showResultCount(?!=)/);
+    expect(openingTag(snippet({ showResultCount: "hidden" }))).toContain("showResultCount={false}");
   });
 
   it("prints the loading family only while the bar is busy, in the shape that needs it", () => {

@@ -26,6 +26,7 @@ import {
   DISPLAY_OPTIONS,
   FILTERS_OVERFLOW_OPTIONS,
   FULL_WIDTH_OPTIONS,
+  FORMAT_OPTIONS,
   ITEM_LABEL,
   LOADER_OPTIONS,
   MODE_OPTIONS,
@@ -166,6 +167,19 @@ export const filterBarConfig: PlaygroundConfig = {
       emit: (_value, state, h) => `${printSearchProps(state, h)}\nfilters={FILTERS}`,
     },
     {
+      // The view the strip draws itself for. Not a FilterBar-private list: the
+      // theme's ladder, with each label saying what that rung does to *this*
+      // strip — the same promise the prop's JSDoc makes, in the reader's words.
+      id: "format",
+      label: "format — which view the strip draws",
+      group: "strip",
+      kind: "choice",
+      prop: "format",
+      docDefault: "desktop",
+      default: "desktop",
+      options: options(FORMAT_OPTIONS),
+    },
+    {
       id: "itemLabel",
       label: "itemLabel — the noun the summary counts",
       group: "strip",
@@ -244,7 +258,25 @@ export const filterBarConfig: PlaygroundConfig = {
     { id: "showFilterLabel", label: "The Filters caption, word and all", group: "strip", kind: "toggle", prop: "showFilterLabel", default: false },
     { id: "showEmptyState", label: "The empty-selection message", group: "strip", kind: "toggle", prop: "showEmptyState", default: true },
     { id: "showClearAll", label: "Clear all, once a chip exists", group: "strip", kind: "toggle", prop: "showClearAll", default: true },
-    { id: "showResultCount", label: "The filtered/total summary", group: "strip", kind: "toggle", prop: "showResultCount", default: true },
+    {
+      // Three positions, not two: a toggle cannot hold *no opinion*, and the rung
+      // needs someone to yield to. `Auto` leaves the prop off and lets the view
+      // answer — desktop and tablet paint the summary, mobile does not.
+      id: "showResultCount",
+      label: "The filtered/total summary",
+      group: "strip",
+      kind: "choice",
+      prop: "showResultCount",
+      docDefault: "true, or off on the mobile view",
+      default: "auto",
+      options: [
+        { value: "auto", label: "Auto — the view decides" },
+        { value: "shown", label: "Shown — even on the mobile view" },
+        { value: "hidden", label: "Hidden — even on the desktop view" },
+      ],
+      emit: (value) =>
+        value === "shown" ? "showResultCount" : value === "hidden" ? "showResultCount={false}" : null,
+    },
     {
       id: "showLeading",
       label: "A dropdown of the page's own at the head",
@@ -312,7 +344,22 @@ export const filterBarConfig: PlaygroundConfig = {
     { id: "searchBusy", label: "searchProps.loading — a search is in flight", group: "search", kind: "toggle", prop: null, default: false, emit: () => null },
 
     /* ---- surface, size, motion ---- */
-    { id: "size", label: "size — the shared control scale", group: "surface", kind: "choice", prop: "size", default: "md", options: options(controlSizeOptions) },
+    {
+      // `Auto` is the prop absent, which is the only way the rung gets heard: a
+      // scale pinned here outranks the ladder, in the bar *and* in the popup.
+      id: "size",
+      label: "size — the shared control scale, or the view's own",
+      group: "surface",
+      kind: "choice",
+      prop: "size",
+      default: "",
+      options: [
+        { value: "", label: "Auto — the scale the view hands the controls" },
+        ...options(controlSizeOptions),
+      ],
+      emit: (value, _state, h) =>
+        typeof value === "string" && value !== "" ? `size=${h.lit(value)}` : null,
+    },
     { id: "variant", label: "variant — the strip's own surface", group: "surface", kind: "choice", prop: "variant", default: "outlined", options: options(surfaceVariantOptions) },
     {
       id: "tone",

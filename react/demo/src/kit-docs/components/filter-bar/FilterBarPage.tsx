@@ -100,6 +100,30 @@ export const FILTER_BAR_PROPS: PropDoc[] = [
     ),
   },
   {
+    name: "format",
+    type: "ComponentFormat",
+    default: '"desktop"',
+    description: (
+      <>
+        The theme engine&rsquo;s shared ladder (<C>COMPONENT_FORMATS</C>), not a FilterBar-private
+        list, and the bar reads it as one table — <C>FILTER_BAR_RUNGS</C> at{" "}
+        <C>FilterBar.tsx:269-281</C> — rather than as scattered conditionals.{" "}
+        <C>"desktop"</C> and{" "}
+        <C>"tablet"</C> draw the identical strip: the <C>sm</C> control scale on the search
+        control, the fields, the chips and the actions, the summary painted, nothing dropped.{" "}
+        <C>"mobile"</C> wears <C>xs</C> and leaves the filtered/total summary out, spending the
+        width that frees on the chips. The Add filter popup is the one part the rung does not
+        reach: it keeps the <C>md</C> row scale under a thumb, because a popup is read and tapped
+        rather than worn (<C>FilterBar.tsx:327-334</C>). A rung moves a default, never a part —{" "}
+        <C>size</C>, <C>buttonSize</C> or <C>showResultCount</C> pinned by hand outrank it, and a
+        pinned <C>size</C> moves the popup with it. The skeleton bars grow to the rung&rsquo;s
+        height, and the summary&rsquo;s placeholder is drawn only on a rung that will draw the
+        summary (<C>FilterBar.tsx:678-689</C>), so a loading strip is never taller than the
+        finished one.
+      </>
+    ),
+  },
+  {
     name: "showSearch / showFilterLabel / showEmptyState",
     type: "boolean",
     default: "true / false / true",
@@ -123,12 +147,15 @@ export const FILTER_BAR_PROPS: PropDoc[] = [
   {
     name: "showClearAll / showResultCount / showMenuCounts",
     type: "boolean",
-    default: "true / true / true",
+    default: "true / the rung's / true",
     description: (
       <>
         Clear all, the trailing summary with its divider, and the counts beside categories and
         options in the popup. A hidden part leaves no space behind, and none of the three touches
-        state or callbacks (<C>FilterBar.tsx:319-328, 420-426</C>).
+        state or callbacks (<C>FilterBar.tsx:319-328, 420-426</C>). The summary is the one whose
+        default the view answers for: <C>undefined</C> means the rung decides
+        (<C>FilterBar.tsx:334</C>), which is how <C>format="mobile"</C> drops it and{" "}
+        <C>showResultCount</C> buys it back.
       </>
     ),
   },
@@ -195,14 +222,17 @@ export const FILTER_BAR_PROPS: PropDoc[] = [
   {
     name: "size / color / spring",
     type: "ControlSize / TrueColor / ControlSpring",
-    default: "md / blue / snappy",
+    default: "the rung's (sm) / blue / snappy",
     description: (
       <>
         The shared control scale, the accent search, chips and action buttons share, and the spring
         that moves the search region, the chips and the popup (<C>FilterBar.tsx:242-243</C> turns
         it into <C>--fb-duration</C> and <C>--fb-easing</C>). Search keeps its own size and colour
         inside <C>searchProps</C>, which arrive after the bar's, so they win. Motion respects a
-        reduced-motion preference (<C>FilterBar.css:104-107</C>).
+        reduced-motion preference (<C>FilterBar.css:104-107</C>).{" "}
+        <C>size</C> is unset by default, which is what lets <C>format</C> answer for it (
+        <C>FilterBar.tsx:328</C>); pin it and the bar&rsquo;s own controls follow, the Add filter
+        popup along with them.
       </>
     ),
   },
@@ -222,11 +252,13 @@ export const FILTER_BAR_PROPS: PropDoc[] = [
   {
     name: "buttonTone / buttonSize / buttonCorner / buttonWeight / buttonDashed",
     type: "TrueColor / ControlSize / SurfaceCorner / ButtonWeight / boolean",
-    default: "color / size — / default shapes / normal / true",
+    default: "color / the rung's / default shapes / normal / true",
     description: (
       <>
         Shared action-button treatment. Tone and corner also reach the magnifier and the chips'
         remove buttons; size deliberately does not, so those stay compact (<C>FilterBar.tsx:218-220</C>).{" "}
+        <C>buttonSize</C> is the action half of the rung (<C>FilterBar.tsx:329</C>): unset, it wears
+        the same scale the view hands the bar, and pinned, it moves Clear all and Add filter alone.{" "}
         <C>buttonCorner</C> is the one that sets a radius on the buttons outright; omitted, each
         keeps its own shape. <C>buttonDashed</C> affects only the outline Add filter ring.
       </>
@@ -266,7 +298,11 @@ export const FILTER_BAR_PROPS: PropDoc[] = [
         <C>spinner</C> and <C>progress</C> keep the live strip and pin a <C>Loader</C> overlay to
         the root (<C>FilterBar.tsx:456-471</C>). Either way the strip holds its shape, the search
         field and the slots stay mounted, and an open popup closes the moment the bar goes busy
-        (<C>FilterBar.tsx:303-314</C>).
+        (<C>FilterBar.tsx:303-314</C>). Holding its shape is the rung&rsquo;s business too: the
+        placeholder bars are drawn at the height that view gives its controls — 24px under{" "}
+        <C>format="mobile"</C>, not the 28px the desktop strip measures — and the summary&rsquo;s
+        bar is only painted where a summary is actually going to land (
+        <C>FilterBar.tsx:678-689</C>).
       </>
     ),
   },

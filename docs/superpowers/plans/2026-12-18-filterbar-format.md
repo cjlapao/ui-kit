@@ -68,3 +68,42 @@ reads the bar as `md`.
 
 `npm --prefix react run lint`, then the two suites together. Deviations get written back
 into this plan, not silently.
+
+## 7. What deviated, and why
+
+- **`FilterBarSkeleton` grew a second prop.** The plan handed it the rung's `bar` height only; a
+  rung that hides the summary must not paint the summary's placeholder either, or the loading
+  strip is a bar-width taller than the finished one — the very jump the height exists to prevent.
+  So `React.FC<{ bar: string; summary: boolean }>`, the trailing bar behind `{summary && …}`:
+  seven bars on `desktop`/`tablet`, six on `mobile`.
+- **The fixture gained `resultCountShownOf` and `effectiveSizeOf`** beside the planned
+  `formatOf` / `sizeOf` / `showResultCountOf`. The caption has to say *which* half of the state
+  silenced the summary — the caller or the view — and it cannot interrogate the component, so two
+  readers answer that question separately.
+- **`showResultCount` prints nothing at `auto`,** including on the one rung whose own answer is
+  off: a reader who never touched the control pastes no prop. `Shown` prints `showResultCount`,
+  `Hidden` prints `showResultCount={false}`. `size` behaves the same way behind its `Auto` head
+  option, which is what lets the rung answer at all.
+- **The tablet test compares two renders rather than one markup.** "Identical" is a claim about
+  both rungs, so the test renders `desktop` and `tablet` from the same props and compares
+  `innerHTML`, normalising only the two things that must differ — the `data-fb-format` value and
+  the ids React mints per render (`_r_…`). Every other class, the summary, the chip badges have
+  to match or the test is red.
+- **A pinned `size` moves the chips too,** asserted at Badge's own `lg` box (`min-h-6`/`px-2`):
+  `size` is the bar's single knob, so turning it turns everything the bar owns. `buttonSize`
+  alone leaves the chips at the rung, which is the other half of the same claim.
+- **Task 4's second baseline never appeared.** The search trigger's `p-2.5` → `p-2` was the only
+  stale assertion; nothing else in the suite read the bar as `md`.
+- **No other kit component moved with the new default** — checked, not assumed. `BacklogTable`
+  passes `size="sm"` and `showResultCount={false}` outright (`BacklogTable.tsx:305-306`) and
+  `MemoryFilterBar` defaults its own `size` to `"sm"` (`MemoryFilterBar.tsx:55`), so both draw
+  what they drew before; the new default reaches only callers that never pinned. The
+  `BacklogTable` and `knowledge` suites are green.
+- **`FilterBarPage`'s older citations are stale and were left alone.** Verified against `HEAD`,
+  they point at lines from an earlier revision of `FilterBar.tsx` — my insertion shifted the rest,
+  but they were already adrift. Repairing all of them is its own task with its own review; every
+  citation *this* task added (`269-281` the rung table, `327-334` the resolution, `678-689` the
+  skeleton) was read off the file as it now stands.
+- **`tsc -p demo/tsconfig.json` is dirty at baseline** — ten errors in the gantt, multi-toggle,
+  radio and stat-tile pages, none in `filter-bar`. The gate for this task is
+  `npm --prefix react run lint` clean plus no new demo errors in these files.

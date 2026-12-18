@@ -33,6 +33,7 @@ import {
   filtersOverflowOf,
   fullWidthOf,
   hueOf,
+  formatOf,
   isControlled,
   isDisabled,
   isLoading,
@@ -81,9 +82,14 @@ const asTone = (value: string | undefined): BarProps["tone"] => value as BarProp
 const asCorner = (value: string): BarProps["corner"] => value as BarProps["corner"];
 const asButtonVariant = (value: string): BarProps["buttonVariant"] =>
   value as BarProps["buttonVariant"];
+const asFormat = (value: string): BarProps["format"] => value as BarProps["format"];
 
 /** The treatment props, gathered where the casts can live once. */
 const treatmentOf = (state: PlaygroundState): Partial<BarProps> => ({
+  // The view first: everything below is a rung's default that the reader may
+  // still pin over it, which is exactly why `size` and `showResultCount` are
+  // read as *maybe undefined* rather than as a value.
+  format: asFormat(formatOf(state)),
   size: sizeOf(state),
   color: colorOf(state),
   variant: asVariant(variantOf(state)),
