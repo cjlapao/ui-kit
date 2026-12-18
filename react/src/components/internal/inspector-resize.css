@@ -1,0 +1,77 @@
+/* Keep pointer resizing direct; retain the inspector's normal open/close animation. */
+.cj-inspector-resizing.cj-inspector-resizing { transition: none; }
+
+/* Explicit geometry and states keep the complete handle visible in every
+   host, even when the consuming application's utility CSS omits individual
+   classes — and keep the tone honest: the pill — the handle itself — wears
+   the surface tone at rest (the idle step) and deepens to the active step
+   on hover, focus and during the drag; the full-height bar only appears in
+   those same states, so a resting dock shows nothing but the tone pill.
+   The two custom properties are set inline by the handle from the tone. */
+.cj-inspector-resize {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 40;
+  width: 12px;
+  cursor: col-resize;
+  background: transparent;
+  touch-action: none;
+  display: block;
+}
+.cj-inspector-resize:focus {
+  outline: none;
+}
+.cj-inspector-resize-track,
+.cj-inspector-resize-pill {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  background-color: var(--inspector-resize-idle, rgb(115 115 115 / .55));
+  transition: background-color 150ms, opacity 150ms, box-shadow 150ms;
+}
+.dark .cj-inspector-resize-track,
+.dark .cj-inspector-resize-pill {
+  background-color: var(--inspector-resize-idle, rgb(163 163 163 / .5));
+}
+.cj-inspector-resize-track {
+  top: 16px;
+  bottom: 16px;
+  left: 1px;
+  width: 2px;
+  /* Resting dock: only the pill wears the tone; the bar is revealed with it
+     on hover, focus and drag by the active rule below. */
+  opacity: 0;
+}
+.cj-inspector-resize-pill {
+  top: 50%;
+  left: 0;
+  width: 4px;
+  height: 40px;
+  transform: translateY(-50%);
+}
+.cj-inspector-resize:hover .cj-inspector-resize-track,
+.cj-inspector-resize:focus-visible .cj-inspector-resize-track,
+.cj-inspector-resize[data-resizing] .cj-inspector-resize-track,
+.cj-inspector-resize:hover .cj-inspector-resize-pill,
+.cj-inspector-resize:focus-visible .cj-inspector-resize-pill,
+.cj-inspector-resize[data-resizing] .cj-inspector-resize-pill {
+  background-color: var(--inspector-resize-active, rgb(82 82 82 / .9));
+  opacity: 1;
+}
+.dark .cj-inspector-resize:hover .cj-inspector-resize-track,
+.dark .cj-inspector-resize:focus-visible .cj-inspector-resize-track,
+.dark .cj-inspector-resize[data-resizing] .cj-inspector-resize-track,
+.dark .cj-inspector-resize:hover .cj-inspector-resize-pill,
+.dark .cj-inspector-resize:focus-visible .cj-inspector-resize-pill,
+.dark .cj-inspector-resize[data-resizing] .cj-inspector-resize-pill {
+  background-color: var(--inspector-resize-active, rgb(212 212 212 / .9));
+}
+.cj-inspector-resize:focus-visible .cj-inspector-resize-pill {
+  box-shadow: 0 0 0 3px var(--color-blue-400, #60a5fa);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cj-inspector-resize-track,
+  .cj-inspector-resize-pill {
+    transition: none;
+  }
+}

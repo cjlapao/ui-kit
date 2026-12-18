@@ -1,3 +1,5 @@
+import { ColorSwatches, type SurfaceTone } from "@cjlapao/ui-kit";
+import { SurfaceToneControl } from "../../shared/SurfaceToneControl";
 import React, { useState } from "react";
 import {
   HelpButton,
@@ -22,7 +24,6 @@ import {
   helpButtonPlacementOptions,
   panelCornerOptions,
   surfaceVariantOptions,
-  trueColorOptions,
 } from "../../shared/options";
 
 const MARKDOWN = [
@@ -66,13 +67,18 @@ const NODE = (
  */
 export const HelpButtonPlayground: React.FC = () => {
   const [variant, setVariant] = useState<SurfaceVariant>("elevated");
+  const [surfaceTone, setSurfaceTone] = useState<SurfaceTone>("none");
   const [tone, setTone] = useState<TrueColor>("blue");
   const [size, setSize] = useState<ControlSize>("md");
   const [corner, setCorner] = useState<SurfaceCorner>(DEFAULT_CONTROL_CORNER);
+  // For the tinted help panel that opens onto a page of the very same tint —
+  // the forced first nesting step gives the popover its edge back.
+  const [raisedSurface, setRaisedSurface] = useState(false);
   const [placement, setPlacement] = useState<HelpButtonPlacement>("auto");
   const [contentType, setContentType] = useState("markdown");
   const [maxWidth, setMaxWidth] = useState("360");
   const [loading, setLoading] = useState(false);
+  const [compact, setCompact] = useState(false);
 
   return (
     <PlaygroundPanel
@@ -92,23 +98,29 @@ export const HelpButtonPlayground: React.FC = () => {
                       value={variant}
                       onChange={(v) => setVariant(v as SurfaceVariant)}
                     />
-                    <SelectControl
-                      label="Tone"
-                      options={trueColorOptions}
-                      value={tone}
-                      onChange={(v) => setTone(v as TrueColor)}
-                    />
+                    <Control label="Trigger color"><ColorSwatches selectable size="sm" value={tone} onSelect={setTone} defaultExpanded /></Control>
+                    <SurfaceToneControl label="Surface tone" value={surfaceTone} onChange={setSurfaceTone} />
                     <SelectControl
                       label="Size"
                       options={controlSizeOptions}
                       value={size}
                       onChange={(v) => setSize(v as ControlSize)}
                     />
+                    <ToggleRow
+                      label="Compact trigger (overrides size)"
+                      checked={compact}
+                      onChange={setCompact}
+                    />
                     <SelectControl
                       label="Corner"
                       options={panelCornerOptions}
                       value={corner}
                       onChange={(v) => setCorner(v as SurfaceCorner)}
+                    />
+                    <ToggleRow
+                      label="Raised surface"
+                      checked={raisedSurface}
+                      onChange={setRaisedSurface}
                     />
                   </>
                 ),
@@ -176,19 +188,22 @@ export const HelpButtonPlayground: React.FC = () => {
         <div className="flex flex-col items-center gap-3">
           <div className="rounded-2xl bg-gradient-to-br from-neutral-100 to-neutral-200 p-10 dark:from-neutral-800 dark:to-neutral-900">
             <HelpButton
+              tone={surfaceTone}
               content={contentType === "markdown" ? MARKDOWN : NODE}
               title="Help"
               variant={variant}
               color={tone}
               size={size}
+              compact={compact}
               corner={corner}
+              raisedSurface={raisedSurface}
               placement={placement}
               maxWidth={Number(maxWidth)}
               loading={loading}
             />
           </div>
           <span className="text-xs opacity-70">
-            {variant} · {tone} · {size} · {corner} · {placement}
+            {variant} · {tone} · {compact ? "compact" : size} · {corner} · {placement}
             {loading ? " · loading" : ""}
           </span>
         </div>

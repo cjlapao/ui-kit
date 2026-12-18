@@ -1,350 +1,169 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import {
   Alert,
-  Button,
-  Input,
-  MultiToggle,
   Panel,
-  Textarea,
+  type AlertIconAlign,
+  type AlertIntent,
+  type AlertVariant,
+  type ControlSize,
+  type GlassOpacity,
+  type GlassVibrancy,
+  type SpecularMode,
+  type SurfaceCorner,
 } from "@cjlapao/ui-kit";
-import { DEFAULT_CONTROL_CORNER } from "@cjlapao/ui-kit";
-import type {
-  AlertIconAlign,
-  AlertIntent,
-  AlertVariant,
-  ControlSize,
-  SpecularMode,
-  SurfaceCorner,
-  TrueColor,
-} from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
+import type { PlaygroundPreviewProps } from "../../shared/playground/schema";
+import { ALERT_CONFIG, ALERT_FILENAME, alertCode } from "./alertPlayground";
 import {
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import {
-  alertIconAlignOptions,
-  alertIconSizeOptions,
-  alertIntentOptions,
-  alertVariantOptions,
-  controlSizeOptions,
-  glassOpacityOptions,
-  glassVibrancyOptions,
-  panelCornerOptions,
-  panelSpecularOptions,
-  trueColorOptions,
-} from "../../shared/options";
+  RESTAGE_BUTTON,
+  STAGE_CAPTION,
+  STAGE_DISMISS_HINT,
+  UNCONTROLLED,
+  colorOf,
+  descriptionOf,
+  iconOf,
+  iconSizeOf,
+  liveOf,
+  onGlassOf,
+  openOf,
+  actionsOnOf,
+  titleOf,
+} from "./alertFixture";
 
-
-/** Padding for the alignment demo — a short callout cannot show the difference. */
-const LONG_BODY =
-  "Rollout is held at 12% of traffic. The error budget for this window is " +
-  "spent, so the next attempt needs either a fix or an explicit override from " +
-  "someone on the release rota. Nothing is being served from the new build.";
-
-/** Variants whose fill is see-through, so the glass controls apply. */
-const GLASS_VARIANTS: AlertVariant[] = ["glass", "liquid-glass"];
-
-// The pickers only offer the string presets; a bare `GlassVibrancy` /
-// `GlassOpacity` would carry `| number`, which a MultiToggle value can't take.
-type VibrancyPreset = "low" | "medium" | "high";
-type OpacityPreset = "frosted" | "light" | "clear";
-
+/**
+ * The Alert playground: the schema in `alertPlayground.ts` in, the controls
+ * column, the panel the callout sits on and the Code view out.
+ *
+ * The stage is the frame the page has always had — a `Panel` whose variant and
+ * tone follow the "On a glass panel" switch, the callout inside it, the line
+ * about self-dismissal underneath when the dismiss button exists. Two things are
+ * new, and both are there because the component does something the old panel
+ * papered over.
+ *
+ * The copy starts empty. `title` and `description` have no default in the
+ * component, so the opening preview is the empty neutral callout `<Alert />
+ * actually renders, and the Code view agrees. The old panel opened pre-filled,
+ * which made the printed snippet claim props nobody had chosen.
+ *
+ * "Show it again" re-mounts the callout rather than opening it. With `open`
+ * unset the component dismisses *itself* and keeps that decision in its own
+ * state; there is no reopen prop, so the only honest way back is a new element —
+ * which is why the button is a `key` bump in the demo and not a line in the
+ * snippet.
+ */
 export const AlertPlayground: React.FC = () => {
-  const [intent, setIntent] = useState<AlertIntent>("danger");
-  const [variant, setVariant] = useState<AlertVariant>("subtle");
-  const [size, setSize] = useState<ControlSize>("md");
-  const [corner, setCorner] = useState<SurfaceCorner>(DEFAULT_CONTROL_CORNER);
-  const [showIcon, setShowIcon] = useState(true);
-  const [iconSize, setIconSize] = useState<ControlSize | "auto">("auto");
-  const [iconAlign, setIconAlign] = useState<AlertIconAlign>("top");
-  const [overrideTone, setOverrideTone] = useState(false);
-  const [color, setColor] = useState<TrueColor>("violet");
-  const [title, setTitle] = useState("Deployment paused");
-  const [description, setDescription] = useState(
-    "We paused the rollout while we investigate a spike in error rates.",
+  const playground = usePlayground(ALERT_CONFIG);
+  return (
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={alertCode}
+      filename={ALERT_FILENAME}
+      hint={<Hint />}
+    />
   );
-  const [longBody, setLongBody] = useState(false);
-  const [dismissible, setDismissible] = useState(false);
-  const [withActions, setWithActions] = useState(false);
-  const [onGlass, setOnGlass] = useState(false);
-  const [open, setOpen] = useState(true);
-  const [specularMode, setSpecularMode] = useState<SpecularMode>("classic");
-  const [vibrancy, setVibrancy] = useState<VibrancyPreset>("medium");
-  const [glassOpacity, setGlassOpacity] = useState<OpacityPreset>("frosted");
+};
 
-  const isGlass = GLASS_VARIANTS.includes(variant);
+/**
+ * What the controls column says underneath itself. Every sentence here is a
+ * behaviour the preview test measures: the politeness the intents resolve to, the
+ * `role` that follows from it, the icon box that survives an unknown name, and
+ * the single focusable control in a dismissible callout.
+ */
+const Hint: React.FC = () => (
+  <div className="flex flex-col gap-2 text-xs leading-5 text-neutral-500 dark:text-neutral-400">
+    <p>
+      The intent decides three things at once: the tone, the default glyph and the
+      politeness. info, success and neutral announce <code>polite</code>; warning
+      and danger announce <code>assertive</code>, which is the role
+      <code>alert</code> and interrupts the reader.
+    </p>
+    <p>
+      A callout with no title has no <code>aria-labelledby</code>, so it is named
+      by its content; the glyph is decorative and is never announced.
+    </p>
+    <p>
+      A name the icon registry does not know still leaves the icon box in place,
+      filled with the initial of the name it was given.
+    </p>
+    <p>
+      The dismiss button is the only thing in here you can tab to, and Escape does
+      nothing to it.
+    </p>
+  </div>
+);
+
+/** The stage. The frame is the page's; the callout is the component's. */
+const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
+  const [epoch, setEpoch] = useState(0);
+
+  const title = titleOf(state);
+  const description = descriptionOf(state);
+  const color = colorOf(state);
+  const live = liveOf(state);
+  const icon = iconOf(state);
+  const iconSize = iconSizeOf(state);
+  const open = openOf(state);
+  const dismissible = state.dismissible === true;
+  const glass = onGlassOf(state);
+  const uncontrolled = (String(state.openMode) || UNCONTROLLED) === UNCONTROLLED;
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <Control label="Intent">
-                      <MultiToggle
-                        fullWidth
-                        size="sm"
-                        options={alertIntentOptions}
-                        value={intent}
-                        onChange={(value) => setIntent(value as AlertIntent)}
-                      />
-                    </Control>
-                    <SelectControl
-                      label="Variant"
-                      options={alertVariantOptions}
-                      value={variant}
-                      onChange={(value) => setVariant(value as AlertVariant)}
-                    />
-                    <div className="grid grid-cols-2 gap-3">
-                      <Control label="Size">
-                        <MultiToggle
-                          fullWidth
-                          size="sm"
-                          options={controlSizeOptions}
-                          value={size}
-                          onChange={(value) => setSize(value as ControlSize)}
-                        />
-                      </Control>
-                      <SelectControl
-                        label="Corner"
-                        options={panelCornerOptions}
-                        value={corner}
-                        onChange={(value) => setCorner(value as SurfaceCorner)}
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <SelectControl
-                        label="Icon size"
-                        options={alertIconSizeOptions}
-                        value={iconSize}
-                        onChange={(value) =>
-                          setIconSize(value as ControlSize | "auto")
-                        }
-                      />
-                      <Control label="Icon alignment">
-                        <MultiToggle
-                          fullWidth
-                          size="sm"
-                          options={alertIconAlignOptions}
-                          value={iconAlign}
-                          onChange={(value) =>
-                            setIconAlign(value as AlertIconAlign)
-                          }
-                        />
-                      </Control>
-                    </div>
-                  </>
-                ),
-              },
-              {
-                id: "tone",
-                title: "Tone",
-                controls: (
-                  <>
-                    <div className="grid grid-cols-1 gap-2">
-                      <ToggleRow
-                        label="Override the intent's tone"
-                        checked={overrideTone}
-                        onChange={setOverrideTone}
-                      />
-                    </div>
-                    {overrideTone && (
-                      <SelectControl
-                        label="Colour"
-                        options={trueColorOptions}
-                        value={color}
-                        onChange={(value) => setColor(value as TrueColor)}
-                      />
-                    )}
-                  </>
-                ),
-              },
-              {
-                id: "content",
-                title: "Content",
-                controls: (
-                  <>
-                    <Control label="Title">
-                      <Input
-                        size="sm"
-                        value={title}
-                        onChange={(event) => setTitle(event.target.value)}
-                      />
-                    </Control>
-                    <Control label="Description">
-                      <Textarea
-                        size="sm"
-                        rows={3}
-                        value={description}
-                        onChange={(event) => setDescription(event.target.value)}
-                      />
-                    </Control>
-                  </>
-                ),
-              },
-              {
-                id: "states",
-                title: "States",
-                controls: (
-                  <>
-                    <div className="grid grid-cols-2 gap-2">
-                      <ToggleRow
-                        label="Icon"
-                        checked={showIcon}
-                        onChange={setShowIcon}
-                      />
-                      <ToggleRow
-                        label="Dismissible"
-                        checked={dismissible}
-                        onChange={(checked) => {
-                          setDismissible(checked);
-                          setOpen(true);
-                        }}
-                      />
-                      <ToggleRow
-                        label="Long body"
-                        checked={longBody}
-                        onChange={setLongBody}
-                      />
-                      <ToggleRow
-                        label="Actions"
-                        checked={withActions}
-                        onChange={setWithActions}
-                      />
-                      <ToggleRow
-                        label="On a glass panel"
-                        checked={onGlass}
-                        onChange={setOnGlass}
-                      />
-                    </div>
-                    {dismissible && !open && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        color="blue"
-                        onClick={() => setOpen(true)}
-                      >
-                        Reset the alert
-                      </Button>
-                    )}
-                  </>
-                ),
-              },
-              ...(isGlass
-                ? [
-                    {
-                      id: "glass",
-                      title: "Glass",
-                      controls: (
-                        <div className="flex flex-col gap-3">
-                          <Control label="Specular">
-                            <MultiToggle
-                              fullWidth
-                              size="sm"
-                              options={panelSpecularOptions}
-                              value={specularMode}
-                              onChange={(value) =>
-                                setSpecularMode(value as SpecularMode)
-                              }
-                            />
-                          </Control>
-                          <Control label="Vibrancy">
-                            <MultiToggle
-                              fullWidth
-                              size="sm"
-                              options={glassVibrancyOptions}
-                              value={vibrancy}
-                              onChange={(value) =>
-                                setVibrancy(value as VibrancyPreset)
-                              }
-                            />
-                          </Control>
-                          <Control label="Glass opacity">
-                            <MultiToggle
-                              fullWidth
-                              size="sm"
-                              options={glassOpacityOptions}
-                              value={glassOpacity}
-                              onChange={(value) =>
-                                setGlassOpacity(value as OpacityPreset)
-                              }
-                            />
-                          </Control>
-                        </div>
-                      ),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-          <p className="text-xs opacity-70">
-            <strong>Intent</strong> is the semantic axis — it chooses the tone,
-            the default icon and whether the callout is announced{" "}
-            <code>assertive</code> (interrupting the reader, for a failure) or{" "}
-            <code>polite</code>. Turn on the override to reach the full
-            21-colour scale instead.
-          </p>
+    <div className="w-full">
+      <Panel
+        variant={glass ? "liquid-glass" : "outlined"}
+        tone={glass ? (color ?? "blue") : "neutral"}
+        padding="md"
+      >
+        <div className="flex flex-col gap-3">
+          <div className="text-[10px] uppercase tracking-[0.3em] text-neutral-400">
+            {STAGE_CAPTION}
+          </div>
+          {/* The preview handle the tests read the rendered callout through. Demo
+              chrome, so it is a wrapper rather than a prop: the snippet prints the
+              component with the attributes the reader actually chose, nothing else. */}
+          <div data-alert-stage="true">
+            <Alert
+              key={epoch}
+              intent={String(state.intent) as AlertIntent}
+              variant={String(state.variant) as AlertVariant}
+              size={String(state.size) as ControlSize}
+              corner={String(state.corner) as SurfaceCorner}
+              iconAlign={String(state.iconAlign) as AlertIconAlign}
+              iconSize={iconSize as ControlSize | undefined}
+              color={color}
+              live={live}
+              glassOpacity={String(state.glassOpacity) as GlassOpacity}
+              vibrancy={String(state.vibrancy) as GlassVibrancy}
+              specularMode={String(state.specularMode) as SpecularMode}
+              title={title}
+              description={description}
+              icon={icon}
+              dismissible={dismissible}
+              dismissLabel={
+                typeof state.dismissLabel === "string" && state.dismissLabel !== ""
+                  ? state.dismissLabel
+                  : undefined
+              }
+              open={open}
+              actions={actionsOnOf(state) ? (data.actions as React.ReactNode) : undefined}
+            />
+          </div>
+          {dismissible && uncontrolled ? (
+            <>
+              <span className="text-xs opacity-60">{STAGE_DISMISS_HINT}</span>
+              <button
+                type="button"
+                onClick={() => setEpoch((value) => value + 1)}
+                className="self-start rounded-md border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700"
+              >
+                {RESTAGE_BUTTON}
+              </button>
+            </>
+          ) : null}
         </div>
-      }
-      preview={
-        <div className="w-full">
-          <Panel
-            variant={onGlass ? "liquid-glass" : "outlined"}
-            tone={onGlass ? (overrideTone ? color : "blue") : "neutral"}
-            padding="md"
-          >
-            <div className="flex flex-col gap-3">
-              <Alert
-                intent={intent}
-                variant={variant}
-                size={size}
-                corner={corner}
-                iconAlign={iconAlign}
-                iconSize={iconSize === "auto" ? undefined : iconSize}
-                color={overrideTone ? color : undefined}
-                glassOpacity={glassOpacity}
-                vibrancy={vibrancy}
-                specularMode={isGlass ? specularMode : "none"}
-                title={title || undefined}
-                description={
-                  longBody
-                    ? `${description} ${LONG_BODY}`
-                    : description || undefined
-                }
-                icon={showIcon ? undefined : false}
-                dismissible={dismissible}
-                open={dismissible ? open : undefined}
-                onDismiss={dismissible ? () => setOpen(false) : undefined}
-                actions={
-                  withActions ? (
-                    <div className="flex flex-wrap gap-2">
-                      <Button size="xs" variant="soft" color="blue">
-                        Resume rollout
-                      </Button>
-                      <Button size="xs" variant="ghost" color="slate">
-                        Snooze
-                      </Button>
-                    </div>
-                  ) : undefined
-                }
-              />
-              {dismissible && (
-                <span className="text-xs opacity-60">
-                  Dismiss it — it hides itself with no state on your side.
-                </span>
-              )}
-            </div>
-          </Panel>
-        </div>
-      }
-    ></PlaygroundPanel>
+      </Panel>
+    </div>
   );
 };

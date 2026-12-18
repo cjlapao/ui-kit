@@ -1,9 +1,16 @@
-import React from "react";
+import { getSurfaceAccentColor } from "../theme/Theme";
+import type { SurfaceTone } from "../theme/Theme";
+import React, { useState } from "react";
 import classNames from "classnames";
 // Direct, not `from "."`: the barrel re-exports StatCard, so going through
 // it makes this a cycle — and a partially-initialised barrel is what produces
 // "does not provide an export named default" under HMR.
 import Panel from "./Panel";
+import Popover from "./Popover";
+import StatTileDrilldownPanel, {
+  type StatCardDrilldown,
+  type StatCardDrilldownItem,
+} from "./StatTileDrilldownPanel";
 import { Pill } from "./Pill";
 import { CustomIcon } from "./CustomIcon";
 import ProgressSpinner from "./ProgressSpinner";
@@ -13,9 +20,11 @@ import StatPager, { type StatPagerPlacement } from "./StatPager";
 import { usePager } from "../hooks/usePager";
 import { type IconName } from "../icons/registry";
 import {
+  COMPONENT_FORMATS,
   getPillColorClasses,
   getStatTileColorClasses,
   getSurfaceTextTokens,
+  type ComponentFormat,
   type ControlSize,
   type TrueColor,
 } from "../theme";
@@ -61,6 +70,36 @@ export const STAT_CARD_LOADERS = ["skeleton", "spinner", "progress"] as const;
 export type StatCardLoader = (typeof STAT_CARD_LOADERS)[number];
 
 /**
+ * Where the icon sits against the card's title.
+ *
+ * `left` — the default — puts the icon before the title in one row, with the
+ * title centred on the icon. `right` is the original treatment: the icon
+ * pinned to the card's top-right, beside `actions`.
+ */
+export const STAT_CARD_ICON_PLACEMENTS = ["left", "right"] as const;
+export type StatCardIconPlacement = (typeof STAT_CARD_ICON_PLACEMENTS)[number];
+
+/**
+ * The card's treatment — the theme engine's shared ladder, not a private
+ * list: these are `COMPONENT_FORMATS` themselves, so a layout component can
+ * hand its `format` straight down.
+ *
+ * `desktop` — the default — is the stacked composition the card has always
+ * drawn: a title row, a large figure, a subtitle, a trend pill, progress, a
+ * meta strip, a footer. `tablet` wears exactly that composition, dressed
+ * tighter for the narrower shell — `sm` padding and a `rounded-md` corner
+ * unless a knob pins its own; nothing is dropped. `mobile` collapses the
+ * hierarchy to the one line a phone screen has room for: glyph, figure,
+ * word. Everything else — the subtitle, the pill, the strip below it, the
+ * progress, the pager's arrows, `actions`, `body` and `children` — is not
+ * drawn at all, and a real `tone` fills the whole item instead of just the
+ * chip. `square` and `iconPlacement` have no meaning in a row and are
+ * ignored; `pages` keeps resolving its data, only the arrows disappear.
+ */
+export const STAT_CARD_FORMATS = COMPONENT_FORMATS;
+export type StatCardFormat = ComponentFormat;
+
+/**
  * @deprecated Use `progress` with `progressType="bar"`.
  */
 export interface StatCardProgressBar {
@@ -104,8 +143,9 @@ export interface StatCardError {
   retryLabel?: string;
 }
 
-export interface StatCardProps
-  extends Omit<React.HTMLAttributes<HTMLElement>, "title" | "color"> {
+export interface StatCardProps<
+  T extends StatCardDrilldownItem = StatCardDrilldownItem,
+> extends Omit<React.HTMLAttributes<HTMLElement>, "title" | "color"> {
   label?: React.ReactNode;
   value?: React.ReactNode;
   icon?: IconName;
@@ -115,10 +155,40 @@ export interface StatCardProps
    * @default tone ?? "neutral"
    */
   iconTone?: TrueColor;
+  /**
+   * Paints the toned chip (background + border) behind the icon. Off by
+   * default: the icon renders bare, and `iconTone` then tints the glyph
+   * itself — on a `gradient` card the glyph stays white.
+   * @default false
+   */
+  iconBackground?: boolean;
+  /**
+   * Where the icon sits relative to the title. `left` renders it before the
+   * title with the title centred on the icon; `right` pins it to the card's
+   * top-right, beside `actions`.
+   * @default "left"
+   */
+  iconPlacement?: StatCardIconPlacement;
   trend?: StatCardTrend;
   /** Overall scale. Label and value inherit it unless they override. */
   size?: StatCardSize;
-  tone?: TrueColor;
+  /**
+   * The card's treatment, from the theme engine's shared ladder. `desktop`
+   * — the default — is the stacked composition: title row, large figure,
+   * subtitle, trend pill, progress, meta strip, footer. `tablet` wears that
+   * same composition in full — nothing is dropped — and only dresses it
+   * tighter for the narrower shell: `sm` padding and a `rounded-md` corner,
+   * unless a knob pins its own. `mobile` collapses it to the one line a
+   * phone screen has room for — glyph, figure, word — and drops everything
+   * else: the subtitle, the pill, the strip below it, the progress, the
+   * pager's arrows, `actions`, `body` and `children`. A real `tone` fills
+   * the whole item instead of just the chip; `square` and `iconPlacement`
+   * have no meaning in a row and are ignored; `pages` keeps resolving its
+   * data, only the arrows disappear.
+   * @default "desktop"
+   */
+  format?: StatCardFormat;
+  tone?: SurfaceTone;
   /**
    * Paints the surface with a dark diagonal `tone` gradient (950 → 800 → 700),
    * the PrimeVue showcase wash — dark enough that white copy and a light
@@ -151,9 +221,83 @@ export interface StatCardProps
   syncValueToProgress?: boolean;
   /** The Panel surface family. */
   variant?: PanelVariant;
+  /**
+   * The card's radius. The mobile row pins one step tighter — the stack's
+   * roominess has no room on a phone header.
+   * @default "rounded-lg" — `"rounded-sm"` on the mobile row
+   */
   corner?: PanelCorner;
-  /** Inner spacing, from the shared surface scale. @default "md" */
+  /** Inner spacing, from the shared surface scale. @default "md" — `"xs"` on the mobile row */
   padding?: PanelPadding;
+  /**
+   * Draws the card as the selected one — the surface rim plus a wash in the
+   * selection's hue, exactly as `Panel` draws it.
+   *
+   * This is selection, not the pointer: the hover wash and the pressed step keep
+   * layering over it (see `hoverable`), and a selected card that is also clicked
+   * stays selected-looking. Two things differ from a bare `Panel`. A `gradient`
+   * card paints its own background, which outranks the active wash the way
+   * `backgroundColor` does — the rim and the glow still say selected, and the
+   * wash is the one thing a dark card has no room for. And a `StatCard` has no
+   * `disabled` of its own, so nothing ever dims it. `data-active` is exposed for
+   * caller CSS.
+   * @default false
+   */
+  active?: boolean;
+  /**
+   * The hue the card wears when it is chosen — its own, not the card's. Rim,
+   * wash and the hover follow it together while the card is the chosen one, so a
+   * blue KPI selected in amber reads as one decision rather than as an amber
+   * outline around a fill that turns cyan when the pointer arrives; its
+   * unselected neighbours keep hovering in their own tone. Omitted, it takes the
+   * card's own `tone`, with the kit's blue as floor on an untoned card.
+   * @default "auto" — the card's own `tone`
+   */
+  activeTone?: TrueColor;
+  /**
+   * The attention call: a glow that swells inward from the card's own rim, the
+   * Pill's pulse at card scale — for a metric that is live, drifting, or simply
+   * the one to look at. Inward is the point: the inset shadow is clipped to the
+   * border-box and follows `corner`, so it never spills into the grid.
+   *
+   * `Panel` silences the pulse while `disabled`; a `StatCard` has no disabled
+   * state, so a card asked to pulse pulses. Reduced-motion users get the static
+   * inner glow instead of the swell, so *which* card matters still reads.
+   * @default false
+   */
+  pulse?: boolean;
+  /**
+   * The hue the glow swells in. Urgency and brand are different messages: a
+   * blue card can insist in rose without wearing rose. Omitted, the glow takes
+   * the selection's hue, so a card that is both `active` and pulsing says both
+   * things in one colour until this splits them.
+   * @default "auto" — the active hue
+   */
+  pulseTone?: TrueColor;
+  /**
+   * The hue the hover, the pressed step and the hover rim take.
+   *
+   * `Panel` resolves it as `hoverColor ?? (active ? activeTone : undefined) ??
+   * tone`, so a *selected* card that was given a hue of its own answers the
+   * pointer in that hue too, while its unselected neighbours keep hovering in
+   * their own tone. Pass the brand hue here to pin a card's hover back to it
+   * regardless of where its selection went.
+   * @default "auto" — the hue it is selected in, else the card's own `tone`
+   */
+  hoverColor?: TrueColor;
+  /**
+   * Makes the surface answer the pointer — the wash, the pressed step, the hover
+   * rim — even when the card is not clickable.
+   *
+   * Off, hover follows clickability as it always has: a card with `onClick` or
+   * `drilldown` washes, one without stays still. `true` is for a card someone
+   * else makes interactive — a grid that selects on its behalf, a link wrapped
+   * around it — where the pointer still deserves an answer from the surface.
+   * Not to be confused with `hoverEffect`, which *lifts* the card rather than
+   * tinting it; a card can want either or both.
+   * @default "auto" — true when the card has `onClick` or `drilldown`
+   */
+  hoverable?: boolean;
   /**
    * Tints the value. Separate from `tone`, which drives the surface and the
    * icon chip — and now separate from `labelTone`, which it used to tint too.
@@ -163,7 +307,11 @@ export interface StatCardProps
   valueSize?: StatCardSize;
   /** Tints the label. */
   labelTone?: TrueColor;
-  /** Type scale for the label. Falls back to `size`. */
+  /**
+   * Type scale for the label. Falls back to `size`. The title reads from the
+   * dedicated title scale (`LABEL_SIZE_TOKENS`), one step above the card's
+   * copy scale; the subtitle keeps the copy scale.
+   */
   labelSize?: StatCardSize;
   /** Secondary line under the value. */
   subtitle?: React.ReactNode;
@@ -227,13 +375,31 @@ export interface StatCardProps
   spinnerTone?: TrueColor;
   /** Makes the whole card activatable. Renders a real button wrapper. */
   onClick?: () => void;
-  /** Lifts the card on hover. Only meaningful with `onClick`. */
+  /** Lifts the card on hover. Only meaningful with `onClick` or `drilldown`. */
   hoverEffect?: boolean;
+  /**
+   * The list behind the card. Set it and the card click opens an anchored,
+   * solid-surface dropdown whose rows stream in page by page from the app's
+   * `fetchItems` — the tile IS the trigger (chevron-free, keyboard-complete,
+   * lazy: nothing is fetched until first open). The card's `onClick` steps
+   * aside while it is set: one click, one action; put navigation in
+   * `onItemClick` or the `footer` instead.
+   */
+  drilldown?: StatCardDrilldown<T>;
+  /**
+   * Draw the card as a perfect square: its height follows its width. On a
+   * wide stage, cap the width from the parent (or with `style`) and the tile
+   * stays a square instead of stretching into a banner.
+   * @default false
+   */
+  square?: boolean;
   /**
    * Free-form content (a chart, a spinner, a sparkline) rendered in a
    * flexible slot after the value and trend.
    */
   children?: React.ReactNode;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 }
 
 const SIZE_TOKENS: Record<
@@ -289,6 +455,72 @@ const SIZE_TOKENS: Record<
   },
 };
 
+/**
+ * The scale the mobile row draws on: the same five steps, measured for one
+ * line instead of a stack — the figure keeps the title's weight but not its
+ * bulk, and a chip stays thumb-height at most. `pill` and `ecg` ride along
+ * to share `SIZE_TOKENS`' shape; the row never renders either.
+ */
+const MOBILE_SIZE_TOKENS: typeof SIZE_TOKENS = {
+  xs: {
+    value: "text-sm",
+    label: "text-xs",
+    chip: "h-5 w-5 rounded-md",
+    icon: "xs",
+    pill: "xs",
+    ecg: 16,
+  },
+  sm: {
+    value: "text-base",
+    label: "text-xs",
+    chip: "h-6 w-6 rounded-md",
+    icon: "sm",
+    pill: "xs",
+    ecg: 18,
+  },
+  md: {
+    value: "text-base",
+    label: "text-sm",
+    chip: "h-7 w-7 rounded-md",
+    icon: "md",
+    pill: "xs",
+    ecg: 20,
+  },
+  lg: {
+    value: "text-lg",
+    label: "text-sm",
+    chip: "h-7 w-7 rounded-lg",
+    icon: "md",
+    pill: "sm",
+    ecg: 24,
+  },
+  xl: {
+    value: "text-xl",
+    label: "text-sm",
+    chip: "h-8 w-8 rounded-lg",
+    icon: "lg",
+    pill: "sm",
+    ecg: 28,
+  },
+};
+
+/**
+ * The title's own type scale.
+ *
+ * The title used to share the card's copy scale with the subtitle, which read
+ * small on a card whose whole point is the metric. It now steps a size above
+ * the copy scale at every `size`; `labelSize` indexes this same table, so an
+ * explicit choice never lands smaller than the default it replaces. The
+ * subtitle stays on the copy scale, which is what keeps it a subtitle.
+ */
+const LABEL_SIZE_TOKENS: Record<StatCardSize, string> = {
+  xs: "text-xs",
+  sm: "text-sm",
+  md: "text-base",
+  lg: "text-base",
+  xl: "text-lg",
+};
+
 const TREND_TONES: Record<StatCardTrend["direction"], TrueColor> = {
   up: "emerald",
   down: "rose",
@@ -304,17 +536,39 @@ const TREND_ICONS: Record<StatCardTrend["direction"], IconName> = {
 const SKELETON =
   "animate-pulse bg-black/10 motion-reduce:animate-none dark:bg-white/10";
 
+/**
+ * The surfaces whose fill *is* a tint of the tone (or a translucent glass).
+ * The opaque `border-{c}-200 dark:border-{c}-800` hairline is the same hue
+ * one step off those backgrounds, so it sank into them — a neutral tonal
+ * card showed almost no line at all. On these variants the footer divider
+ * takes the alpha pair instead, which reads on any fill.
+ */
+const TONED_SURFACE_VARIANTS: readonly PanelVariant[] = [
+  "subtle",
+  "tonal",
+  "glass",
+  "simple",
+  "liquid-glass",
+];
+
 const isEmpty = (node: React.ReactNode): boolean =>
   node == null || node === "" || node === false;
 
-const StatCard: React.FC<StatCardProps> = ({
+// Generic in the drilldown item type so `renderItem`/`onItemClick` see the
+// app's own fields, not just the built-in row's. Consumers that pass no
+// `drilldown` (every tile in the family, all existing pages) get the default
+// item type and identical inference to the old non-generic `React.FC`.
+const StatCard = <T extends StatCardDrilldownItem = StatCardDrilldownItem>({
   label: labelProp,
   value: valueProp,
   icon: iconProp,
   iconTone,
+  iconBackground = false,
+  iconPlacement = "left",
   trend: trendProp,
   size = "md",
-  tone,
+  format = "desktop",
+  tone: surfaceTone = "none",
   gradient = false,
   progress: progressProp = false,
   progressType = "spinner",
@@ -322,8 +576,13 @@ const StatCard: React.FC<StatCardProps> = ({
   progressTone,
   syncValueToProgress = false,
   variant,
-  corner = "rounded-lg",
-  padding = "md",
+  corner,
+  padding,
+  raisedSurface = false,
+  active = false,
+  activeTone,
+  pulse = false,
+  pulseTone,
   valueTone,
   valueSize,
   labelTone,
@@ -350,11 +609,35 @@ const StatCard: React.FC<StatCardProps> = ({
   spinnerTone,
   onClick,
   hoverEffect = false,
+  hoverColor,
+  hoverable,
+  drilldown,
+  square = false,
   className,
   style,
   children,
   ...rest
-}) => {
+}: StatCardProps<T>) => {
+  const tone = getSurfaceAccentColor(surfaceTone);
+
+  // ── Drilldown ─────────────────────────────────────────────────────────────
+  // The card is the trigger: one state, one action per click. `onClick` steps
+  // aside while `drilldown` is set (documented on the prop) so a click can
+  // never both navigate and open — and Popover's trigger clone finds no
+  // handler of its own to chain on the card.
+  const [drilldownOpen, setDrilldownOpen] = useState(false);
+  const hasDrilldown = !!drilldown;
+  const activatable = !!onClick || hasDrilldown;
+  const activate = () => {
+    if (hasDrilldown) {
+      // Keyboard path — the click path runs through Popover's
+      // `onVisibleChange` instead. Both must report, or `onOpenChange`
+      // would lie about Enter/Space opens.
+      const next = !drilldownOpen;
+      setDrilldownOpen(next);
+      drilldown.onOpenChange?.(next);
+    } else onClick?.();
+  };
   // ── Paging ────────────────────────────────────────────────────────────────
   // The index lives in `usePager`, shared with `PagedPanel`, so the clamping
   // and the end conditions cannot drift between the two.
@@ -381,9 +664,29 @@ const StatCard: React.FC<StatCardProps> = ({
   const pagerTitle = activePage?.title ?? (activePage?.label ? undefined : label);
 
   const tokens = SIZE_TOKENS[size] ?? SIZE_TOKENS.md;
+  const isMobile = format === "mobile";
+  const isTablet = format === "tablet";
+  // The row's own scale: the same `size` names, measured for one line. The
+  // desktop tree keeps reading `tokens`' table; the row never mounts it.
+  const mobileTokens = MOBILE_SIZE_TOKENS[size] ?? MOBILE_SIZE_TOKENS.md;
   // Label and value carry their own scale, falling back to the card's.
   const valueTokens = SIZE_TOKENS[valueSize ?? size] ?? tokens;
   const labelTokens = SIZE_TOKENS[labelSize ?? size] ?? tokens;
+  // The row's two type steps — `valueSize` and `labelSize` still overrule
+  // their half, exactly as they do on the stack.
+  const mobileValue = MOBILE_SIZE_TOKENS[valueSize ?? size] ?? mobileTokens;
+  const mobileLabel = MOBILE_SIZE_TOKENS[labelSize ?? size] ?? mobileTokens;
+  // The chip and the glyph read from the table the mounted tree draws on.
+  const glyphTokens = isMobile ? mobileTokens : tokens;
+  // The row dresses tighter than the stack — `xs` padding, `rounded-sm`
+  // corners — because a phone header has none to spare; the tablet rung
+  // dresses half-tight — `sm` and `rounded-md` — the same composition on a
+  // narrower shell. `??` keeps an explicit choice winning on any rung.
+  const effectivePadding = padding ?? (isMobile ? "xs" : isTablet ? "sm" : "md");
+  const effectiveCorner =
+    corner ?? (isMobile ? "rounded-sm" : isTablet ? "rounded-md" : "rounded-lg");
+  // The title reads from its own scale — the copy scale made it read small.
+  const titleScale = LABEL_SIZE_TOKENS[labelSize ?? size] ?? LABEL_SIZE_TOKENS.md;
   const hasLabel = !isEmpty(label);
   const hasValue = !isEmpty(value);
   const hasIcon = !!icon;
@@ -423,10 +726,17 @@ const StatCard: React.FC<StatCardProps> = ({
   // explicitly, keep the washed corner they have always drawn.
   // `withDecoration` is the old boolean.
   const resolvedDecoration: PanelDecoration =
-    withDecoration === true ? "shapes" : withDecoration === false ? "none" : decoration;
+    isMobile
+      ? "none"
+      : withDecoration === true
+        ? "shapes"
+        : withDecoration === false
+          ? "none"
+          : decoration;
   const statTokens = getStatTileColorClasses(tone ?? "neutral");
 
   const chipTokens = getPillColorClasses(iconTone ?? tone ?? "neutral", "soft");
+  const iconColor = iconTone ?? tone ?? "neutral";
   const trendTone = trend ? (TREND_TONES[trend.direction] ?? "slate") : "slate";
 
   const gradientTone = tone ?? "blue";
@@ -448,11 +758,203 @@ const StatCard: React.FC<StatCardProps> = ({
     : undefined;
   const onGradient = Boolean(gradientBackground);
 
+  const titleClass = classNames(
+    // `leading-none` after the size class: Tailwind's `text-*` ships its own
+    // line-height, and a line box is glyphs-plus-descender-space — centring
+    // that on the icon puts the visible copy low. With no half-leading the
+    // title's box *is* its glyphs, so `items-center` lands true at any title
+    // size against any icon size.
+    "min-w-0 font-medium leading-none",
+    onGradient
+      ? "text-white/80"
+      : labelTone
+        ? `text-${labelTone}-600 dark:text-${labelTone}-400`
+        : "text-neutral-500 dark:text-neutral-400",
+    titleScale,
+  );
+
+  /**
+   * The icon with or without its chip. With the chip off, the tone tints the
+   * glyph itself, so `iconTone` keeps meaning — there is just no background
+   * left for it.
+   */
+  const iconNode = hasIcon ? (
+    iconBackground ? (
+      <span
+        className={classNames(
+          "inline-flex flex-none items-center justify-center",
+          glyphTokens.chip,
+          onGradient
+            ? "bg-white/20 text-white"
+            : classNames(chipTokens.base, chipTokens.border),
+        )}
+      >
+        <CustomIcon icon={icon} size={glyphTokens.icon} />
+      </span>
+    ) : (
+      <span
+        className={classNames(
+          "flex-none",
+          onGradient
+            ? "text-white"
+            : `text-${iconColor}-600 dark:text-${iconColor}-400`,
+        )}
+      >
+        <CustomIcon icon={icon} size={glyphTokens.icon} />
+      </span>
+    )
+  ) : null;
+
+  /**
+   * The mobile fill: a real hue paints the whole compact item, the way the
+   * urgent metric does in a phone's header strip. These are Panel's own
+   * fill-swap doors — passed through `className` the wash would stand
+   * *beside* the variant's white and stylesheet order would pick the winner
+   * — and they read the theme's colour map, so custom themes cover the hues.
+   * The `border` width rides along on the card's own className, because the
+   * elevated variant receives the colour without it. A gradient owns the
+   * background through `style` and outranks the fill, so it steps aside.
+   */
+  const mobileToneFill =
+    isMobile && !onGradient && surfaceTone !== "none" ? tone : undefined;
+
+  /**
+   * The mobile treatment: one line — glyph, figure, word. It is drawn
+   * *instead of* the stacked tree, not hidden by it: what the thumb has no
+   * room for is never mounted, so it cannot leak back in through a stray
+   * prop. The failure keeps the row's shape — the message takes the line,
+   * the retry keeps its link, nothing else does.
+   */
+  const mobileRow = (
+    <div className="flex min-w-0 items-center gap-2 leading-none">
+      {hasError ? (
+        <>
+          {error!.icon && (
+            <CustomIcon
+              icon={error!.icon}
+              size="sm"
+              className="flex-none text-rose-500 dark:text-rose-400"
+            />
+          )}
+          <span
+            className={classNames(
+              "min-w-0 truncate",
+              mobileLabel.label,
+              onGradient
+                ? "text-white/80"
+                : "text-neutral-600 dark:text-neutral-400",
+            )}
+          >
+            {error!.message || "Failed to load data"}
+          </span>
+          {error!.onRetry && (
+            <Button
+              variant="link"
+              size="xs"
+              color={tone ?? "blue"}
+              onClick={(event) => {
+                event.stopPropagation();
+                error!.onRetry?.();
+              }}
+            >
+              {error!.retryLabel ?? "Try Again"}
+            </Button>
+          )}
+        </>
+      ) : (
+        <>
+          {iconNode}
+          {hasValue && (
+            <span
+              className={classNames(
+                "flex-none font-semibold tracking-tight",
+                onGradient
+                  ? "text-white"
+                  : valueTone
+                    ? `text-${valueTone}-700 dark:text-${valueTone}-100`
+                    : "text-neutral-900 dark:text-white",
+                mobileValue.value,
+              )}
+            >
+              {value}
+            </span>
+          )}
+          {hasLabel && (
+            <span
+              className={classNames(
+                "min-w-0 truncate font-medium",
+                onGradient
+                  ? "text-white/80"
+                  : labelTone
+                    ? `text-${labelTone}-600 dark:text-${labelTone}-400`
+                    : "text-neutral-500 dark:text-neutral-400",
+                mobileLabel.label,
+              )}
+            >
+              {label}
+            </span>
+          )}
+        </>
+      )}
+    </div>
+  );
+
+  /** The one-line placeholder: dot, figure bar, word bar — the row's own order. */
+  const mobileSkeleton = (
+    <div className="flex min-w-0 items-center gap-2" aria-hidden="true">
+      {hasIcon && (
+        <div
+          className={classNames(
+            SKELETON,
+            iconBackground ? mobileTokens.chip : "h-4 w-4 rounded-full",
+          )}
+        />
+      )}
+      <div className={classNames(SKELETON, "h-4 w-10 rounded")} />
+      <div className={classNames(SKELETON, "h-3 w-16 rounded")} />
+    </div>
+  );
+
+  /**
+   * The hairline above the meta/footer strip. Opaque `-200/-800` on the
+   * plain surfaces, where it sits on paper; the alpha pair on the toned
+   * variants, where that hairline is the same hue as the fill one step off
+   * and disappears (a neutral tonal card showed almost no line at all).
+   */
+  const dividerClass = onGradient
+    ? "border-white/20"
+    : variant && TONED_SURFACE_VARIANTS.includes(variant)
+      ? `border-${tone ?? "neutral"}-400/40 dark:border-${tone ?? "neutral"}-500/40`
+      : statTokens.divider;
+
   const skeleton = (
     <div className="flex min-w-0 flex-1 flex-col gap-3" aria-hidden="true">
       <div className="flex items-start justify-between gap-3">
-        <div className={classNames(SKELETON, "h-3 w-24 rounded")} />
-        {hasIcon && <div className={classNames(SKELETON, tokens.chip)} />}
+        {iconPlacement === "left" ? (
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            {hasIcon && (
+              <div
+                className={classNames(
+                  SKELETON,
+                  iconBackground ? tokens.chip : "h-4 w-4 rounded",
+                )}
+              />
+            )}
+            <div className={classNames(SKELETON, "h-3 w-24 rounded")} />
+          </span>
+        ) : (
+          <>
+            <div className={classNames(SKELETON, "h-3 w-24 rounded")} />
+            {hasIcon && (
+              <div
+                className={classNames(
+                  SKELETON,
+                  iconBackground ? tokens.chip : "h-4 w-4 rounded",
+                )}
+              />
+            )}
+          </>
+        )}
       </div>
       <div className={classNames(SKELETON, "h-8 w-2/3 rounded")} />
       {hasSubtitle && <div className={classNames(SKELETON, "h-3 w-1/2 rounded")} />}
@@ -462,47 +964,62 @@ const StatCard: React.FC<StatCardProps> = ({
     </div>
   );
 
-  return (
+  const card = (
     // A metric card is content-sized, so the Panel body must not scroll:
     // a 4px line-height rounding in the flex chain otherwise grows a
     // scrollbar, and the vertical bar then eats the width and a second,
     // horizontal one appears.
     <Panel
       variant={variant}
-      tone={tone}
-      corner={corner}
-      padding={padding}
+      tone={surfaceTone}
+      // The mobile fill's two doors (see `mobileToneFill`); a caller who
+      // sets either themselves still wins — `rest` spreads after these.
+      backgroundColor={mobileToneFill}
+      borderColor={mobileToneFill}
+      corner={effectiveCorner}
+      padding={effectivePadding}
       decoration={resolvedDecoration}
+      active={active}
+      activeTone={activeTone}
+      pulse={pulse}
+      pulseTone={pulseTone}
+      hoverColor={hoverColor}
+      hoverable={hoverable}
       loading={loading && loaderType !== "skeleton"}
       loaderType={loaderType === "skeleton" ? "spinner" : loaderType}
       loaderColor={spinnerTone ?? tone ?? "blue"}
       loaderProgress={progressValue}
       flexBody
       scrollable={false}
+      raisedSurface={raisedSurface}
       data-gradient={onGradient || undefined}
       style={
         gradientBackground ? { ...style, background: gradientBackground } : style
       }
-      onClick={onClick}
-      role={onClick ? "button" : undefined}
-      tabIndex={onClick ? 0 : undefined}
+      onClick={hasDrilldown ? undefined : onClick}
+      role={activatable ? "button" : undefined}
+      tabIndex={activatable ? 0 : undefined}
       onKeyDown={
-        onClick
+        activatable
           ? (event) => {
               // A `div` with a click handler is not a button: without this a
               // keyboard user could focus the card and never activate it.
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                onClick();
+                activate();
               }
             }
           : undefined
       }
       className={classNames(
         "flex flex-col",
-        onClick && "cursor-pointer",
-        onClick && !hoverEffect && "hover:shadow-md",
-        onClick && hoverEffect && "hover:-translate-y-1 hover:shadow-lg",
+        // The row is not a square; and when the tone fills the item, the
+        // colour comes from Panel's doors and the width from here.
+        square && !isMobile && "aspect-square",
+        mobileToneFill && "border",
+        activatable && "cursor-pointer",
+        activatable && !hoverEffect && "hover:shadow-md",
+        activatable && hoverEffect && "hover:-translate-y-1 hover:shadow-lg",
         "transition-all duration-200",
         className,
       )}
@@ -515,46 +1032,44 @@ const StatCard: React.FC<StatCardProps> = ({
         content height and the flex children could never pin to the edge.
       */}
       {loading && loaderType === "skeleton" ? (
-        skeleton
+        isMobile ? mobileSkeleton : skeleton
+      ) : isMobile ? (
+        mobileRow
       ) : (
       <div className="flex min-w-0 flex-1 flex-col">
-        {hasHeader && (
-          <div className="flex items-start justify-between gap-3">
-            {hasLabel ? (
-              <span
-                className={classNames(
-                  "min-w-0 font-medium",
-                  onGradient
-                    ? "text-white/80"
-                    : labelTone
-                      ? `text-${labelTone}-600 dark:text-${labelTone}-400`
-                      : "text-neutral-500 dark:text-neutral-400",
-                  labelTokens.label,
-                )}
-              >
-                {label}
+        {hasHeader &&
+          (iconPlacement === "left" ? (
+            // Icon then title, as one row centred on the icon; `actions`
+            // still pin to the right edge. The title carries `leading-none`
+            // (see `titleClass`): a line box is glyphs-plus-descender-space,
+            // so centring it on the icon puts the visible copy low — with no
+            // half-leading the title's box *is* its glyphs, and
+            // `items-center` lands true at any title size against any icon
+            // size.
+            <div className="flex items-start justify-between gap-3">
+              <span className="flex min-w-0 flex-1 items-center gap-2 leading-none">
+                {iconNode}
+                {hasLabel && <span className={titleClass}>{label}</span>}
               </span>
-            ) : (
-              <span />
-            )}
-            <span className="flex flex-none items-center gap-1">
-              {!isEmpty(actions) && actions}
-              {hasIcon && (
-                <span
-                  className={classNames(
-                    "inline-flex flex-none items-center justify-center",
-                    tokens.chip,
-                    onGradient
-                      ? "bg-white/20 text-white"
-                      : classNames(chipTokens.base, chipTokens.border),
-                  )}
-                >
-                  <CustomIcon icon={icon} size={tokens.icon} />
+              {!isEmpty(actions) && (
+                <span className="flex flex-none items-center gap-1">
+                  {actions}
                 </span>
               )}
-            </span>
-          </div>
-        )}
+            </div>
+          ) : (
+            <div className="flex items-start justify-between gap-3">
+              {hasLabel ? (
+                <span className={titleClass}>{label}</span>
+              ) : (
+                <span />
+              )}
+              <span className="flex flex-none items-center gap-1">
+                {!isEmpty(actions) && actions}
+                {iconNode}
+              </span>
+            </div>
+          ))}
 
         {isPaged && pagerPlacement === "top" && (
           <StatPager
@@ -726,10 +1241,7 @@ const StatCard: React.FC<StatCardProps> = ({
 
         {(hasMeta || hasFooter) && !hasError && (
           <div
-            className={classNames(
-              "mt-4 border-t pt-4",
-              onGradient ? "border-white/20" : statTokens.divider,
-            )}
+            className={classNames("mt-4 border-t pt-4", dividerClass)}
           >
             {hasMeta && (
               <div className="flex flex-wrap gap-3">
@@ -763,6 +1275,39 @@ const StatCard: React.FC<StatCardProps> = ({
 
 
     </Panel>
+  );
+
+  if (!drilldown) return card;
+
+  // The overlay owns the open motion, the viewport clamp and the outside
+  // click; the panel owns the list. `bareTrigger` keeps the card a true
+  // child of the consumer's grid — no wrapper box stealing the layout.
+  return (
+    <Popover
+      trigger={card}
+      bareTrigger
+      visible={drilldownOpen}
+      onOpenChange={(next) => {
+        setDrilldownOpen(next);
+        drilldown.onOpenChange?.(next);
+      }}
+      placement={drilldown.placement ?? "auto"}
+      variant={drilldown.variant ?? "elevated"}
+      corner={drilldown.corner ?? "rounded-sm"}
+      padding={drilldown.padding ?? "none"}
+      matchTriggerWidth={drilldown.matchTileWidth}
+      width={drilldown.width}
+      align={drilldown.align ?? "start"}
+      arrow={drilldown.arrow ?? true}
+      maxWidth={drilldown.maxWidth ?? 520}
+    >
+      <StatTileDrilldownPanel
+        {...drilldown}
+        open={drilldownOpen}
+        tone={surfaceTone}
+        title={drilldown.title ?? label}
+      />
+    </Popover>
   );
 };
 

@@ -273,7 +273,12 @@ export type {
   ChatUsage,
 } from "../chat";
 export { default as ActivityFeed } from "./ActivityFeed.vue";
-export type { ActivityFeedItem, ActivityFeedFilter } from "./ActivityFeed.vue";
+export type {
+  ActivityFeedItem,
+  ActivityFeedSubItem,
+  ActivityFeedFilter,
+  ActivityFeedLoaderType,
+} from "./ActivityFeed.vue";
 export { default as BreakdownCard } from "./BreakdownCard.vue";
 export type { BreakdownItem, BreakdownStat } from "./BreakdownCard.vue";
 export {
@@ -294,6 +299,7 @@ export {
   type InfoRowPadding,
   type InfoRowVariant,
   type InfoRowLoader,
+  type InfoRowSubItem,
 } from "./InfoRow.vue";
 export {
   default as SectionCard,
@@ -320,6 +326,12 @@ export {
   type PanelDecoration,
   type PanelSpecularMode,
 } from "./Panel.vue";
+export {
+  default as PanelList,
+  type PanelListProps,
+  type PanelListItem,
+  type PanelListGap,
+} from "./PanelList.vue";
 export {
   default as CollapsiblePanel,
   type CollapsiblePanelProps,
@@ -477,6 +489,7 @@ export {
   type TableColumn,
   type TableSortState,
   type TablePaginationState,
+  type TableInfiniteScrollState,
   type Column,
   type TableVariant,
 } from "./Table.vue";
@@ -549,3 +562,5 @@ export {
   type TreeItemCardProps,
   type TreeFlowSvgProps,
 } from "./TreeView";
+
+export { default as ContentActions, type ContentActionsProps } from "./ContentActions.vue";

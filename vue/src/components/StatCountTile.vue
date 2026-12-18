@@ -1,4 +1,5 @@
 <script lang="ts">
+import type { SurfaceTone, SurfaceVariant } from "../theme/Theme";
 import type { TrueColor } from "../theme";
 import type { IconName } from "../icons/registry";
 
@@ -9,6 +10,10 @@ export interface StatCountTileBreakdown {
 }
 
 export interface StatCountTileProps {
+  variant?: SurfaceVariant;
+  tone?: SurfaceTone;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
   title?: string;
   count?: string | number;
   breakdown?: StatCountTileBreakdown[];
@@ -49,9 +54,12 @@ defineOptions({ name: "StatCountTile", inheritAttrs: false });
 
 const props = withDefaults(defineProps<StatCountTileProps>(), {
   color: "blue",
+  variant: "default",
+  tone: "none",
   withDecoration: false,
   withHoverEffect: false,
   loading: false,
+  raisedSurface: false,
 });
 
 const { classAttr, restAttrs } = useClassAttrs();
@@ -121,7 +129,9 @@ const countClass = computed(() =>
 
 <template>
   <Panel
-    variant="default"
+    :variant="variant"
+    :tone="tone"
+    :raised-surface="raisedSurface"
     corner="rounded"
     padding="none"
     :flex-body="true"

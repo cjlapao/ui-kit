@@ -1,0 +1,259 @@
+import React from "react";
+import { PanelList } from "@cjlapao/ui-kit";
+import type {
+  PanelCorner,
+  PanelListGap,
+  PanelListItem,
+  PanelPadding,
+  PanelTone,
+  PanelVariant,
+  ScrollAreaVariant,
+  TrueColor,
+} from "@cjlapao/ui-kit";
+import { Playground, usePlayground } from "../../shared/playground";
+import type {
+  PlaygroundCodeContext,
+  PlaygroundPreviewProps,
+  PlaygroundState,
+} from "../../shared/playground/schema";
+import { C } from "../../shared/A11ySections";
+import { ITEMS_CONST, panelListConfig } from "./panelListPlayground";
+import {
+  GAP_DEFAULT,
+  ITEM_TONE_DEFAULT,
+  ITEM_VARIANT_DEFAULT,
+  SCROLLBAR_DEFAULT,
+  cornerOf,
+  gapOf,
+  itemAccentBarOf,
+  itemCornerOf,
+  itemPaddingOf,
+  itemToneOf,
+  itemVariantOf,
+  isMasked,
+  isRaised,
+  isSortable,
+  maxHeightOf,
+  paddingOf,
+  scrollbarOf,
+  toneOf,
+  variantOf,
+} from "./panelListStage";
+import { TASK_HELPER, reportReorder } from "./panelListFixture";
+
+/**
+ * The Code view's claim, written once: the host owns the array. `items` is
+ * printed from the page's own `useState` and `onReorder` straight back into
+ * its setter, because that is the contract — the component builds the new
+ * array only at a committed drop, hands it to `onReorder`, and says nothing
+ * when the slot did not change (PanelList.tsx:523-548). A snippet that passed `items` and omitted
+ * `onReorder` would render a list that cannot be reordered, so the pair is
+ * printed whether or not the reader touched a knob.
+ */
+export const panelListCode = ({ h }: PlaygroundCodeContext): string => {
+  const attrs = ["items={items}", "onReorder={setItems}", ...h.props()];
+  const tag = h.element("PanelList", attrs, 4);
+  const body = [
+    "export default function Demo() {",
+    "  // The order is the host's; the list only reports it.",
+    `  const [items, setItems] = useState<PanelListItem[]>(${ITEMS_CONST});`,
+    "  return (",
+    h.indent(tag, 4),
+    "  );",
+    "}",
+  ].join("\n");
+
+  return [
+    'import { useState } from "react";',
+    'import { PanelList, Pill, type PanelListItem } from "@cjlapao/ui-kit";',
+    "",
+    h.const("taskRow", {
+      source: TASK_HELPER,
+      label: "the row body",
+      note: "the preview mounts this same function, so the printed call and the pixels cannot drift",
+    }),
+    "",
+    h.decl("items"),
+    "",
+    body,
+  ].join("\n");
+};
+
+/**
+ * The preview passes exactly the props the Code view prints — the same gate,
+ * written twice, once as JSX and once as a string. A control the reader never
+ * touched must not be shaping what they see: at its documented default every
+ * one of these is `undefined` here and suppressed there.
+ *
+ * The surface readers already collapse the "unset (default)" sentinel to
+ * `undefined`, which is the whole point: `undefined` and an explicit `"none"`
+ * are different props, and the ladder answers them differently — an unset
+ * list `variant` leaves the rows on their `"tonal"` default, an explicit
+ * `"none"` still lets `itemVariant` steer them (PanelList.tsx:763-764, corner :766 — and the ghost rides the row, too: :659-665).
+ */
+const ControlledList: React.FC<{
+  rows: PanelListItem[];
+  state: PlaygroundState;
+}> = ({ rows, state }) => {
+  // The host's own array — the contract's other half. Reordering happens only
+  // through `onReorder`; the component cannot rearrange this by itself. The
+  // report beside the setter is this page listening to its own callback, the
+  // way an app would persist the order; the printed snippet keeps the plain
+  // setter.
+  const [items, setItems] = React.useState<PanelListItem[]>(rows);
+
+  return (
+    <PanelList
+      items={items}
+      onReorder={(next) => {
+        reportReorder(next);
+        setItems(next);
+      }}
+      variant={
+        variantOf(state) as PanelVariant | undefined
+      }
+      tone={toneOf(state) as PanelTone | undefined}
+      padding={paddingOf(state) as PanelPadding | undefined}
+      corner={cornerOf(state) as PanelCorner | undefined}
+      gap={
+        gapOf(state) === GAP_DEFAULT
+          ? undefined
+          : (gapOf(state) as PanelListGap)
+      }
+      itemVariant={
+        itemVariantOf(state) as PanelVariant | undefined
+      }
+      itemTone={itemToneOf(state) as PanelTone | undefined}
+      itemPadding={
+        itemPaddingOf(state) as PanelPadding | undefined
+      }
+      itemCorner={
+        itemCornerOf(state) as PanelCorner | undefined
+      }
+      itemAccentBar={
+        itemAccentBarOf(state) as TrueColor | undefined
+      }
+      raisedSurface={isRaised(state) ? undefined : false}
+      maxHeight={maxHeightOf(state) ?? undefined}
+      scrollbarVariant={
+        scrollbarOf(state) === SCROLLBAR_DEFAULT
+          ? undefined
+          : (scrollbarOf(state) as ScrollAreaVariant)
+      }
+      mask={isMasked(state) ? undefined : false}
+      sortable={isSortable(state) ? undefined : false}
+    />
+  );
+};
+
+const caption = (state: PlaygroundState): string => {
+  if (!isSortable(state)) {
+    return "sortable={false} is not a list in a disabled mood: the grips, the pointer drag and the keyboard path are all simply gone — what remains is Panels on the same surface (:666,:747,:762-784).";
+  }
+  if (state.locked === true) {
+    return "The deploy row is a wall: a dragged row stops in front of it from either side, and the keyboard ghost clamps to the same boundary (:306-336,:629-647).";
+  }
+  const maxHeight = maxHeightOf(state);
+  if (maxHeight !== null) {
+    return `Capped at ${String(
+      maxHeight,
+    )}px, this is a real viewport — begin a drag on a grip and hold the pointer within 48px of the viewport's top or bottom edge and the list scrolls itself (:54-59,:365-413). The order lives in this page's own useState; the snippet only changes when you do.`;
+  }
+  const bar = itemAccentBarOf(state);
+  if (bar !== undefined) {
+    return `Every row wears the ${bar} accent bar — a decoration of the row's Panel (:768, Panel.tsx:1379-1387), while the container (:695-703) never wears one. The floor and the rows are steered by separate knobs; per-item values still win over both (:763-768).`;
+  }
+  return isRaised(state)
+    ? `Nothing is set here and the rows still pop off the flat floor: untouched items resolve to their own "${ITEM_VARIANT_DEFAULT}"/"${ITEM_TONE_DEFAULT}" defaults (:763-764), which is a paintable surface the raised wash can sit on. Container knobs and item knobs are separate groups — the floor is whatever the Container knobs set, and the rows follow only down the ladder (:763-769). Flip Raised rows off and they sink flush. The order lives in this page's own useState; the component builds the next array at the drop and touches nothing else (:523-548).`
+    : "Raised rows are off — every item Panel declines the wash and the rows sit flush with the floor, while the list itself stays the flat `none` it was (:695-703,:769). The order lives in this page's own useState; the snippet only changes when you do.";
+};
+
+const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
+  const rows = (data.items ?? []) as PanelListItem[];
+  // The host state must reset when the *data* changes — a new row count or a
+  // new lock — and must survive every surface knob, so the reader's drags
+  // are not erased by changing the corner radius.
+  const key = `${String(state.locked === true)}|${rows
+    .map((row) => row.id)
+    .join("|")}`;
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        {caption(state)}
+      </p>
+      <ControlledList key={key} rows={rows} state={state} />
+    </div>
+  );
+};
+
+const HINT = (
+  <>
+    <p>
+      <strong>The list is fully controlled.</strong> <C>items</C> in,{" "}
+      <C>onReorder</C> out (both required) — the component never mutates the
+      array it is handed and only calls back when the position really changed
+      (:534,:538). A noop handler is a read-only list that still renders,
+      which is why the snippet prints the pair even at rest.
+    </p>
+    <p>
+      <strong>The grip is also the keyboard.</strong> The grip lives inside
+      the row, at the head of its body; the item Panel is the draggable
+      surface, but only a press begun on the grip arms a drag — the floating
+      drag image is a full clone of the item, not of the little handle
+      (:36-40,:256-261,:552-571). Tab reaches one stop per draggable row;{" "}
+      <C>Enter</C> or <C>Space</C> picks the row up, arrows move the
+      tone-tinted ghost (locked rows clamp it), the same two keys drop it, and{" "}
+      <C>Esc</C> puts everything back in silence — the order never left the
+      host, so there is nothing to report (:609-650,:785-811). The ghost is{" "}
+      <C>aria-hidden</C> — the live region is its spoken twin (:730,:820-822).
+    </p>
+    <p>
+      <strong>Two surfaces, two knob groups.</strong> The container resolves
+      its own floor — <C>variant ?? &quot;none&quot;</C>, <C>padding ?? &quot;none&quot;</C>,{" "}
+      <C>corner ?? &quot;none&quot;</C> (:129-135,:696-699): flat, with no
+      inset and square. Every row is steered separately by{" "}
+      <C>itemVariant</C>&hellip;<C>itemAccentBar</C> (:158-176). Per field the
+      ladder reads: the item&rsquo;s own value, then the list&rsquo;s{" "}
+      <C>item*</C> value, then the list&rsquo;s value where the caller set
+      one, then the item default — <C>tonal</C>/<C>neutral</C> (:763-764).
+      Padding and corner are the honest exceptions: an unset row reaches{" "}
+      <C>Panel</C>&rsquo;s own <C>&quot;sm&quot;</C>/<C>&quot;rounded-md&quot;</C>,
+      not the container&rsquo;s <C>&quot;none&quot;</C>
+      (:765-766, Panel.tsx:676, Theme.ts:1540,:1910). The drop ghost rides
+      the <em>dragged row&rsquo;s</em> resolved tone and corner, not the
+      list&rsquo;s — the row&rsquo;s exact ladder, the <C>neutral</C>{" "}
+      terminal included (:659-660,:764), so an unset row drags a neutral
+      ghost, steering rows steers the ghost, and a square floor never
+      forces a square ghost (:664-665). The rows&rsquo; resolved{" "}
+      <C>tonal</C> is a paintable surface the nested-surface wash sits on, so
+      rows pop off the floor with zero configuration
+      (:177-182,:227,:769). The wash does need a fill to sit on: an item that
+      explicitly resolves to a tone-less <C>none</C> is the documented no-op
+      (nestedPanel.ts:40,:43). The accent bar goes the other way — a row
+      decoration the container never wears (:768, Panel.tsx:1379-1387). And
+      the container itself never takes the wash: it is the floor
+      (:695-703, Panel.tsx:725).
+    </p>
+    <p>
+      <strong>Touch is a stated non-goal</strong>, the same HTML5 drag
+      limitation SmartGridLayout carries (PanelList.tsx:46-48). Auto-scroll
+      only exists where there is a viewport to scroll: cap the list with{" "}
+      <C>maxHeight</C> and the edge zone wakes up (:54-59,:365-413).
+    </p>
+  </>
+);
+
+export const PanelListPlayground: React.FC = () => {
+  const playground = usePlayground(panelListConfig);
+  return (
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={panelListCode}
+      filename="PanelList.tsx"
+      hint={HINT}
+    />
+  );
+};
+
+export default PanelListPlayground;

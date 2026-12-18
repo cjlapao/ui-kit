@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useId } from "vue";
 import classNames from "classnames";
 import ConnectionFlowNodeBody from "./ConnectionFlowNodeBody.vue";
 import {
   connectorVisual,
   dotTiming,
   getNodeSurface,
+  getCaptionSurface,
   getToneClasses,
-  labelAnchor,
   routeLength,
 } from "../../connectionFlow";
 import type {
@@ -19,6 +19,7 @@ import type {
   NodeMetrics,
 } from "../../connectionFlow";
 import type { SurfaceVariant } from "../../theme/Theme";
+import { THIN_SCROLLBAR_FIELD } from "../../theme/Theme";
 
 const props = defineProps<{
   layout: ConnectionFlowLayout;
@@ -48,6 +49,9 @@ const props = defineProps<{
   offsetX: number;
   offsetY: number;
 }>();
+
+const captionMaskId = `flow-captions-${useId()}`;
+const captionSurface = computed(() => getCaptionSurface(props.variant));
 
 const emit = defineEmits<{
   hover: [node: LaidOutNode | null];
@@ -153,7 +157,6 @@ const edgeDot = (edge: LaidOutEdge) => {
  * against a card — because a route's midpoint has nothing to do with where
  * there is room to write.
  */
-const labelPoint = (edge: LaidOutEdge) => labelAnchor(edge.points);
 
 const transform = computed(
   () => `translate(${props.offsetX}, ${props.offsetY}) scale(${props.scale})`,
@@ -176,9 +179,22 @@ const nodeClasses = (laid: LaidOutNode) =>
       class="pointer-events-none absolute inset-0 h-full w-full"
       :style="{ overflow: 'visible' }"
     >
+      <defs>
+        <mask :id="captionMaskId" maskUnits="userSpaceOnUse"
+          :x="layout.offsetX - 8" :y="layout.offsetY - 8"
+          :width="layout.width - layout.offsetX + 16" :height="layout.height - layout.offsetY + 16">
+          <rect :x="layout.offsetX - 8" :y="layout.offsetY - 8"
+            :width="layout.width - layout.offsetX + 16" :height="layout.height - layout.offsetY + 16" fill="white" />
+          <template v-for="edge in layout.edges" :key="edge.id">
+            <rect v-if="edge.label && edge.caption" :x="edge.caption.x" :y="edge.caption.y"
+              :width="edge.caption.width" :height="edge.caption.height" rx="4" fill="black" />
+          </template>
+        </mask>
+      </defs>
       <g
         v-for="layer in edgeLayers"
         :key="String(layer.lit)"
+        :mask="`url(#${captionMaskId})`"
         :transform="transform"
         :opacity="layer.lit ? 1 : 0.22"
       >
@@ -233,23 +249,12 @@ const nodeClasses = (laid: LaidOutNode) =>
            from the one carrying the label. -->
       <g :transform="transform">
         <template v-for="edge in layout.edges" :key="`label-${edge.id}`">
-          <g v-if="edge.label" :opacity="isLit(edge) ? 1 : 0.22">
-            <rect
-              :x="labelPoint(edge).x - (edge.label.length * 3.4 + 8)"
-              :y="labelPoint(edge).y - 9"
-              :width="edge.label.length * 6.8 + 16"
-              :height="18"
-              rx="4"
-              class="fill-white dark:fill-neutral-900"
-            />
-            <text
-              :x="labelPoint(edge).x"
-              :y="labelPoint(edge).y"
-              text-anchor="middle"
-              dominant-baseline="central"
-              class="fill-neutral-500 text-[10px] dark:fill-neutral-400"
-            >
-              {{ edge.label }}
+          <g v-if="edge.label && edge.caption" :opacity="isLit(edge) ? 1 : 0.22" :data-edge-caption="edge.id">
+            <rect :x="edge.caption.x" :y="edge.caption.y" :width="edge.caption.width" :height="edge.caption.height" rx="4"
+              :class="classNames(captionSurface.fill, captionSurface.stroke, captionSurface.effect)" stroke-width="1" vector-effect="non-scaling-stroke" />
+            <text :x="edge.caption.x + edge.caption.width / 2" :y="edge.caption.y + 4 + edge.caption.lineHeight / 2" text-anchor="middle" dominant-baseline="central" :aria-label="edge.label"
+              :class="classNames('text-[10px]', captionSurface.text)">
+              <tspan v-for="(line,index) in edge.caption.lines" :key="index" :x="edge.caption.x + edge.caption.width / 2" :dy="index === 0 ? 0 : edge.caption.lineHeight">{{ line }}</tspan>
             </text>
           </g>
         </template>
@@ -309,7 +314,7 @@ const nodeClasses = (laid: LaidOutNode) =>
           :data-scrolls="laid.scrollable ? '' : undefined"
           :class="
             laid.scrollable
-              ? 'overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-300 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600 [&::-webkit-scrollbar-track]:bg-transparent'
+              ? `overflow-y-auto ${THIN_SCROLLBAR_FIELD}`
               : undefined
           "
           :style="{

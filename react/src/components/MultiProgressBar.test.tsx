@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import MultiProgressBar from "./MultiProgressBar";
 import { getColorPalette, getColorPaletteNames } from "../theme";
 import { CONTROL_SIZES } from "../theme/Theme";
@@ -196,6 +196,248 @@ describe("MultiProgressBar", () => {
       <MultiProgressBar label="C" total={4} series={SERIES} hideLegend />,
     );
     expect(container.textContent).not.toContain("Running");
+  });
+
+  describe("maxVisibleLabels — a legend that opens at a page and reads on", () => {
+    const MANY = Array.from({ length: 10 }, (_, i) => ({
+      key: `s${i}`,
+      label: `Series ${i}`,
+      value: i + 1,
+    }));
+
+    const list = (container: HTMLElement) =>
+      container.querySelector<HTMLElement>('[aria-label="Breakdown"]');
+    const rows = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll('[aria-label="Breakdown"] > li'));
+    const frame = (container: HTMLElement) =>
+      container.querySelector<HTMLElement>('[data-slot="scrollarea"]');
+    const viewport = (container: HTMLElement) =>
+      container.querySelector<HTMLElement>(
+        '[data-slot="scrollarea-viewport"]',
+      );
+
+    const renderCapped = (
+      maxVisibleLabels?: number,
+      series = MANY,
+      total = 55,
+    ) => render(<MultiProgressBar label="C" max={total} series={series} maxVisibleLabels={maxVisibleLabels} />);
+
+    it("renders every row and grows no control when the cap is unset or unreachable", () => {
+      // The off state has to be *this* file's old render, not a capped render
+      // that merely happens to look full: no wrapper, no scroller, no button.
+      for (const cap of [undefined, 0, -1, 10, 12]) {
+        const { container, unmount } = renderCapped(cap);
+        expect(rows(container)).toHaveLength(10);
+        expect(frame(container)).toBeNull();
+        expect(viewport(container)).toBeNull();
+        expect(screen.queryByRole("button")).toBeNull();
+        unmount();
+      }
+    });
+
+    it("opens at the cap with the button outside the window, not inside it", () => {
+      const { container } = renderCapped(4);
+      expect(rows(container)).toHaveLength(4);
+      expect(container.textContent).toContain("Series 3");
+      expect(container.textContent).not.toContain("Series 4");
+
+      const ol = list(container)!;
+      const box = frame(container)!;
+      const button = screen.getByRole("button", { name: "Load more" });
+      // Four items of window plus the button: the button is a sibling of the
+      // frame, so its height never eats one of the four.
+      expect(box.contains(ol)).toBe(true);
+      expect(box.contains(button)).toBe(false);
+      expect(ol.contains(button)).toBe(false);
+      expect(button).toHaveAttribute("aria-expanded", "false");
+      expect(button).toHaveAttribute("aria-controls", ol.id);
+    });
+
+    it("reveals a page at a time and folds back with Show less", () => {
+      const { container } = renderCapped(4);
+      const button = () => screen.getByRole("button");
+
+      fireEvent.click(button());
+      expect(rows(container)).toHaveLength(8);
+      expect(button()).toHaveAccessibleName("Load more");
+
+      fireEvent.click(button());
+      expect(rows(container)).toHaveLength(10);
+      expect(button()).toHaveAccessibleName("Show less");
+      expect(button()).toHaveAttribute("aria-expanded", "true");
+
+      fireEvent.click(button());
+      expect(rows(container)).toHaveLength(4);
+      expect(button()).toHaveAccessibleName("Load more");
+    });
+
+    it("takes its two labels from the caller", () => {
+      render(
+        <MultiProgressBar
+          label="C"
+          max={55}
+          series={MANY}
+          maxVisibleLabels={4}
+          loadMoreLabel="Read on"
+          showLessLabel="Enough"
+        />,
+      );
+      const button = screen.getByRole("button");
+      expect(button).toHaveAccessibleName("Read on");
+      fireEvent.click(button);
+      fireEvent.click(button);
+      expect(button).toHaveAccessibleName("Enough");
+    });
+
+    it("freezes the window at the height the first page measured — on the frame only", () => {
+      // jsdom lays nothing out, so `offsetHeight` is where a test gets to say
+      // what the four rows measured. It has to be the <ol>'s own height, and
+      // it has to land on the scroller's frame: on the list it would cap the
+      // rows themselves and the window would scroll nothing.
+      const stub = vi
+        .spyOn(HTMLOListElement.prototype, "offsetHeight", "get")
+        .mockReturnValue(64);
+      try {
+        const { container } = renderCapped(4);
+        expect(frame(container)!.style.maxHeight).toBe("64px");
+        expect(list(container)!.style.maxHeight).toBe("");
+
+        fireEvent.click(screen.getByRole("button"));
+        expect(rows(container)).toHaveLength(8);
+        expect(frame(container)!.style.maxHeight).toBe("64px");
+      } finally {
+        stub.mockRestore();
+      }
+    });
+
+    it("has a whole first page to measure when the cap lands on a mounted bar", () => {
+      // How many rows are open is state, and a cap that arrives after mount —
+      // a knob, a setting, a value that was not known yet — reaches this
+      // render before the effect that seeds that state does. The first page is
+      // owed its rows in that frame anyway, or the legend is an empty list
+      // under a control, and the height the window caches is measured off
+      // nothing at all.
+      const measured: number[] = [];
+      const stub = vi
+        .spyOn(HTMLOListElement.prototype, "offsetHeight", "get")
+        .mockImplementation(function (this: HTMLOListElement) {
+          // A height that follows the row count, so a window measured off the
+          // wrong page shows up in the number rather than hiding behind a
+          // constant.
+          const open = this.querySelectorAll("li").length;
+          measured.push(open);
+          return open * 16;
+        });
+      try {
+        const { container, rerender } = renderCapped(undefined);
+        expect(rows(container)).toHaveLength(10);
+
+        rerender(
+          <MultiProgressBar label="C" max={55} series={MANY} maxVisibleLabels={3} />,
+        );
+        expect(rows(container)).toHaveLength(3);
+        // The window froze off the three rows the reader was owed, and off
+        // those alone — not off the empty list this render began with.
+        expect(measured[0]).toBe(3);
+        expect(frame(container)!.style.maxHeight).toBe("48px");
+
+        fireEvent.click(screen.getByRole("button"));
+        expect(rows(container)).toHaveLength(6);
+        // The page that just arrived scrolls inside the height the first page
+        // measured. Measuring again here would grow the window under the
+        // reader, which is the one thing a Load more must not do.
+        expect(frame(container)!.style.maxHeight).toBe("48px");
+      } finally {
+        stub.mockRestore();
+      }
+    });
+
+    it("keeps the reading position when a page arrives, and resets it when folding back", () => {
+      const { container } = renderCapped(4);
+      const vp = viewport(container)!;
+      const writes: number[] = [];
+      Object.defineProperty(vp, "scrollTop", {
+        configurable: true,
+        get: () => 30,
+        set: (value: number) => writes.push(value),
+      });
+
+      fireEvent.click(screen.getByRole("button"));
+      fireEvent.click(screen.getByRole("button"));
+      // The window is already the height it will stay, so nothing moves under
+      // a pointer that just clicked.
+      expect(writes).toEqual([]);
+
+      fireEvent.click(screen.getByRole("button")); // Show less
+      expect(writes).toEqual([0]);
+    });
+
+    it("re-caps when the caller moves the number, and never clips an uncapped bar", () => {
+      const { container, rerender } = renderCapped(4);
+      expect(rows(container)).toHaveLength(4);
+
+      rerender(
+        <MultiProgressBar label="C" max={55} series={MANY} maxVisibleLabels={2} />,
+      );
+      expect(rows(container)).toHaveLength(2);
+      expect(screen.getByRole("button")).toHaveAccessibleName("Load more");
+
+      rerender(<MultiProgressBar label="C" max={55} series={MANY} />);
+      expect(rows(container)).toHaveLength(10);
+      expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("keeps what the reader revealed when the breakdown grows", () => {
+      const twelve = [...MANY, { key: "s10", label: "Series 10", value: 1 }, { key: "s11", label: "Series 11", value: 1 }];
+      const { container, rerender } = renderCapped(4);
+      fireEvent.click(screen.getByRole("button")); // 8 of 10 open
+      expect(rows(container)).toHaveLength(8);
+
+      rerender(<MultiProgressBar label="C" max={66} series={twelve} maxVisibleLabels={4} />);
+      // Still the eight they asked for, with the two newcomers offered.
+      expect(rows(container)).toHaveLength(8);
+      expect(screen.getByRole("button")).toHaveAccessibleName("Load more");
+
+      rerender(<MultiProgressBar label="C" max={66} series={twelve} />);
+      expect(rows(container)).toHaveLength(12);
+    });
+
+    it("stays out of the way of the legend's own switches and states", () => {
+      for (const hidden of [
+        { showLabels: true, hideLegend: true },
+        { showLabels: false, hideLegend: false },
+      ]) {
+        const { container, unmount } = render(
+          <MultiProgressBar
+            label="C"
+            max={55}
+            series={MANY}
+            maxVisibleLabels={4}
+            showLabels={hidden.showLabels}
+            hideLegend={hidden.hideLegend}
+          />,
+        );
+        expect(frame(container)).toBeNull();
+        expect(screen.queryByRole("button")).toBeNull();
+        unmount();
+      }
+
+      // …and the skeleton is not a data list: it paints one chip per series as
+      // it always did and never grows a control.
+      const { container, unmount } = render(
+        <MultiProgressBar
+          label="C"
+          max={55}
+          series={MANY}
+          maxVisibleLabels={4}
+          loading
+        />,
+      );
+      expect(container.innerHTML).toContain("animate-pulse");
+      expect(screen.getByRole("meter").getAttribute("aria-busy")).toBe("true");
+      expect(screen.queryByRole("button")).toBeNull();
+      unmount();
+    });
   });
 });
 

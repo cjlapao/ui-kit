@@ -1,3 +1,4 @@
+import type { SurfaceTone } from "../../theme/Theme";
 import React, {
   forwardRef,
   useCallback,
@@ -10,6 +11,7 @@ import React, {
 import { createPortal } from "react-dom";
 import classNames from "classnames";
 import { useIconRenderer } from "../../contexts/IconContext";
+import { useFieldRow } from "../../contexts/FieldRowContext";
 import {
   DEFAULT_GLOW_INTENSITY,
   FIELD_STATUS_CLASSES,
@@ -29,6 +31,13 @@ import CalendarPanel, { type CalendarView } from "./CalendarPanel";
 import { useKitEngine } from "../../i18n";
 import { useOverlayPosition } from "./useOverlayPosition";
 import type { DatePickerProps } from "./types";
+import { SHEET_SCRIM_CLASS, SHEET_WRAPPER_CLASS } from "../thumbRung";
+import { useSheetScrollLock } from "../../hooks/useSheetScrollLock";
+import {
+  isDateTokenFormat,
+  pickDatePickerRung,
+  pickLadderFormat,
+} from "./datePickerFormat";
 import {
   DEFAULT_DATE_FORMAT,
   addMonthsToDate,
@@ -68,7 +77,8 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       value: valueProp,
       defaultValue,
       onChange,
-      format = DEFAULT_DATE_FORMAT,
+      dateFormat,
+      format,
       minDate,
       maxDate,
       disabledDays,
@@ -87,6 +97,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       tone,
       color,
       variant = "flat",
+      inputFillTone,
       glowIntensity = DEFAULT_GLOW_INTENSITY,
       gradientFrom,
       gradientTo,
@@ -101,6 +112,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       panelTone = "auto",
       panelCorner = "auto",
       panelClassName,
+      raisedSurface = false,
       onShow,
       onHide,
       onInvalidInputChange,
@@ -118,6 +130,30 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
   ) {
     const i18n = useKitEngine();
     const renderIcon = useIconRenderer();
+
+    // `format` is the kit's shared view prop — the ladder — and it still accepts
+    // the date-fns token string it used to be the only spelling of, so the
+    // component has to read which of the two it is being handed. A rung name is
+    // never a legal token (date-fns throws on an unrecognised word), so the two
+    // readings cannot disagree, and the canonical `dateFormat` always wins the
+    // token: a half-migrated caller passing both gets the date they asked for on
+    // the ladder's terms.
+    const ladderFormat = pickLadderFormat(format);
+    const dateToken =
+      dateFormat ??
+      (isDateTokenFormat(format) ? format : undefined) ??
+      DEFAULT_DATE_FORMAT;
+    // The format ladder (see DATEPICKER_FORMATS in ./types). Resolved once here
+    // and handed down, so the field and the calendar cannot drift onto different
+    // rungs; every desktop entry is `undefined`, which is how the desktop render
+    // stays today's render.
+    const rung = pickDatePickerRung(ladderFormat);
+    // The mobile rung's one structural change. A card anchored under a field
+    // near the bottom of a phone has nowhere to open into, so the calendar lives
+    // at the bottom of the viewport instead: full width, its own scrim, and the
+    // page behind it held still. `inline` keeps its own surface and
+    // `appendTo="self"` stays in flow — both render exactly as they do today.
+    const isSheet = rung.isMobile && !inline && appendTo === "body";
 
     // ── Value (controlled / uncontrolled) ───────────────────────────────────
 
@@ -157,10 +193,10 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
      */
     const syncText = useCallback(
       (next: DatePickerValue) => {
-        setText(formatValue(next, format));
+        setText(formatValue(next, dateToken));
         setTextInvalid(false);
       },
-      [format],
+      [dateToken],
     );
 
     // ── Calendar view ───────────────────────────────────────────────────────
@@ -202,7 +238,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
 
     // ── Input text ──────────────────────────────────────────────────────────
 
-    const [text, setText] = useState(() => formatValue(initialValue, format));
+    const [text, setText] = useState(() => formatValue(initialValue, dateToken));
     const [textInvalid, setTextInvalid] = useState(false);
     const [focused, setFocused] = useState(false);
     const focusedRef = useRef(false);
@@ -215,10 +251,10 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
     // exactly what PrimeVue's `inputFieldValue` watcher does.
     useEffect(() => {
       if (!focusedRef.current) {
-        setText(formatValue(currentValue, format));
+        setText(formatValue(currentValue, dateToken));
         setTextInvalid(false);
       }
-    }, [currentValue, format]);
+    }, [currentValue, dateToken]);
 
     const isParseValid = useCallback(
       (parsed: DatePickerValue): boolean => {
@@ -246,7 +282,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       const parsed = parseValueText(
         next,
         selectionMode,
-        format,
+        dateToken,
         new Date(),
         i18n.parseNames(i18n.locale),
       );
@@ -267,7 +303,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       setFocused(false);
       // PrimeVue parity: blur force-resets the text to the formatted value —
       // an unparseable partial date is discarded.
-      setText(formatValue(currentValueRef.current, format));
+      setText(formatValue(currentValueRef.current, dateToken));
       setTextInvalid(false);
       onBlur?.(event);
     };
@@ -294,8 +330,11 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
           onShowRef.current?.();
         }
         // ArrowDown opened the overlay — land focus on the active cell now
-        // that the grid is in the DOM.
-        if (focusGridOnOpen.current) {
+        // that the grid is in the DOM. The sheet does it on every open: it is
+        // modal, and a modal with focus still out on the page behind its scrim
+        // is not one. The card keeps its old behaviour — it never claims focus,
+        // so a click that opened it keeps working.
+        if (focusGridOnOpen.current || isSheet) {
           focusGridOnOpen.current = false;
           document
             .getElementById(panelId)
@@ -304,7 +343,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
         }
       }
       if (phase === "closed") showFiredRef.current = false;
-    }, [phase, panelId]);
+    }, [phase, panelId, isSheet]);
 
     const requestOpen = useCallback(() => {
       if (disabled || readonly) return;
@@ -336,6 +375,15 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
         setPhase("closed");
         setCurrentView("date");
         onHideRef.current?.();
+        // The sheet is modal, so its dismissal returns focus to the field that
+        // opened it — a tap on the scrim or a pick in the grid leaves focus on a
+        // node that is about to leave the DOM, and the page would be left with
+        // focus nowhere. The anchored card does not need this: it never took
+        // focus in the first place.
+        if (isSheet && overlayRef.current?.contains(document.activeElement)) {
+          returningFocusRef.current = true;
+          focusInput();
+        }
       }
     };
 
@@ -343,6 +391,13 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
 
     const fieldRef = useRef<HTMLSpanElement>(null);
     const overlayRef = useRef<HTMLDivElement>(null);
+    // The sheet hands focus back to the field when it closes, and the field
+    // opens the sheet when it takes focus. Without this flag the two are a
+    // loop — the close focuses the input, the input's focus opens the overlay
+    // again, and the sheet never goes away. One-shot: the focus handler below
+    // consumes it, and `focus()` is synchronous, so it is spent before the next
+    // event.
+    const returningFocusRef = useRef(false);
     const inputRef = useRef<HTMLInputElement>(null);
 
     // Hooks unconditionally, before any early return below.
@@ -351,6 +406,9 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       overlayRef,
       overlayVisible && appendTo === "body",
     );
+    // The same lock the pickers' sheets use, so a drag inside the calendar never
+    // scrolls the page under it.
+    useSheetScrollLock(overlayVisible && isSheet);
 
     const setInputRef = useCallback(
       (node: HTMLInputElement | null) => {
@@ -416,7 +474,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
         const parsed = parseValueText(
           text,
           selectionMode,
-          format,
+          dateToken,
           new Date(),
           i18n.parseNames(i18n.locale),
         );
@@ -508,11 +566,21 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       panelVariant === "auto"
         ? SURFACE_VARIANT_FOR_FIELD[variant]
         : panelVariant;
-    const resolvedPanelTone: TrueColor =
+    const resolvedPanelTone: SurfaceTone =
       panelTone === "auto" ? PANEL_TONE_FOR_FIELD : panelTone;
     const sizeToken = getFieldSizeTokens(size);
+    // In a `FieldRow` the shared control band owns the height.
+    const { inRow } = useFieldRow();
     const tokens = getFieldToneTokens(effectiveTone);
-    const variantTokens = getInputVariantTokens(variant);
+    const variantTokens = getInputVariantTokens(
+      variant,
+      effectiveTone,
+      "auto",
+      {
+        explicitTone: tone ?? color,
+        fillTone: inputFillTone,
+      },
+    );
     const isUnderline = variant === "underline";
     const hasStatus = validationStatus !== "none";
     const glow = getGlowTokens(glowIntensity);
@@ -531,9 +599,18 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
         : i18n.t("kit.datepicker.panelAriaLabel");
 
     const trailingButtonClass = classNames(
-      "ml-2 inline-flex shrink-0 items-center justify-center rounded transition-colors",
+      // The margin separates two 20px boxes. A floored box carries its own air, so
+      // at the rungs it collapses — otherwise the gap stacks on top of the box's
+      // padding and the field reads as having more padding inside it than desktop.
+      rung.fieldGapClass ?? "ml-2",
+      "inline-flex shrink-0 items-center justify-center rounded transition-colors",
       "focus-visible:outline-none focus-visible:ring-2",
       sizeToken.button,
+      // Clear and toggle are the field's two smallest targets — `h-5 w-5`, 20px
+      // square, at the default size. The rung floors both dimensions and grows the
+      // glyph inside them one step, because a floored box with a 20px glyph in it
+      // reads as a padded box rather than a thumb-sized one.
+      rung.fieldButtonClass,
       tokens.buttonFocusRing,
       variantTokens.icon,
       !hasStatus && "hover:text-neutral-700 dark:hover:text-neutral-200",
@@ -544,7 +621,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
       visual: string | React.ReactElement,
     ): React.ReactNode => {
       if (typeof visual === "string") {
-        return renderIcon(visual, sizeToken.icon);
+        return renderIcon(visual, rung.fieldGlyph ?? sizeToken.icon);
       }
       return visual;
     };
@@ -560,10 +637,13 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
     const calendarPanel = (
       <CalendarPanel
         id={panelId}
+        rung={rung}
         panelVariant={resolvedPanelVariant}
         panelTone={resolvedPanelTone}
         panelCorner={panelCorner}
         panelClassName={panelClassName}
+        raisedSurface={raisedSurface}
+        isSheet={isSheet}
         tone={effectiveTone}
         fieldVariant={variant}
         fieldSize={size}
@@ -611,6 +691,9 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
 
     const overlayClasses = classNames(
       "dp-date-picker-overlay",
+      // Lifts the card's 320px ceiling; see styles.css. Nothing at any other
+      // rung, which is what keeps the card's class list today's.
+      isSheet && "dp-date-picker-overlay--sheet",
       phase === "entering" && "dp-date-picker-overlay--enter",
       phase === "leaving" && "dp-date-picker-overlay--leave",
     );
@@ -618,14 +701,50 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
     const overlay = overlayVisible ? (
       appendTo === "body" && typeof document !== "undefined" ? (
         createPortal(
-          <div
-            ref={overlayRef}
-            className={overlayClasses}
-            style={overlayStyle ?? { position: "fixed", visibility: "hidden" }}
-            onAnimationEnd={handleOverlayAnimationEnd}
-          >
-            {calendarPanel}
-          </div>,
+          isSheet ? (
+            // A sheet, not a card: the scrim is a *sibling* of the wrapper
+            // rather than its first child, which is what lets the existing
+            // outside-pointer-down handler close it — a tap on the scrim is
+            // outside `overlayRef`, exactly as a tap on the page is. The
+            // positioning hook is still called (hooks), but its `top`/`left`
+            // are the card's answer and this view has a different one, so only
+            // the measured `zIndex` and the not-yet-measured gate are read.
+            <>
+              <div
+                aria-hidden="true"
+                data-slot="datepicker-scrim"
+                className={SHEET_SCRIM_CLASS}
+                style={{ zIndex: overlayStyle?.zIndex }}
+              />
+              <div
+                ref={overlayRef}
+                className={classNames(
+                  overlayClasses,
+                  SHEET_WRAPPER_CLASS,
+                  !overlayStyle && "invisible opacity-0",
+                )}
+                style={
+                  overlayStyle
+                    ? { zIndex: overlayStyle.zIndex }
+                    : { position: "fixed", visibility: "hidden" }
+                }
+                onAnimationEnd={handleOverlayAnimationEnd}
+              >
+                {calendarPanel}
+              </div>
+            </>
+          ) : (
+            <div
+              ref={overlayRef}
+              className={overlayClasses}
+              style={
+                overlayStyle ?? { position: "fixed", visibility: "hidden" }
+              }
+              onAnimationEnd={handleOverlayAnimationEnd}
+            >
+              {calendarPanel}
+            </div>
+          ),
           document.body,
         )
       ) : (
@@ -656,12 +775,21 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
               ? stripBorderColor(variantTokens.surface)
               : variantTokens.surface),
           isUnderline
-            ? sizeToken.underlinePy
-            : `${sizeToken.px} ${sizeToken.py}`,
+            ? // The same arithmetic as the boxed field: the floored button lives
+              // inside this padding, so at the rungs the floor carries the height
+              // and the padding goes — otherwise the field is the button's 44px plus
+              // 8px above and below it. The rule still sits on the box's bottom edge.
+              rung.fieldPadClass ?? sizeToken.underlinePy
+            : classNames(sizeToken.px, rung.fieldPadClass ?? sizeToken.py),
+          // The field's own box takes the rung's floor only when it owns its
+          // height: in a `FieldRow` the shared control band above owns it, and a
+          // `min-h` beats a `h-full` in CSS rather than deferring to it.
+          !inRow && rung.fieldFloorClass,
           !unstyled && !hasStatus && tokens.focusBorder,
           !unstyled && !isUnderline && !hasStatus && tokens.focusRing,
           !unstyled && hasStatus && FIELD_STATUS_CLASSES[validationStatus],
           disabled && "cursor-not-allowed opacity-60",
+          inRow && "h-full",
           className,
         )}
       >
@@ -689,14 +817,24 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
           onFocus={(event) => {
             focusedRef.current = true;
             setFocused(true);
-            if (showOnFocus && !disabled && !readonly) requestOpen();
+            if (returningFocusRef.current) {
+              // Focus arriving from a closing sheet is not the user asking for
+              // the calendar again.
+              returningFocusRef.current = false;
+            } else if (showOnFocus && !disabled && !readonly) {
+              requestOpen();
+            }
             onFocus?.(event);
           }}
           onBlur={handleBlur}
           onKeyDown={handleInputKeyDown}
           className={classNames(
             "min-w-0 flex-1 border-none bg-transparent p-0 outline-none",
-            sizeToken.text,
+            // Replaces, never appended: two `text-*` classes are a
+            // same-specificity fight the stylesheet's order decides. `text-base`
+            // at `mobile` is what keeps iOS from zooming the page when this field
+            // takes focus — see DatePickerRung.inputTextClass.
+            rung.inputTextClass ?? sizeToken.text,
             // One text-colour set at a time: an invalid cue next to the
             // variant's own `text-*` is a same-specificity fight (§5.1).
             textInvalid
@@ -731,7 +869,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
             onClick={handleClear}
             onMouseDown={(event) => event.preventDefault()}
           >
-            {renderIcon("Close", sizeToken.icon)}
+            {renderIcon("Close", rung.fieldGlyph ?? sizeToken.icon)}
           </button>
         )}
         <button
@@ -748,7 +886,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
           }}
           onMouseDown={(event) => event.preventDefault()}
         >
-          {renderIcon("Calendar", sizeToken.icon)}
+          {renderIcon("Calendar", rung.fieldGlyph ?? sizeToken.icon)}
         </button>
         {overlay}
       </span>
@@ -757,7 +895,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
     // The gradient variant is the same field with a coloured glow behind it.
     if (variant === "gradient" && !unstyled) {
       return (
-        <span className={classNames("relative flex w-full", glow.pad)}>
+        <span className={classNames("relative flex w-full", glow.pad, inRow && "h-full")}>
           <span
             className={classNames(
               "absolute rounded-2xl leading-none transition-opacity duration-500",

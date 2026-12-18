@@ -10,11 +10,14 @@ import React, {
 } from "react";
 import ScrollArea from "./ScrollArea";
 import { useIconRenderer } from "../contexts/IconContext";
+import { useFieldRow } from "../contexts/FieldRowContext";
 import {
   DEFAULT_GLOW_INTENSITY,
   FIELD_STATUS_CLASSES,
   getGlowTokens,
+  getFieldMinHeightClass,
   getFieldSizeTokens,
+  getSelectBoxPadding,
   getFieldToneTokens,
   getInputVariantTokens,
   resolveGlowGradient,
@@ -106,6 +109,19 @@ export interface SelectProps extends Omit<
    */
   variant?: SelectVariant;
   /**
+   * The hue the field's *fill* wears, when it should disagree with `tone`.
+   *
+   * State colours stay with `tone` — focus border, ring, icons and the glow all
+   * follow it — while the fill follows this hue through the variant's own
+   * recipe: `glass` keeps its sheerness, `gradient` its blur, `flat` and
+   * `elevated` their border, and `underline` has no box to paint. `neutral`
+   * means the variant's own resting fill.
+   * In `ghost`, only the washes follow this hue — the hover rim is an
+   * affordance the pointer asks for, so it stays in `tone`.
+   * @default "none" — whatever the variant paints today
+   */
+  fillTone?: TrueColor;
+  /**
    * Field radius. `auto` keeps the control corner shared with every other
    * field; an explicit token replaces it.
    * @default "auto"
@@ -123,6 +139,10 @@ export interface SelectProps extends Omit<
   leadingIcon?: string | React.ReactElement;
   /** Hides the drop-down caret. Always hidden for `multiple`. */
   hideCaret?: boolean;
+  /** Blur after a selection change to dismiss the native picker. Ignored for
+   * multiple. False preserves browser behavior; it does not force the picker open.
+   * @default false */
+  closeOnSelect?: boolean;
   /**
    * Classes for the field box. The surface moved from the `<select>` to its
    * wrapper (matching `Input`), so this is the element that carries the border,
@@ -133,6 +153,12 @@ export interface SelectProps extends Omit<
   selectClassName?: string;
   /** Drops the surface entirely — used by `InputGroup`. */
   unstyled?: boolean;
+  /**
+   * Reserve N text lines of box height (`getFieldMinHeightClass`), so a
+   * one-line select lines up with a two-line `Picker` beside it when there
+   * is no `FieldRow` to size the shared control band.
+   */
+  lines?: 1 | 2;
 }
 
 const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
@@ -141,6 +167,7 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
     tone,
     color,
     variant = "flat",
+    fillTone,
     corner = "auto",
     gradientFrom,
     gradientTo,
@@ -151,13 +178,16 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
     placeholder,
     leadingIcon,
     hideCaret = false,
+    closeOnSelect = false,
     disabled,
     children,
     unstyled = false,
+    lines,
     multiple,
     style,
     onFocus,
     onBlur,
+    onChange,
     ...rest
   },
   ref: ForwardedRef<HTMLSelectElement>,
@@ -180,9 +210,16 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
   const [focused, setFocused] = useState(false);
   const effectiveTone = tone ?? color ?? "blue";
   const sizeToken = getFieldSizeTokens(size);
+  // In a `FieldRow` the control band owns the height; `lines` reserves a
+  // floor when there is no row doing the alignment.
+  const { inRow } = useFieldRow();
+  const linesMinHeight = lines ? getFieldMinHeightClass(size, lines) : "";
   const optionLine = OPTION_LINE[size] ?? OPTION_LINE.md;
   const tokens = getFieldToneTokens(effectiveTone);
-  const variantTokens = getInputVariantTokens(variant, effectiveTone, corner);
+  const variantTokens = getInputVariantTokens(variant, effectiveTone, corner, {
+    explicitTone: tone ?? color,
+    fillTone,
+  });
   const glow = getGlowTokens(glowIntensity);
   const [glowFrom, glowTo] = resolveGlowGradient(
     effectiveTone,
@@ -218,7 +255,9 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
    */
   const handleWrapperClick = (event: React.MouseEvent<HTMLSpanElement>) => {
     const select = innerRef.current;
-    if (!select || disabled || multiple || event.target === select) return;
+    // Styled base-select options dispatch clicks through the select. Treating
+    // those as padding clicks immediately reopens the picker after selection.
+    if (!select || disabled || multiple || select.contains(event.target as Node)) return;
     const showPicker = (
       select as HTMLSelectElement & { showPicker?: () => void }
     ).showPicker;
@@ -274,7 +313,8 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
         multiple ? "w-full" : "flex-1",
         sizeToken.text,
         // After `sizeToken.text` on purpose: it overrides that line height so
-        // the platform centres the value (see `BOXED_VALUE_LEADING`).
+        // the platform centres the value (see `BOXED_VALUE_LEADING`). The
+        // wrapper uses adjusted padding to keep the shared field height.
         !isUnderline && !multiple && BOXED_VALUE_LEADING,
         variantTokens.text,
         optionLine,
@@ -285,6 +325,12 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
       )}
       defaultValue={needsPlaceholderDefault ? "" : undefined}
       {...rest}
+      onChange={(event) => {
+        // Capture before the consumer callback: it may synchronously unmount us.
+        const select = event.currentTarget;
+        onChange?.(event);
+        if (closeOnSelect && !multiple) select.blur();
+      }}
       // After the spread, so a caller cannot leave a select that reports
       // itself as valid while showing the error surface.
       aria-invalid={validationStatus === "error" ? true : rest["aria-invalid"]}
@@ -316,7 +362,7 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
         // the rule.
         isUnderline
           ? sizeToken.underlinePy
-          : classNames(sizeToken.px, sizeToken.py),
+          : classNames(sizeToken.px, multiple ? sizeToken.py : getSelectBoxPadding(size)),
         !unstyled && !hasStatus && tokens.focusBorder,
         // A ring around a borderless underline reads as a stray box.
         !unstyled && !isUnderline && !hasStatus && tokens.focusRing,
@@ -325,6 +371,8 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
         // same-specificity fight with every variant's own fill, and it turned a
         // glass or underline select into an opaque grey slab.
         disabled && "cursor-not-allowed opacity-60",
+        inRow && "h-full",
+        linesMinHeight,
         className,
       )}
     >

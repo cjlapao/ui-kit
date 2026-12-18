@@ -207,7 +207,7 @@ describe("SmartInput", () => {
     fireEvent.click(screen.getByRole("button", { name: "Insert variable" }));
     expect(screen.getByPlaceholderText("Search variables...")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /APP_NAME/ }));
+    fireEvent.click(screen.getByRole("option", { name: /APP_NAME/ }));
     expect(onChange).toHaveBeenCalledWith("prefix {{ var::global::APP_NAME }}");
   });
 
@@ -249,7 +249,7 @@ describe("SmartInput", () => {
       // `{{ ` — with a space — matched neither and the insertion landed after
       // the braces, producing `{{ {{ var::… }}`.
       const { onChange } = typeInto("host = {{ ");
-      fireEvent.click(screen.getByRole("button", { name: /APP_NAME/ }));
+      fireEvent.click(screen.getByRole("option", { name: /APP_NAME/ }));
       expect(onChange).toHaveBeenLastCalledWith(
         "host = {{ var::global::APP_NAME }}",
       );
@@ -257,7 +257,7 @@ describe("SmartInput", () => {
 
     it("replaces a partially typed name", () => {
       const { onChange } = typeInto("host = {{ APP");
-      fireEvent.click(screen.getByRole("button", { name: /APP_NAME/ }));
+      fireEvent.click(screen.getByRole("option", { name: /APP_NAME/ }));
       expect(onChange).toHaveBeenLastCalledWith(
         "host = {{ var::global::APP_NAME }}",
       );
@@ -280,7 +280,7 @@ describe("SmartInput", () => {
         />,
       );
       fireEvent.click(screen.getByRole("button", { name: "Insert variable" }));
-      fireEvent.click(screen.getByRole("button", { name: /APP_NAME/ }));
+      fireEvent.click(screen.getByRole("option", { name: /APP_NAME/ }));
       // Opened from the button, so a stray `{{` earlier in the value is not
       // treated as a partial token to overwrite.
       expect(onChange).toHaveBeenLastCalledWith(
@@ -331,7 +331,7 @@ describe("SmartInput", () => {
 
     it("stays open when focus moves onto a variable row", () => {
       openPicker();
-      const row = screen.getByRole("button", { name: /APP_NAME/ });
+      const row = screen.getByRole("option", { name: /APP_NAME/ });
       fireEvent.blur(field(), { relatedTarget: row });
       expect(isOpen()).toBe(true);
     });
@@ -539,4 +539,23 @@ describe("SmartInput (kit conventions)", () => {
       screen.getByRole("button", { name: "Variable einfügen" }),
     ).toBeTruthy();
   });
+});
+
+describe("SmartInput dropdown width", () => {
+  it.each([[undefined, 200], ["120%" as const, 240], ["900%" as const, window.innerWidth - 16]])(
+    "sizes and clamps the dropdown for %s", (dropdownWidth, width) => {
+      const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        x: 900, y: 20, left: 900, right: 1100, top: 20, bottom: 60,
+        width: 200, height: 40, toJSON: () => ({}),
+      });
+      const { unmount } = render(<SmartInput value="" onChange={() => {}} dropdownWidth={dropdownWidth} />);
+      fireEvent.click(screen.getByRole("button", { name: "Insert variable" }));
+      const heading = screen.getByRole("heading", { name: "Insert variable" });
+      const popup = heading.closest('[id]') as HTMLElement;
+      expect(popup.style.width).toBe(`${width}px`);
+      expect(Number.parseFloat(popup.style.left) + width).toBeLessThanOrEqual(window.innerWidth - 8);
+      unmount();
+      rect.mockRestore();
+    },
+  );
 });

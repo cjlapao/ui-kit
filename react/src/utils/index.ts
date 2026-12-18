@@ -1,6 +1,7 @@
 export * from "./iconUtils";
 export * from "./focusUtils";
 export * from "./stringUtils";
+export * from "./slugify";
 export * from "./durationUtils";
 export * from "./bytesUtils";
 export * from "./numberUtils";
@@ -12,3 +13,6 @@ export * from "./smartVariables";
 export * from "./tableStorage";
 export * from "./gridStorage";
 export * from "./sanitizeSvg";
+export * from "./colorMath";
+export * from "./swatchStorage";
+export * from "./maskUtils";

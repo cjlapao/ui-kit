@@ -1,15 +1,18 @@
-import React from "react";
+import React, { useId, useState } from "react";
+import { useKitT } from "../../i18n";
 import classNames from "classnames";
 
 import ConnectionFlowNodeBody from "./ConnectionFlowNodeBody";
+import ScrollArea from "../ScrollArea";
 import {
   connectorVisual,
   dotTiming,
   getNodeSurface,
+  getCaptionSurface,
   getToneClasses,
-  labelAnchor,
   routeLength,
   type ConnectionFlowLayout,
+  type ConnectionFlowConnection,
   type LaidOutConnector,
   type LaidOutEdge,
   type LaidOutNode,
@@ -17,7 +20,6 @@ import {
   type NodeMetrics,
 } from "../../connectionFlow";
 import type { SurfaceVariant } from "../../theme/Theme";
-import { THIN_SCROLLBAR_FIELD } from "../../theme/Theme";
 
 export interface ConnectionFlowSvgProps {
   layout: ConnectionFlowLayout;
@@ -44,6 +46,11 @@ export interface ConnectionFlowSvgProps {
   highlightEdges: Set<string>;
   hoveredId: string | null;
   selectedId: string | null;
+  editableConnections?: readonly ConnectionFlowConnection[];
+  selectedConnectionId?: string | null;
+  onSelectConnection?: (connection: ConnectionFlowConnection | null) => void;
+  onEditConnection?: (connection: ConnectionFlowConnection) => void;
+  onRemoveConnection?: (connection: ConnectionFlowConnection) => void;
   scale: number;
   offsetX: number;
   offsetY: number;
@@ -68,6 +75,11 @@ const ConnectionFlowSvg: React.FC<ConnectionFlowSvgProps> = ({
   highlightEdges,
   hoveredId,
   selectedId,
+  editableConnections,
+  selectedConnectionId,
+  onSelectConnection,
+  onEditConnection,
+  onRemoveConnection,
   scale,
   offsetX,
   offsetY,
@@ -75,6 +87,13 @@ const ConnectionFlowSvg: React.FC<ConnectionFlowSvgProps> = ({
   onSelect,
   renderNode,
 }) => {
+  const t = useKitT();
+  const captionSurface = getCaptionSurface(variant);
+  const descriptionPrefix = useId();
+  const [focusedConnectionId, setFocusedConnectionId] = useState<string | null>(null);
+  const emphasized = (id: string) => !!editableConnections && (id === selectedConnectionId || id === focusedConnectionId);
+  const connectionById = new Map(editableConnections?.map(c => [c.id, c]));
+  const nodeById = new Map(layout.nodes.map(n => [n.id, n]));
   // Dimming is by opacity so the tone classes stay untouched. The dimmed
   // edges go in a group of their own rather than carrying the opacity each:
   // a fan's lines overlap on the run they share, and six translucent strokes
@@ -82,7 +101,7 @@ const ConnectionFlowSvg: React.FC<ConnectionFlowSvgProps> = ({
   // spine came out barely darker than a lit one. One group, one opacity, and
   // it also puts the dimmed edges behind the lit ones where they belong.
   const isLit = (edge: LaidOutEdge) =>
-    highlightEdges.size === 0 || highlightEdges.has(edge.id);
+    emphasized(edge.id) || highlightEdges.size === 0 || highlightEdges.has(edge.id);
   const nodeOpacity = (node: LaidOutNode) =>
     highlightNodes.size === 0 || highlightNodes.has(node.id) ? 1 : 0.22;
   // A terminal is lit when any edge meeting it is, so a connector never
@@ -92,6 +111,38 @@ const ConnectionFlowSvg: React.FC<ConnectionFlowSvgProps> = ({
     connector.edgeIds.some((id) => highlightEdges.has(id))
       ? 1
       : 0.22;
+
+  // A capped card scrolls its body with the kit's ScrollArea (bars on hover
+  // or while scrolling, never a native bar). `block` on the content wrapper
+  // overrides its `table` display, which exists to let content grow past the
+  // frame sideways — a card body has a fixed width and scrolls only down.
+  const cardContent = (laid: LaidOutNode) => {
+    const content = renderNode ? (
+      renderNode(laid)
+    ) : (
+      <ConnectionFlowNodeBody
+        node={laid}
+        metrics={metrics}
+        showProgress={showProgress}
+        options={options}
+        scrollable={laid.scrollable}
+        expanded={expanded}
+        onToggleExpanded={onToggleExpanded}
+      />
+    );
+    return laid.scrollable ? (
+      <ScrollArea
+        variant="auto"
+        className="h-full w-full"
+        contentClassName="block w-full"
+        viewportClassName="!overflow-hidden"
+      >
+        {content}
+      </ScrollArea>
+    ) : (
+      content
+    );
+  };
 
   return (
     <div className="relative h-full w-full overflow-hidden">
@@ -103,9 +154,26 @@ const ConnectionFlowSvg: React.FC<ConnectionFlowSvgProps> = ({
         className="pointer-events-none absolute inset-0 h-full w-full"
         style={{ overflow: "visible" }}
       >
+        {/* Knock routes out beneath captions so translucent surfaces stay readable. */}
+        <defs>
+          <mask id={`${descriptionPrefix}-captions`} maskUnits="userSpaceOnUse"
+            x={layout.offsetX - 8} y={layout.offsetY - 8}
+            width={layout.width - layout.offsetX + 16} height={layout.height - layout.offsetY + 16}>
+            <rect x={layout.offsetX - 8} y={layout.offsetY - 8}
+              width={layout.width - layout.offsetX + 16} height={layout.height - layout.offsetY + 16} fill="white" />
+            {layout.edges.map(edge => {
+              const caption = edge.caption;
+              return edge.label && caption ? (
+                <rect key={edge.id} x={caption.x} y={caption.y}
+                  width={caption.width} height={caption.height} rx={4} fill="black" />
+              ) : null;
+            })}
+          </mask>
+        </defs>
         {([false, true] as const).map((lit) => (
           <g
             key={String(lit)}
+            mask={`url(#${descriptionPrefix}-captions)`}
             opacity={lit ? 1 : 0.22}
             transform={`translate(${offsetX}, ${offsetY}) scale(${scale})`}
           >
@@ -125,12 +193,14 @@ const ConnectionFlowSvg: React.FC<ConnectionFlowSvgProps> = ({
                   : null;
                 const edgeTone = getToneClasses(edge.targetTone);
                 return (
-                  <g key={edge.id}>
+                  <g key={edge.id} data-flow-edge={edge.id} data-flow-from={edge.fromId} data-flow-to={edge.toId}>
+                    {emphasized(edge.id) && <path d={edge.d} fill="none" className={edgeTone.line}
+                      strokeWidth={8} opacity={0.22} strokeLinecap="round" strokeLinejoin="round" />}
                     <path
                       d={edge.d}
                       fill="none"
                       className={edgeTone.line}
-                      strokeWidth={edge.state === "disabled" ? 1 : 1.75}
+                      strokeWidth={emphasized(edge.id) ? 3 : edge.state === "disabled" ? 1 : 1.75}
                       strokeDasharray={
                         edge.state === "disabled" ? "4 4" : undefined
                       }
@@ -178,27 +248,41 @@ const ConnectionFlowSvg: React.FC<ConnectionFlowSvgProps> = ({
             from the one carrying the label. */}
         <g transform={`translate(${offsetX}, ${offsetY}) scale(${scale})`}>
           {layout.edges.map((edge) => {
-            if (!edge.label) return null;
-            const at = labelAnchor(edge.points);
-            const width = edge.label.length * 6.8 + 16;
+            if (!edge.label || !edge.caption) return null;
+            const caption = edge.caption;
             return (
-              <g key={edge.id} opacity={isLit(edge) ? 1 : 0.22}>
+              <g
+                key={edge.id}
+                opacity={isLit(edge) ? 1 : 0.22}
+                data-edge-caption={edge.id}
+              >
                 <rect
-                  x={at.x - width / 2}
-                  y={at.y - 9}
-                  width={width}
-                  height={18}
+                  x={caption.x}
+                  y={caption.y}
+                  width={caption.width}
+                  height={caption.height}
                   rx={4}
-                  className="fill-white dark:fill-neutral-900"
+                  className={classNames(captionSurface.fill, captionSurface.stroke, captionSurface.effect)}
+                  strokeWidth={1}
+                  vectorEffect="non-scaling-stroke"
                 />
                 <text
-                  x={at.x}
-                  y={at.y}
+                  x={caption.x + caption.width / 2}
+                  y={caption.y + 4 + caption.lineHeight / 2}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  className="fill-neutral-500 text-[10px] dark:fill-neutral-400"
+                  aria-label={edge.label}
+                  className={classNames("text-[10px]", captionSurface.text)}
                 >
-                  {edge.label}
+                  {caption.lines.map((line, index) => (
+                    <tspan
+                      key={index}
+                      x={caption.x + caption.width / 2}
+                      dy={index === 0 ? 0 : caption.lineHeight}
+                    >
+                      {line}
+                    </tspan>
+                  ))}
                 </text>
               </g>
             );
@@ -239,13 +323,59 @@ const ConnectionFlowSvg: React.FC<ConnectionFlowSvgProps> = ({
         </g>
       </svg>
 
+      {/* A separate, stable hit layer keeps keyboard focus when highlighting
+          moves the visual path between dimmed and lit groups. Cards sit above it. */}
+      {!!editableConnections?.length && <svg className="pointer-events-none absolute inset-0 h-full w-full" style={{ overflow: 'visible' }}>
+        <g transform={`translate(${offsetX}, ${offsetY}) scale(${scale})`}>
+          {layout.edges.map(edge => {
+            const connection = connectionById.get(edge.id);
+            if (!connection) return null;
+            const source = nodeById.get(connection.fromId);
+            const target = nodeById.get(connection.toId);
+            const name = t('kit.connectionFlowConnection.label', {
+              source: source?.node.title || connection.fromId,
+              target: target?.node.title || connection.toId,
+            });
+            const descriptionId = `${descriptionPrefix}-${encodeURIComponent(connection.id)}`;
+            return <g key={edge.id} data-flow-connection-hit={edge.id} data-no-pan data-no-edit
+              role="button" tabIndex={0} aria-pressed={selectedConnectionId === edge.id}
+              aria-label={[name, connection.label, connection.type].filter(Boolean).join(' · ')}
+              aria-describedby={connection.description ? descriptionId : undefined}
+              className="cursor-pointer outline-none"
+              onFocus={() => setFocusedConnectionId(edge.id)}
+              onBlur={() => setFocusedConnectionId(null)}
+              onClick={event => { event.stopPropagation(); onSelectConnection?.(connection); }}
+              onDoubleClick={event => { event.stopPropagation(); if (connection.editable !== false) onEditConnection?.(connection); }}
+              onKeyDown={event => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault(); event.stopPropagation();
+                  if (event.key === 'Enter' && connection.editable !== false && onEditConnection) onEditConnection(connection);
+                  else onSelectConnection?.(connection);
+                } else if (event.key === 'Escape') {
+                  event.preventDefault(); event.stopPropagation(); onSelectConnection?.(null);
+                } else if ((event.key === 'Delete' || event.key === 'Backspace') && connection.deletable !== false && onRemoveConnection) {
+                  event.preventDefault(); event.stopPropagation(); onRemoveConnection(connection);
+                }
+              }}>
+              {connection.description && <desc id={descriptionId}>{connection.description}</desc>}
+              <path d={edge.d} fill="none" stroke="transparent" strokeWidth={14} vectorEffect="non-scaling-stroke"
+                style={{ pointerEvents: 'stroke' }} />
+              {edge.caption && <rect x={edge.caption.x} y={edge.caption.y} width={edge.caption.width} height={edge.caption.height}
+                fill="transparent" style={{ pointerEvents: 'all' }} />}
+            </g>;
+          })}
+        </g>
+      </svg>}
+
       {/* Card content. The silhouette above owns fill, border and selection,
           so this element is transparent and exists for the text, the slot and
           the hit target. */}
-      <div className="absolute inset-0">
+      <div className="pointer-events-none absolute inset-0">
         {layout.nodes.map((laid) => (
           <div
             key={laid.id}
+            data-flow-node={laid.id}
             role="button"
             tabIndex={laid.node.disabled ? -1 : 0}
             className={classNames(
@@ -279,12 +409,10 @@ const ConnectionFlowSvg: React.FC<ConnectionFlowSvgProps> = ({
             {/* The body is laid out at its natural size and scaled by one
                 transform, so type, padding, gaps and the progress bar zoom
                 together — and the height the DOM produces is the number
-                `measureNode` computed, at any zoom. */}
+                `measureNode` computed, at any zoom. A scrolling body is a
+                ScrollArea inside that transform, so its bars belong to the
+                card and zoom with it. */}
             <div
-              data-scrolls={laid.scrollable ? "" : undefined}
-              className={classNames(
-                laid.scrollable && `overflow-y-auto ${THIN_SCROLLBAR_FIELD}`,
-              )}
               style={{
                 width: laid.width,
                 height: laid.height,
@@ -292,27 +420,8 @@ const ConnectionFlowSvg: React.FC<ConnectionFlowSvgProps> = ({
                 transform: `scale(${scale})`,
                 transformOrigin: "top left",
               }}
-              // A scrolling body has to keep its wheel events: without this the
-              // canvas zooms instead, and the card can never be scrolled.
-              onWheel={
-                laid.scrollable
-                  ? (event) => event.stopPropagation()
-                  : undefined
-              }
             >
-              {renderNode ? (
-                renderNode(laid)
-              ) : (
-                <ConnectionFlowNodeBody
-                  node={laid}
-                  metrics={metrics}
-                  showProgress={showProgress}
-                  options={options}
-                  scrollable={laid.scrollable}
-                  expanded={expanded}
-                  onToggleExpanded={onToggleExpanded}
-                />
-              )}
+              {cardContent(laid)}
             </div>
           </div>
         ))}

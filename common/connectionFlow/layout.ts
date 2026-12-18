@@ -1,3 +1,5 @@
+import { layoutCaptions, captionSpacing } from "./captions";
+import { separateAnchors } from "./anchors";
 import type { TrueColor } from "../theme/Theme";
 import {
   nodeOutline,
@@ -5,20 +7,33 @@ import {
   routeLength,
   portAt,
   routePorts,
+  routeBetween,
+  segmentsCrossBoxes,
+  createLaneUse,
+  routeCrossings,
   selectSides,
+  routingLaneSpacing,
   type Box,
   type OutlineBulge,
   type Port,
+  type PortSide,
+  type Route,
 } from "./router";
 import {
   CONNECTOR_BULGE_MIN,
   CONNECTOR_RING_RADIUS,
   DEFAULT_LAYOUT_OPTIONS,
+  STATUS_TONE,
   connectorDotRadius,
+  nodeHasFailed,
   nodeIsActive,
   nodeIsSkipped,
   nodeTone,
+  toRows,
+  type ConnectionFlowBranch,
+  type ConnectionFlowConnection,
   type ConnectionFlowConnectorConfig,
+  type ConnectionFlowEdgeStyle,
   type ConnectionFlowLayout,
   type ConnectionFlowLayoutOptions,
   type ConnectionFlowNode,
@@ -27,7 +42,7 @@ import {
   type LaidOutEdge,
   type LaidOutNode,
 } from "./types";
-import { measureBranch, measureNode, nodeScrolls } from "./measure";
+import { measureNode, nodeScrolls } from "./measure";
 
 /**
  * How lively a state is. Where several edges meet at one terminal the
@@ -64,6 +79,18 @@ const toneOf = nodeTone;
  * here and the result is threaded through.
  */
 export const buildColumns = (nodes: ConnectionFlowNode[]): Column[] => {
+  if (nodes.length && nodes.every(n => n.gridPosition &&
+    Number.isInteger(n.gridPosition.column) && Number.isInteger(n.gridPosition.row))) {
+    const cells = new Map<number, ConnectionFlowNode[]>();
+    for (const node of nodes) {
+      const column = node.gridPosition!.column;
+      cells.set(column, [...(cells.get(column) ?? []), node]);
+    }
+    return [...cells].sort(([a], [b]) => a - b).map(([, entries]) => ({
+      nodes: entries.sort((a, b) => a.gridPosition!.row - b.gridPosition!.row),
+      parallel: entries.length > 1,
+    }));
+  }
   const columns: Column[] = [];
   let i = 0;
   while (i < nodes.length) {
@@ -121,6 +148,8 @@ export const resolveSkipped = (
 
 export interface LayoutInput {
   nodes: ConnectionFlowNode[];
+  /** When supplied, draw only these connections, including an empty array. */
+  connections?: readonly ConnectionFlowConnection[];
   options?: Partial<ConnectionFlowLayoutOptions>;
   /** Fallback state for edges that do not declare one. */
   flowState?: ConnectionState;
@@ -146,30 +175,103 @@ export interface LayoutInput {
  * paint, needed a second paint to appear, and were re-measured on every
  * scroll. Geometry that can be computed should not be measured.
  */
-export const layoutConnectionFlow = (
+export const layoutConnectionFlow = (input: LayoutInput): ConnectionFlowLayout =>
+  layoutWithRowSpace(input, new Map(), 0);
+
+/** Anchor overflow is known only after routing. Reflow affected seams using
+ * those real terminals, retaining per-row budgets until the layout settles. */
+const layoutWithRowSpace = (
   input: LayoutInput,
+  rowSpace: ReadonlyMap<string, number>,
+  pass: number,
 ): ConnectionFlowLayout => {
   const options = { ...DEFAULT_LAYOUT_OPTIONS, ...input.options };
+  const spacing = captionSpacing(input.nodes, options);
+  const rowSeams: {
+    key: string;
+    before: readonly ConnectionFlowNode[];
+    after: readonly ConnectionFlowNode[];
+    size: number;
+  }[] = [];
+  const gap = (
+    before: readonly ConnectionFlowNode[],
+    after: readonly ConnectionFlowNode[],
+    axis: "horizontal" | "vertical",
+    minimum: number,
+  ) => {
+    const key = JSON.stringify([before.map((n) => n.id), after.map((n) => n.id)]);
+    const beforeIds = new Set(before.map(n => n.id));
+    const afterIds = new Set(after.map(n => n.id));
+    const laneCount = input.connections === undefined ? before.length * after.length :
+      input.connections.filter(c => (beforeIds.has(c.fromId) && afterIds.has(c.toId)) ||
+        (afterIds.has(c.fromId) && beforeIds.has(c.toId))).length;
+    const size = Math.max(
+      minimum,
+      axis === "vertical" ? rowSpace.get(key) ?? 0 : 0,
+      // Pack lane centres between the two terminal runs. N lanes need
+      // N - 1 spacers; counting both outer margins as lanes wastes two slots.
+      axis === "horizontal" && laneCount > 1
+        ? 48 +
+          (laneCount - 1) *
+            routingLaneSpacing(options.pathClearance, options.cornerRadius)
+        : 0,
+      ...before.map((n) => spacing.after.get(n.id)?.[axis] ?? 0),
+      ...after.map((n) => spacing.before.get(n.id)?.[axis] ?? 0),
+    );
+    if (axis === "vertical" && before.length && after.length)
+      rowSeams.push({ key, before, after, size });
+    return size;
+  };
   const columns = buildColumns(input.nodes);
   const skipped = resolveSkipped(columns, input.autoState ?? false);
+  // Explicit cells share row baselines across columns. Keep the same caption
+  // and terminal feedback budgets as automatic rows, including uneven gaps.
+  const gridRows = new Map<number, number>();
+  if (input.nodes.length && input.nodes.every(n => n.gridPosition &&
+    Number.isInteger(n.gridPosition.column) && Number.isInteger(n.gridPosition.row))) {
+    const rows = new Map<number, ConnectionFlowNode[]>();
+    for (const node of input.nodes) {
+      const row = node.gridPosition!.row;
+      rows.set(row, [...(rows.get(row) ?? []), node]);
+    }
+    const ordered = [...rows].sort(([a], [b]) => a - b);
+    let rowY = options.padding;
+    ordered.forEach(([index, nodes], i) => {
+      gridRows.set(index, rowY);
+      rowY += Math.max(...nodes.map(n => measureNode(n, options, input.expanded))) +
+        gap(nodes, ordered[i + 1]?.[1] ?? [], "vertical", Math.max(72, options.laneGap));
+    });
+  }
 
   const laidOut: LaidOutNode[] = [];
   const byId = new Map<string, LaidOutNode>();
+
+  /**
+   * Chained child grids, keyed by parent id. Placed with the parent (their
+   * rows hang below its card), walked row-major by the chain pass, and read
+   * by the track pass so the grid's last card — not the parent — carries the
+   * connection onward.
+   */
+  interface ChainInfo {
+    parentNode: ConnectionFlowNode;
+    walk: { card: LaidOutNode; row: number }[];
+    /** Last non-skipped card of the grid — the onward connector. */
+    exitCard: LaidOutNode | null;
+    /** True when the exit card names its own successor. */
+    exitHasBranch: boolean;
+    gridWidth: number;
+  }
+  const chains = new Map<string, ChainInfo>();
 
   // ── Pass 1: place every node ──────────────────────────────────────────
   let x = options.padding;
   const columnBounds: { start: number; end: number; centre: number }[] = [];
 
   columns.forEach((column, columnIndex) => {
-    const heights = column.nodes.map((n) =>
-      measureBranch(n, options, input.expanded),
-    );
-    const stackHeight =
-      heights.reduce((a, b) => a + b, 0) +
-      options.laneGap * Math.max(0, column.nodes.length - 1);
-
     let y = options.padding;
     column.nodes.forEach((node, laneIndex) => {
+      y = gridRows.get(node.gridPosition?.row ?? NaN) ?? y;
+      const branchStart = laidOut.length;
       const ownHeight = measureNode(node, options, input.expanded);
       const entry: LaidOutNode = {
         id: node.id,
@@ -188,14 +290,24 @@ export const layoutConnectionFlow = (
       laidOut.push(entry);
       byId.set(node.id, entry);
 
-      // Children hang below their parent, indented.
-      let childY = y + ownHeight + options.childGap;
+      // Children hang below their parent, indented — unless the parent
+      // chains: then `rows` (or one card per row from `children`) form a
+      // grid under it, walked rightward and downward by the chain pass.
+      let childY =
+        y +
+        ownHeight +
+        gap(
+          [node],
+          node.children?.slice(0, 1) ?? [],
+          "vertical",
+          options.childGap,
+        );
       const placeChildren = (
         parent: ConnectionFlowNode,
         depth: number,
         indentX: number,
       ) => {
-        (parent.children ?? []).forEach((child) => {
+        (parent.children ?? []).forEach((child, childIndex) => {
           const childHeight = measureNode(child, options, input.expanded);
           const childEntry: LaidOutNode = {
             id: child.id,
@@ -213,21 +325,124 @@ export const layoutConnectionFlow = (
           };
           laidOut.push(childEntry);
           byId.set(child.id, childEntry);
-          childY += childHeight + options.childGap;
+          childY +=
+            childHeight +
+            gap(
+              [child],
+              parent.children?.slice(childIndex + 1, childIndex + 2) ?? [],
+              "vertical",
+              options.childGap,
+            );
           placeChildren(child, depth + 1, indentX + options.childIndent);
         });
       };
-      placeChildren(node, 1, x + options.childIndent);
+      if (node.childLayout === "chain") {
+        const rows = toRows(node);
+        if (rows.length > 0) {
+          const cardWidth = options.metrics.width;
+          const gridX = x + options.gridIndent;
+          // The parent→first-row seam carries a real connector with ports
+          // at both ends, exactly like a row handoff — so it hangs by the
+          // row gap, not by the fan children's gap.
+          let rowY =
+            y + ownHeight + gap([node], rows[0], "vertical", options.rowGap);
+          const walk: ChainInfo["walk"] = [];
+          let gridWidth = cardWidth;
+          rows.forEach((row, rowIdx) => {
+            let rowBottom = rowY;
+            let cardX = gridX;
+            row.forEach((card, col) => {
+              const cardHeight = measureNode(card, options, input.expanded);
+              const cardEntry: LaidOutNode = {
+                id: card.id,
+                node: card,
+                outline: "",
+                x: cardX,
+                y: rowY,
+                width: cardWidth,
+                height: cardHeight,
+                anchorY: cardHeight / 2,
+                column: columnIndex,
+                depth: 1,
+                tone: toneOf(card),
+                scrollable: nodeScrolls(card, options, input.expanded),
+              };
+              laidOut.push(cardEntry);
+              byId.set(card.id, cardEntry);
+              walk.push({ card: cardEntry, row: rowIdx });
+              rowBottom = Math.max(rowBottom, rowY + cardHeight);
+              gridWidth = Math.max(gridWidth, cardX - gridX + cardWidth);
+              cardX +=
+                cardWidth +
+                gap(
+                  [card],
+                  row.slice(col + 1, col + 2),
+                  "horizontal",
+                  options.connectorWidth,
+                );
+            });
+            rowY =
+              rowBottom +
+              gap(row, rows[rowIdx + 1] ?? [], "vertical", options.rowGap);
+          });
+          const live = walk.filter((w) => !nodeIsSkipped(w.card.node));
+          const exitCard = live.length > 0 ? live[live.length - 1].card : null;
+          chains.set(node.id, {
+            parentNode: node,
+            walk,
+            exitCard,
+            exitHasBranch: Boolean(exitCard?.node.success?.to),
+            gridWidth: options.gridIndent + gridWidth,
+          });
+        } else {
+          placeChildren(node, 1, x + options.childIndent);
+        }
+      } else {
+        placeChildren(node, 1, x + options.childIndent);
+      }
 
-      y += heights[laneIndex] + options.laneGap;
+      const branchBottom = Math.max(
+        ...laidOut.slice(branchStart).map((n) => n.y + n.height),
+      );
+      y = gridRows.size ? branchBottom :
+        branchBottom +
+        gap(
+          [node],
+          column.nodes.slice(laneIndex + 1, laneIndex + 2),
+          "vertical",
+          options.laneGap,
+        );
     });
 
+    // A chained column is as wide as its widest row, so the next top-level
+    // column starts clear of the grid rather than on top of it.
+    const chainInfo = column.parallel
+      ? undefined
+      : chains.get(column.nodes[0].id);
+    const columnWidth = Math.max(
+      options.metrics.width,
+      chainInfo?.gridWidth ?? 0,
+    );
     columnBounds.push({
       start: x,
-      end: x + options.metrics.width,
-      centre: options.padding + stackHeight / 2,
+      end: x + columnWidth,
+      centre:
+        (options.padding +
+          Math.max(
+            ...laidOut
+              .filter((n) => n.column === columnIndex)
+              .map((n) => n.y + n.height),
+          )) /
+        2,
     });
-    x += options.metrics.width + options.connectorWidth;
+    x +=
+      columnWidth +
+      gap(
+        column.nodes,
+        columns[columnIndex + 1]?.nodes ?? [],
+        "horizontal",
+        options.connectorWidth,
+      );
   });
 
   // ── Pass 2: edges along the main track ────────────────────────────────
@@ -236,9 +451,8 @@ export const layoutConnectionFlow = (
   /**
    * Terminals, collected as edges are routed and keyed by position.
    *
-   * A fan-out shares one source port between every edge that leaves it, so
-   * this is a map rather than a list: three edges arriving at the same point
-   * describe one connector that three edges meet, not three connectors.
+   * Initial routes may request the same position. Collect those requests
+   * here; separateAnchors allocates independent endpoints before rendering.
    */
   const connectors = new Map<string, LaidOutConnector>();
 
@@ -270,7 +484,8 @@ export const layoutConnectionFlow = (
     const existing = connectors.get(key);
     if (existing) {
       existing.edgeIds.push(edgeId);
-      if (STATE_RANK[state] > STATE_RANK[existing.state]) existing.state = state;
+      if (STATE_RANK[state] > STATE_RANK[existing.state])
+        existing.state = state;
       if (active) existing.active = true;
       if (radius > existing.radius) existing.radius = radius;
       return;
@@ -321,7 +536,76 @@ export const layoutConnectionFlow = (
   const styleFor = (config: ConnectionFlowConnectorConfig | undefined) =>
     config?.edgeStyle ?? options.edgeStyle;
 
+  /** The connection line a port sits on, as a fraction of its own card. */
+  const tOf = (box: Box, p: Port): number =>
+    p.side === "left" || p.side === "right"
+      ? box.height === 0
+        ? 0.5
+        : (p.y - box.y) / box.height
+      : box.width === 0
+        ? 0.5
+        : (p.x - box.x) / box.width;
+
+  // Everything the path engine needs about the board. The cards are fixed
+  // by this point — pass 1 measured and placed every one and nothing below
+  // moves them — so the obstacles are the real boxes, and one lane ledger
+  // is shared by every route this run asks the engine for: two retry loops
+  // into the same stack then land side by side instead of drawing one
+  // line twice.
+  const obstacles = laidOut.map(boxOf);
+  const laneUses = createLaneUse();
+
+  /**
+   * The naive route first; the engine only when it touches a card.
+   *
+   * This order is what keeps every existing route byte-identical: an edge
+   * the layout parks in a corridor — a track hop, a fan spine, a bypass
+   * lift — passes the check and keeps its exact points. Only edges that
+   * were cutting across card faces get re-routed, and then the engine
+   * chooses the sides as freely as the way.
+   */
+  const routeWithEngine = (o: {
+    fromPort: Port;
+    toPort: Port;
+    fromBox: Box;
+    toBox: Box;
+    style: ConnectionFlowEdgeStyle;
+    stub: number;
+    trim: number;
+    via?: { x?: number; y?: number };
+    prefer?: { from?: PortSide[]; to?: PortSide[] };
+  }): Route & { fromPort: Port; toPort: Port } => {
+    const naive = routePorts(o.fromPort, o.toPort, {
+      style: o.style,
+      stub: o.stub,
+      radius: options.cornerRadius,
+      trim: o.trim,
+      via: o.via,
+    });
+    const keep = { ...naive, fromPort: o.fromPort, toPort: o.toPort };
+    if (!segmentsCrossBoxes(naive.points, obstacles)) return keep;
+    const routed = routeBetween(
+      {
+        box: o.fromBox,
+        t: tOf(o.fromBox, o.fromPort),
+        preferSides: o.prefer?.from,
+      },
+      { box: o.toBox, t: tOf(o.toBox, o.toPort), preferSides: o.prefer?.to },
+      obstacles,
+      {
+        style: o.style,
+        stub: o.stub,
+        radius: options.cornerRadius,
+        trim: o.trim,
+        clearance: options.pathClearance,
+        laneUse: laneUses,
+      },
+    );
+    return routed ?? keep;
+  };
+
   columns.forEach((column, columnIndex) => {
+    if (input.connections !== undefined) return;
     if (columnIndex === 0) return;
     const sourceIndex = lastLiveBefore(columnIndex);
     if (sourceIndex < 0) return;
@@ -329,7 +613,18 @@ export const layoutConnectionFlow = (
     if (skipped.has(columnIndex)) return;
 
     const isBypass = sourceIndex !== columnIndex - 1;
-    const sourceNodes = columns[sourceIndex].nodes;
+    // The onward connector of a chained column is the grid's last live card,
+    // not the parent: the parent is a container the flow enters and leaves
+    // through its children. An exit card that names its own successor has
+    // that edge drawn by the branch pass instead.
+    const chainSrc = columns[sourceIndex].parallel
+      ? undefined
+      : chains.get(columns[sourceIndex].nodes[0].id);
+    if (chainSrc && (!chainSrc.exitCard || chainSrc.exitHasBranch)) return;
+    if (chainSrc?.exitCard?.node.terminal === true) return;
+    const sourceNodes = chainSrc?.exitCard
+      ? [chainSrc.exitCard.node]
+      : columns[sourceIndex].nodes;
     const targetNodes = column.nodes;
 
     const state = (
@@ -368,7 +663,9 @@ export const layoutConnectionFlow = (
     // the source than the next column was to its right — so that one edge
     // left the source's *bottom* while its siblings left the right, and one
     // card grew two source terminals for what is a single fan.
-    const sourceSpan = columnBox(sourceIndex);
+    const sourceSpan = chainSrc?.exitCard
+      ? boxOf(chainSrc.exitCard)
+      : columnBox(sourceIndex);
     const targetSpan = columnBox(columnIndex);
     if (!sourceSpan || !targetSpan) return;
     const sides = selectSides(sourceSpan, targetSpan);
@@ -418,11 +715,18 @@ export const layoutConnectionFlow = (
           sides.from,
           source.anchorY / source.height,
         );
-        const toPort = port(targetBox, sides.to, target.anchorY / target.height);
-        const route = routePorts(fromPort, toPort, {
+        const toPort = port(
+          targetBox,
+          sides.to,
+          target.anchorY / target.height,
+        );
+        const route = routeWithEngine({
+          fromPort,
+          toPort,
+          fromBox: sourceBox,
+          toBox: targetBox,
           style: styleFor(cfg),
           stub: Math.min(18, options.connectorWidth / 3),
-          radius: options.cornerRadius,
           trim: trimFor(cfg),
           via,
         });
@@ -433,7 +737,7 @@ export const layoutConnectionFlow = (
         const targetTone = cfg?.targetTone ?? toneOf(targetNode);
         addConnector(
           sourceNode.id,
-          fromPort,
+          route.fromPort,
           sourceTone,
           edgeState,
           edgeAnimated,
@@ -442,7 +746,7 @@ export const layoutConnectionFlow = (
         );
         addConnector(
           targetNode.id,
-          toPort,
+          route.toPort,
           targetTone,
           edgeState,
           edgeAnimated,
@@ -466,6 +770,7 @@ export const layoutConnectionFlow = (
           emitSpan: 0,
           animated: edgeAnimated,
           label: takeLabel(cfg?.label),
+          style: styleFor(cfg),
         });
       });
     });
@@ -475,7 +780,10 @@ export const layoutConnectionFlow = (
   // These used to be a hard-coded three-point L, which is precisely why
   // `edgeStyle: "curved"` curved the main track and left every child edge as
   // a square elbow. They go through the same router as everything else now.
+  // Chained parents opt out here — their children form a grid walked by the
+  // chain pass below rather than one elbow per child.
   const childEdges = (parent: ConnectionFlowNode) => {
+    if (parent.childLayout === "chain") return;
     const parentEntry = byId.get(parent.id);
     if (!parentEntry) return;
     (parent.children ?? []).forEach((child) => {
@@ -497,10 +805,13 @@ export const layoutConnectionFlow = (
         "left",
         childEntry.anchorY / childEntry.height,
       );
-      const route = routePorts(fromPort, toPort, {
+      const route = routeWithEngine({
+        fromPort,
+        toPort,
+        fromBox: parentBox,
+        toBox: childBox,
         style: styleFor(cfg),
         stub: 10,
-        radius: options.cornerRadius,
         trim: trimFor(cfg),
       });
 
@@ -509,7 +820,7 @@ export const layoutConnectionFlow = (
         (cfg?.animated ?? input.animated ?? true) && nodeIsActive(child);
       addConnector(
         parent.id,
-        fromPort,
+        route.fromPort,
         toneOf(parent),
         edgeState,
         edgeAnimated,
@@ -518,7 +829,7 @@ export const layoutConnectionFlow = (
       );
       addConnector(
         child.id,
-        toPort,
+        route.toPort,
         toneOf(child),
         edgeState,
         edgeAnimated,
@@ -541,11 +852,348 @@ export const layoutConnectionFlow = (
         emitSpan: 0,
         animated: edgeAnimated,
         label: cfg?.label,
+        style: styleFor(cfg),
       });
       childEdges(child);
     });
   };
-  input.nodes.forEach(childEdges);
+  if (input.connections === undefined) input.nodes.forEach(childEdges);
+
+  // ── Pass 3b: chain walks + outcome branches ───────────────────────────
+  // The chain reads a grid the way a runner reads a lane: in at the top,
+  // rightward along a row, down at its last card, onward from the grid's
+  // last card. Both outcome edges are always drawn — a retry loop you can
+  // only see when it fires is a topology diagram, not a flow. Which one is
+  // *alive* follows the source's status: a failed card lights its rose edge
+  // and dims its success, and the walk edges leading out of it stop.
+  const emitFlowEdge = (o: {
+    id: string;
+    fromEntry: LaidOutNode;
+    toEntry: LaidOutNode;
+    fromPort: Port;
+    toPort: Port;
+    via?: { x?: number; y?: number };
+    state: ConnectionState;
+    sourceTone: TrueColor;
+    targetTone: TrueColor;
+    label?: string;
+    cfg?: ConnectionFlowConnectorConfig;
+    kind?: "chain" | "branch";
+    branchKind?: "success" | "failure";
+    /** Visual-idiom preference for the engine — see `PathEndpoint`. */
+    prefer?: { from?: PortSide[]; to?: PortSide[] };
+  }) => {
+    const route = routeWithEngine({
+      fromPort: o.fromPort,
+      toPort: o.toPort,
+      fromBox: boxOf(o.fromEntry),
+      toBox: boxOf(o.toEntry),
+      style: o.cfg?.edgeStyle ?? options.edgeStyle,
+      stub: Math.min(18, options.connectorWidth / 3),
+      trim: trimFor(o.cfg),
+      via: o.via,
+      prefer: o.prefer,
+    });
+    const animated =
+      (o.cfg?.animated ?? input.animated ?? true) &&
+      (o.state === "flowing" ||
+        (o.state === "stopped" && (o.cfg?.animateCompleted ?? false)));
+    addConnector(
+      o.fromEntry.id,
+      route.fromPort,
+      o.sourceTone,
+      o.state,
+      animated,
+      o.id,
+      o.cfg,
+    );
+    addConnector(
+      o.toEntry.id,
+      route.toPort,
+      o.targetTone,
+      o.state,
+      animated,
+      o.id,
+      o.cfg,
+    );
+    edges.push({
+      id: o.id,
+      fromId: o.fromEntry.id,
+      toId: o.toEntry.id,
+      state: o.state,
+      points: route.points,
+      d: route.d,
+      sourceTone: o.sourceTone,
+      targetTone: o.targetTone,
+      bypass: false,
+      emitIndex: 0,
+      emitCount: 1,
+      emitSpan: 0,
+      animated,
+      ringSize: o.cfg?.ringSize,
+      label: o.label,
+      kind: o.kind,
+      branchKind: o.branchKind,
+      style: o.cfg?.edgeStyle ?? options.edgeStyle,
+    });
+  };
+
+  /** A port at the card's connection line on the given side. */
+  const sidePort = (entry: LaidOutNode, side: PortSide): Port =>
+    port(boxOf(entry), side, entry.anchorY / entry.height);
+
+  const branchToneOf = (
+    branch: ConnectionFlowBranch,
+    kind: "success" | "failure",
+  ): TrueColor =>
+    branch.tone ??
+    (kind === "success" ? STATUS_TONE.succeeded : STATUS_TONE.failed);
+
+  /**
+   * One outcome edge. A target that sits upstream — above or left of the
+   * source, which is what a retry loop is — leaves the source's left side
+   * and runs down a lane clear of the cards before turning up into the
+   * target's top, so the loop visibly re-enters the way a chain drop does
+   * rather than cutting a diagonal through the grid.
+   */
+  const emitBranch = (
+    fromEntry: LaidOutNode,
+    branch: ConnectionFlowBranch,
+    kind: "success" | "failure",
+  ) => {
+    if (!branch.to) return;
+    const target = byId.get(branch.to);
+    if (!target || target.id === fromEntry.id) return;
+    const tone = branchToneOf(branch, kind);
+    const state: ConnectionState =
+      kind === "failure"
+        ? nodeHasFailed(fromEntry.node)
+          ? "flowing"
+          : "stopped"
+        : nodeHasFailed(fromEntry.node)
+          ? "stopped"
+          : "flowing";
+    const srcBox = boxOf(fromEntry);
+    const tgtBox = boxOf(target);
+    const upstream =
+      tgtBox.y + tgtBox.height <= srcBox.y + 1 ||
+      tgtBox.x + tgtBox.width <= srcBox.x + 1;
+    if (upstream && kind === "failure") {
+      emitFlowEdge({
+        id: `${fromEntry.id}~fail>${target.id}`,
+        fromEntry,
+        toEntry: target,
+        fromPort: port(srcBox, "left", fromEntry.anchorY / fromEntry.height),
+        toPort: port(tgtBox, "top", 0.5),
+        via: { x: Math.min(srcBox.x, tgtBox.x) - options.bypassLift },
+        prefer: { from: ["left"], to: ["top"] },
+        state,
+        sourceTone: tone,
+        targetTone: tone,
+        label: branch.label,
+        kind: "branch",
+        branchKind: kind,
+      });
+      return;
+    }
+    const sides = selectSides(srcBox, tgtBox);
+    emitFlowEdge({
+      id: `${fromEntry.id}~${kind === "failure" ? "fail" : "ok"}>${target.id}`,
+      fromEntry,
+      toEntry: target,
+      fromPort: sidePort(fromEntry, sides.from),
+      toPort: sidePort(target, sides.to),
+      state,
+      sourceTone: tone,
+      targetTone: tone,
+      label: branch.label,
+      kind: "branch",
+      branchKind: kind,
+    });
+  };
+
+  chains.forEach((chain) => {
+    if (input.connections !== undefined) return;
+    const parentEntry = byId.get(chain.parentNode.id);
+    if (!parentEntry) return;
+    if (nodeIsSkipped(chain.parentNode) === true) return;
+    const live = chain.walk.filter((w) => !nodeIsSkipped(w.card.node));
+    if (live.length === 0) return;
+
+    // In: the parent's bottom, above the first card, straight down into its
+    // top. The grid hangs under the parent, so this is the flow arriving.
+    const first = live[0].card;
+    const parentBox = boxOf(parentEntry);
+    const firstBox = boxOf(first);
+    emitFlowEdge({
+      id: `${parentEntry.id}~in>${first.id}`,
+      fromEntry: parentEntry,
+      toEntry: first,
+      fromPort: portAt(
+        parentBox,
+        "bottom",
+        firstBox.x + firstBox.width / 2 - parentBox.x,
+      ),
+      toPort: port(firstBox, "top", 0.5),
+      state:
+        first.node.connector?.state ??
+        (nodeHasFailed(parentEntry.node)
+          ? "stopped"
+          : nodeIsActive(first.node)
+            ? "flowing"
+            : "stopped"),
+      sourceTone: toneOf(parentEntry.node),
+      targetTone: toneOf(first.node),
+      cfg: first.node.connector,
+      kind: "chain",
+    });
+
+    // Along: rightward within a row with the track's own connector style,
+    // dropping from a row's last card into the next row's first. A card
+    // that names its own successor replaces the implicit step — the card
+    // it stepped over simply never gets an incoming edge.
+    live.forEach((w, i) => {
+      const src = w.card;
+      if (src.node.success?.to) {
+        emitBranch(src, src.node.success, "success");
+        return;
+      }
+      const next = live[i + 1];
+      if (!next) return; // the handoff onward is the track pass's job
+      const tgt = next.card;
+      const srcBox = boxOf(src);
+      const tgtBox = boxOf(tgt);
+      const sameRow = next.row === w.row;
+      const gapStart = srcBox.x + srcBox.width;
+      const gapEnd = tgtBox.x;
+      emitFlowEdge({
+        id: `${src.id}~walk>${tgt.id}`,
+        fromEntry: src,
+        toEntry: tgt,
+        fromPort: sameRow
+          ? port(srcBox, "right", src.anchorY / src.height)
+          : port(srcBox, "bottom", 0.5),
+        toPort: sameRow
+          ? port(tgtBox, "left", tgt.anchorY / tgt.height)
+          : port(tgtBox, "top", 0.5),
+        via:
+          sameRow && gapEnd > gapStart
+            ? { x: (gapStart + gapEnd) / 2 }
+            : undefined,
+        state:
+          tgt.node.connector?.state ??
+          (nodeHasFailed(src.node)
+            ? "stopped"
+            : nodeIsActive(tgt.node)
+              ? "flowing"
+              : "stopped"),
+        sourceTone: src.node.success
+          ? branchToneOf(src.node.success, "success")
+          : toneOf(src.node),
+        targetTone: toneOf(tgt.node),
+        cfg: tgt.node.connector,
+        label: src.node.success?.label ?? tgt.node.connector?.label,
+        kind: "chain",
+      });
+    });
+
+    // Out: the failure edges, drawn for every card that declares one —
+    // even a skipped card, whose loop is still part of the story.
+    chain.walk.forEach((w) => {
+      if (w.card.node.failure)
+        emitBranch(w.card, w.card.node.failure, "failure");
+    });
+  });
+
+  // Outcome edges on cards outside any grid (track, parallel lanes, fan
+  // children) come through the same emitter.
+  const chainCardIds = new Set<string>();
+  chains.forEach((chain) =>
+    chain.walk.forEach((w) => chainCardIds.add(w.card.id)),
+  );
+  laidOut.forEach((entry) => {
+    if (input.connections !== undefined) return;
+    if (chainCardIds.has(entry.id)) return;
+    if (entry.node.success?.to)
+      emitBranch(entry, entry.node.success, "success");
+    if (entry.node.failure?.to)
+      emitBranch(entry, entry.node.failure, "failure");
+  });
+
+  const connectionIds = new Set<string>();
+  const connectionPairs = new Set<string>();
+  for (const connection of input.connections ?? []) {
+    const from = byId.get(connection.fromId), to = byId.get(connection.toId);
+    const pair = JSON.stringify([connection.fromId, connection.toId]);
+    if (!from || !to || from === to || !connection.id ||
+      connectionIds.has(connection.id) || connectionPairs.has(pair)) continue;
+    connectionIds.add(connection.id);
+    connectionPairs.add(pair);
+    const sides = selectSides(boxOf(from), boxOf(to));
+    const fromSide = connection.fromSide ?? sides.from;
+    const toSide = connection.toSide ?? sides.to;
+    emitFlowEdge({
+      id: connection.id, fromEntry: from, toEntry: to,
+      fromPort: sidePort(from, fromSide), toPort: sidePort(to, toSide),
+      prefer: { from: [fromSide], to: [toSide] },
+      state: connection.state ?? (input.autoState
+        ? toneOf(from.node) !== "neutral" ? nodeIsActive(to.node) ? "flowing" : "stopped" : "disabled"
+        : input.flowState ?? "flowing"),
+      sourceTone: connection.sourceTone ?? connection.tone ?? toneOf(from.node),
+      targetTone: connection.targetTone ?? connection.tone ?? toneOf(from.node),
+      label: connection.label, cfg: connection,
+    });
+  }
+
+  separateAnchors(laidOut, edges, connectors, options);
+  if (pass < 4 && rowSeams.length) {
+    const nextSpace = new Map(rowSpace);
+    for (const seam of rowSeams) {
+      const above = new Set(seam.before.map((n) => n.id));
+      const below = new Set(seam.after.map((n) => n.id));
+      const terminals = [...connectors.values()].filter(
+        (c) => (c.side === "bottom" && above.has(c.nodeId)) ||
+          (c.side === "top" && below.has(c.nodeId)),
+      );
+      if (!terminals.length) continue;
+      const lanes = new Set(terminals.flatMap((c) => c.edgeIds)).size;
+      // Room for the terminal runs, corner rounding and each additional lane.
+      const required =
+        48 + (lanes - 1) *
+          routingLaneSpacing(options.pathClearance, options.cornerRadius);
+      const top = Math.min(...seam.after.map((n) => byId.get(n.id)!.y));
+      const bottom = top - seam.size;
+      const missing = Math.max(
+        0,
+        ...terminals.map((c) =>
+          required - (c.side === "bottom" ? top - c.y : c.y - bottom),
+        ),
+      );
+      if (missing > 0.01)
+        nextSpace.set(seam.key, seam.size + missing);
+    }
+    if ([...nextSpace].some(([key, size]) => size > (rowSpace.get(key) ?? 0)))
+      return layoutWithRowSpace(input, nextSpace, pass + 1);
+  }
+  layoutCaptions(laidOut, edges, connectors, options);
+
+  // ── Crossing hops ─────────────────────────────────────────────────────
+  // Crossings are legal topology, but they have to read as crossings: where
+  // a vertical runs through a horizontal, the horizontal hops over it — and
+  // the travelling dots, which follow this same path, hop with it. Edges
+  // with nothing crossing them keep their path byte-identical.
+  const hopPaths = routeCrossings(
+    edges.map((e) => ({
+      id: e.id,
+      points: e.points,
+      style: e.style ?? options.edgeStyle,
+    })),
+    { cornerRadius: options.cornerRadius },
+  );
+  for (const e of edges) {
+    const d = hopPaths.get(e.id);
+    if (d) e.d = d;
+  }
 
   // ── Emission order ────────────────────────────────────────────────────
   // Each source releases one dot at a time, taking its outgoing edges in
@@ -607,6 +1255,12 @@ export const layoutConnectionFlow = (
     cover(n.x + n.width, n.y + n.height);
   });
   edges.forEach((e) => e.points.forEach((p) => cover(p.x, p.y)));
+  edges.forEach((e) => {
+    if (e.caption) {
+      cover(e.caption.x, e.caption.y);
+      cover(e.caption.x + e.caption.width, e.caption.y + e.caption.height);
+    }
+  });
   // A ring straddles its node's border, so half of it hangs outside the box
   // the node reported. Left out, `fit` clips the outer half of every terminal
   // on the leftmost and topmost cards.

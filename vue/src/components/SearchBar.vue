@@ -412,7 +412,7 @@ const glowStyle = computed(() => ({
 
 const defaultRootClass = computed(() =>
   classNames(
-    "group relative flex w-full items-center rounded-lg border border-slate-200/80 bg-white/80 px-3 py-1.5 shadow-sm transition",
+    "group relative flex w-full items-center rounded-lg border border-slate-200/80 bg-white/80 px-3 py-2 shadow-sm transition",
     "focus-within:ring-2",
     tokens.value.border,
     tokens.value.ring,

@@ -1,4 +1,5 @@
 <script lang="ts">
+import type { SurfaceTone } from "../theme/Theme";
 import { h, type CSSProperties, type VNode, type VNodeChild } from "vue";
 import {
   type ControlSize,
@@ -28,20 +29,26 @@ export interface HelpButtonProps {
    * "auto" (default) picks the side with the most available space.
    */
   placement?: HelpButtonPlacement;
-  /** Accent color for the trigger button and the panel header band. @default "blue" */
+  /** Accent color for the trigger button. @default "blue" */
   color?: TrueColor;
+  /** Panel tint is independent of the trigger accent. @default "none" */
+  tone?: SurfaceTone;
   /** Surface treatment of the panel — the shared container family. @default "elevated" */
   variant?: SurfaceVariant;
   /** Corner radius of the panel, on the shared container scale. @default "rounded-md" */
   corner?: SurfaceCorner;
   /** Size of the trigger icon button, on the shared control scale. @default "xs" */
   size?: ControlSize;
+  /** Compact 24px trigger for field labels. Overrides the trigger size. @default false */
+  compact?: boolean;
   /** Icon for the trigger button. Defaults to "Help". */
   icon?: IconName;
   /** Maximum width of the floating panel in px. Defaults to 360. */
   maxWidth?: number;
   /** When true the panel body is a pulsing skeleton shaped like the help copy. @default false */
   loading?: boolean;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -49,7 +56,7 @@ export interface HelpButtonProps {
 /* ------------------------------------------------------------------ */
 /*
  * The header band's tint, top accent and copy colour all come from
- * `getPanelToneStyles(color)` (below), so every one of the 21 TrueColors is
+ * `getPanelToneStyles(tone)` (below), so every one of the 21 TrueColors is
  * present and a new tone in the theme reaches this component automatically.
  * The previous 12-entry table fell through to a neutral fallback for nine of
  * the 21 tones — half the tone set rendered with no accent at all (§5.2).
@@ -435,6 +442,7 @@ import {
   type ComponentPublicInstance,
 } from "vue";
 import classNames from "classnames";
+import { THIN_SCROLLBAR } from "../theme/Theme";
 import IconButton from "./IconButton.vue";
 import CustomIcon from "./CustomIcon.vue";
 import Panel from "./Panel.vue";
@@ -461,6 +469,7 @@ const props = withDefaults(defineProps<HelpButtonProps>(), {
   icon: "Help",
   maxWidth: 360,
   loading: false,
+  raisedSurface: false,
 });
 
 const { classAttr, restAttrs } = useClassAttrs();
@@ -539,7 +548,7 @@ watch(open, (isOpen) => {
 onUnmounted(removeListeners);
 
 // Generated from the theme — all 21 tones, no local map to drift (§5.2).
-const palette = computed(() => getPanelToneStyles(props.color));
+const palette = computed(() => getPanelToneStyles(props.tone ?? "none"));
 // Copy colour follows the surface so a glass panel gets the higher-contrast ink (§4).
 const surfaceText = computed(() => getSurfaceTextTokens(props.variant));
 const isMarkdown = computed(() => typeof props.content === "string");
@@ -578,6 +587,8 @@ const panelClass = computed(() =>
       ref="buttonRef"
       :icon="icon"
       :size="size"
+      :custom-size-class="compact ? 'h-6 w-6 leading-none' : undefined"
+      :icon-class-name="compact ? '!h-3.5 !w-3.5' : undefined"
       variant="ghost"
       :color="color"
       :aria-label="t('kit.help.show')"
@@ -603,8 +614,9 @@ const panelClass = computed(() =>
              panel's overflow-hidden clips the band's top corners. -->
         <Panel
           :variant="variant"
-          :tone="color"
+          :tone="props.tone ?? 'none'"
           :corner="corner"
+          :raised-surface="raisedSurface"
           padding="none"
           :scrollable="false"
         >
@@ -645,7 +657,12 @@ const panelClass = computed(() =>
 
             <!-- ---- Content body ---- -->
             <div
-              class="px-4 py-3 overflow-y-auto max-h-[55vh] scrollbar-thin scrollbar-thumb-neutral-300 dark:scrollbar-thumb-neutral-700"
+              :class="
+                classNames(
+                  'px-4 py-3 overflow-y-auto max-h-[55vh]',
+                  THIN_SCROLLBAR,
+                )
+              "
             >
               <div v-if="loading" class="space-y-3" aria-hidden="true">
                 <span class="block h-3 w-24 animate-pulse rounded bg-black/10 dark:bg-white/10 motion-reduce:animate-none" />

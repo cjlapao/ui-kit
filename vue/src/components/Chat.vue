@@ -1,6 +1,7 @@
 <script lang="ts">
+import { type SurfaceTone } from "../theme/Theme";
 import type { ChatEvent, ChatMessage, ChatModel, ChatStorage } from "../chat";
-import type { SurfacePadding, TrueColor } from "../theme";
+import type { SurfacePadding } from "../theme";
 
 export interface ChatProps {
   /**
@@ -29,9 +30,11 @@ export interface ChatProps {
   /** @default "outlined" */
   variant?: "outlined" | "subtle" | "elevated" | "tonal" | "glass";
   /** @default "neutral" */
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   /** @default "none" */
   padding?: SurfacePadding;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 }
 </script>
 
@@ -90,8 +93,9 @@ const props = withDefaults(defineProps<ChatProps>(), {
   placeholder: "Send a message…",
   onEvent: undefined,
   variant: "outlined",
-  tone: "neutral",
+  tone: "none",
   padding: "none",
+  raisedSurface: false,
 });
 
 const emit = defineEmits<{ (event: "event", payload: ChatEvent): void }>();
@@ -513,6 +517,7 @@ const bubbleHtml = (message: ChatMessage) => renderChatMarkdown(message.content)
     :variant="variant"
     :tone="tone"
     :padding="padding"
+    :raised-surface="raisedSurface"
     :class="classNames('relative overflow-hidden', classAttr)"
     :style="{ height: typeof height === 'number' ? `${height}px` : height }"
   >

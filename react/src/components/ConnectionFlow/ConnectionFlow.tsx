@@ -1,3 +1,4 @@
+import { getSurfaceAccentColor, type SurfaceTone } from "../../theme/Theme";
 import React, {
   useCallback,
   useEffect,
@@ -17,7 +18,11 @@ import IconButton from "../IconButton";
 import EmptyState from "../EmptyState";
 import Progress from "../Progress";
 import ProgressSpinner from "../ProgressSpinner";
+import ScrollArea from "../ScrollArea";
 import ConnectionFlowSvg from "./ConnectionFlowSvg";
+import ConnectionFlowEditor, { type ConnectionFlowEditorHandle } from "./ConnectionFlowEditor";
+import type { ConnectionFlowConnectRequest, ConnectionFlowPlacement } from "./editGeometry";
+import type { Box } from "../../../../common/connectionFlow/router";
 import {
   DEFAULT_LAYOUT_OPTIONS,
   NODE_CORNER_RADIUS,
@@ -26,7 +31,9 @@ import {
   flowProgress,
   getHeaderSurface,
   layoutConnectionFlow,
+  nodeIsActive,
   tracePathTo,
+  type ConnectionFlowConnection,
   type ConnectionFlowEdgeStyle,
   type ConnectionFlowItemProgress,
   type ConnectionFlowLoader,
@@ -43,15 +50,32 @@ import {
   type SurfaceCorner,
   type SurfaceVariant,
   type TrueColor,
-  THIN_SCROLLBAR_FIELD,
 } from "../../theme/Theme";
 
 export interface ConnectionFlowProps {
   nodes: ConnectionFlowNode[];
+  /** Draw only these links; omit to retain inferred workflow connections. */
+  connections?: readonly ConnectionFlowConnection[];
+  /** Controlled selection of an explicit connection. Omit for internal selection. */
+  selectedConnectionId?: string | null;
+  /** Selection changed through an edit-mode interaction; null clears it. */
+  onConnectionSelect?: (connection: ConnectionFlowConnection | null) => void;
+  /** Request editing on double-click or Enter. Your app supplies the editor. */
+  onConnectionEdit?: (connection: ConnectionFlowConnection) => void;
+  /** Request removal on Delete/Backspace. Your app removes it from connections. */
+  onConnectionRemove?: (connection: ConnectionFlowConnection) => void;
+  /** Request a link by dropping an edit connector on an existing node. */
+  onConnect?: (connection: ConnectionFlowConnectRequest) => void;
+  /** Reveal side connectors for creating draft nodes. @default false */
+  editMode?: boolean;
+  /** Open your editor. Supplying a real node with ghostId resolves the draft. */
+  onNodeCreate?: (ghostId: string, placement: ConnectionFlowPlacement) => void;
   variant?: PlainSurfaceVariant;
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   size?: ControlSize;
   corner?: SurfaceCorner;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
   edgeStyle?: ConnectionFlowEdgeStyle;
   /**
    * Surface treatment for the node cards, on the same container scale `Panel`
@@ -103,6 +127,23 @@ export interface ConnectionFlowProps {
    * into a short frame does. @default false
    */
   fitOnLoad?: boolean;
+  followMode?: ConnectionFlowFollowMode;
+  defaultFollowMode?: ConnectionFlowFollowMode;
+  onFollowModeChange?: (mode: ConnectionFlowFollowMode) => void;
+  /** Override status-derived active cards, including nested chain cards. */
+  activeNodeIds?: readonly string[];
+  /** Space around active cards in CSS pixels. @default 40 */
+  followPadding?: number;
+  /** Smooth follow camera duration in milliseconds. @default 400 */
+  followDuration?: number;
+  /**
+   * Wheel and drag on the canvas.
+   *
+   * A plain wheel — and touch — scrolls the area, which is what the wheel
+   * is for; zooming takes the modifier: Ctrl (Cmd on macOS) with the wheel,
+   * or a trackpad pinch, which browsers report as a Ctrl wheel. Off removes
+   * both; the zoom buttons and `fit` work either way. @default true
+   */
   interactive?: boolean;
   minZoom?: number;
   maxZoom?: number;
@@ -144,7 +185,12 @@ export interface ConnectionFlowProps {
   renderNode?: (node: LaidOutNode) => React.ReactNode;
 }
 
+export type ConnectionFlowFollowMode = "off" | "following" | "paused";
 export interface ConnectionFlowHandle {
+  pauseFollowing: () => void;
+  resumeFollowing: () => void;
+  /** Remove an unresolved draft, for example when its configuration is canceled. */
+  dismissGhost: (ghostId: string) => void;
   zoomIn: () => void;
   zoomOut: () => void;
   fit: () => void;
@@ -191,10 +237,19 @@ const ConnectionFlow = React.forwardRef<
 >(function ConnectionFlow(
   {
     nodes,
+    connections,
+    selectedConnectionId,
+    onConnectionSelect,
+    onConnectionEdit,
+    onConnectionRemove,
+    onConnect,
+    editMode = false,
+    onNodeCreate,
     variant = "outlined",
-    tone = "neutral",
+    tone: surfaceTone = "none",
     size = "md",
     corner = DEFAULT_SURFACE_CORNER,
+    raisedSurface = false,
     edgeStyle = "orthogonal",
     maxVisibleItems = 2,
     itemProgress = "bar",
@@ -208,6 +263,8 @@ const ConnectionFlow = React.forwardRef<
     highlightPath = true,
     showControls = true,
     fitOnLoad = false,
+    followMode, defaultFollowMode = "off", onFollowModeChange, activeNodeIds,
+    followPadding = 40, followDuration = 400,
     interactive = true,
     minZoom = 0.25,
     maxZoom = 2,
@@ -233,11 +290,58 @@ const ConnectionFlow = React.forwardRef<
   },
   ref,
 ) {
+  const tone = getSurfaceAccentColor(surfaceTone);
+  const editorRef = useRef<ConnectionFlowEditorHandle>(null);
+  const [editBounds, setEditBounds] = useState<Box | null>(null);
+  const onEditBounds = useCallback((next: Box | null) => setEditBounds(current =>
+    current?.x === next?.x && current?.y === next?.y &&
+    current?.width === next?.width && current?.height === next?.height ? current : next,
+  ), []);
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const wheelAreaRef = useRef<HTMLDivElement | null>(null);
+  const manuallyNavigated = useRef(false);
+  const [internalFollow, setInternalFollow] = useState<ConnectionFlowFollowMode>(defaultFollowMode);
+  const follow = followMode ?? internalFollow;
+  const followFrame = useRef<number | null>(null);
+  const pendingScroll = useRef<((el: HTMLDivElement) => void) | null>(null);
+  const followZoomChange = useRef(onZoomChange);
+  followZoomChange.current = onZoomChange;
+  const cancelFollow = useCallback(() => {
+    if (followFrame.current !== null) cancelAnimationFrame(followFrame.current);
+    followFrame.current = null;
+    pendingScroll.current = null;
+  }, []);
+  const requestFollow = useCallback((mode: ConnectionFlowFollowMode) => {
+    if (followMode === undefined) setInternalFollow(mode);
+    onFollowModeChange?.(mode);
+  }, [followMode, onFollowModeChange]);
+  const pauseFollowing = useCallback(() => {
+    cancelFollow();
+    if (follow === "following") requestFollow("paused");
+  }, [cancelFollow, follow, requestFollow]);
+  useEffect(() => cancelFollow, [cancelFollow]);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [internalConnectionId, setInternalConnectionId] = useState<string | null>(null);
+  const connectionId = selectedConnectionId === undefined ? internalConnectionId : selectedConnectionId;
+  const selectedConnection = connections?.find(c => c.id === connectionId) ?? null;
+  useEffect(() => {
+    if (internalConnectionId && !connections?.some(c => c.id === internalConnectionId)) setInternalConnectionId(null);
+  }, [connections, internalConnectionId]);
+  const selectConnection = (connection: ConnectionFlowConnection | null) => {
+    if (selectedConnectionId === undefined) setInternalConnectionId(connection?.id ?? null);
+    if (connection) { setSelectedId(null); setHoveredId(null); }
+    if (selectedConnection?.id !== connection?.id) onConnectionSelect?.(connection);
+  };
+  const editConnection = (connection: ConnectionFlowConnection) => {
+    selectConnection(connection);
+    if (connection.editable !== false) onConnectionEdit?.(connection);
+  };
+
   const [scale, setScale] = useState(1);
+  const currentScale = useRef(scale);
+  currentScale.current = scale;
   const [panning, setPanning] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(
     () => new Set<string>(),
@@ -266,14 +370,33 @@ const ConnectionFlow = React.forwardRef<
     () =>
       layoutConnectionFlow({
         nodes,
+        connections,
         flowState,
         autoState,
         animated,
         expanded,
         options: layoutOptions,
       }),
-    [nodes, flowState, autoState, animated, expanded, layoutOptions],
+    [nodes, connections, flowState, autoState, animated, expanded, layoutOptions],
   );
+
+  const drawing = {
+    offsetX: Math.min(layout.offsetX, editBounds?.x ?? layout.offsetX),
+    offsetY: Math.min(layout.offsetY, editBounds?.y ?? layout.offsetY),
+    width: Math.max(layout.width, editBounds ? editBounds.x + editBounds.width : layout.width),
+    height: Math.max(layout.height, editBounds ? editBounds.y + editBounds.height : layout.height),
+  };
+  const hasDraftBounds = editBounds !== null;
+  const previousOrigin = useRef({ x: drawing.offsetX, y: drawing.offsetY, drafts: hasDraftBounds });
+  useLayoutEffect(() => {
+    const previous = previousOrigin.current;
+    const element = viewportRef.current;
+    if (element && (previous.drafts || hasDraftBounds)) {
+      element.scrollLeft += (previous.x - drawing.offsetX) * scale;
+      element.scrollTop += (previous.y - drawing.offsetY) * scale;
+    }
+    previousOrigin.current = { x: drawing.offsetX, y: drawing.offsetY, drafts: hasDraftBounds };
+  }, [drawing.offsetX, drawing.offsetY, scale, hasDraftBounds]);
 
   const onToggleExpanded = useCallback((id: string) => {
     setExpanded((current) => {
@@ -304,18 +427,18 @@ const ConnectionFlow = React.forwardRef<
    * scale. Setting `scrollLeft` before the content grows just clamps against
    * the old extent, so the adjustment waits for the layout effect below.
    */
-  const pendingScroll = useRef<((el: HTMLDivElement) => void) | null>(null);
-
   useLayoutEffect(() => {
     const element = viewportRef.current;
     const apply = pendingScroll.current;
     if (!element || !apply) return;
     pendingScroll.current = null;
     apply(element);
-  }, [scale]);
+  });
 
   const setZoom = useCallback(
     (value: number, anchor?: { x: number; y: number }) => {
+      manuallyNavigated.current = true;
+      pauseFollowing();
       const next = clampZoom(value);
       if (next === scale) return;
       const element = viewportRef.current;
@@ -337,7 +460,7 @@ const ConnectionFlow = React.forwardRef<
       setScale(next);
       onZoomChange?.(next);
     },
-    [clampZoom, scale, onZoomChange],
+    [clampZoom, scale, onZoomChange, pauseFollowing],
   );
 
   const fit = useCallback(() => {
@@ -346,7 +469,7 @@ const ConnectionFlow = React.forwardRef<
     const { clientWidth, clientHeight } = element;
     if (!clientWidth || !clientHeight) return;
     const next = clampZoom(
-      fitToViewport(layout, clientWidth, clientHeight, maxZoom).scale,
+      fitToViewport({ ...layout, ...drawing }, clientWidth, clientHeight, maxZoom).scale,
     );
     // Everything is visible at this scale, so the origin is the right place
     // to be looking.
@@ -356,12 +479,15 @@ const ConnectionFlow = React.forwardRef<
     };
     setScale(next);
     onZoomChange?.(next);
-  }, [layout, maxZoom, clampZoom, onZoomChange]);
+  }, [layout, drawing.offsetX, drawing.offsetY, drawing.width, drawing.height, maxZoom, clampZoom, onZoomChange]);
 
   useImperativeHandle(ref, () => ({
+    pauseFollowing,
+    resumeFollowing: () => requestFollow("following"),
+    dismissGhost: (id: string) => editorRef.current?.dismissGhost(id),
     zoomIn: () => setZoom(scale * 1.2),
     zoomOut: () => setZoom(scale / 1.2),
-    fit,
+    fit: () => { manuallyNavigated.current = true; pauseFollowing(); fit(); },
     setZoom: (value: number) => setZoom(value),
   }));
 
@@ -374,14 +500,70 @@ const ConnectionFlow = React.forwardRef<
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [loading, nodes.length > 0]);
+
+  // A plain wheel belongs to the page. Viewports use overflow:hidden so
+  // only pointer dragging or scrollbar controls pan the flow. Zoom asks first: Ctrl (Cmd on
+  // macOS) with the wheel, or a trackpad pinch, which browsers report as a
+  // Ctrl wheel. Hence the native listener: React registers `wheel` passively
+  // at the root, where `preventDefault` is a no-op — and without it a
+  // Ctrl-wheel zoom would zoom the browser page along with the canvas.
+  useEffect(() => {
+    const element = wheelAreaRef.current;
+    if (!element || !interactive) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      const rect = (viewportRef.current ?? element).getBoundingClientRect();
+      setZoom(
+        scale * (event.deltaY < 0 ? 1.1 : 1 / 1.1),
+        { x: event.clientX - rect.left, y: event.clientY - rect.top },
+      );
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, [interactive, scale, setZoom, loading, nodes.length > 0]);
 
   useEffect(() => {
-    if (fitOnLoad && viewport.width) fit();
+    if (follow === "off" && fitOnLoad && viewport.width && !manuallyNavigated.current) fit();
     // Keyed on the graph and the viewport, deliberately *not* on `layout`:
-    // expanding a card's item list changes the layout, and refitting on that
+    // Manual navigation owns the view after the first user gesture.
+    // Expanding a card's item list changes the layout, and refitting on that
     // would slide the whole graph out from under the pointer that opened it.
-  }, [fitOnLoad, nodes, viewport.width, viewport.height]);
+  }, [fitOnLoad, nodes, viewport.width, viewport.height, follow]);
+
+  const activeCards = layout.nodes.filter(n => activeNodeIds ? activeNodeIds.includes(n.id) : nodeIsActive(n.node));
+  const followTargets = JSON.stringify(activeCards.map(n => [n.x, n.y, n.width, n.height]));
+  useEffect(() => {
+    cancelFollow();
+    const element = viewportRef.current;
+    const boxes = JSON.parse(followTargets) as number[][];
+    if (follow !== "following" || loading || !element || !boxes.length || !viewport.width || !viewport.height) return;
+    const left = Math.min(...boxes.map(b => b[0])), top = Math.min(...boxes.map(b => b[1]));
+    const right = Math.max(...boxes.map(b => b[0] + b[2])), bottom = Math.max(...boxes.map(b => b[1] + b[3]));
+    const padding = Number.isFinite(followPadding) ? Math.max(0, followPadding) : 40;
+    const next = clampZoom(Math.min(maxZoom, Math.max(1, viewport.width - 2 * padding) / Math.max(1, right - left), Math.max(1, viewport.height - 2 * padding) / Math.max(1, bottom - top)));
+    const from = { scale: currentScale.current, x: element.scrollLeft, y: element.scrollTop };
+    const target = { x: Math.max(0, ((left + right) / 2 - drawing.offsetX) * next - viewport.width / 2), y: Math.max(0, ((top + bottom) / 2 - drawing.offsetY) * next - viewport.height / 2) };
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const duration = reduced || !animated ? 0 : Number.isFinite(followDuration) ? Math.max(0, followDuration) : 400;
+    const start = performance.now();
+    const tick = (time: number) => {
+      const progress = duration ? Math.min(1, Math.max(0, (time - start) / duration)) : 1;
+      const ease = 1 - (1 - progress) ** 3;
+      const value = from.scale + (next - from.scale) * ease;
+      pendingScroll.current = el => {
+        el.scrollLeft = from.x + (target.x - from.x) * ease;
+        el.scrollTop = from.y + (target.y - from.y) * ease;
+      };
+      // Scroll must also update when only the target position changes.
+      if (value === currentScale.current) { pendingScroll.current(element); pendingScroll.current = null; }
+      setScale(value); followZoomChange.current?.(value);
+      followFrame.current = progress < 1 ? requestAnimationFrame(tick) : null;
+    };
+    if (duration) followFrame.current = requestAnimationFrame(tick); else tick(start);
+    return cancelFollow;
+  }, [follow, followTargets, viewport.width, viewport.height, drawing.offsetX, drawing.offsetY, followPadding, followDuration, animated, loading, clampZoom, maxZoom, cancelFollow]);
 
   const onHover = (node: LaidOutNode | null) => {
     setHoveredId(node?.id ?? null);
@@ -389,6 +571,7 @@ const ConnectionFlow = React.forwardRef<
   };
 
   const onSelect = (node: LaidOutNode) => {
+    if (editMode) selectConnection(null);
     setSelectedId((current) => (current === node.id ? null : node.id));
     onNodeClick?.(node.node);
   };
@@ -422,24 +605,29 @@ const ConnectionFlow = React.forwardRef<
     highlightEdges: highlight.edges,
     hoveredId,
     selectedId,
+    editableConnections: editMode ? connections : undefined,
+    selectedConnectionId: editMode ? selectedConnection?.id ?? null : null,
+    onSelectConnection: selectConnection,
+    onEditConnection: onConnectionEdit ? editConnection : undefined,
+    onRemoveConnection: onConnectionRemove,
     scale,
     // The canvas is sized to the content and scrolled natively, so the only
     // offset the renderers need is the overhang: a bypass arc lifts above the
     // origin, and its share of the canvas sits before the first card.
-    offsetX: -layout.offsetX * scale,
-    offsetY: -layout.offsetY * scale,
+    offsetX: -drawing.offsetX * scale,
+    offsetY: -drawing.offsetY * scale,
     onHover,
     onSelect,
   };
 
   // What the scroll area contains, including anything overhanging the origin.
   const canvas = {
-    width: (layout.width - layout.offsetX) * scale,
-    height: (layout.height - layout.offsetY) * scale,
+    width: (drawing.width - drawing.offsetX) * scale,
+    height: (drawing.height - drawing.offsetY) * scale,
   };
 
   const body = (
-    <div className="relative w-full">
+    <div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col">
       {showHeader &&
         (eyebrow || title || subtitle || icon || tag || progressType !== "none") && (
           <>
@@ -467,7 +655,7 @@ const ConnectionFlow = React.forwardRef<
 
       {loading && loaderType !== "skeleton" ? (
         <div
-          className="flex w-full items-center justify-center"
+          className="flex min-h-0 w-full flex-auto items-center justify-center"
           style={{ height: typeof height === "number" ? `${height}px` : height }}
         >
           {loaderType === "spinner" ? (
@@ -489,10 +677,10 @@ const ConnectionFlow = React.forwardRef<
         </div>
       ) : loading ? (
         <div
-          className="w-full overflow-hidden"
+          className="min-h-0 w-full flex-auto overflow-hidden"
           style={{ height: typeof height === "number" ? `${height}px` : height }}
         >
-          <ConnectionFlowSkeleton variant={surfaceVariant} metrics={metrics} />
+          <ConnectionFlowSkeleton variant={surfaceVariant} metrics={metrics} layout={layout} />
         </div>
       ) : nodes.length === 0 ? (
         <EmptyState
@@ -504,39 +692,42 @@ const ConnectionFlow = React.forwardRef<
         />
       ) : (
         <div
-          className="relative w-full"
+          ref={wheelAreaRef}
+          // Keep the declared height as the flex basis. A zero basis lets the
+          // zoomed canvas size the viewport and repeatedly retarget following.
+          className="relative isolate min-h-0 w-full min-w-0 flex-auto overflow-hidden"
           style={{ height: typeof height === "number" ? `${height}px` : height }}
         >
-        <div
-          ref={viewportRef}
-          className={`h-full w-full select-none overflow-auto overscroll-contain [&::-webkit-scrollbar]:h-2 ${THIN_SCROLLBAR_FIELD}`}
+        <ScrollArea
+          variant="hover"
+          viewportRef={viewportRef}
+          data-follow-mode={follow}
+          viewportClassName="!overflow-hidden"
+          className="h-full w-full min-w-0 select-none"
           style={{ cursor: panning ? "grabbing" : undefined }}
-          onWheel={(event) => {
-            if (!interactive) return;
-            // A card that scrolls its own body keeps its wheel: without this
-            // the canvas zooms and the card can never be scrolled.
-            if ((event.target as HTMLElement).closest("[data-scrolls]")) return;
-            const rect = viewportRef.current?.getBoundingClientRect();
-            const anchor = rect
-              ? { x: event.clientX - rect.left, y: event.clientY - rect.top }
-              : undefined;
-            setZoom(scale * (event.deltaY < 0 ? 1.1 : 1 / 1.1), anchor);
-          }}
           onPointerDown={(event) => {
+            if (event.button === 0 && editMode && !(event.target as Element).closest('[data-flow-node], [data-flow-connection-hit], button, input, select, textarea')) selectConnection(null);
             if (!interactive || event.button !== 0) return;
-            // A press that starts on a control belongs to the control.
-            // Capturing the pointer here redirects its `pointerup` to the
-            // viewport, so the control never sees a click at all — which is
-            // why the zoom buttons and "show more" did nothing.
+            if ((event.target as Element).closest?.('[data-slot="scrollarea-scrollbar"]')) pauseFollowing();
+            // In edit mode a card's centre belongs to selection. Capturing
+            // it for pan retargets the click away from the node's editor.
+            if (editMode && (event.target as HTMLElement).closest('[data-flow-node]')) return;
+            // A press that starts on a control belongs to the control —
+            // including ScrollArea's scrollbar thumbs, which steer their
+            // own drag. Capturing the pointer here redirects its `pointerup`
+            // to the viewport, so the control never sees a click at all —
+            // which is why the zoom buttons and "show more" did nothing.
             if (
               (event.target as HTMLElement).closest(
-                "button, a, input, select, textarea, [data-no-pan]",
+                'button, a, input, select, textarea, [data-no-pan], [data-slot="scrollarea-scrollbar"]',
               )
             ) {
               return;
             }
             const element = viewportRef.current;
             if (!element) return;
+            manuallyNavigated.current = true;
+            pauseFollowing();
             setPanning(true);
             panStart.current = {
               x: event.clientX,
@@ -544,7 +735,7 @@ const ConnectionFlow = React.forwardRef<
               scrollLeft: element.scrollLeft,
               scrollTop: element.scrollTop,
             };
-            element.setPointerCapture(event.pointerId);
+            event.currentTarget.setPointerCapture(event.pointerId);
           }}
           onPointerMove={(event) => {
             if (!panning) return;
@@ -555,6 +746,8 @@ const ConnectionFlow = React.forwardRef<
             element.scrollTop =
               panStart.current.scrollTop - (event.clientY - panStart.current.y);
           }}
+          onPointerCancel={() => setPanning(false)}
+          onLostPointerCapture={() => setPanning(false)}
           onPointerUp={(event) => {
             if (!panning) return;
             setPanning(false);
@@ -565,11 +758,24 @@ const ConnectionFlow = React.forwardRef<
               The renderers draw into this, not into the viewport. */}
           <div
             className="relative"
+            onPointerDownCapture={event => {
+              if (editorRef.current?.beginAt(event)) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }}
+            onPointerMove={event => editorRef.current?.hoverAt(event.clientX, event.clientY, event.target)}
+            onPointerLeave={() => editorRef.current?.hoverAt(-Infinity, -Infinity, document.body)}
             style={{ width: canvas.width, height: canvas.height }}
           >
             <ConnectionFlowSvg {...rendererProps} renderNode={renderNode} />
+            <ConnectionFlowEditor ref={editorRef} enabled={editMode} layout={layout}
+              scale={scale} offsetX={rendererProps.offsetX} offsetY={rendererProps.offsetY}
+              tone={tone} variant={surfaceVariant} edgeStyle={edgeStyle}
+              onCreate={(id, placement) => { selectConnection(null); onNodeCreate?.(id, placement); }} onConnect={onConnect} onBounds={onEditBounds}
+              onStart={() => { manuallyNavigated.current = true; pauseFollowing(); }} />
           </div>
-        </div>
+        </ScrollArea>
 
           {/* Zoom controls, bottom-right, matching the placement GitHub
               Actions uses for the same job. */}
@@ -577,6 +783,11 @@ const ConnectionFlow = React.forwardRef<
             <div
               data-no-pan
               className="absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white/90 p-1 shadow-sm backdrop-blur dark:border-neutral-700 dark:bg-neutral-900/90">
+              <button type="button" aria-pressed={follow === "following"}
+                className="rounded-md px-2 py-1 text-xs text-neutral-600 hover:bg-black/5 dark:text-neutral-300 dark:hover:bg-white/10"
+                onClick={() => follow === "following" ? pauseFollowing() : requestFollow("following")}>
+                {follow === "following" ? "Pause following" : follow === "paused" ? "Resume following" : "Follow active"}
+              </button>
               <IconButton
                 icon={FIT_ICON}
                 size="xs"
@@ -584,7 +795,7 @@ const ConnectionFlow = React.forwardRef<
                 color="slate"
                 srLabel="Fit to view"
                 tooltip="Fit to view"
-                onClick={fit}
+                onClick={() => { manuallyNavigated.current = true; pauseFollowing(); fit(); }}
               />
               <IconButton
                 icon={MINUS_ICON}
@@ -633,16 +844,18 @@ const ConnectionFlow = React.forwardRef<
   );
 
   if (variant === "plain") {
-    return <div className={classNames("w-full", className)}>{body}</div>;
+    return <div className={classNames("flex min-h-0 w-full min-w-0 flex-col", className)}>{body}</div>;
   }
 
   return (
     <Panel
-      className={classNames("w-full", className)}
+      className={classNames("flex min-h-0 w-full min-w-0 flex-col", className)}
       variant={variant}
-      tone={tone}
+      tone={surfaceTone}
       corner={corner}
       padding="none"
+      raisedSurface={raisedSurface}
+      flexBody
       // Title, subtitle and loading are drawn by the flow's own header:
       // Panel's carries no icon chip and no progress, and `variant="plain"`
       // renders no Panel at all, so the header has to belong here either way.

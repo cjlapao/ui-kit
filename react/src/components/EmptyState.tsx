@@ -1,3 +1,5 @@
+import { getSurfaceAccentColor, type SurfaceTone } from "../theme/Theme";
+import type { SurfaceTransparency } from "../theme/Theme";
 import React, { useId } from "react";
 import classNames from "classnames";
 
@@ -32,7 +34,7 @@ import type {
 export const EMPTY_STATE_VARIANTS = PLAIN_SURFACE_VARIANTS;
 export type EmptyStateVariant = (typeof EMPTY_STATE_VARIANTS)[number];
 
-export type EmptyStateTone = TrueColor;
+export type EmptyStateTone = SurfaceTone;
 export type EmptyStateSize = ControlSize;
 /** @deprecated Use `size`, which now drives the whole type scale. */
 export type TextSize = ControlSize;
@@ -179,10 +181,13 @@ export interface EmptyStateProps
 
   /** Glass fill transparency, for the see-through variants. */
   glassOpacity?: GlassOpacity;
+  transparency?: SurfaceTransparency;
   /** Backdrop vibrancy, for the see-through variants. */
   vibrancy?: GlassVibrancy;
   /** Specular highlight, for the see-through variants. */
   specularMode?: SpecularMode;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 }
 
 interface EmptyStateBodyProps
@@ -354,8 +359,10 @@ const EmptyState = React.forwardRef<HTMLElement, EmptyStateProps>(
       disableBorder = false,
       transparentBackground = false,
       glassOpacity,
+      transparency,
       vibrancy,
       specularMode,
+      raisedSurface = false,
       className,
       ...rest
     },
@@ -363,7 +370,8 @@ const EmptyState = React.forwardRef<HTMLElement, EmptyStateProps>(
   ) => {
     const titleId = useId();
 
-    const effectiveTone = tone ?? color ?? "neutral";
+    const surfaceTone = tone ?? color ?? "none";
+    const effectiveTone = getSurfaceAccentColor(surfaceTone);
     const iconTone = iconColor ?? effectiveTone;
     const effectiveSize = size ?? textSize ?? "md";
     const sizeToken = SIZE_STYLES[effectiveSize] ?? SIZE_STYLES.md;
@@ -440,13 +448,15 @@ const EmptyState = React.forwardRef<HTMLElement, EmptyStateProps>(
       <Panel
         ref={ref}
         variant={effectiveVariant as SurfaceVariant}
-        tone={effectiveTone}
+        tone={surfaceTone}
         corner={corner}
         padding={padding}
         fullWidth={fullWidth}
         glassOpacity={glassOpacity}
+        transparency={transparency}
         vibrancy={vibrancy}
         specularMode={specularMode}
+        raisedSurface={raisedSurface}
         scrollable={false}
         bodyClassName="flex flex-1 flex-col items-center justify-center"
         flexBody

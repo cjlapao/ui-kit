@@ -1,3 +1,4 @@
+import type { SurfaceTone } from "../theme/Theme";
 import React, {
   cloneElement,
   isValidElement,
@@ -30,7 +31,8 @@ import {
   type SurfaceCorner,
   type SurfacePadding,
   type SurfaceVariant,
-  type TrueColor,
+  type SurfaceTransparency,
+
 } from "../theme/Theme";
 import type { GlassOpacity, GlassVibrancy } from "../theme/glass";
 import { resolveOverlayZIndex } from "../../../common/utils/overlayZIndex";
@@ -66,6 +68,14 @@ export interface PopoverProps {
    * — any DOM element works (`Button`, `IconButton`, a styled `<span>`).
    */
   trigger: ReactElement;
+  /** Hover also opens on keyboard focus; the pointer can move into the popup. @default "click" */
+  triggerMode?: "click" | "hover";
+  /** Delay before opening on hover or focus, in milliseconds. @default 0 */
+  openDelay?: number;
+  /** Whether clicking the trigger changes visibility. @default true */
+  openOnTriggerClick?: boolean;
+  /** Dismiss after the trigger's own action runs (for selectable hover previews). */
+  closeOnTriggerClick?: boolean;
   /** The popover's content. */
   children?: ReactNode;
   /**
@@ -83,14 +93,52 @@ export interface PopoverProps {
   placement?: PopoverPlacement;
   /** Surface treatment — the shared container family the `Panel` owns. @default "elevated" */
   variant?: SurfaceVariant;
+  transparency?: SurfaceTransparency;
   /** @default "neutral" */
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   /** @default "rounded-md" */
   corner?: SurfaceCorner;
   /** Body inset, on the shared container scale. @default "sm" */
   padding?: SurfacePadding;
-  /** Content-sized below this cap, which is itself capped at the viewport. @default 320 */
+  /**
+   * Content-sized below this cap, which is itself capped at the viewport
+   * (and raised to `minWidth` when the two disagree, so the floor always
+   * holds). @default 320
+   */
   maxWidth?: number;
+  /**
+   * The width the panel never opens narrower than — capped at the viewport,
+   * and it wins over `maxWidth` and `width` where they disagree. The floor
+   * is what the side is chosen against: a `placement="right"` popover with
+   * `minWidth={400}` that cannot fit 400 px (plus its gap) to the trigger's
+   * right flips to the left, where the room is, instead of opening squeezed
+   * past its floor.
+   */
+  minWidth?: number;
+  /**
+   * Stretch the panel to the trigger's width instead of sizing it to its
+   * content — the select-style dropdown. The `maxWidth` cap still clamps,
+   * and a content `min-width` still wins, so a narrow trigger never squeezes
+   * an item that needs room.
+   * @default false
+   */
+  matchTriggerWidth?: boolean;
+  /**
+   * The width the panel opens at, instead of sizing itself to its content —
+   * for dropdowns meant to fill an area far wider than their trigger. When
+   * the viewport runs short on the side `align` keeps free, the panel
+   * narrows to the room that is left; it never slides off its anchor.
+   */
+  width?: number;
+  /**
+   * Which edge of the trigger a wider-than-trigger panel keeps aligned:
+   * `start` the leading (left) edges, `center` centres the panel on the
+   * trigger, `end` the trailing (right) edges. A panel that cannot keep
+   * that edge and its width shrinks to the space on the kept side — it
+   * stays where it was told to stay.
+   * @default "start"
+   */
+  align?: "start" | "center" | "end";
   /**
    * The indicator that connects the panel to the trigger:
    * the classic rotated-square arrow, or the detached "thinking-bubble"
@@ -140,8 +188,19 @@ export interface PopoverProps {
   glassOpacity?: GlassOpacity;
   /** Specular highlight mode for the glass variants — forwarded to the Panel. */
   specularMode?: PanelSpecularMode;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
   /** Extra classes for the overlay wrapper. */
   className?: string;
+  /**
+   * Lay the trigger wrapper flat (`display: contents`) instead of the default
+   * `inline-flex` box. A trigger that is itself a layout child — a stat tile
+   * in a dashboard grid — must not be wrapped in a box that becomes the grid
+   * item and shrinks the card. Placement is unaffected: the anchor is the
+   * trigger element (it forwards its ref), not the wrapper.
+   * @default false
+   */
+  bareTrigger?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -245,13 +304,21 @@ const PopoverSkeleton: React.FC<{ lines: number }> = ({ lines }) => (
 
 const Popover: React.FC<PopoverProps> = ({
   trigger,
+  triggerMode = "click",
+  openDelay = 0,
+  openOnTriggerClick = true,
+  closeOnTriggerClick = false,
   children,
   placement = "auto",
   variant = "elevated",
-  tone = "neutral",
+  tone = "none",
   corner = DEFAULT_SURFACE_CORNER,
   padding = "sm",
   maxWidth = 320,
+  minWidth,
+  matchTriggerWidth = false,
+  width,
+  align = "start",
   arrow = true,
   dismissable = true,
   closeOnEscape = true,
@@ -268,8 +335,11 @@ const Popover: React.FC<PopoverProps> = ({
   skeletonLines = 3,
   vibrancy = "medium",
   glassOpacity = "frosted",
+  transparency,
   specularMode,
+  raisedSurface = false,
   className,
+  bareTrigger = false,
 }) => {
   const popoverId = useId();
 
@@ -296,6 +366,13 @@ const Popover: React.FC<PopoverProps> = ({
   const triggerWrapperRef = useRef<HTMLSpanElement>(null);
   /** The anchor node — the trigger itself when it forwards a ref. */
   const anchorRef = useRef<HTMLElement | null>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const suppressFocusOpen = useRef(false);
+  const pointerInside = useRef(false);
+  const clearHoverTimer = () => clearTimeout(hoverTimer.current);
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
   // Latest-handler refs: the dismissal/escape listeners and the
   // `animationend` handler must never see stale callbacks.
@@ -323,6 +400,40 @@ const Popover: React.FC<PopoverProps> = ({
     [isControlled],
   );
 
+  const scheduleHoverOpen = () => {
+    clearHoverTimer();
+    if (open) return;
+    if (openDelay <= 0) setOpen(true);
+    else hoverTimer.current = setTimeout(() => setOpen(true), openDelay);
+  };
+  const enterHover = () => {
+    pointerInside.current = true;
+    scheduleHoverOpen();
+  };
+  const leaveHover = () => {
+    pointerInside.current = false;
+    clearHoverTimer();
+    hoverTimer.current = setTimeout(() => {
+      // A previous selection can leave focus on the trigger. That focus
+      // must not pin a pointer-opened preview after the pointer leaves.
+      if (!pointerInside.current) setOpen(false);
+    }, 150);
+  };
+  const focusHover = () => {
+    if (!suppressFocusOpen.current) scheduleHoverOpen();
+  };
+  const blurHover = (event: React.FocusEvent) => {
+    const next = event.relatedTarget as Node | null;
+    if (
+      !pointerInside.current &&
+      !triggerWrapperRef.current?.contains(next) &&
+      !wrapperRef.current?.contains(next)
+    ) {
+      clearHoverTimer();
+      setOpen(false);
+    }
+  };
+
   /* ---------------------------------------------------------------- */
   /*  Phase machine                                                     */
   /* ---------------------------------------------------------------- */
@@ -330,7 +441,7 @@ const Popover: React.FC<PopoverProps> = ({
   useEffect(() => {
     const p = phaseRef.current;
     if (open) {
-      if (p === "closed") {
+      if (p === "closed" || p === "leaving") {
         hideFiredRef.current = false;
         setPhase("entering");
       }
@@ -380,14 +491,66 @@ const Popover: React.FC<PopoverProps> = ({
     const anchor = anchorRef.current ?? triggerWrapperRef.current;
     if (!wrapper || !anchor) return;
     const anchorRect = anchor.getBoundingClientRect();
+    const anchorCenterX = anchorRect.left + anchorRect.width / 2;
+    // The min-width floor, viewport-capped like every other width. It is
+    // decided BEFORE measuring: the side choice must be made against the
+    // width the panel will actually open at, or a `right` popover with a
+    // wide floor would "fit" at its measured content width and then render
+    // past the edge (or be squeezed past its floor by CSS min-width).
+    const minWidthFloor =
+      minWidth != null && minWidth > 0 && typeof window !== "undefined"
+        ? Math.max(0, Math.min(minWidth, window.innerWidth - VIEWPORT_MARGIN * 2))
+        : 0;
+    // Set the width BEFORE measuring: measuring a content-sized panel and
+    // stretching it afterwards would leave every edge/grow alignment
+    // computed against the old, narrower box.
+    if (matchTriggerWidth && typeof window !== "undefined") {
+      wrapper.style.width = `${Math.max(
+        minWidthFloor,
+        Math.min(
+          anchorRect.width,
+          maxWidth,
+          window.innerWidth - VIEWPORT_MARGIN * 2,
+        ),
+      )}px`;
+    }
+    // An explicit width is decided BEFORE measuring too — and it adapts:
+    // whatever room the kept side (`align`) has to the viewport edge is the
+    // ceiling, so a menu told to "stay here" narrows instead of sliding.
+    let fixedWidth: number | undefined;
+    if (width != null && width > 0 && typeof window !== "undefined") {
+      const triggerRight = anchorRect.left + anchorRect.width;
+      const roomOnSide =
+        align === "end"
+          ? triggerRight - VIEWPORT_MARGIN
+          : align === "center"
+            ? 2 *
+              Math.min(
+                anchorCenterX - VIEWPORT_MARGIN,
+                window.innerWidth - VIEWPORT_MARGIN - anchorCenterX,
+              )
+            : window.innerWidth - VIEWPORT_MARGIN - anchorRect.left;
+      // The floor wins over the narrowing: CSS `min-width` beats the
+      // inline width, so the maths must assume the width that gets painted.
+      fixedWidth = Math.max(
+        minWidthFloor,
+        Math.min(width, roomOnSide, window.innerWidth - VIEWPORT_MARGIN * 2),
+      );
+      wrapper.style.width = `${fixedWidth}px`;
+    }
     const wrapperRect = wrapper.getBoundingClientRect();
     // `getBoundingClientRect` reports the *transformed* box, and during
     // enter/leave the overlay is scaled (0.93) — the first measurement would
     // see a 7 %-smaller panel and every grow alignment would miss its edge.
     // Read the layout size, which transforms don't touch; in jsdom there is
     // no layout (offsets are 0), and the mocked bbox is already untransformed,
-    // so the fallback is exact there.
-    const wrapperWidth = wrapper.offsetWidth || wrapperRect.width;
+    // so the fallback is exact there. The floor is asserted even when
+    // measurement saw a narrower content box — the CSS will widen it anyway,
+    // and the side choice must match what gets painted.
+    const wrapperWidth = Math.max(
+      fixedWidth ?? (wrapper.offsetWidth || wrapperRect.width),
+      minWidthFloor,
+    );
     const wrapperHeight = wrapper.offsetHeight || wrapperRect.height;
     // Unlaid-out (jsdom) or zero-sized boxes would poison the maths.
     if (wrapperWidth === 0 || wrapperHeight === 0) return;
@@ -412,12 +575,42 @@ const Popover: React.FC<PopoverProps> = ({
       align: "grow",
     });
 
+    // A fixed-width panel keeps the edge it was told to keep: the resolver's
+    // "grow" alignment slides the box toward whichever side has room, which
+    // reads as the menu wandering off its trigger. Pin it back to the chosen
+    // edge, and re-anchor the caret so the arrow still points at the
+    // trigger's centre after the pin.
+    let boxLeft = resolved.left;
+    let caret = resolved.caret;
+    if (
+      fixedWidth !== undefined &&
+      (resolved.side === "top" || resolved.side === "bottom")
+    ) {
+      // Pin against the PAINTED width (`wrapperWidth` — the fixed width with
+      // the min-width floor applied), not the raw `width` prop the CSS may
+      // have widened.
+      const target =
+        align === "end"
+          ? anchorRect.left + anchorRect.width - wrapperWidth
+          : align === "center"
+            ? anchorRect.left + (anchorRect.width - wrapperWidth) / 2
+            : anchorRect.left;
+      boxLeft = Math.max(
+        VIEWPORT_MARGIN,
+        Math.min(target, window.innerWidth - wrapperWidth - VIEWPORT_MARGIN),
+      );
+      const caretInset = cornerRadiusPx(corner) + 8;
+      caret = Math.min(
+        Math.max(anchorCenterX - boxLeft, caretInset),
+        Math.max(caretInset, wrapperWidth - caretInset),
+      );
+    }
     // The dot floats in the ACTUAL gap, not the nominal offset — clamping
     // can squeeze the gap, so measure the distance between the trigger's
     // facing edge and the box's facing edge after resolution.
     const box = {
       top: resolved.top,
-      left: resolved.left,
+      left: boxLeft,
       width: wrapperWidth,
       height: wrapperHeight,
     };
@@ -438,13 +631,22 @@ const Popover: React.FC<PopoverProps> = ({
       style: {
         position: "fixed",
         top: resolved.top,
-        left: resolved.left,
+        left: boxLeft,
         zIndex: resolveOverlayZIndex(anchor),
       },
-      placement: resolved,
+      placement: { ...resolved, left: boxLeft, caret },
       bubbleGap,
     });
-  }, [placement, corner, arrowMode]);
+  }, [
+    placement,
+    corner,
+    arrowMode,
+    matchTriggerWidth,
+    width,
+    minWidth,
+    align,
+    maxWidth,
+  ]);
 
   useLayoutEffect(() => {
     if (!overlayVisible || position) return;
@@ -473,8 +675,15 @@ const Popover: React.FC<PopoverProps> = ({
       triggerWrapperRef.current?.querySelector<HTMLElement>(
         "button, [href], input, select, textarea, [tabindex]",
       );
-    target?.focus({ preventScroll: true });
-  }, [phase]);
+    if (
+      triggerMode === "click" ||
+      wrapperRef.current?.contains(document.activeElement)
+    ) {
+      suppressFocusOpen.current = true;
+      target?.focus({ preventScroll: true });
+      suppressFocusOpen.current = false;
+    }
+  }, [phase, triggerMode]);
 
   // Scroll and resize REPOSITION instead of closing — the kit's deliberate
   // deviation from PrimeVue's close-on-scroll (see useOverlayPosition).
@@ -565,7 +774,9 @@ const Popover: React.FC<PopoverProps> = ({
       }
     ).onClick;
     existing?.(event);
-    setOpen(!open);
+    if (!openOnTriggerClick) return;
+    clearHoverTimer();
+    setOpen(closeOnTriggerClick ? false : triggerMode === "hover" ? true : !open);
   };
 
   const renderedTrigger = isValidElement(trigger)
@@ -582,21 +793,40 @@ const Popover: React.FC<PopoverProps> = ({
   /*  Render                                                            */
   /* ---------------------------------------------------------------- */
 
-  const chrome = getPanelEdgeChrome(variant, tone, glassOpacity, vibrancy);
+  const chrome = getPanelEdgeChrome(variant, tone, glassOpacity, vibrancy, transparency);
 
+  // An explicit `width` is the caller's decision about how wide this menu
+  // is — it replaces the content cap, keeping only the viewport guard.
   const cappedMaxWidth =
     typeof window === "undefined"
-      ? maxWidth
-      : Math.min(maxWidth, window.innerWidth - VIEWPORT_MARGIN * 2);
+      ? (width ?? maxWidth)
+      : Math.min(width ?? maxWidth, window.innerWidth - VIEWPORT_MARGIN * 2);
+  // The same viewport guard on the floor; the cap then yields to it, so the
+  // panel never renders (or is measured) narrower than it was promised.
+  const cappedMinWidth =
+    minWidth != null && minWidth > 0
+      ? typeof window === "undefined"
+        ? minWidth
+        : Math.max(0, Math.min(minWidth, window.innerWidth - VIEWPORT_MARGIN * 2))
+      : undefined;
+  const renderedMaxWidth =
+    cappedMinWidth != null
+      ? Math.max(cappedMaxWidth, cappedMinWidth)
+      : cappedMaxWidth;
 
   const overlayStyle: CSSProperties = position
-    ? { ...position.style, maxWidth: cappedMaxWidth }
+    ? {
+        ...position.style,
+        maxWidth: renderedMaxWidth,
+        minWidth: cappedMinWidth,
+      }
     : {
         position: "fixed",
         top: 0,
         left: 0,
         visibility: "hidden",
-        maxWidth: cappedMaxWidth,
+        maxWidth: renderedMaxWidth,
+        minWidth: cappedMinWidth,
       };
 
   /**
@@ -749,7 +979,14 @@ const Popover: React.FC<PopoverProps> = ({
   const showSkeleton = loading && loaderType === "skeleton";
 
   return (
-    <span ref={triggerWrapperRef} className="inline-flex">
+    <span
+      ref={triggerWrapperRef}
+      className={bareTrigger ? "contents" : "inline-flex"}
+      onMouseEnter={triggerMode === "hover" ? enterHover : undefined}
+      onMouseLeave={triggerMode === "hover" ? leaveHover : undefined}
+      onFocus={triggerMode === "hover" ? focusHover : undefined}
+      onBlur={triggerMode === "hover" ? blurHover : undefined}
+    >
       {renderedTrigger}
       {overlayVisible &&
         createPortal(
@@ -764,6 +1001,8 @@ const Popover: React.FC<PopoverProps> = ({
             data-placement={position?.placement.side}
             aria-busy={loading}
             onAnimationEnd={handleOverlayAnimationEnd}
+            onMouseEnter={triggerMode === "hover" ? enterHover : undefined}
+            onMouseLeave={triggerMode === "hover" ? leaveHover : undefined}
             className={classNames(
               "popover-overlay outline-none",
               phase === "entering" && "popover-overlay--enter",
@@ -816,7 +1055,7 @@ const Popover: React.FC<PopoverProps> = ({
                     aria-hidden="true"
                     className={classNames(
                       "absolute block h-4 w-4 rotate-45",
-                      ARROW_SIDE_BORDERS[position.placement.side],
+                      variant !== "none" && ARROW_SIDE_BORDERS[position.placement.side],
                       chrome.border,
                       chrome.fill,
                       chrome.backdrop,
@@ -840,7 +1079,8 @@ const Popover: React.FC<PopoverProps> = ({
                 aria-hidden="true"
                 data-popover-bubble
                 className={classNames(
-                  "pointer-events-none absolute z-20 block rounded-full border",
+                  "pointer-events-none absolute z-20 block rounded-full",
+                  variant !== "none" && "border",
                   chrome.border,
                   chrome.fill,
                   chrome.backdrop,
@@ -862,7 +1102,9 @@ const Popover: React.FC<PopoverProps> = ({
               scrollable={false}
               vibrancy={vibrancy}
               glassOpacity={glassOpacity}
+              transparency={transparency}
               specularMode={specularMode}
+              raisedSurface={raisedSurface}
             >
               <div className="max-h-[55vh] overflow-y-auto">
                 <div className={getSurfacePaddingClass(padding)}>

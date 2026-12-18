@@ -1,4 +1,5 @@
 <script lang="ts">
+import { getSurfaceAccentColor, type SurfaceTone } from "../theme/Theme";
 import {
   SURFACE_VARIANTS,
   type ControlSize,
@@ -50,7 +51,7 @@ export interface DynamicFormFieldProps {
   size?: ControlSize;
   /** Surface of the card around the field. @default "outlined" */
   variant?: DynamicFormFieldVariant;
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   corner?: SurfaceCorner;
   /** @default "md" */
   padding?: SurfacePadding;
@@ -64,6 +65,8 @@ export interface DynamicFormFieldProps {
   helpTone?: TrueColor;
   /** Rows shown by a free-form `List` before it scrolls. @default 4 */
   listRows?: number;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 }
 
 /**
@@ -125,7 +128,7 @@ const props = withDefaults(defineProps<DynamicFormFieldProps>(), {
   isVisible: true,
   size: "md",
   variant: "outlined",
-  tone: "neutral",
+  tone: "none",
   corner: DEFAULT_SURFACE_CORNER,
   padding: "md",
   inputVariant: "flat",
@@ -133,7 +136,9 @@ const props = withDefaults(defineProps<DynamicFormFieldProps>(), {
   readOnly: false,
   helpTitle: "What is this?",
   listRows: 4,
+  raisedSurface: false,
 });
+const resolvedAccentTone = computed(() => getSurfaceAccentColor(props.tone ?? "none"));
 
 const emit = defineEmits<{
   change: [
@@ -256,6 +261,7 @@ const onNumberInput = (next: string) =>
             tone,
             corner,
             padding,
+            raisedSurface,
             bodyClassName: 'flex flex-col gap-2',
             scrollable: false,
           }
@@ -287,7 +293,7 @@ const onNumberInput = (next: string) =>
         :type="textFieldType"
         :model-value="String(value ?? '')"
         :size="size"
-        :tone="tone"
+        :tone="resolvedAccentTone"
         :variant="inputVariant"
         :disabled="disabled"
         :readonly="readOnly"
@@ -306,7 +312,7 @@ const onNumberInput = (next: string) =>
         :required="required"
         :disabled="disabled || readOnly"
         :size="size"
-        :tone="tone"
+        :tone="resolvedAccentTone"
         :validation-status="validationStatus"
         @update:model-value="handleChange(Boolean($event))"
       />
@@ -316,7 +322,7 @@ const onNumberInput = (next: string) =>
         :id="fieldId"
         :model-value="String(value ?? '')"
         :size="size"
-        :tone="tone"
+        :tone="resolvedAccentTone"
         :variant="inputVariant"
         :disabled="disabled"
         :required="required"
@@ -339,7 +345,7 @@ const onNumberInput = (next: string) =>
         :model-value="lines"
         :rows="listRows"
         :size="size"
-        :tone="tone"
+        :tone="resolvedAccentTone"
         :variant="inputVariant"
         :disabled="disabled"
         :readonly="readOnly"

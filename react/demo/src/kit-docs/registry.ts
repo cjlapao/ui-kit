@@ -46,6 +46,78 @@ export const DOC_CATEGORIES: DocCategory[] = [
 
 export const DOC_COMPONENTS: DocComponent[] = [
   {
+    slug: "inspector", name: "Inspector", icon: "Details", category: "Layout",
+    description: "A host-triggered detail pane on the shared inspector dock — header, scroll body, pinned footer, gap and resize included.",
+    Page: lazy(() => import("./components/inspector/InspectorPage")),
+  },
+  {
+    slug: "agent-map", name: "Agent Map", icon: "ViewGrid", category: "Data",
+    description: "A project-centered map for monitoring agent activity.",
+    Page: lazy(() => import("./components/agent-map/AgentMapPage")),
+  },
+  {
+    slug: "ai-robot", name: "AI Robot", icon: "Sun", category: "Feedback",
+    description: "A lightweight animated robot with a moving wave and blinking eyes.",
+    Page: lazy(() => import("./components/ai-robot/AiRobotPage")),
+  },
+  {
+    slug: "ai-orb", name: "AI Orb", icon: "Sun", category: "Feedback",
+    description: "Audio-reactive presence with solar flares, listening waves, and customizable palettes.",
+    Page: lazy(() => import("./components/ai-orb/AiOrbPage")),
+  },
+  {
+    slug: "knowledge-explorer", name: "Knowledge Explorer", icon: "Blueprint", category: "Data",
+    description: "Composable memory cards, searchable library, topic map, details, and linked agent traces.",
+    Page: lazy(() => import("./components/knowledge-explorer/KnowledgeExplorerPage")),
+  },
+  {
+    slug: "identity-picker",
+    name: "Identity Picker",
+    description:
+      "Emoji, uploaded image and monogram identities with a live preview.",
+    icon: "Image",
+    category: "Forms",
+    Page: lazy(() => import("./components/identity-picker/IdentityPickerPage")),
+  },
+  {
+    slug: "file-upload",
+    name: "File Upload",
+    description:
+      "Browse or drop files, validate selections, preview images and remove attachments.",
+    icon: "File",
+    category: "Forms",
+    Page: lazy(() => import("./components/file-upload/FileUploadPage")),
+  },
+  {
+    slug: "menu",
+    name: "Menu",
+    description:
+      "Inline and tiered command menus, selections, and positioned account popups.",
+    icon: "ViewRows",
+    category: "Overlays",
+    Page: lazy(() => import("./components/menu/MenuPage")),
+  },
+  {
+    slug: "menu-button",
+    name: "Menu Button",
+    description:
+      "A Button trigger with icon, title, subtitle and pill wired to a rich Menu — selection checks, submenu value echo, header notes and collision-safe popups that always stay on screen.",
+    icon: "ViewRows",
+    category: "Overlays",
+    Page: lazy(() => import("./components/menu-button/MenuButtonPage")),
+  },
+  {
+    slug: "page-body-layout",
+    name: "Page Body Layout",
+    description:
+      "A header and centre with collapsible side regions and resizable right/bottom panels.",
+    icon: "ViewRows",
+    category: "Layout",
+    Page: lazy(
+      () => import("./components/page-body-layout/PageBodyLayoutPage"),
+    ),
+  },
+  {
     slug: "side-menu",
     name: "Side Menu",
     description:
@@ -70,7 +142,29 @@ export const DOC_COMPONENTS: DocComponent[] = [
       "Full-bleed gradient backdrops with ambient glows and shimmer, built to sit behind glass panels.",
     icon: "Globe",
     category: "Layout",
-    Page: lazy(() => import("./components/glass-background/GlassBackgroundPage")),
+    Page: lazy(
+      () => import("./components/glass-background/GlassBackgroundPage"),
+    ),
+  },
+  {
+    slug: "gradient-backdrop",
+    name: "Gradient Backdrop",
+    description:
+      "Soft gradient backdrops to put glass on: six muted templates or your own theme, with the missing light or dark side derived for you.",
+    icon: "Image",
+    category: "Layout",
+    Page: lazy(
+      () => import("./components/gradient-backdrop/GradientBackdropPage"),
+    ),
+  },
+  {
+    slug: "grid-background",
+    name: "Grid Background",
+    description:
+      "A decorative square lattice — lines, or dots on their cardinal points — with the spacing, colour and edge fade you set.",
+    icon: "ViewGrid",
+    category: "Layout",
+    Page: lazy(() => import("./components/grid-background/GridBackgroundPage")),
   },
   {
     slug: "panel",
@@ -88,7 +182,10 @@ export const DOC_COMPONENTS: DocComponent[] = [
       "Inline helper copy that truncates to a summary and expands — every Panel surface plus a plain variant.",
     icon: "Help",
     category: "Layout",
-    Page: lazy(() => import("./components/collapsible-help-text/CollapsibleHelpTextPage")),
+    Page: lazy(
+      () =>
+        import("./components/collapsible-help-text/CollapsibleHelpTextPage"),
+    ),
   },
   {
     slug: "collapsible-panel",
@@ -97,7 +194,9 @@ export const DOC_COMPONENTS: DocComponent[] = [
       "Accordion-style panel built on Panel — controlled or uncontrolled, with header actions and a scrollable content cap.",
     icon: "ChevronRight",
     category: "Layout",
-    Page: lazy(() => import("./components/collapsible-panel/CollapsiblePanelPage")),
+    Page: lazy(
+      () => import("./components/collapsible-panel/CollapsiblePanelPage"),
+    ),
   },
   {
     slug: "accordion",
@@ -116,6 +215,30 @@ export const DOC_COMPONENTS: DocComponent[] = [
     icon: "Equal",
     category: "Layout",
     Page: lazy(() => import("./components/app-divider/AppDividerPage")),
+  },
+  {
+    slug: "code-block",
+    name: "Code Block",
+    description: "Theme-aware highlighted code with optional basic editing.",
+    icon: "ViewGrid",
+    category: "Layout",
+    Page: lazy(() => import("./components/code-block/CodeBlockPage")),
+  },
+  {
+    slug: "content-actions",
+    name: "Content Actions",
+    description: "Content yields width to growing actions; both stay on one row, with horizontal action scrolling when space runs out.",
+    icon: "ViewGrid",
+    category: "Layout",
+    Page: lazy(() => import("./components/content-actions/ContentActionsPage")),
+  },
+  {
+    slug: "content-header",
+    name: "Content Header",
+    description: "A responsive content title with help, actions and a full-width description.",
+    icon: "ViewGrid",
+    category: "Layout",
+    Page: lazy(() => import("./components/content-header/ContentHeaderPage")),
   },
   {
     slug: "header-group",
@@ -152,6 +275,15 @@ export const DOC_COMPONENTS: DocComponent[] = [
     icon: "Verified",
     category: "Basics",
     Page: lazy(() => import("./components/checkbox/CheckboxPage")),
+  },
+  {
+    slug: "radio",
+    name: "Radio",
+    description:
+      "Single-choice options — RadioGroup supplies the shared name, the selection and the arrow keys.",
+    icon: "Circle",
+    category: "Basics",
+    Page: lazy(() => import("./components/radio/RadioPage")),
   },
   {
     slug: "custom-icon",
@@ -208,6 +340,17 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/icon-button/IconButtonPage")),
   },
   {
+    slug: "expandable-button",
+    name: "Expandable Button",
+    description:
+      "A circle at rest that springs its label out on hover, focus or click — the full IconButton palette plus five triggers, four elastic spring curves, glyph motion and press squish.",
+    icon: "ArrowRight",
+    category: "Basics",
+    Page: lazy(
+      () => import("./components/expandable-button/ExpandableButtonPage"),
+    ),
+  },
+  {
     slug: "tabs",
     name: "Tabs",
     description:
@@ -224,6 +367,23 @@ export const DOC_COMPONENTS: DocComponent[] = [
     icon: "Edit",
     category: "Forms",
     Page: lazy(() => import("./components/input/InputPage")),
+  },
+  {
+    slug: "slug-input",
+    name: "Slug Input",
+    description:
+      "The Input with a live derived slug underneath — customizable rules, notes stacked below, and onValueChange handing you both halves.",
+    icon: "Link",
+    category: "Forms",
+    Page: lazy(() => import("./components/slug-input/SlugInputPage")),
+  },
+  {
+    slug: "filter-bar",
+    name: "Filter Bar",
+    description: "Expandable search, staged filters, chips and result counts.",
+    icon: "Search",
+    category: "Forms",
+    Page: lazy(() => import("./components/filter-bar/FilterBarPage")),
   },
   {
     slug: "searchbar",
@@ -253,6 +413,15 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/form/FormPage")),
   },
   {
+    slug: "field-row",
+    name: "FieldRow",
+    description:
+      "A toolbar row for controls of different heights — shared label, control and note bands, so a two-line picker sizes them all.",
+    icon: "ViewRows",
+    category: "Forms",
+    Page: lazy(() => import("./components/field-row/FieldRowPage")),
+  },
+  {
     slug: "datepicker",
     name: "Date Picker",
     description:
@@ -268,7 +437,9 @@ export const DOC_COMPONENTS: DocComponent[] = [
       "Collect arbitrary metadata pairs — every container surface, duplicate-key flagging, a row cap and collapsible help.",
     icon: "Database",
     category: "Forms",
-    Page: lazy(() => import("./components/key-value-array-field/KeyValueArrayFieldPage")),
+    Page: lazy(
+      () => import("./components/key-value-array-field/KeyValueArrayFieldPage"),
+    ),
   },
   {
     slug: "smart-input",
@@ -286,7 +457,20 @@ export const DOC_COMPONENTS: DocComponent[] = [
       "A row of pills as a checkbox or radio group — it renders the kit's Pill, inheriting every variant, tone, size and corner, including glass.",
     icon: "Check",
     category: "Forms",
-    Page: lazy(() => import("./components/multi-select-pills/MultiSelectPillsPage")),
+    Page: lazy(
+      () => import("./components/multi-select-pills/MultiSelectPillsPage"),
+    ),
+  },
+  {
+    slug: "multi-select-panel",
+    name: "Multi Select Panel",
+    description:
+      "A grid of selectable cards built from the kit's own Panel and Checkbox — Panel owns the interaction, Checkbox draws the box and carries the form value, and title, icon, subtitle and pills are each optional.",
+    icon: "Container",
+    category: "Forms",
+    Page: lazy(
+      () => import("./components/multi-select-panel/MultiSelectPanelPage"),
+    ),
   },
   {
     slug: "input-otp",
@@ -296,6 +480,15 @@ export const DOC_COMPONENTS: DocComponent[] = [
     icon: "Key",
     category: "Forms",
     Page: lazy(() => import("./components/input-otp/InputOtpPage")),
+  },
+  {
+    slug: "input-mask",
+    name: "Input Mask",
+    description:
+      "Pattern-masked text fields — phone numbers, serials, card numbers — with literals painted in, per-slot character rules, optional tails and raw-or-masked model values.",
+    icon: "Edit",
+    category: "Forms",
+    Page: lazy(() => import("./components/input-mask/InputMaskPage")),
   },
   {
     slug: "rating",
@@ -343,6 +536,14 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/table/TablePage")),
   },
   {
+    slug: "backlog-table",
+    name: "Backlog Table",
+    description: "A schema-driven work item hierarchy with validated moves.",
+    icon: "ViewRows",
+    category: "Data",
+    Page: lazy(() => import("./components/backlog-table/BacklogTablePage")),
+  },
+  {
     slug: "access-matrix",
     name: "Access Matrix",
     description:
@@ -359,6 +560,15 @@ export const DOC_COMPONENTS: DocComponent[] = [
     icon: "Details",
     category: "Data",
     Page: lazy(() => import("./components/tree/TreePage")),
+  },
+  {
+    slug: "file-tree",
+    name: "File Tree",
+    description:
+      "A file browser over Tree: a header with an up button, the browsed folder's name and quick-link chips, where entering re-roots and topId is the ceiling.",
+    icon: "Folder",
+    category: "Data",
+    Page: lazy(() => import("./components/file-tree/FileTreePage")),
   },
   {
     slug: "organization-chart",
@@ -379,13 +589,24 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/timeline-panel/TimelinePanelPage")),
   },
   {
+    slug: "terminal",
+    name: "Terminal",
+    description:
+      "ANSI terminal with tabbed sessions, streaming output, and Panel surfaces.",
+    icon: "Code",
+    category: "Data",
+    Page: lazy(() => import("./components/terminal/TerminalPage")),
+  },
+  {
     slug: "workflow-tracker",
     name: "Workflow Tracker",
     description:
       "A pipeline tracker from one data object: status timeline rail, active-step detail with sub-steps and roll-up cards.",
     icon: "Jobs",
     category: "Data",
-    Page: lazy(() => import("./components/workflow-tracker/WorkflowTrackerPage")),
+    Page: lazy(
+      () => import("./components/workflow-tracker/WorkflowTrackerPage"),
+    ),
   },
   {
     slug: "gantt",
@@ -397,6 +618,15 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/gantt/GanttPage")),
   },
   {
+    slug: "task-board",
+    name: "Task Board",
+    description:
+      "A kanban board with columns or swimlanes: real-time drag by pointer, touch and keyboard, WIP limits, transition rules and guarded moves, and a collaboration channel that shows teammates' drags live.",
+    icon: "ViewGrid",
+    category: "Data",
+    Page: lazy(() => import("./components/task-board/TaskBoardPage")),
+  },
+  {
     slug: "color-swatches",
     name: "Color Swatches",
     description:
@@ -404,6 +634,24 @@ export const DOC_COMPONENTS: DocComponent[] = [
     icon: "Dots",
     category: "Data",
     Page: lazy(() => import("./components/color-swatches/ColorSwatchesPage")),
+  },
+  {
+    slug: "custom-color-swatches",
+    name: "Custom Color Swatches",
+    description:
+      "Tone dots that open a door to your own colour: single picks one — tone or OS picker — dual paints each choice as a filled pill labelled with its hex, in an auto-computed ink you can override from the popover.",
+    icon: "Dots",
+    category: "Data",
+    Page: lazy(() => import("./components/custom-color-swatches/CustomColorSwatchesPage")),
+  },
+  {
+    slug: "avatar-group",
+    name: "Avatar Group",
+    description:
+      "Identity chips — photos, icons or initials discs, each in its own tone or the group's — condensed into an overlapping stack behind a +N chip when count or width outgrows the row, unfolding the colour-swatch way.",
+    icon: "Users",
+    category: "Data",
+    Page: lazy(() => import("./components/avatar-group/AvatarGroupPage")),
   },
   {
     slug: "breakdown-card",
@@ -601,7 +849,10 @@ export const DOC_COMPONENTS: DocComponent[] = [
       "A scrolling list that fetches the next page as the end comes into view — masonry, grid, columns and list layouts.",
     icon: "Download",
     category: "Data",
-    Page: lazy(() => import("./components/infinite-scroll-panel/InfiniteScrollPanelPage")),
+    Page: lazy(
+      () =>
+        import("./components/infinite-scroll-panel/InfiniteScrollPanelPage"),
+    ),
   },
   {
     slug: "detail-item-card",
@@ -610,7 +861,9 @@ export const DOC_COMPONENTS: DocComponent[] = [
       "A list row with an expandable detail — plain by default, a real card with a variant, clickable rows as keyboard-reachable buttons.",
     icon: "Info",
     category: "Data",
-    Page: lazy(() => import("./components/detail-item-card/DetailItemCardPage")),
+    Page: lazy(
+      () => import("./components/detail-item-card/DetailItemCardPage"),
+    ),
   },
   {
     slug: "carousel",
@@ -622,6 +875,19 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/carousel/CarouselPage")),
   },
   {
+    slug: "stack-carousel",
+    name: "Stack Carousel",
+    description: "A circular card deck with wheel, swipe and keyboard navigation, up to three peeking layers and automatic height.",
+    icon: "ViewRows",
+    category: "Data",
+    Page: lazy(() => import("./components/stack-carousel/StackCarouselPage")),
+  },
+  {
+    slug: "trace-graph", name: "Trace Graph", icon: "Blueprint", category: "Data",
+    description: "WebGL activity traces with forks, merges, live follow mode and consumer details.",
+    Page: lazy(() => import("./components/trace-graph/TraceGraphPage")),
+  },
+  {
     slug: "stat-card",
     name: "Stat Card",
     description:
@@ -629,6 +895,14 @@ export const DOC_COMPONENTS: DocComponent[] = [
     icon: "Dashboard",
     category: "Data",
     Page: lazy(() => import("./components/stat-card/StatCardPage")),
+  },
+  {
+    slug: "diagram-flow",
+    name: "Diagram Flow",
+    description: "Editable workflow diagrams with branches, nested steps and retry paths.",
+    icon: "Blueprint",
+    category: "Data",
+    Page: lazy(() => import("./components/diagram-flow/DiagramFlowPage")),
   },
   {
     slug: "connection-flow",
@@ -640,10 +914,19 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/connection-flow/ConnectionFlowPage")),
   },
   {
+    slug: "action-panel",
+    name: "Action Panel",
+    description:
+      "A compact composable surface for warnings, quick actions and short lists — optional accent, icon, content lines and trailing actions.",
+    icon: "Warning",
+    category: "Feedback",
+    Page: lazy(() => import("./components/action-panel/ActionPanelPage")),
+  },
+  {
     slug: "alert",
     name: "Alert",
     description:
-      "Semantic callouts — intent-driven tones, five variants and optional actions.",
+      "Semantic callouts — intent-driven tones, six variants and optional actions.",
     icon: "Warning",
     category: "Feedback",
     Page: lazy(() => import("./components/alert/AlertPage")),
@@ -700,7 +983,9 @@ export const DOC_COMPONENTS: DocComponent[] = [
       "A stacked breakdown bar with a hover-dimmed legend and a text alternative naming every slice.",
     icon: "ChartLine",
     category: "Data",
-    Page: lazy(() => import("./components/multi-progress-bar/MultiProgressBarPage")),
+    Page: lazy(
+      () => import("./components/multi-progress-bar/MultiProgressBarPage"),
+    ),
   },
   {
     slug: "user-avatar",
@@ -766,6 +1051,15 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/multi-toggle/MultiTogglePage")),
   },
   {
+    slug: "icon-toggle-group",
+    name: "Icon Toggle Group",
+    description:
+      "The MultiToggle without labels or pill — a Panel-family track whose options are IconButtons painting their own active state.",
+    icon: "ViewGrid",
+    category: "Forms",
+    Page: lazy(() => import("./components/icon-toggle-group/IconToggleGroupPage")),
+  },
+  {
     slug: "stat-tile",
     name: "Stat Tiles",
     description:
@@ -790,7 +1084,9 @@ export const DOC_COMPONENTS: DocComponent[] = [
       "A small Modal for a single outcome — glyph, title, message and one or two actions.",
     icon: "Info",
     category: "Overlays",
-    Page: lazy(() => import("./components/notification-modal/NotificationModalPage")),
+    Page: lazy(
+      () => import("./components/notification-modal/NotificationModalPage"),
+    ),
   },
   {
     slug: "tag-panel",
@@ -826,7 +1122,18 @@ export const DOC_COMPONENTS: DocComponent[] = [
       "A drag-and-drop dashboard builder — sections, rows, resizable tiles, and a layout that saves itself.",
     icon: "Dashboard",
     category: "Layout",
-    Page: lazy(() => import("./components/smart-grid-layout/SmartGridLayoutPage")),
+    Page: lazy(
+      () => import("./components/smart-grid-layout/SmartGridLayoutPage"),
+    ),
+  },
+  {
+    slug: "panel-list",
+    name: "Panel List",
+    description:
+      "Drag-and-drop reorderable list of panels — grip handles, tone-tinted drop ghost, and edge auto-scrolling.",
+    icon: "Drag",
+    category: "Layout",
+    Page: lazy(() => import("./components/panel-list/PanelListPage")),
   },
   {
     slug: "side-panel",
@@ -885,6 +1192,15 @@ export const DOC_COMPONENTS: DocComponent[] = [
     ),
   },
   {
+    slug: "network-graph",
+    name: "Network Graph",
+    description:
+      "Canvas networks with zoom, pan, community filters and path highlighting on shared Panel surfaces.",
+    icon: "Share2",
+    category: "Data",
+    Page: lazy(() => import("./components/network-graph/NetworkGraphPage")),
+  },
+  {
     slug: "combobox",
     name: "Combobox",
     description:
@@ -939,13 +1255,23 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/status-spinner/StatusSpinnerPage")),
   },
   {
+    slug: "led",
+    name: "LED",
+    description: "A theme-aware signal light with real colors, glow and configurable motion.",
+    icon: "Live",
+    category: "Feedback",
+    Page: lazy(() => import("./components/led/LedPage")),
+  },
+  {
     slug: "progress-spinner",
     name: "Progress Spinner",
     description:
       "A circular process status indicator — an animated ring when the work has no measurable end, a filled arc with a centre readout when it does, on the shared control scale.",
     icon: "Reset",
     category: "Feedback",
-    Page: lazy(() => import("./components/progress-spinner/ProgressSpinnerPage")),
+    Page: lazy(
+      () => import("./components/progress-spinner/ProgressSpinnerPage"),
+    ),
   },
   {
     slug: "loader",
@@ -973,6 +1299,26 @@ export const DOC_COMPONENTS: DocComponent[] = [
     icon: "CheckCircle",
     category: "Feedback",
     Page: lazy(() => import("./components/stepper/StepperPage")),
+  },
+  {
+    slug: "dot-stepper",
+    name: "Dot Stepper",
+    description:
+      "Compact step dots for table rows, with a moving window, overflow stacks, active pulse and optional step popover.",
+    icon: "Complete",
+    category: "Feedback",
+    Page: lazy(() => import("./components/dot-stepper/DotStepperPage")),
+  },
+  {
+    slug: "condensed-stepper",
+    name: "CondensedStepper",
+    description:
+      "The stepper that fits on one line: the current step anchored in the middle, walked steps compressed left, the queue right — each flank an accordion on the shared spring table. Hover to peek, click to pin; card and panel are the same component.",
+    icon: "Complete",
+    category: "Feedback",
+    Page: lazy(
+      () => import("./components/condensed-stepper/CondensedStepperPage"),
+    ),
   },
   {
     slug: "toast",

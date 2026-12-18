@@ -25,6 +25,7 @@ import type {
   TrueColor,
 } from "../theme/Theme";
 import { useKitT } from "../i18n";
+import { useFieldRow } from "../contexts/FieldRowContext";
 import type { PillCorner } from "./Pill";
 
 /**
@@ -81,6 +82,19 @@ export interface InputOtpProps extends Omit<
    * @default "flat"
    */
   variant?: InputOtpVariant | LegacyInputOtpVariant;
+  /**
+   * The hue the field's *fill* wears, when it should disagree with `tone`.
+   *
+   * State colours stay with `tone` — focus border, ring, icons and the glow all
+   * follow it — while the fill follows this hue through the variant's own
+   * recipe: `glass` keeps its sheerness, `gradient` its blur, `flat` and
+   * `elevated` their border, and `underline` has no box to paint. `neutral`
+   * means the variant's own resting fill.
+   * In `ghost`, only the washes follow this hue — the hover rim is an
+   * affordance the pointer asks for, so it stays in `tone`.
+   * @default "none" — whatever the variant paints today
+   */
+  fillTone?: TrueColor;
   /** @default "md" */
   size?: InputOtpSize;
   /**
@@ -191,9 +205,10 @@ const InputOtp = forwardRef<HTMLDivElement, InputOtpProps>(function InputOtp(
     mask = false,
     integerOnly = false,
     variant = "flat",
+    fillTone,
     size = "md",
     corner = "auto",
-    tone = "blue",
+    tone: toneProp,
     gradientFrom,
     gradientTo,
     glowIntensity = DEFAULT_GLOW_INTENSITY,
@@ -208,6 +223,9 @@ const InputOtp = forwardRef<HTMLDivElement, InputOtpProps>(function InputOtp(
   },
   ref: ForwardedRef<HTMLDivElement>,
 ) {
+  // The fallback lives here, not in the parameter list, so `explicitTone`
+  // still means *the caller chose this*.
+  const tone = toneProp ?? "blue";
   const t = useKitT();
   const groupLabel = ariaLabel ?? t("kit.inputotp.label");
   const clampedLength = Math.min(
@@ -363,6 +381,7 @@ const InputOtp = forwardRef<HTMLDivElement, InputOtpProps>(function InputOtp(
     // The family's corner scale is the card one; `corner` (below) overrides
     // the radius on the pill scale, so the tokens stay on `auto`.
     "auto",
+    { explicitTone: toneProp, fillTone },
   );
   const fieldTone = getFieldToneTokens(tone);
   const glow = getGlowTokens(glowIntensity);
@@ -372,6 +391,9 @@ const InputOtp = forwardRef<HTMLDivElement, InputOtpProps>(function InputOtp(
     gradientTo,
   );
   const sizeTokens = SIZE_STYLES[size] ?? SIZE_STYLES.md;
+  // In a `FieldRow` the shared control band owns the height; the cells
+  // stay their ladder size and ride centred in it.
+  const { inRow } = useFieldRow();
 
   const cellClass = classNames(
     "block appearance-none border p-0 text-center font-semibold outline-none transition disabled:cursor-not-allowed disabled:opacity-50",
@@ -379,7 +401,7 @@ const InputOtp = forwardRef<HTMLDivElement, InputOtpProps>(function InputOtp(
     sizeTokens.text,
     tokens.text,
     // Swap the radius the surface token baked in for the size ladder's (or a
-    // pinned pill-scale corner) — the card radii blob small squares.
+    // corner pinned to the pill scale) — the card radii blob small squares.
     tokens.surface.replace(
       /rounded-\S+/,
       corner === "auto" ? sizeTokens.rounded : CELL_CORNERS[corner],
@@ -430,6 +452,7 @@ const InputOtp = forwardRef<HTMLDivElement, InputOtpProps>(function InputOtp(
       className={classNames(
         "inline-flex items-center",
         sizeTokens.gap,
+        inRow && "h-full",
         className,
       )}
       {...rest}

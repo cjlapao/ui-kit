@@ -3,6 +3,10 @@ name: Publish
 on:
   push:
     tags: ["v*"]
+# Publish runs on GitHub-hosted runners — the self-hosted twin
+# publish-selfhost.yml is the one disabled via `if: ${{ false }}`
+# (release/tag still run self-hosted). See
+# docs/superpowers/specs/2026-11-26-self-hosted-pipelines-design.md
 jobs:
   publish-react:
     runs-on: ubuntu-latest

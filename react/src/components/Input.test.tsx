@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import Input from "./Input";
-import { getInputVariantTokens } from "../theme/Theme";
+import { getInputVariantTokens, stripFillClass } from "../theme/Theme";
 import {
   CONTROL_SIZES,
   INPUT_VARIANTS,
@@ -71,10 +71,239 @@ describe("Input", () => {
       <Input variant="ghost" tone="violet" placeholder="p" />,
     );
     const box = field(container);
-    expect(box).toContain("bg-violet-50");
-    expect(box).toContain("hover:bg-violet-100");
+    expect(box).toContain("bg-violet-100");
+    expect(box).toContain("hover:bg-violet-200");
+    expect(box).toContain("hover:border-violet-300");
     expect(box).toContain("dark:bg-violet-500/10");
-    expect(box).not.toContain("bg-neutral-100");
+    expect(box).not.toContain("bg-neutral-200");
+  });
+
+  it("starts the achromatic tones a rung darker, where they are visible", () => {
+    // The five hueless tones measure ΔE 1.7–2.1 off white at the tint table's
+    // first step — on a white panel a `tone="neutral"` field had no box at
+    // all, which is the bug this pins. They ride `-200` rest / `-300` hover /
+    // `-400` rim, the rung where they read as loudly as a coloured `-100`.
+    const { container } = render(<Input variant="ghost" tone="neutral" />);
+    const box = field(container);
+    expect(box).toContain("bg-neutral-200");
+    expect(box).toContain("hover:bg-neutral-300");
+    expect(box).toContain("hover:border-neutral-400");
+  });
+
+  /**
+   * `getInputVariantTokens` took a tone and spent it in the ghost branch
+   * alone, so a `glass` + `tone="blue"` pair painted `bg-white/45` and read as
+   * an `elevated` box dropped onto the backdrop — measured in the browser, its
+   * computed fill was `oklab(1 0 0 / 0.1)`, white with no hue at all. The fill
+   * now follows a tone the caller *chose*, and only one: every field resolves a
+   * missing tone to `blue`, so tinting from the resolved value would repaint
+   * every bare glass field in the product.
+   */
+  describe("a glass field given a tone", () => {
+    it("tints the fill in both schemes", () => {
+      const { container } = render(<Input variant="glass" tone="blue" />);
+      const cls = field(container);
+      expect(cls).toContain("bg-blue-100/45");
+      expect(cls).toContain("dark:bg-blue-500/10");
+      expect(cls).not.toContain("bg-white/45");
+    });
+
+    it("keeps the trim that makes it glass rather than ghost", () => {
+      // The strip that removes the white fill must not take the rim, the blur
+      // or the shadow with it — they are the whole difference between the two.
+      const { container } = render(<Input variant="glass" tone="violet" />);
+      const cls = field(container);
+      expect(cls).toContain("border-black/15");
+      expect(cls).toContain("dark:border-white/15");
+      expect(cls).toContain("backdrop-blur-md");
+      expect(cls).toContain("shadow-sm");
+      expect(cls).toContain("rounded-lg");
+    });
+
+    it("tints from the deprecated color alias as well", () => {
+      // `effectiveTone` honours `color`; a glass field reading only `tone`
+      // would support half of the field's own colour API.
+      const { container } = render(<Input variant="glass" color="violet" />);
+      expect(field(container)).toContain("bg-violet-100/45");
+    });
+
+    it("leaves a field nobody tinted exactly as it was", () => {
+      const { container } = render(<Input variant="glass" />);
+      const cls = field(container);
+      expect(cls).toContain("bg-white/45");
+      expect(cls).not.toContain("bg-blue-100/45");
+    });
+
+    it("keeps the tint when a status strips the border from the same string", () => {
+      // `stripBorderColor` edits this very class string. Two strippers over one
+      // string, and the failure mode is a field that quietly stops being
+      // tinted — the bug this branch exists to fix, so it gets its own guard.
+      const { container } = render(
+        <Input variant="glass" tone="blue" validationStatus="error" />,
+      );
+      const cls = field(container);
+      expect(cls).toContain("bg-blue-100/45");
+      expect(cls).toContain("border-rose-500");
+    });
+
+    it("is the token's doing, not the component's", () => {
+      // The contract all nine fields inherit, asserted at its source so no
+      // component can be fixed by a local patch that leaves the others broken.
+      expect(
+        getInputVariantTokens("glass", "blue", "auto", {
+          explicitTone: "blue",
+        }).surface,
+      ).toContain("bg-blue-100/45");
+      expect(getInputVariantTokens("glass", "blue", "auto").surface).toContain(
+        "bg-white/45",
+      );
+    });
+
+    it("tints in every tone the palette offers", () => {
+      // A dynamic class is only real if the built stylesheet carries it. This
+      // is the source half of that check; the browser probe is the other.
+      for (const tone of TRUE_COLORS) {
+        const { container, unmount } = render(
+          <Input variant="glass" tone={tone} />,
+        );
+        const cls = field(container);
+        expect(cls).toContain(`bg-${tone}-100/45`);
+        expect(cls).toContain(`dark:bg-${tone}-500/10`);
+        unmount();
+      }
+    });
+
+    it("strips fills and nothing else", () => {
+      // Too wide and it eats the gradient variant's direction; too narrow and
+      // the white fill survives under the tint, which makes the tint invisible.
+      expect(
+        stripFillClass(
+          "bg-gradient-to-r bg-white/80 dark:bg-neutral-900/70 bg-cover border-white/40 backdrop-blur-xl rounded-xl",
+        ),
+      ).toBe(
+        "bg-gradient-to-r bg-cover border-white/40 backdrop-blur-xl rounded-xl",
+      );
+    });
+  });
+
+  /**
+   * The fill may wear a hue the states do not. `tone` drives six decisions —
+   * focus border, focus ring, icons, the inline button's ring, the gradient's
+   * glow and the fill — and `fillTone` takes the last one off the table,
+   * per variant. So the assertions come in pairs on purpose: a rose fill *and*
+   * a blue focus in the same class string is the entire feature, and either
+   * half alone is a field that does nothing new.
+   */
+  describe("a field given a fill hue", () => {
+    it("paints a flat field in the hue and still focuses in the tone", () => {
+      const { container } = render(
+        <Input variant="flat" tone="blue" fillTone="rose" />,
+      );
+      const cls = field(container);
+      expect(cls).toContain("bg-rose-50");
+      expect(cls).toContain("dark:bg-rose-500/10");
+      // The border is the box's edge, not its paint: it stays the variant's.
+      expect(cls).toContain("border-neutral-300");
+      expect(cls).toContain("focus-within:border-blue-400");
+      expect(cls).toContain("focus-within:ring-blue-400/60");
+    });
+
+    it("keeps glass sheer, blurred and rimmed while the body turns rose", () => {
+      const { container } = render(
+        <Input variant="glass" tone="blue" fillTone="rose" />,
+      );
+      const cls = field(container);
+      expect(cls).toContain("bg-rose-100/45");
+      // The tone must not win this one: `glass` tints from `explicitTone`, and
+      // the override is applied after that branch for exactly this reason.
+      expect(cls).not.toContain("bg-blue-100/45");
+      expect(cls).toContain("border-black/15");
+      expect(cls).toContain("backdrop-blur-md");
+      expect(cls).toContain("shadow-sm");
+    });
+
+    it("keeps the gradient's glow in the tone and its body in the hue", () => {
+      const { container } = render(
+        <Input variant="gradient" tone="blue" fillTone="rose" />,
+      );
+      const cls = field(container);
+      expect(cls).toContain("bg-rose-50/80");
+      expect(cls).toContain("dark:bg-rose-500/15");
+      expect(cls).not.toContain("bg-white/80");
+      // Sheer on purpose — an opaque body would bury both of these.
+      expect(cls).toContain("backdrop-blur-xl");
+    });
+
+    it("moves ghost's washes to the hue and keeps its rim and focus in the tone", () => {
+      const { container } = render(
+        <Input variant="ghost" tone="blue" fillTone="rose" />,
+      );
+      const cls = field(container);
+      // The paint.
+      expect(cls).toContain("bg-rose-100");
+      expect(cls).toContain("hover:bg-rose-200");
+      expect(cls).not.toContain("bg-blue-100");
+      // The affordances the pointer and the keyboard ask for. The hover rim was
+      // painted with the fill until a caller noticed a rose field answering the
+      // mouse in rose — it belongs with the focus border, not the background.
+      expect(cls).toContain("hover:border-blue-300");
+      expect(cls).not.toContain("border-rose-");
+      expect(cls).toContain("focus-within:ring-blue-400/60");
+    });
+
+    it("does nothing to underline, which has no box to paint", () => {
+      const { container } = render(
+        <Input variant="underline" tone="blue" fillTone="rose" />,
+      );
+      const cls = field(container);
+      expect(cls).toContain("bg-transparent");
+      expect(cls).not.toContain("bg-rose-");
+    });
+
+    it("takes the variant's own fill back on neutral, over a tinted tone", () => {
+      const { container } = render(
+        <Input variant="glass" tone="blue" fillTone="neutral" />,
+      );
+      const cls = field(container);
+      expect(cls).toContain("bg-white/45");
+      expect(cls).not.toContain("bg-blue-100/45");
+    });
+
+    it("survives the border stripper a validation status runs over the string", () => {
+      // `stripBorderColor` edits this same class string on error, and the pair of
+      // strippers over one string is where fills have gone missing before.
+      const { container } = render(
+        <Input
+          variant="flat"
+          tone="blue"
+          fillTone="rose"
+          validationStatus="error"
+        />,
+      );
+      const cls = field(container);
+      expect(cls).toContain("bg-rose-50");
+      expect(cls).toContain("border-rose-500");
+    });
+
+    it("paints every hue the palette offers", () => {
+      // The source half of the safelist contract: a class the theme builds by
+      // template literal is only real if the stylesheet carries it.
+      for (const hue of TRUE_COLORS) {
+        if (hue === "neutral") continue; // the variant's own fill, tested above
+        const { container, unmount } = render(
+          <Input variant="flat" fillTone={hue} />,
+        );
+        expect(field(container)).toContain(`bg-${hue}-50`);
+        unmount();
+      }
+    });
+
+    it("leaves a field nobody tinted exactly as it was", () => {
+      const { container } = render(<Input variant="flat" tone="blue" />);
+      const cls = field(container);
+      expect(cls).toContain("bg-white");
+      expect(cls).not.toContain("bg-rose-50");
+    });
   });
 
   describe("tones", () => {

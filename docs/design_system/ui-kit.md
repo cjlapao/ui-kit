@@ -295,10 +295,16 @@ its surface through `getInputVariantTokens(variant)`:
 |---|---|
 | `flat` | 1px `neutral-300`, solid fill |
 | `elevated` | `flat` + `shadow-sm` |
-| `ghost` | transparent border over a tinted fill, border appears on hover |
+| `ghost` | transparent border over a solid tinted fill, one rung deeper plus a rim on hover |
 | `underline` | bottom rule only, no box — drops horizontal padding and the focus ring |
 | `glass` | `border-white/50 bg-white/45 backdrop-blur-md`, the rim `Panel` uses |
 | `gradient` | translucent bar over a coloured glow |
+
+`ghost` fills the tone's `-100` step in light mode — not the tint table's first step. `-50` measured
+1.7–2.1 ΔE off white for the achromatic tones, so a `tone="neutral"` field on a white panel had no
+visible box at all; `ghostFillShades` puts the five achromatic tones on `-200`, where they read the
+same as a coloured `-100`, and steps the hover fill and rim up with them so the ladder stays one
+rung apart. `Checkbox` and `Radio` take the same resting step for their `ghost` box.
 
 Each entry carries `surface`, `text`, `icon` and `translucent`, so a control never has to decide
 what colour its placeholder should be on glass — it asks the token set.
@@ -730,10 +736,10 @@ DOM.
 
 | module | responsibility |
 |---|---|
-| `types.ts` | data model (`GanttTask`, `GanttLink`, `GanttLane`, `GanttColumn`, `GanttSnap`, `GanttLabels`) + zoom presets (`GANTT_ZOOM_PRESETS`, `GANTT_MIN_ZOOM`, `GANTT_MAX_ZOOM`) + `DEFAULT_GANTT_LABELS`. |
-| `time.ts` | pure date/scale math: `toMs`, `dateToX`/`xToDate`, `startOfDay/Week/Month/Quarter`, `addDays/Months`, `snapDate`, `computeViewRange`, `buildTimeScale` (multi-level header), `getIsoWeekNumber`, formatters. `MS_PER_DAY`, week starts Monday. |
+| `types.ts` | data model (`GanttTask`, `GanttLink`, `GanttLane`, `GanttColumn`, `GanttSnap`, `GanttLabels`) + zoom presets (`GANTT_ZOOM_PRESETS`, `GANTT_MIN_ZOOM`, `GANTT_MAX_ZOOM`, `GANTT_HOUR_PX_PER_DAY`) + `DEFAULT_GANTT_LABELS`. |
+| `time.ts` | pure date/scale math: `toMs`, `dateToX`/`xToDate`, `startOfDay/Hour/Week/Month/Quarter`, `addDays/Hours/Months`, `snapDate`, `computeViewRange`, `buildTimeScale` (multi-level header), `getIsoWeekNumber`, `zoomForSpan` (named `GanttZoomTier` span → preset px/day), formatters. `MS_PER_DAY`, week starts Monday. |
 | `layout.ts` | row model: `buildRows` (flattens lanes + hierarchy into ordered rows with px geometry), `rollupProgress` / `rollupLaneProgress` (duration-weighted), `applyRowReorder`, `resolveDropBeforeId`, `topAncestorId`. `DEFAULT_ROW_HEIGHT=44`, `GROUP_ROW_HEIGHT=40`. |
-| `drag.ts` | interaction math: `applyDragDates` (move/resize with snap + min-duration clamp), `commitDragEdit` (no-op aware), `progressFromPointer`, `linkPath`/`computeLinkPaths`/`linkSourceAnchor` (FS/SS/FF/SF routing + arrowhead polygon), `todayX`, `dragDurationLabel`. |
+| `drag.ts` | interaction math: `applyDragDates` (move/resize with snap + min-duration clamp), `commitDragEdit` (no-op aware), `progressFromPointer`, `linkPath`/`computeLinkPaths`/`linkSourceAnchor` (FS/SS/FF/SF routing + arrowhead polygon), `todayX`, `todayScrollLeft`, `dragDurationLabel`. |
 | `tokens.ts` | `TrueColor` → Tailwind class maps (`getGanttBarTokens`, `getGanttLaneTokens`, `getGanttColumnTokens`, `getGanttLinkTokens`, `getGanttTodayTokens`, `getGanttSelectionTokens`). No hand hex. |
 | `sample.ts` | `sampleGanttTasks/Lines/Links`, `sampleGantt` — a realistic project fixture (Design / Engineering / Launch lanes, groups, milestones, typed links). |
 
@@ -758,6 +764,14 @@ interface GanttTask {
 arrays. It is **controlled**: `tasks`/`links`/`rowOrder` come in; edits go out via `onTasksChange` /
 `onLinksChange` / `onReorder`. `editable` is derived from the presence of those callbacks unless set.
 
+### Chart header
+
+The header strip always renders: `icon` + `subtitle`/`title`, the right-aligned `actions` region (e.g. a
+status pill), and the zoom selector at the right edge. `headerActions` (any React/Vue node) adds ad-hoc
+controls beside the span selector — `headerActionsAlign="end"` (default) parks them **between the
+`actions` pill and the span selector**; `"start"` rides them in the left zone (after the title, flush
+left when no icon/title is present). The group wrapper carries `data-gantt-header-region="start|end"`.
+
 ### Interactions (all in the shared `drag.ts` engine)
 
 - **Move** — drag a bar; duration preserved, snapped to the configured unit.
@@ -770,12 +784,22 @@ arrays. It is **controlled**: `tasks`/`links`/`rowOrder` come in; edits go out v
 
 ### Time scale & zoom
 
-Zoom is `pxPerDay`. `GANTT_ZOOM_PRESETS` = Day 48 / Week 16 / Month 5 / Quarter 1.6; clamped to
-`GANTT_MIN_ZOOM=0.4`…`GANTT_MAX_ZOOM=96`. The **view range is zoom-independent**
+Zoom is `pxPerDay`. `GANTT_ZOOM_PRESETS` = Hour 288 / Day 48 / Week 16 / Month 5 / Quarter 1.6;
+clamped to `GANTT_MIN_ZOOM=0.4`…`GANTT_MAX_ZOOM=576`. The **view range is zoom-independent**
 (`computeViewRange`, ±7-day padding) so zooming is anchored exactly. `pickBaseUnit(pxPerDay)` picks the
-fine header unit (≥24px day, ≥4px week, ≥0.8px month, else quarter); `buildTimeScale` emits a
-coarse→fine multi-level header whose columns align to the real calendar with true widths. A floating
-toolbar offers preset + fine `−`/`+` zoom; `Ctrl`/`Cmd`+scroll pinch-zooms at the cursor.
+fine header unit (≥192px hour, ≥24px day, ≥4px week, ≥0.8px month, else quarter); `buildTimeScale`
+emits a coarse→fine multi-level header whose columns align to the real calendar with true widths (at
+the hour tier the fine level is whole-hour columns under a coarse day level, with a stronger border at
+midnight; hour labels merge into groups sized by column width — a label centered every 2h at the Hour
+preset, per hour again past 20px columns — so narrow columns stay legible). Past `GANTT_HOUR_PX_PER_DAY=192` px/day the grid is hourly, and `snapDate` auto-refines
+`snap="day"`/`"none"` to the hour — keyboard nudging follows the same rule. A floating toolbar offers
+preset + fine `−`/`+` zoom; `Ctrl`/`Cmd`+scroll pinch-zooms at the cursor. Uncontrolled zoom can open
+on a named span — `initialSpan="hour" | … | "quarter"` resolves through `zoomForSpan` to the preset
+table (numeric `initialZoom` wins when both are given). With `autoScrollToToday` (the default), the
+body scrolls `todayScrollLeft(todayX, …, leftWidth)` — "now" centered in the **visible** timeline
+region, right of the fixed columns — on open (instant, waiting on a one-shot `ResizeObserver` if the
+scroller mounts unmeasured) and whenever the header tier changes (smooth); fine zoom or pinch within a
+tier never re-centers, and `autoScrollToToday={false}` opts out.
 
 ### Styling & a11y
 

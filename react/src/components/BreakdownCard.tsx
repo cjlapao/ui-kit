@@ -1,3 +1,4 @@
+import type { SurfaceTone } from "../theme/Theme";
 import classNames from "classnames";
 import Button, { type ButtonVariant } from "./Button";
 import Chart from "./chart";
@@ -53,10 +54,12 @@ export interface BreakdownCardProps
   /** Surface, as every card in the kit takes it. @default "outlined" */
   variant?: SurfaceVariant;
   /** @default "neutral" */
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   /** @default "md" */
   padding?: SurfacePadding;
   corner?: SurfaceCorner;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 }
 
 /**
@@ -74,9 +77,10 @@ export const BreakdownCard = ({
   loading = false,
   ctaVariant,
   variant = "outlined",
-  tone = "neutral",
+  tone: surfaceTone = "none",
   padding = "md",
   corner,
+  raisedSurface = false,
   className = "",
   ...rest
 }: BreakdownCardProps) => {
@@ -86,9 +90,10 @@ export const BreakdownCard = ({
     <Panel
       {...rest}
       variant={variant}
-      tone={tone}
+      tone={surfaceTone}
       padding={padding}
       corner={corner}
+      raisedSurface={raisedSurface}
       className={classNames("w-full", className)}
     >
       <div className="flex flex-col gap-5">

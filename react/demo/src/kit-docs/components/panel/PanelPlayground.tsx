@@ -1,245 +1,164 @@
-import React, { useState } from "react";
-import { ColorSwatches, Panel } from "@cjlapao/ui-kit";
-import { DEFAULT_SURFACE_CORNER } from "@cjlapao/ui-kit";
+import React from "react";
+import { Panel } from "@cjlapao/ui-kit";
 import type {
   GlassOpacity,
   GlassVibrancy,
+  PanelAction,
   PanelCorner,
   PanelDecoration,
   PanelLoaderType,
+  PanelMenu,
   PanelMediaPlacement,
   PanelPadding,
   PanelSpecularMode,
   PanelVariant,
-  TrueColor,
+  SurfaceTone,
+  SurfaceTransparency,
 } from "@cjlapao/ui-kit";
-import {
-  ChoiceControl,
-  Control,
-  PlaygroundPanel,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import {
-  glassOpacityOptions,
-  glassVibrancyOptions,
-  panelCornerOptions,
-  panelDecorationOptions,
-  panelLoaderTypeOptions,
-  panelMediaPlacementOptions,
-  panelPaddingOptions,
-  panelSpecularOptions,
-  surfaceVariantOptions,
-} from "../../shared/options";
+import { Playground } from "../../shared/playground";
+import { defaultDeclarations, usePlayground } from "../../shared/playground";
+import type {
+  PlaygroundCodeContext,
+  PlaygroundPreviewProps,
+} from "../../shared/playground/schema";
+import { HANDLER_BODY, defined, hueOf, triState } from "./panelStage";
+import { panelConfig } from "./panelPlayground";
 
-/** Variants whose surface is see-through, so the glass controls apply. */
-const GLASS_VARIANTS: PanelVariant[] = ["glass", "liquid-glass", "default"];
+/**
+ * The playground itself.
+ *
+ * The preview and the Code view read the same `state` and the same `data`, and
+ * the props below are passed exactly as `Panel.tsx:645-711` expects them: the
+ * three-state props become `undefined` rather than `true`/`false` when the
+ * reader leaves them on `auto`, because `hoverable ?? Boolean(onClick)`
+ * (:725,731) is a different answer from `hoverable={true}` and the card on
+ * screen has to be the one the snippet describes.
+ */
 
-export const PanelPlayground: React.FC = () => {
-  const [variant, setVariant] = useState<PanelVariant>("elevated");
-  const [tone, setTone] = useState<TrueColor>("blue");
-  const [corner, setCorner] = useState<PanelCorner>(DEFAULT_SURFACE_CORNER);
-  const [padding, setPadding] = useState<PanelPadding>("sm");
-  const [mediaPlacement, setMediaPlacement] =
-    useState<PanelMediaPlacement>("top");
-  const [decoration, setDecoration] = useState<PanelDecoration>("none");
-  const [loaderType, setLoaderType] = useState<PanelLoaderType>("skeleton");
-  const [hasMedia, setHasMedia] = useState(true);
-  const [hasBadge, setHasBadge] = useState(true);
-  const [hasActions, setHasActions] = useState(true);
-  const [loading, setLoading] = useState(false);
-  const [hoverShadow, setHoverShadow] = useState(false);
-  const [hoverable, setHoverable] = useState(false);
-  const [disabled, setDisabled] = useState(false);
-  const [specularMode, setSpecularMode] = useState<PanelSpecularMode>("classic");
-  const [vibrancy, setVibrancy] = useState<GlassVibrancy>("medium");
-  const [glassOpacity, setGlassOpacity] = useState<GlassOpacity>("frosted");
-
-  const isGlass = GLASS_VARIANTS.includes(variant);
-
+const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
+  const tone = String(state.tone ?? "none");
+  const loading = state.loading === true;
+  const loaderType = String(state.loaderType ?? "skeleton") as PanelLoaderType;
+  const skeleton = loaderType === "skeleton";
   return (
-    <PlaygroundPanel
-      controls={
-        <ControlAccordion
-          groups={[
-            {
-              id: "core",
-              title: "Core",
-              controls: (
-                <>
-                  <ChoiceControl
-                    label="Variant"
-                    options={surfaceVariantOptions}
-                    value={variant}
-                    onChange={(v) => setVariant(v as PanelVariant)}
-                  />
-                  {/* Tone is a colour decision — pick it from colour swatches,
-                      not from a dropdown of words. */}
-                  <Control label="Tone">
-                    <ColorSwatches
-                      selectable
-                      size="sm"
-                      value={tone}
-                      onSelect={setTone}
-                      defaultExpanded
-                    />
-                  </Control>
-                  <ChoiceControl
-                    label="Corner"
-                    options={panelCornerOptions}
-                    value={corner}
-                    onChange={(v) => setCorner(v as PanelCorner)}
-                  />
-                  <ChoiceControl
-                    label="Padding"
-                    options={panelPaddingOptions}
-                    value={padding}
-                    onChange={(v) => setPadding(v as PanelPadding)}
-                  />
-                  <ChoiceControl
-                    label="Media placement"
-                    options={panelMediaPlacementOptions}
-                    value={mediaPlacement}
-                    onChange={(v) => setMediaPlacement(v as PanelMediaPlacement)}
-                  />
-                  <ChoiceControl
-                    label="Decoration"
-                    options={panelDecorationOptions}
-                    value={decoration}
-                    onChange={(v) => setDecoration(v as PanelDecoration)}
-                  />
-                </>
-              ),
-            },
-            {
-              id: "states",
-              title: "States",
-              controls: (
-                <>
-                  <ChoiceControl
-                    label="Loader type"
-                    options={panelLoaderTypeOptions}
-                    value={loaderType}
-                    onChange={(v) => setLoaderType(v as PanelLoaderType)}
-                  />
-                  <div className="grid grid-cols-1 gap-2">
-                    <ToggleRow label="Media" checked={hasMedia} onChange={setHasMedia} />
-                    <ToggleRow label="Badge" checked={hasBadge} onChange={setHasBadge} />
-                    <ToggleRow
-                      label="Actions"
-                      checked={hasActions}
-                      onChange={setHasActions}
-                    />
-                    <ToggleRow label="Loading" checked={loading} onChange={setLoading} />
-                    <ToggleRow
-                      label="Hover shadow"
-                      checked={hoverShadow}
-                      onChange={setHoverShadow}
-                    />
-                    <ToggleRow
-                      label="Hoverable"
-                      checked={hoverable}
-                      onChange={setHoverable}
-                    />
-                    <ToggleRow label="Disabled" checked={disabled} onChange={setDisabled} />
-                  </div>
-                </>
-              ),
-            },
-            ...(isGlass
-              ? [
-                  {
-                    id: "glass",
-                    title: "Glass",
-                    controls: (
-                      <>
-                        <ChoiceControl
-                          label="Specular"
-                          options={panelSpecularOptions}
-                          value={specularMode}
-                          onChange={(v) => setSpecularMode(v as PanelSpecularMode)}
-                        />
-                        <ChoiceControl
-                          label="Vibrancy"
-                          options={glassVibrancyOptions}
-                          value={vibrancy as string}
-                          onChange={(v) => setVibrancy(v as GlassVibrancy)}
-                        />
-                        <ChoiceControl
-                          label="Glass opacity"
-                          options={glassOpacityOptions}
-                          value={glassOpacity as string}
-                          onChange={(v) => setGlassOpacity(v as GlassOpacity)}
-                        />
-                      </>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
+    <Panel
+      variant={String(state.variant) as PanelVariant}
+      tone={tone === "none" ? undefined : (tone as SurfaceTone)}
+      transparency={defined(state.transparency) as SurfaceTransparency | undefined}
+      corner={String(state.corner) as PanelCorner}
+      padding={String(state.padding) as PanelPadding}
+      maxWidth={Number(state.maxWidth) > 0 ? Number(state.maxWidth) : undefined}
+      minHeight={Number(state.minHeight) > 0 ? Number(state.minHeight) : undefined}
+      decoration={String(state.decoration) as PanelDecoration}
+      media={state.showMedia === true ? (data.media as React.ReactElement) : undefined}
+      mediaPlacement={String(state.mediaPlacement) as PanelMediaPlacement}
+      badge={state.showBadge === true ? String(state.badge) : undefined}
+      title={String(state.title)}
+      subtitle={String(state.subtitle)}
+      description={String(state.description)}
+      actions={state.showActions === true ? (data.actions as PanelAction[]) : undefined}
+      actionLayout={String(state.actionLayout) as "auto" | "stacked" | "inline"}
+      menu={state.showMenu === true ? (data.menu as PanelMenu) : undefined}
+      loading={loading}
+      loaderType={loaderType}
+      skeletonLines={Number(state.skeletonLines ?? 3)}
+      loaderTitle={loading && !skeleton ? String(state.loaderTitle) : undefined}
+      loaderMessage={loading && !skeleton ? String(state.loaderMessage) : undefined}
+      loaderProgress={
+        loading && loaderType === "progress" ? Number(state.loaderProgress) : undefined
       }
-      preview={
-        <div className="w-full">
-            <Panel
-              variant={variant}
-              tone={tone}
-              corner={corner}
-              padding={padding}
-              decoration={decoration}
-              media={
-                hasMedia ? (
-                  <div
-                    className={
-                      mediaPlacement === "overlay"
-                        ? "h-full min-h-40 w-full bg-gradient-to-br from-indigo-500 via-sky-400 to-emerald-400"
-                        : "h-28 w-full bg-gradient-to-br from-indigo-500 via-sky-400 to-emerald-400"
-                    }
-                  />
-                ) : undefined
-              }
-              mediaPlacement={mediaPlacement}
-              badge={hasBadge ? "New" : undefined}
-              title="Panel title"
-              subtitle="A subtitle"
-              description="A description, which uses the surface's muted tone."
-              actions={
-                hasActions
-                  ? [
-                      {
-                        label: "Open",
-                        variant: "solid",
-                        color: "blue",
-                        size: "sm",
-                      },
-                      {
-                        label: "Close",
-                        variant: "outline",
-                        color: "rose",
-                        size: "sm",
-                      },
-                    ]
-                  : undefined
-              }
-              loading={loading}
-              loaderType={loaderType}
-              loaderProgress={30}
-              loaderTitle="Loading…"
-              loaderMessage="Getting things ready…"
-              hoverShadow={hoverShadow}
-              hoverable={hoverable}
-              disabled={disabled}
-              vibrancy={vibrancy}
-              glassOpacity={glassOpacity}
-              specularMode={specularMode}
-            >
-              This panel uses the {variant} variant, {corner} corners and{" "}
-              {padding} padding.
-            </Panel>
-          </div>
-
-      }
+      hoverShadow={state.hoverShadow === true}
+      hoverable={triState(state.hoverable)}
+      clickable={triState(state.clickable)}
+      onClick={state.onClick === true ? () => undefined : undefined}
+      disabled={state.disabled === true}
+      disabledVeil={state.disabledVeil !== false}
+      active={state.active === true}
+      activeTone={hueOf(state.activeTone)}
+      pulse={state.pulse === true}
+      pulseTone={hueOf(state.pulseTone)}
+      hoverColor={hueOf(state.hoverColor)}
+      borderColor={hueOf(state.borderColor)}
+      backgroundColor={hueOf(state.backgroundColor)}
+      accentBar={hueOf(state.accentBar)}
+      raisedSurface={state.raisedSurface === true}
+      nestedSurface={state.nestedSurface !== false}
+      scrollable={state.scrollable !== false}
+      flexBody={state.flexBody === true}
+      specularMode={defined(state.specularMode) as PanelSpecularMode | undefined}
+      vibrancy={defined(state.vibrancy) as GlassVibrancy | undefined}
+      glassOpacity={defined(state.glassOpacity) as GlassOpacity | undefined}
     >
-    </PlaygroundPanel>
+      {String(data.content)}
+    </Panel>
   );
 };
+
+export const panelCode = ({ state, data, h }: PlaygroundCodeContext): string => {
+  // Handlers are the two props no literal can say. They are declared rather
+  // than inlined so the reader sees the shape (`() => void`) and fills in the
+  // body, instead of copying a playground's `pushLog` that exists nowhere.
+  const handlers: string[] = [];
+  if (state.onClick === true) {
+    handlers.push(
+      h.const("onActivate", {
+        source: HANDLER_BODY,
+        label: "What the card does when it is activated",
+      }),
+    );
+  }
+  if (state.showActions === true) {
+    handlers.push(
+      h.const("onAction", {
+        source: HANDLER_BODY,
+        label: "What the card's own buttons do",
+      }),
+    );
+  }
+  return h.snippet({
+    imports: ["Panel"],
+    // Handlers before the fixtures that name them: `ACTIONS` reads `onAction`
+    // while it is being built, so a `const` declared after it would be a
+    // temporal-dead-zone error in the code the reader copies.
+    decls: [...handlers, ...defaultDeclarations(panelConfig, state, h)],
+    body: h.demo(h.element("Panel", h.props(), 0, String(data.content))),
+  });
+};
+
+export const PanelPlayground: React.FC = () => {
+  const playground = usePlayground(panelConfig);
+  return (
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={panelCode}
+      filename="Panel.tsx"
+      hint={
+        <>
+          Opens on the kit's container standard — <code>elevated</code>, no tint,{" "}
+          <code>rounded-md</code> (which renders <code>rounded-2xl</code>) and{" "}
+          <code>sm</code> padding, all from the component's own defaults
+          (<code>Panel.tsx:645-711</code>).
+          <br />
+          Two controls are honest about being idle. <code>vibrancy</code> and{" "}
+          <code>glassOpacity</code> appear only on <code>liquid-glass</code>,
+          because that is the one branch that reads them
+          (<code>:958,1011-1012</code>) — on <code>glass</code> they were always
+          silently dropped. <code>hoverShadow</code> never disappears, because
+          the lift it asks for is not inside the hoverable condition at all
+          (<code>:1283</code>) — turn <code>hoverable</code> off and it still
+          lifts, only without the tint or the shared transition.
+          <br />
+          <code>onClick</code> starts off, so <code>hoverable</code> and{" "}
+          <code>clickable</code> can be watched doing what the component actually
+          does with an absent prop: <code>Boolean(onClick)</code>
+          (<code>:725,731</code>). Turn it on and the card gains{" "}
+          <code>role=&quot;button&quot;</code>, a tab stop and the Enter/Space path
+          (<code>:1330-1357</code>) without you asking for any of them.
+        </>
+      }
+    />
+  );
+};
+
+export default PanelPlayground;

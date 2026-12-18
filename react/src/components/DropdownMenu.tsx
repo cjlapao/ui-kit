@@ -9,6 +9,11 @@ import React, {
 import { createPortal } from "react-dom";
 import classNames from "classnames";
 import { useIconRenderer } from "../contexts/IconContext";
+import { useMenuPopupZIndex } from "../contexts/MenuPopupContext";
+import {
+  type OptionRowTone,
+  resolveOptionRowWash,
+} from "../theme";
 
 export interface DropdownMenuOption {
   label: ReactNode;
@@ -31,6 +36,14 @@ export interface DropdownMenuProps {
   maxHeight?: number;
   className?: string;
   itemClassName?: string;
+  /**
+   * The hue the menu's idle rows wear under the pointer. Unset keeps the
+   * neutral `POPUP_ROW_WASH` blend; an explicit hue tints the wash. A menu
+   * has no selection of its own, so `"selected"` falls back to the family
+   * default hue (`blue`). `danger` items keep their rose either way.
+   * @default undefined
+   */
+  optionHoverTone?: OptionRowTone;
 }
 
 const PORTAL_ROOT = typeof document !== "undefined" ? document.body : null;
@@ -94,7 +107,11 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
   maxHeight = 288,
   className,
   itemClassName,
+  optionHoverTone,
 }) => {
+  // A menu has no field tone to follow, so `"selected"` resolves against the
+  // family default — naming a hue outright is the caller's real lever here.
+  const rowWash = resolveOptionRowWash({ optionHoverTone, tone: "blue" });
   const renderIcon = useIconRenderer();
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -249,6 +266,10 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
     }
   };
 
+  // Mirrors Picker: a menu anchored inside a SideMenu opens its popup on the
+  // menu's layer, above the page's content column (see MenuPopupContext).
+  const menuPopupZ = useMenuPopupZIndex();
+
   const updatePosition = useCallback(() => {
     if (!open || !anchorRef.current || !menuRef.current) {
       return;
@@ -262,11 +283,20 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
       caretElement?.getBoundingClientRect() ?? anchorRect;
     const menuRect = menuRef.current.getBoundingClientRect();
     const boundary = resolveBoundaryBounds();
-    const zIndex = resolveAnchorLayerZIndex(anchorRef.current);
+    const zIndex = Math.max(
+      resolveAnchorLayerZIndex(anchorRef.current),
+      menuPopupZ ?? 0,
+    );
     const offset = 8;
     const minMargin = 8;
 
-    const maxAllowedWidth = Math.max(120, boundary.width - minMargin * 2);
+    // Match Menu's content-growth cap while allowing an explicitly sized menu
+    // or a wide trigger to keep its requested width.
+    const viewportWidth = Math.max(0, boundary.width - minMargin * 2);
+    const maxAllowedWidth = Math.min(
+      viewportWidth,
+      typeof width === "number" ? Math.max(0, width) : Math.max(380, anchorRect.width),
+    );
     const unclampedWidth =
       typeof width === "number"
         ? width
@@ -353,6 +383,7 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
       top: `${clampedTop}px`,
       left: `${clampedLeft}px`,
       maxWidth: `${maxAllowedWidth}px`,
+      minWidth: Math.min(160, maxAllowedWidth),
       zIndex,
     };
 
@@ -387,7 +418,7 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
       }
       return nextStyle;
     });
-  }, [align, anchorRef, maxHeight, open, side, width]);
+  }, [align, anchorRef, maxHeight, menuPopupZ, open, side, width]);
 
   useLayoutEffect(() => {
     updatePosition();
@@ -482,7 +513,7 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
                   ? "cursor-not-allowed opacity-50"
                   : item.danger
                     ? "text-rose-600 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10"
-                    : "hover:bg-neutral-100 dark:hover:bg-neutral-800",
+                    : rowWash.hover,
                 itemClassName,
               )}
             >
@@ -498,7 +529,7 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
                   {item.label}
                 </span>
                 {item.description && (
-                  <span className="text-xs text-neutral-500 dark:text-neutral-400">
+                  <span className="break-words text-xs text-neutral-500 dark:text-neutral-400">
                     {item.description}
                   </span>
                 )}

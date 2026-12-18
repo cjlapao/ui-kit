@@ -6,6 +6,7 @@ afterEach(() => {
 });
 import { fireEvent, render, screen } from "@testing-library/react";
 import TagPicker, { type TagPickerItem } from "./TagPicker";
+import { POPUP_ROW_WASH } from "../theme/Theme";
 import { I18nProvider } from "../i18n";
 
 const ITEMS: TagPickerItem[] = [
@@ -28,11 +29,28 @@ const Harness = ({
 import { useState } from "react";
 import type { TagPickerProps } from "./TagPicker";
 
+// The keyboard cursor's wash, read from the theme rather than restated here: a
+// retune of the constant retunes these assertions instead of vacating them.
+const CURSOR_WASH = POPUP_ROW_WASH.cursor.split(" ");
+
 const openDropdown = () => {
   fireEvent.click(screen.getByRole("button", { name: "Toggle options" }));
 };
 
 describe("TagPicker - trigger", () => {
+  it.each([
+    ["xs", "min-h-[26px]", "h-4"], ["sm", "min-h-[30px]", "h-4"],
+    ["md", "min-h-[38px]", "h-5"], ["lg", "min-h-[46px]", "h-5"],
+    ["xl", "min-h-[50px]", "h-5"],
+  ] as const)("keeps the %s empty and populated triggers on the same size scale", (size, height, chipHeight) => {
+    const { rerender } = render(<TagPicker size={size} items={ITEMS} value={[]} onChange={vi.fn()} />);
+    const trigger = screen.getByRole("button", { name: "Toggle options" }).parentElement!;
+    expect(trigger.className).toContain(height);
+    rerender(<TagPicker size={size} items={ITEMS} value={["a"]} onChange={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Toggle options" }).parentElement!.className).toContain(height);
+    expect(screen.getByText("Alpha").closest("[class*='h-']")?.className).toContain(chipHeight);
+  });
+
   it("shows the translated placeholder when empty", () => {
     render(<TagPicker items={ITEMS} value={[]} onChange={vi.fn()} />);
     expect(screen.getByText("Select…")).toBeInTheDocument();
@@ -269,7 +287,7 @@ describe("TagPicker - the highlight is position, not selection", () => {
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
     const active = screen.getAllByRole("option")[1];
     expect(active).toHaveAttribute("data-active", "true");
-    expect(active.className.split(" ")).toContain("bg-neutral-50");
+    expect(active.className.split(" ")).toEqual(expect.arrayContaining(CURSOR_WASH));
     expect(active.className.split(" ")).not.toContain("bg-blue-50");
     // aria-selected="false" is correct (and required) in a multi-selectable
     // listbox - the WASH is the lie-detector, not the attribute.
@@ -294,13 +312,13 @@ describe("TagPicker - a click leaves no residue", () => {
     openDropdown();
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
     const first = screen.getAllByRole("option")[0];
-    expect(first.className.split(" ")).toContain("bg-neutral-50");
+    expect(first.className.split(" ")).toEqual(expect.arrayContaining(CURSOR_WASH));
     fireEvent.click(first);
     expect(first).toHaveAttribute("data-active", "true");
-    expect(first.className.split(" ")).not.toContain("bg-neutral-50");
+    expect(first.className.split(" ")).not.toEqual(expect.arrayContaining(CURSOR_WASH));
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
-    expect(screen.getAllByRole("option")[1].className.split(" ")).toContain(
-      "bg-neutral-50",
+    expect(screen.getAllByRole("option")[1].className.split(" ")).toEqual(
+      expect.arrayContaining(CURSOR_WASH),
     );
   });
 });
@@ -343,7 +361,10 @@ describe("TagPicker - the dropdown surface follows the field", () => {
       />,
     );
     openDropdown();
-    expect(popupCard()).toContain("bg-white/90");
+    // The outlined card is a surface blend, not a literal step: white at 90%
+    // (see the --ui-surface-color/--ui-surface-alpha contract in Panel).
+    expect(popupCard()).toContain("[--ui-surface-color:var(--color-white)]");
+    expect(popupCard()).toContain("[--ui-surface-alpha:90%]");
     expect(popupCard()).not.toContain("backdrop-blur");
     expect(popupCard()).toContain("rounded-none");
   });

@@ -1,221 +1,152 @@
 import React, { useState } from "react";
-import { Panel, UserAvatar, USER_AVATAR_SHAPES } from "@cjlapao/ui-kit";
-import type { ControlSize, TrueColor, UserAvatarShape } from "@cjlapao/ui-kit";
+import { UserAvatar } from "@cjlapao/ui-kit";
+import type { TrueColor, UserAvatarShape, UserAvatarSize } from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
+import type { PlaygroundPreviewProps } from "../../shared/playground/schema";
+import { Kbd } from "../../shared/A11ySections";
+import { userAvatarCode, userAvatarConfig } from "./userAvatarPlayground";
+import { iconOf, imageOf, templateOf } from "./userAvatarFixture";
 import {
-  PlaygroundPanel,
-  SelectControl,
-  Control,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import { ColorSwatches } from "@cjlapao/ui-kit";
-import { EventLogControl, useEventLog } from "../../shared/EventLog";
-import { controlSizeOptions } from "../../shared/options";
+  READOUT_CLICKS,
+  READOUT_ERROR,
+  READOUT_NAME,
+  READOUT_ROLE,
+  STAGE_CLASS,
+  exactPx,
+  flag,
+  isClickable,
+  nameSource,
+  stageCaption,
+  str,
+} from "./userAvatarStage";
 
-const shapeOptions = USER_AVATAR_SHAPES.map((value) => ({
-  label: value,
-  value,
-}));
-
-const contentOptions = [
-  { label: "user (initial)", value: "user" },
-  { label: "user + broken image", value: "broken" },
-  { label: "label", value: "label" },
-  { label: "icon", value: "icon" },
-  { label: "template (children)", value: "template" },
-];
-
-type Content = (typeof contentOptions)[number]["value"];
-
-const PORTRAIT =
-  "data:image/svg+xml;utf8," +
-  encodeURIComponent(
-    "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><rect width='64' height='64' fill='#6366f1'/><circle cx='32' cy='24' r='12' fill='#fff'/><ellipse cx='32' cy='62' rx='20' ry='14' fill='#fff'/></svg>",
-  );
-
+/**
+ * User Avatar’s playground: the config in `userAvatarPlayground.ts` in, the
+ * controls column, a live avatar and the Code view out.
+ *
+ * The stage passes the specimen exactly what the Code view prints: a prop the
+ * snippet leaves out because it is the component’s own default is `undefined`
+ * here too. That is what makes the deprecated `variant` honest — print
+ * `variant="square"` over an untouched `shape` and the avatar really does go
+ * square, because the component never sees a `shape` to prefer.
+ */
 export const UserAvatarPlayground: React.FC = () => {
-  const [size, setSize] = useState<ControlSize>("md");
-  const [tone, setTone] = useState<TrueColor>("neutral");
-  const [shape, setShape] = useState<UserAvatarShape>("circle");
-  const [content, setContent] = useState<Content>("user");
-  const [withName, setWithName] = useState(true);
-  const [glassPanel, setGlassPanel] = useState(false);
-  const [clickable, setClickable] = useState(false);
-  const [avatarDisabled, setAvatarDisabled] = useState(false);
-  const [log, pushLog] = useEventLog();
-
-  const interactivity = clickable
-    ? { onClick: () => pushLog("avatar clicked"), disabled: avatarDisabled }
-    : {};
-
-  const specimen = (() => {
-    switch (content) {
-      case "broken":
-        return (
-          <UserAvatar
-            {...interactivity}
-            size={size}
-            tone={tone}
-            shape={shape}
-            user={{
-              name: withName ? "Ada Lovelace" : undefined,
-              avatarUrl: "https://example.invalid/missing.png",
-            }}
-            onError={() =>
-              pushLog(
-                withName
-                  ? "image failed — fell back to the initial"
-                  : "image failed — fell back to the glyph",
-              )
-            }
-          />
-        );
-      case "label":
-        return (
-          <UserAvatar
-            size={size}
-            tone={tone}
-            shape={shape}
-            label="AR"
-            {...interactivity}
-          />
-        );
-      case "icon":
-        return (
-          <UserAvatar
-            size={size}
-            tone={tone}
-            shape={shape}
-            icon="User"
-            {...interactivity}
-          />
-        );
-      case "template":
-        return (
-          <UserAvatar
-            {...interactivity}
-            size={size}
-            tone={tone}
-            shape={shape}
-            user={{ name: "Ada Lovelace" }}
-          >
-            <span className="text-xl" aria-hidden="true">
-              🎨
-            </span>
-          </UserAvatar>
-        );
-      default:
-        return (
-          <UserAvatar
-            {...interactivity}
-            size={size}
-            tone={tone}
-            shape={shape}
-            user={{
-              name: withName ? "Ada Lovelace" : undefined,
-              avatarUrl: PORTRAIT,
-            }}
-          />
-        );
-    }
-  })();
+  const playground = usePlayground(userAvatarConfig);
 
   return (
-    <PlaygroundPanel
-      controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "options",
-                title: "Options",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Content"
-                      options={contentOptions}
-                      value={content}
-                      onChange={(v) => setContent(v as Content)}
-                    />
-                    <SelectControl
-                      label="Size"
-                      options={controlSizeOptions}
-                      value={size}
-                      onChange={(v) => setSize(v as ControlSize)}
-                    />
-                    {/* Colour is a palette, not a dropdown of colour names. */}
-                    <Control label="Tone">
-                      <ColorSwatches
-                        selectable
-                        size="sm"
-                        value={tone}
-                        onSelect={setTone}
-                        defaultExpanded
-                      />
-                    </Control>
-                    <SelectControl
-                      label="Shape"
-                      options={shapeOptions}
-                      value={shape}
-                      onChange={(v) => setShape(v as UserAvatarShape)}
-                    />
-                    <Control label="User">
-                      <div className="space-y-1.5">
-                        <ToggleRow
-                          label="Has a name"
-                          checked={withName}
-                          onChange={setWithName}
-                        />
-                      </div>
-                    </Control>
-                    <ToggleRow
-                      label="Clickable"
-                      checked={clickable}
-                      onChange={setClickable}
-                    />
-                    {clickable && (
-                      <ToggleRow
-                        label="Disabled"
-                        checked={avatarDisabled}
-                        onChange={setAvatarDisabled}
-                      />
-                    )}
-                    <ToggleRow
-                      label="Glass panel"
-                      checked={glassPanel}
-                      onChange={setGlassPanel}
-                    />
-                  </>
-                ),
-              },
-            ]}
-          />
-          <EventLogControl
-            log={log}
-            emptyText="No events yet — break the image and see."
-          />
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            The contents follow PrimeVue Avatar&apos;s precedence — label, then
-            icon, then image, then the initial — and the broken-image option
-            shows the recovery: <code>onError</code> fires and the avatar drops
-            back to its initial. The avatar is <code>role="img"</code> with a
-            name in every branch — an explicit <code>aria-label</code>, else the
-            person&rsquo;s identifier, then the label, then a translated
-            &ldquo;User avatar&rdquo;.
-          </p>
-        </div>
-      }
-      preview={
-        <Panel
-          variant={glassPanel ? "glass" : "elevated"}
-          padding="md"
-          scrollable={false}
-        >
-          <div className="flex min-h-24 w-full items-center justify-center">
-            {specimen}
-          </div>
-        </Panel>
+    <Playground
+      playground={playground}
+      preview={Stage}
+      code={userAvatarCode}
+      filename="UserAvatar.tsx"
+      hint={
+        <p className="text-xs text-neutral-500 dark:text-neutral-400">
+          Pick a person, then work down the controls: the picture loses to a
+          label, the label to children, and a failed link drops to the initial.
+          Turn <strong className="font-semibold">onClick</strong> on and the
+          wrapper becomes a <code>&lt;button&gt;</code> — <Kbd>Tab</Kbd> reaches
+          it, <Kbd>Enter</Kbd> and <Kbd>Space</Kbd> press it. The click tally
+          starts again whenever the specimen changes. Switch to Code for
+          the <code>&lt;UserAvatar /&gt;</code> these settings make, including
+          the <code>USER</code> object it is really mounting.
+        </p>
       }
     />
+  );
+};
+
+/** The live avatar, its readouts and the caption that explains them. */
+const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
+  const clickable = isClickable(state);
+  const inert = clickable && flag(state, "disabled");
+  const px = exactPx(state);
+  const image = imageOf(state);
+  const icon = iconOf(state);
+  const shape = str(state, "shape", "circle");
+  const variant = str(state, "variant", "");
+
+  // Stage furniture, not specimen props: what the last click and the last
+  // failed image did. Both are forgotten whenever the specimen itself changes
+  // identity — a new handler is a new button, and a new link is a picture that
+  // has not failed yet, which is also what the component decides internally.
+  const resetKey = `${clickable}:${inert}:${str(state, "person", "named")}:${str(
+    state,
+    "picture",
+    "user",
+  )}`;
+  const [seen, setSeen] = useState(resetKey);
+  const [clicks, setClicks] = useState(0);
+  const [lastError, setLastError] = useState("nothing yet");
+  if (seen !== resetKey) {
+    setSeen(resetKey);
+    setClicks(0);
+    setLastError("nothing yet");
+  }
+
+  return (
+    <div className={`${STAGE_CLASS} w-full`}>
+      <div className="flex min-h-32 w-full flex-wrap items-center justify-center gap-6">
+        <UserAvatar
+          // The same object the Code view prints as `USER`.
+          user={(data.user ?? null) as Parameters<typeof UserAvatar>[0]["user"]}
+          // A number wins over every ladder name, so while the pixel box is set
+          // the name is not passed at all — exactly what the snippet prints.
+          size={
+            px > 0
+              ? (px as UserAvatarSize)
+              : (str(state, "size", "md") as UserAvatarSize)
+          }
+          tone={str(state, "tone", "neutral") as TrueColor}
+          // Left on `circle` the prop is withheld, which is what lets the
+          // deprecated `variant` resolve at all: the component reads
+          // `shape ?? variant ?? "circle"`, and the snippet prints nothing for a
+          // default. Pass the default here and the two would disagree.
+          shape={shape === "circle" ? undefined : (shape as UserAvatarShape)}
+          variant={variant.length === 0 ? undefined : (variant as UserAvatarShape)}
+          label={str(state, "label") || undefined}
+          icon={icon}
+          image={image}
+          onClick={clickable ? () => setClicks((count) => count + 1) : undefined}
+          disabled={inert ? true : undefined}
+          onError={() => setLastError("the link failed — the fallback took over")}
+          className={str(state, "className") || undefined}
+          aria-label={str(state, "ariaLabel") || undefined}
+          title={str(state, "title") || undefined}
+        >
+          {templateOf(state)}
+        </UserAvatar>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
+        <span data-report={READOUT_ROLE}>
+          Wrapper{" "}
+          <strong className="font-semibold text-neutral-900 dark:text-neutral-100">
+            {clickable ? (inert ? "button — disabled" : "button") : "div — role=img"}
+          </strong>
+        </span>
+        <span data-report={READOUT_NAME}>
+          Named by{" "}
+          <strong className="font-semibold text-neutral-900 dark:text-neutral-100">
+            {nameSource(state)}
+          </strong>
+        </span>
+        <span data-report={READOUT_CLICKS}>
+          Clicks{" "}
+          <strong className="font-semibold text-neutral-900 dark:text-neutral-100">{clicks}</strong>
+        </span>
+        <span data-report={READOUT_ERROR}>
+          Last image error{" "}
+          <strong className="font-semibold text-neutral-900 dark:text-neutral-100">{lastError}</strong>
+        </span>
+      </div>
+
+      <p
+        data-stage-caption
+        className="mt-2 max-w-prose text-xs leading-relaxed text-neutral-500 dark:text-neutral-400"
+      >
+        {stageCaption(state)}
+      </p>
+    </div>
   );
 };

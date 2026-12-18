@@ -19,6 +19,14 @@ export type ConnectionFlowEdgeStyle =
   (typeof CONNECTION_FLOW_EDGE_STYLES)[number];
 
 /**
+ * How a card's children attach — the elbow fan, or the walked grid.
+ * @see ConnectionFlowNode.childLayout
+ */
+export const CONNECTION_FLOW_CHILD_LAYOUTS = ["fan", "chain"] as const;
+export type ConnectionFlowChildLayout =
+  (typeof CONNECTION_FLOW_CHILD_LAYOUTS)[number];
+
+/**
  * How the whole component reports that it is loading.
  *
  * `skeleton` is the default because it is the only one that holds the card's
@@ -108,6 +116,41 @@ export interface ConnectionFlowConnectorConfig {
   label?: string;
 }
 
+/** Explicit topology. Supplying a connections array disables inferred edges. */
+export interface ConnectionFlowConnection extends ConnectionFlowConnectorConfig {
+  id: string;
+  fromId: string;
+  toId: string;
+  /** Overall connection color. Defaults to the source node's tone. */
+  tone?: TrueColor;
+  /** Application-defined category (for example success, failure or condition). */
+  type?: string;
+  /** Supporting text for connection editors and accessible descriptions. */
+  description?: string;
+  /** Application-owned condition, rule or other metadata; never executed by the kit. */
+  data?: unknown;
+  /** Allow edit requests for this connection. @default true */
+  editable?: boolean;
+  /** Allow removal requests for this connection. @default true */
+  deletable?: boolean;
+  fromSide?: PortSide;
+  toSide?: PortSide;
+}
+
+/**
+ * One of a card's two outcomes, as an edge. `success` without a `to` is the
+ * implicit next step and draws nothing extra — it only restyles the walk
+ * edge. `failure` always names its target: there is no implicit failure.
+ */
+export interface ConnectionFlowBranch {
+  /** Target node id. */
+  to?: string;
+  /** @default emerald for success, rose for failure (`STATUS_TONE`). */
+  tone?: TrueColor;
+  /** Caption along the edge (no default text — the kit ships no strings). */
+  label?: string;
+}
+
 /**
  * What happened to a step, as opposed to what colour it is.
  *
@@ -181,6 +224,10 @@ export interface ConnectionFlowNodeItem {
 
 export interface ConnectionFlowNode {
   id: string;
+  /** Optional logical cell for top-level editor nodes. Supply on every top-level
+   * node to align rows across columns. Signed integer indices allow adding to
+   * any side. Placement does not create connections; use explicit connections. */
+  gridPosition?: { column: number; row: number };
   title?: string;
   subtitle?: string;
   description?: string;
@@ -232,6 +279,39 @@ export interface ConnectionFlowNode {
   maxItems?: number;
   /** Nodes hanging vertically below this one. */
   children?: ConnectionFlowNode[];
+  /**
+   * How `children` attach.
+   *
+   * - `"fan"` (default) is today: every child gets its own elbow from the
+   *   parent, hanging below it, indented.
+   * - `"chain"` reads `rows` (or `children`, one card per row) as a grid:
+   *   the flow enters the first card, walks each row left→right, and drops
+   *   from the last card of a row into the first card of the next. The
+   *   parent becomes a pure container — it emits no edge onward; the grid's
+   *   last card carries the connection to the parent's next sibling.
+   *
+   * @default "fan"
+   */
+  childLayout?: ConnectionFlowChildLayout;
+  /**
+   * Rows for `childLayout: "chain"` — each row walks left→right, rows are
+   * walked top→bottom. Cards keep the standard size; a longer row widens
+   * the grid (longer connectors), never the cards.
+   */
+  rows?: ConnectionFlowNode[][];
+  /**
+   * Where this card goes when it succeeds. Without `to` it follows the
+   * implicit next step (the track, or the chain walk); with `to` the
+   * successor points there instead. Emerald unless `tone` says otherwise.
+   */
+  success?: ConnectionFlowBranch;
+  /**
+   * Where this card goes when it fails — usually upstream (a loop-back
+   * that re-enters the target from the top, so the flow can run the chain
+   * down again). Rose unless `tone` says otherwise. Always drawn: topology
+   * stays visible while the flow runs; only its liveliness follows status.
+   */
+  failure?: ConnectionFlowBranch;
   /** Config for the edge leading *into* this node. */
   connector?: ConnectionFlowConnectorConfig;
   /**
@@ -297,6 +377,7 @@ export interface LaidOutNode {
 
 export interface LaidOutEdge {
   id: string;
+  ringSize?: ConnectionFlowRingSize;
   fromId: string | null;
   toId: string;
   state: ConnectionState;
@@ -307,10 +388,19 @@ export interface LaidOutEdge {
    * and the line they sit on can never disagree about the route.
    */
   d: string;
+  /** Measured, collision-free caption bounds in layout coordinates. */
+  caption?: { x: number; y: number; width: number; height: number; lines: string[]; lineHeight: number };
   sourceTone: TrueColor;
   targetTone: TrueColor;
   /** A bypass arc travels *over* skipped nodes rather than between neighbours. */
   bypass: boolean;
+  /**
+   * The style this edge's corners are drawn in. The crossing-hop pass
+   * rebuilds a crossing edge's path exactly as the router would have drawn
+   * it, which needs the style the edge was routed with — `edgeStyle`
+   * governs corners only, so hops are round on every style.
+   */
+  style?: ConnectionFlowEdgeStyle;
   /**
    * Position in its source's emission round-robin, and how many edges share
    * that round-robin.
@@ -334,16 +424,18 @@ export interface LaidOutEdge {
   emitSpan: number;
   animated: boolean;
   label?: string;
+  /**
+   * What kind of connection this is. Optional for backward compatibility —
+   * renderers treat everything as the track edge it always drew; the tests
+   * and the chain/branch passes are explicit.
+   */
+  kind?: "track" | "chain" | "branch";
+  /** Set when `kind` is `"branch"`. */
+  branchKind?: "success" | "failure";
 }
 
-/**
- * A terminal where one or more edges meet a node.
- *
- * These are layout output rather than something each edge draws for itself.
- * When three edges fan out of one card they share a single port, and an edge
- * that painted its own endpoints stamped three identical rings on that one
- * spot — which the highlight then dimmed three times over, so a "dimmed"
- * connector came out darker than a lit one.
+/** A distinct terminal for one edge endpoint, allocated on a node border.
+ * Fan-in and fan-out edges retain independent anchors and highlight states.
  */
 export interface LaidOutConnector {
   id: string;
@@ -354,11 +446,11 @@ export interface LaidOutConnector {
   /** Which border of the node it sits on. */
   side: PortSide;
   tone: TrueColor;
-  /** The liveliest state among the edges meeting here. */
+  /** State of the edge attached to this terminal. */
   state: ConnectionState;
   /** Something is flowing through this terminal. */
   active: boolean;
-  /** Edges meeting here, so the path highlight dims a connector with them. */
+  /** The single edge attached here; retained as an array for API compatibility. */
   edgeIds: string[];
   /** Radius of the border's bulge, in px. */
   radius: number;
@@ -469,11 +561,26 @@ export interface ConnectionFlowLayoutOptions {
   childGap: number;
   /** Horizontal indent for child nodes. */
   childIndent: number;
+  /**
+   * Vertical gap between the rows of a chained child grid. Wider than the
+   * child gap on purpose: the ladder has to read as a ladder, and the
+   * engine's crossing hops need air in the corridors the rows define.
+   * @default 20
+   */
+  rowGap: number;
+  /** Left inset of a chained child grid under its parent. @default childIndent */
+  gridIndent: number;
   edgeStyle: ConnectionFlowEdgeStyle;
   /** Corner radius on an orthogonal edge. */
   cornerRadius: number;
   /** How far above everything in the way a bypass arc travels. */
   bypassLift: number;
+  /**
+   * How far outside a card the path engine will route. An edge whose naive
+   * route crosses a card is re-routed through lanes at least this far from
+   * every card face, so it clears the terminal bulges too. @default 12
+   */
+  pathClearance: number;
   /** Default size of the border bulge where an edge meets a node. */
   ringSize: ConnectionFlowRingSize;
   /** Rows a card shows before the rest collapse behind "show more". */
@@ -491,9 +598,12 @@ export const DEFAULT_LAYOUT_OPTIONS: ConnectionFlowLayoutOptions = {
   laneGap: 16,
   childGap: 12,
   childIndent: 28,
+  rowGap: 20,
+  gridIndent: 28,
   edgeStyle: "orthogonal",
   cornerRadius: 8,
   bypassLift: 18,
+  pathClearance: 12,
   ringSize: "md",
   maxVisibleItems: 2,
   itemProgress: "bar",
@@ -543,6 +653,18 @@ export const nodeIcon = (
 /** Whether the node is executing. `status: "running"` implies it. */
 export const nodeIsActive = (node: ConnectionFlowNode | undefined): boolean =>
   node?.active ?? node?.status === "running";
+
+/** Whether the node failed — what makes its failure edge the live one. */
+export const nodeHasFailed = (node: ConnectionFlowNode | undefined): boolean =>
+  node?.status === "failed";
+
+/**
+ * The chain grid's rows, however they were written: `rows` verbatim, or a
+ * flat `children` array promoted to one card per row. Fan callers never
+ * call this.
+ */
+export const toRows = (node: ConnectionFlowNode): ConnectionFlowNode[][] =>
+  node.rows ?? (node.children ?? []).map((child) => [child]);
 
 /**
  * Whether the node is bypassed. Tri-state on purpose: `undefined` means "no

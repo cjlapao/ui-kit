@@ -1,3 +1,5 @@
+import { POPUP_ROW_WASH, getSurfaceAccentColor } from "../theme/Theme";
+/* eslint-disable jsx-a11y/no-interactive-element-to-noninteractive-role -- Explicit cell/row roles preserve semantics inside the presentational header/body tables. */
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAnchoredPopupPosition } from "../hooks/useAnchoredPopupPosition";
@@ -15,6 +17,11 @@ import type { TrueColor } from "../theme";
 import { isGlassSurface } from "../theme/Theme";
 import { useKitT } from "../i18n";
 import { ScrollArea } from "./ScrollArea";
+import { TableViewport } from "./TableViewport";
+import { TableInfiniteScroll } from "./TableInfiniteScroll";
+import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
+import type { TableInfiniteScrollState } from "../../../common/types/InfiniteScroll";
+export type { TableInfiniteScrollState } from "../../../common/types/InfiniteScroll";
 
 const PORTAL_ROOT = typeof document !== "undefined" ? document.body : null;
 import {
@@ -88,14 +95,20 @@ export interface TableColumn<T> {
    */
   groupValue?: (row: T) => string;
   /**
-   * Background Tailwind class(es) applied to sticky cells so they remain opaque over scrolled
-   * content. Defaults to `'bg-white dark:bg-neutral-900'`. Pass `'bg-transparent'` to let the
-   * row/table background show through instead.
+   * Background Tailwind class(es) put on sticky cells, painted over the opaque backing the
+   * stylesheet gives them: `.ui-table-sticky-cell::before` fills the cell with
+   * `--ui-table-sticky-base`, the surface the table is sitting on composited to full alpha, so
+   * scrolled content stays behind it whatever this is.
+   *
+   * Defaults to `'bg-transparent'` — the pinned column adds no colour of its own and wears the
+   * card. Pass a `bg-…` class to give it one; the cell's own background reaches the front
+   * because `::after` inherits it.
    */
   stickyBackground?: string;
   /**
    * Per-row variant of `stickyBackground`. When provided, takes precedence over `stickyBackground`
-   * for the matching row. Return `undefined` to fall back to the static `stickyBackground`.
+   * for the matching row. Return `undefined` to fall back to the static `stickyBackground`, and
+   * ultimately to the card's own surface.
    */
   stickyBackgroundFn?: (row: T, index: number) => string | undefined;
 }
@@ -150,6 +163,8 @@ export interface TableProps<T> {
   bordered?: boolean;
   /** Corner radius of the container, on the shared surface corner scale. */
   corner?: SurfaceCorner;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
   /**
    * Palette tone of the table: the header band, tone accents, and — unless
    * overridden by `color` — the controls inside the table (action buttons,
@@ -224,6 +239,8 @@ export interface TableProps<T> {
   headerActions?: React.ReactNode;
   footer?: React.ReactNode;
   pagination?: TablePaginationState;
+  /** Append pages in the body viewport; takes precedence over pagination. */
+  infiniteScroll?: TableInfiniteScrollState;
   maxHeight?: string | number;
   onRowClick?: (row: T, index: number) => void;
   rowClassName?: (row: T, index: number) => string;
@@ -241,10 +258,11 @@ export interface TableProps<T> {
   tableClassName?: string;
   bodyClassName?: string;
   style?: React.CSSProperties;
+  /** Fill a bounded parent in both dimensions; only the body scrolls. */
   fullHeight?: boolean;
   manualSorting?: boolean;
   /** Title shown in the header bar alongside headerActions / view toggle. Defaults to empty. */
-  headerTitle?: string;
+  headerTitle?: React.ReactNode;
   /**
    * Initial column visibility map (`columnId → visible`).
    * Serialise with `JSON.stringify` to save; parse and pass back to restore.
@@ -377,7 +395,7 @@ export interface TableProps<T> {
   storage?: TableStorageAdapter;
 }
 const NEUTRAL_HEADER_CLASSES =
-  "bg-neutral-50 text-neutral-700 dark:bg-neutral-800/70 dark:text-neutral-200 border-neutral-200 dark:border-neutral-700";
+  "bg-neutral-50 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 border-neutral-200 dark:border-neutral-700";
 // Zebra stripe — fainted so a hovered row has room to sit between the stripe
 // and the group-header band while still reading as a faint alternation.
 const STRIPED_ROW_BG = "bg-neutral-50/55 dark:bg-neutral-800/15";
@@ -392,7 +410,7 @@ const toneHeaderClasses: Record<TrueColor, string> = {
   ...Object.fromEntries(
     TRUE_COLORS.filter((tone) => !NEUTRAL_TONES.includes(tone)).map((tone) => [
       tone,
-      `bg-${tone}-50 text-${tone}-700 dark:bg-${tone}-500/15 dark:text-${tone}-100 border-${tone}-200 dark:border-${tone}-500/30`,
+      `bg-${tone}-50 text-${tone}-700 dark:bg-${tone}-950 dark:text-${tone}-100 border-${tone}-200 dark:border-${tone}-500/30`,
     ]),
   ),
   ...Object.fromEntries(
@@ -589,6 +607,34 @@ export const getGroupHeaderClass = (tone: TrueColor): string =>
 
 export const getGroupHeaderBorderClass = (tone: TrueColor): string =>
   groupHeaderBorderClasses[tone] ?? GROUP_HEADER_BORDER_NEUTRAL;
+
+// The group row's bottom rule lives on the `tr`, painted at the row's layer.
+// A pinned cell of that row — positioned, with an opaque `::before` base —
+// paints above that layer, so the rule dies exactly where the cell covers it
+// and the row visibly tears at the pinned column's edge. The pinned cell's
+// `::before` can wear the rule itself (a pseudo-element border does not
+// collapse, and paints above the base), but it cannot select its own shades:
+// a `dark:` variant after a pseudo-element subject never matches. So the
+// caller sets the shades as custom properties on the CELL — where the dark
+// variant does match, exactly like the tr rules beside it — and the pseudo
+// element paints `1px solid var(--ui-table-sticky-rule)` with them.
+const GROUP_STICKY_RULE_NEUTRAL =
+  "[--ui-table-sticky-rule:var(--color-neutral-100)] dark:[--ui-table-sticky-rule:var(--color-neutral-800)]";
+
+const groupStickyRuleClasses: Record<TrueColor, string> = {
+  ...Object.fromEntries(
+    TRUE_COLORS.filter((tone) => !NEUTRAL_TONES.includes(tone)).map((tone) => [
+      tone,
+      `[--ui-table-sticky-rule:var(--color-${tone}-100)] dark:[--ui-table-sticky-rule:color-mix(in_srgb,var(--color-${tone}-500)_20%,transparent)]`,
+    ]),
+  ),
+  ...Object.fromEntries(
+    NEUTRAL_TONES.map((tone) => [tone, GROUP_STICKY_RULE_NEUTRAL]),
+  ),
+} as Record<TrueColor, string>;
+
+export const getGroupHeaderStickyRuleClass = (tone: TrueColor): string =>
+  groupStickyRuleClasses[tone] ?? GROUP_STICKY_RULE_NEUTRAL;
 
 export const getGroupHeaderBaseBg = (tone: TrueColor): string =>
   groupHeaderBaseBgClasses[tone] ?? GROUP_HEADER_BASE_NEUTRAL;
@@ -859,7 +905,7 @@ function TableComponent<T>({
   density = "default",
   bordered = false,
   corner,
-  tone = "neutral",
+  tone: surfaceTone = "none",
   panelVariant = "auto",
   panelTone = "auto",
   panelCorner = "auto",
@@ -889,7 +935,8 @@ function TableComponent<T>({
   bodyClassName,
   style,
   fullHeight,
-  pagination,
+  pagination: paginationProp,
+  infiniteScroll,
   manualSorting = false,
   panelItem,
   defaultView,
@@ -922,7 +969,9 @@ function TableComponent<T>({
   storagePrefix,
   storage,
   color,
+  raisedSurface = false,
 }: TableProps<T>) {
+  const tone = getSurfaceAccentColor(surfaceTone);
   const t = useKitT();
   const uid = useId();
   const getDefaultColumnVisibility = (column: TableColumn<T>) => {
@@ -989,7 +1038,7 @@ function TableComponent<T>({
         ? "default"
         : variant
       : panelVariant;
-  const resolvedPanelTone: PanelTone = panelTone === "auto" ? tone : panelTone;
+  const resolvedPanelTone: PanelTone = panelTone === "auto" ? surfaceTone : panelTone;
   const resolvedPanelCorner: SurfaceCorner | undefined =
     panelCorner === "auto" ? corner : panelCorner;
   const focusRingClass = `focus-visible:ring-${controlColor}-500 dark:focus-visible:ring-${controlColor}-400`;
@@ -1075,7 +1124,19 @@ function TableComponent<T>({
 
   // refs: one per <th> for DOM measurement, plus transient resize state
   const thRefs = useRef<Record<string, HTMLTableCellElement | null>>({});
+  const pagination = infiniteScroll ? undefined : paginationProp;
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const infiniteSentinelRef = useRef<HTMLDivElement | null>(null);
+  const infiniteState = useInfiniteScroll({
+    ...infiniteScroll,
+    hasMore: infiniteScroll?.hasMore ?? false,
+    onLoadMore: infiniteScroll?.onLoadMore ?? (async () => {}),
+    rootRef: scrollContainerRef,
+    sentinelRef: infiniteSentinelRef,
+    itemCount: data.length,
+    isLoading: loading,
+    observeKey: activeView,
+  });
   const resizingRef = useRef<{
     colId: string;
     startX: number;
@@ -1633,7 +1694,7 @@ function TableComponent<T>({
   const surfaceText = getSurfaceTextTokens(variant);
   const gridLinesOn = bordered && !noBorders;
 
-  const wrapperClasses = classNames(fullHeight && "h-full", className);
+  const wrapperClasses = classNames("min-w-0 max-w-full", fullHeight && "h-full w-full min-h-0", className);
   const tableClasses = classNames(
     "min-w-full divide-y",
     surfaceText.translucent ? TRANSLUCENT_ROW_RULES : SOLID_ROW_RULES,
@@ -1643,18 +1704,19 @@ function TableComponent<T>({
   const gridLineClass =
     gridLinesOn && "border-neutral-200 dark:border-neutral-700";
 
-  // On a see-through surface the header band must stay see-through too — an
-  // opaque band reads as a hole punched in the glass. The light-mode tint is a
-  // translucent half of the solid tone fill (`-50/50`); dark mode reuses the
-  // already-translucent `-500/15` tint. Neutral steps down to white/20 (its
-  // `-50` is a paper-white that would still mask the backdrop).
-  const headerToneClasses = surfaceText.translucent
+  // Explicit glass surfaces retain a translucent header tint. Other panel
+  // surfaces use opaque chrome so content never shows through the header.
+  const headerToneClasses = isGlassSurface(variant)
     ? NEUTRAL_TONES.includes(tone)
       ? "bg-white/20 text-neutral-700 border-neutral-200/60 dark:bg-white/5 dark:text-neutral-100 dark:border-white/10"
       : `bg-${tone}-50/50 text-${tone}-700 border-${tone}-200/60 dark:bg-${tone}-500/15 dark:text-${tone}-100 dark:border-${tone}-500/30`
     : getToneHeaderClasses(tone);
-  const headerBaseClasses =
-    "text-xs font-semibold uppercase tracking-wide text-left";
+  // No `text-left` here: the column's own `getCellAlignment` is the single
+  // source of the horizontal alignment class (it returns `text-left` when a
+  // column sets no `align`). Two `text-*` utilities on one `th` would leave
+  // the winner to Tailwind's emission order, which silently left-aligned
+  // centered columns' header labels while their marks stayed centered.
+  const headerBaseClasses = "text-xs font-semibold uppercase tracking-wide";
 
   const tbodyClasses = classNames(
     "divide-y",
@@ -1681,8 +1743,8 @@ function TableComponent<T>({
     1;
 
   const renderEmptyState = () => (
-    <tr>
-      <td
+    <tr role="row">
+      <td role="cell"
         colSpan={emptyColSpan}
         className={classNames(
           "px-6 py-16 text-center text-sm font-medium text-neutral-500 dark:text-neutral-300",
@@ -1717,23 +1779,38 @@ function TableComponent<T>({
       ? getHighlightRowClass(controlColor)
       : "";
     const isStripedRow = striped && originalIndex % 2 === 1;
-    const baseRowBgClass = isStripedRow
-      ? getStripedRowClass(tone)
-      : "bg-white dark:bg-neutral-900";
     // The `group-hover:` variant out-specifies the base `bg-*` utility in the
     // cascade, so the whole row shifts uniformly on hover — sticky cells
     // included — without needing `!important`. Striped rows get the deeper
     // step so the hover change stays visible against the zebra wash.
-    const rowHoverClass =
+    const rowHoverClass = (
       !isSelected && !isHighlighted && hoverable
         ? (rowHoverClassName?.(row, originalIndex) ??
           (isStripedRow
             ? getStripedRowHoverClass(tone)
             : getLightRowHoverClass(tone)))
-        : undefined;
+        : undefined
+    )?.replace(/group-hover:/g, "group-hover/table-row:");
+    // What the caller adds to the row itself. A `bg-*` class here out-cascades the
+    // zebra class on the same `tr` (last utility in the stylesheet wins), so on
+    // such a row the band is already hidden on the reader's side — the pinned
+    // cell must not paint it under the caller's paint, or the two layers stack
+    // where the row shows one and the row tears at the sticky edge. That is the
+    // group row as AccessMatrix paints it: its tone wash covers the band.
+    const callerRowClasses = rowClassName
+      ? rowClassName(row, originalIndex)
+      : undefined;
+    const rowPaintsOwnBackground = /\bbg-/.test(callerRowClasses ?? "");
+    // The hue the zebra band paints with. The class maps below fall back to
+    // neutral for any tone they do not know; the stripe variables must follow
+    // that same rule, because they interpolate the name into `var(--color-X-50)`
+    // — an unknown tone would silently resolve to nothing and the pinned cell
+    // would lose its half of the band while the row kept painting it.
+    const rowStripeColor =
+      TRUE_COLORS.includes(tone) && !NEUTRAL_TONES.includes(tone) ? tone : "neutral";
     const rowClasses = classNames(
       cellPadding,
-      "group",
+      "group group/table-row",
       isSelected
         ? selectedClass
         : isHighlighted
@@ -1742,13 +1819,24 @@ function TableComponent<T>({
       isHighlighted && hoverable && "hover:brightness-95",
       "transition-colors duration-150 ease-out",
       onRowClick ? "cursor-pointer" : "cursor-default",
-      rowClassName ? rowClassName(row, originalIndex) : undefined,
+      callerRowClasses,
     );
 
     return (
-      <tr
+      <tr role="row"
         key={key}
         className={rowClasses}
+        style={{
+          // Sticky cells must blend hover over the same stripe as normal cells.
+          "--ui-table-row-stripe-light": isStripedRow && !isSelected && !isHighlighted && !rowPaintsOwnBackground
+            ? `color-mix(in oklab, var(--color-${rowStripeColor}-50) 55%, transparent)`
+            : "transparent",
+          "--ui-table-row-stripe-dark": isStripedRow && !isSelected && !isHighlighted && !rowPaintsOwnBackground
+            ? rowStripeColor === "neutral"
+              ? "color-mix(in oklab, var(--color-neutral-800) 15%, transparent)"
+              : `color-mix(in oklab, var(--color-${rowStripeColor}-500) 8%, transparent)`
+            : "transparent",
+        } as React.CSSProperties}
         onClick={onRowClick ? () => onRowClick(row, originalIndex) : undefined}
       >
         {/* Expand spacer column — only in grouped mode with visible group headers.
@@ -1757,9 +1845,9 @@ function TableComponent<T>({
             does not apply. */}
         {/* eslint-disable jsx-a11y/no-aria-hidden-on-focusable -- decorative empty spacer cell (no focusable content) */}
         {showGroupExpandCol && (
-          <td
+          <td role="cell"
             className={classNames(
-              "w-10 sticky left-0 z-20 transition-colors duration-150 ease-out",
+              "w-10 sticky left-0 z-20 ui-table-sticky-cell transition-colors duration-150 ease-out",
               // Only apply an opaque background when there is a left-sticky data column;
               // otherwise the spacer can remain transparent.
               hasLeftStickyColumn &&
@@ -1767,7 +1855,13 @@ function TableComponent<T>({
                   ? getSelectedRowClass(controlColor)
                   : isHighlighted
                     ? getHighlightRowClass(controlColor)
-                    : baseRowBgClass),
+                    : // Not a colour: `.ui-table-sticky-cell::before` in styles.css is what
+                      // makes a pinned cell opaque, from `--ui-table-sticky-base` — the card's
+                      // own fill composited to full alpha. Whatever is written here lands on
+                      // the cell, and `::after` (`background-color: inherit`) paints it one
+                      // layer above that base, so a colour here overwrites the surface the
+                      // table is sitting on with a guess about it.
+                      "bg-transparent"),
               rowHoverClass,
             )}
             aria-hidden="true"
@@ -1779,7 +1873,7 @@ function TableComponent<T>({
         {/* Indent spacer — only in grouped mode without group headers */}
         {/* eslint-disable jsx-a11y/no-aria-hidden-on-focusable -- decorative empty spacer cell (no focusable content) */}
         {resolvedGroupBy && !showGroupExpandCol && (
-          <td className="w-4" aria-hidden="true" />
+          <td role="cell" className="w-4" aria-hidden="true" />
         )}
         {/* eslint-enable jsx-a11y/no-aria-hidden-on-focusable */}
         {orderedVisibleColumns.map((column, colIndex) => {
@@ -1799,7 +1893,7 @@ function TableComponent<T>({
             ? rightStickyOffsets[column.id]
             : undefined;
           return (
-            <td
+            <td role="cell"
               key={column.id}
               className={classNames(
                 "whitespace-nowrap align-middle text-sm text-neutral-700 dark:text-neutral-200",
@@ -1813,17 +1907,27 @@ function TableComponent<T>({
                 isStickyLeft && (showGroupExpandCol ? "left-10" : "left-0"),
                 // right position is set via inline style when offset > 0
                 isStickyRight && !rightOffset && "right-0",
-                (isStickyLeft || isStickyRight) && "z-10",
+                (isStickyLeft || isStickyRight) && "z-10 ui-table-sticky-cell",
                 (isStickyLeft || isStickyRight) &&
                   (isSelected
                     ? getSelectedRowClass(controlColor)
                     : isHighlighted
                       ? getHighlightRowClass(controlColor)
-                      : isStripedRow
-                        ? getStripedRowClass(tone)
-                        : (column.stickyBackgroundFn?.(row, originalIndex) ??
+                      : // The caller's paint is asked for before the zebra escape, not
+                        // after it. A striped row's band reaches a pinned cell through
+                        // `::before`'s stripe gradient on its own, so answering
+                        // "transparent" here for striped rows only silences callers who
+                        // never asked to be silenced: a group row as AccessMatrix paints
+                        // one lost its tone wash inside the pin while the `tr` went on
+                        // painting it, and the row tore at the sticky edge.
+                        (column.stickyBackgroundFn?.(row, originalIndex) ??
                           column.stickyBackground ??
-                          "bg-white dark:bg-neutral-900")),
+                          // Same rule as the spacer above: the cell paints nothing unless a
+                          // caller asks it to, and the stylesheet composites the card's fill
+                          // behind it. `stickyBackground` remains the documented override —
+                          // `::after` inherits this cell's background, which is exactly how a
+                          // caller's class reaches the front.
+                          "bg-transparent")),
                 // Same hover fill for every cell (sticky included) — the
                 // `group-hover:` variant beats the cell's base background, so
                 // the whole row shifts uniformly without scrolled content
@@ -1832,7 +1936,7 @@ function TableComponent<T>({
                 (isStickyLeft || isStickyRight) &&
                   isHighlighted &&
                   hoverable &&
-                  "group-hover:brightness-95",
+                  "group-hover/table-row:brightness-95",
                 getCellAlignment(column.align),
                 // Horizontal padding. Every cell keeps a symmetric gap so
                 // adjacent columns never sit flush (bordered or not) and the
@@ -1911,17 +2015,18 @@ function TableComponent<T>({
   return (
     <Panel
       variant={variant}
-      tone={tone}
+      tone={surfaceTone}
       padding="none"
       corner={corner}
       scrollable={false}
+      raisedSurface={raisedSurface}
       flexBody={fullHeight}
       className={wrapperClasses}
       style={style}
     >
       <div
         className={classNames(
-          "relative flex flex-col",
+          "relative flex min-w-0 flex-col",
           fullHeight && "flex-1 min-h-0 overflow-hidden",
         )}
       >
@@ -2048,7 +2153,7 @@ function TableComponent<T>({
                                       className={classNames(
                                         "flex items-center gap-2.5 px-3 py-1.5 text-sm select-none",
                                         hideable
-                                          ? "cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
+                                          ? `cursor-pointer ${POPUP_ROW_WASH.hover}`
                                           : "cursor-not-allowed opacity-40",
                                       )}
                                     >
@@ -2185,7 +2290,7 @@ function TableComponent<T>({
                             <div className="py-1">
                               <label
                                 htmlFor={`table-groupby-none-${uid}`}
-                                className="flex items-center gap-2.5 px-3 py-1.5 text-sm select-none cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
+                                className={`flex items-center gap-2.5 px-3 py-1.5 text-sm select-none cursor-pointer ${POPUP_ROW_WASH.hover}`}
                               >
                                 <input
                                   type="radio"
@@ -2209,7 +2314,7 @@ function TableComponent<T>({
                                   <label
                                     key={col.id}
                                     htmlFor={`table-groupby-${uid}-${col.id}`}
-                                    className="flex items-center gap-2.5 px-3 py-1.5 text-sm select-none cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
+                                    className={`flex items-center gap-2.5 px-3 py-1.5 text-sm select-none cursor-pointer ${POPUP_ROW_WASH.hover}`}
                                   >
                                     <input
                                       type="radio"
@@ -2352,7 +2457,7 @@ function TableComponent<T>({
                                 return (
                                   <div
                                     key={col.id}
-                                    className="flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
+                                    className={`flex items-center gap-2 px-3 py-1.5 text-sm ${POPUP_ROW_WASH.hover}`}
                                   >
                                     <span className="flex-1 truncate text-neutral-700 dark:text-neutral-200">
                                       {label}
@@ -2428,24 +2533,30 @@ function TableComponent<T>({
                 className="rounded-none"
               />
             )}
-            <div
-              ref={scrollContainerRef}
-              onScroll={handleGuideScroll}
-              className={classNames(
-                "overflow-x-auto relative",
-                fullHeight ? "h-full overflow-y-auto" : "",
-                !fullHeight && maxHeight && "overflow-y-auto",
-              )}
-              style={!fullHeight ? scrollContainerStyle : undefined}
-            >
-              <div className="relative">
-                {showSkeleton ? (
-                  <TableSkeleton
-                    columns={orderedVisibleColumns.length}
-                    rows={skeletonRows}
+            {showSkeleton ? (
+              <ScrollArea className={fullHeight ? "h-full min-h-0" : ""} style={!fullHeight ? scrollContainerStyle : undefined}>
+                <TableSkeleton columns={orderedVisibleColumns.length} rows={skeletonRows} />
+              </ScrollArea>
+            ) : (
+              // Full-height column-resize guide, spanning the whole table.
+              <TableViewport
+                fullHeight={fullHeight}
+                maxHeight={!fullHeight ? maxHeight : undefined}
+                viewportRef={scrollContainerRef}
+                afterBody={infiniteScroll ? (
+                  <TableInfiniteScroll
+                    config={infiniteScroll}
+                    sentinelRef={infiniteSentinelRef}
+                    scrollRef={scrollContainerRef}
+                    itemCount={data.length}
+                    state={infiniteState}
                   />
-                ) : (
-                  <>
+                ) : undefined}
+                onScroll={handleGuideScroll}
+                guide={resizeGuide ? (
+                  <div aria-hidden="true" className={classNames("pointer-events-none absolute inset-y-0 z-30 w-0.5", gridLinesOn ? getResizeGuideColorClass(controlColor) : "bg-neutral-300 dark:bg-neutral-600")} style={{ left: resizeGuide.left }} />
+                ) : null}
+              >
                     <table
                       className={tableClasses}
                       style={
@@ -2512,7 +2623,7 @@ function TableComponent<T>({
                         </colgroup>
                       )}
                       <thead>
-                        <tr
+                        <tr role="row"
                           className={classNames(
                             headerToneClasses,
                             "border-b dark:border-opacity-60",
@@ -2523,7 +2634,7 @@ function TableComponent<T>({
                         rule's focusable check is a false positive here. */}
                           {/* eslint-disable jsx-a11y/no-aria-hidden-on-focusable -- decorative empty spacer header */}
                           {showGroupExpandCol && (
-                            <th
+                            <th role="columnheader"
                               scope="col"
                               className={classNames(
                                 headerToneClasses,
@@ -2541,7 +2652,7 @@ function TableComponent<T>({
                           {/* Indent spacer th for grouped mode without group headers */}
                           {/* eslint-disable jsx-a11y/no-aria-hidden-on-focusable -- decorative empty spacer header */}
                           {resolvedGroupBy && !showGroupExpandCol && (
-                            <th
+                            <th role="columnheader"
                               scope="col"
                               className="w-4"
                               aria-hidden="true"
@@ -2570,7 +2681,7 @@ function TableComponent<T>({
                               : undefined;
 
                             return (
-                              <th
+                              <th role="columnheader"
                                 key={column.id}
                                 ref={(el) => {
                                   thRefs.current[column.id] = el;
@@ -2596,6 +2707,18 @@ function TableComponent<T>({
                                         : "",
                                   getCellAlignment(column.align),
                                   "overflow-hidden",
+                                  // Each header cell owns its own stacking context.
+                                  // The resize handle below is absolutely positioned
+                                  // with `z-10`, and a `relative` cell whose z-index is
+                                  // `auto` gives it no context of its own — it would
+                                  // then land in the context around the table and tie
+                                  // with a pinned header cell's `z-10`, where tree
+                                  // order hands the win to whichever column comes
+                                  // later. So a column scrolled beneath the pin drew
+                                  // its grip and its 1px line across the pinned cell's
+                                  // own tone. Confining the handle to its cell costs
+                                  // nothing: `overflow-hidden` already clipped it.
+                                  "isolate",
                                   isResizable && "relative",
                                   isStickyRight &&
                                     thEffectiveSticky === "right" &&
@@ -2739,7 +2862,7 @@ function TableComponent<T>({
                                   <React.Fragment key={`group-${group.key}`}>
                                     {/* Group header row */}
                                     {resolvedShowGroupHeader && (
-                                      <tr
+                                      <tr role="row"
                                         className={classNames(
                                           "cursor-pointer select-none border-b transition-colors duration-150 ease-out",
                                           getGroupHeaderBorderClass(tone),
@@ -2747,7 +2870,7 @@ function TableComponent<T>({
                                         )}
                                         onClick={() => toggleGroup(group.key)}
                                       >
-                                        <td
+                                        <td role="cell"
                                           colSpan={visibleColumns.length + 1}
                                           className={classNames(
                                             "py-2 transition-colors duration-150 ease-out",
@@ -2756,7 +2879,7 @@ function TableComponent<T>({
                                         >
                                           <div
                                             className={classNames(
-                                              "sticky left-0 flex w-fit items-center gap-2 bg-inherit rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-offset-1",
+                                              "sticky left-0 flex w-fit items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-offset-1",
                                               focusRingClass,
                                               sidePaddingTokens.sideLeft,
                                             )}
@@ -2826,23 +2949,8 @@ function TableComponent<T>({
                             : renderEmptyState()}
                       </tbody>
                     </table>
-                    {/* Full-height column-resize guide, spanning the whole table. */}
-                    {resizeGuide && (
-                      <div
-                        aria-hidden="true"
-                        className={classNames(
-                          "pointer-events-none absolute inset-y-0 z-30 w-0.5",
-                          gridLinesOn
-                            ? getResizeGuideColorClass(controlColor)
-                            : "bg-neutral-300 dark:bg-neutral-600",
-                        )}
-                        style={{ left: resizeGuide.left }}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
+              </TableViewport>
+            )}
           </div>
         )}
 
@@ -2861,13 +2969,10 @@ function TableComponent<T>({
                 className="rounded-none"
               />
             )}
-            <div
-              className={classNames(
-                "overflow-x-auto",
-                fullHeight ? "h-full overflow-y-auto" : "",
-                !fullHeight && maxHeight && "overflow-y-auto",
-              )}
+            <ScrollArea
+              className={classNames("min-h-0 min-w-0", fullHeight && "h-full")}
               style={!fullHeight ? scrollContainerStyle : undefined}
+              viewportRef={scrollContainerRef}
             >
               {showSkeleton ? (
                 <PanelCardSkeleton rows={skeletonRows} />
@@ -2916,7 +3021,16 @@ function TableComponent<T>({
               ) : (
                 renderPanelEmptyState()
               )}
-            </div>
+              {infiniteScroll && (
+                <TableInfiniteScroll
+                  config={infiniteScroll}
+                  sentinelRef={infiniteSentinelRef}
+                  scrollRef={scrollContainerRef}
+                  itemCount={data.length}
+                  state={infiniteState}
+                />
+              )}
+            </ScrollArea>
           </div>
         )}
 
@@ -2924,13 +3038,11 @@ function TableComponent<T>({
         {(footer || (pagination && pagination.total > 0)) && (
           <div
             className={classNames(
-              "border-t px-6 py-3 text-sm text-neutral-600 dark:text-neutral-300",
-              // The footer band is interior chrome — on a see-through surface
-              // an opaque `bg-neutral-50` strip would seal the bottom of the
-              // glass, so it drops to the same translucent fill as the header.
-              surfaceText.translucent
+              "shrink-0 border-t px-6 py-3 text-sm text-neutral-600 dark:text-neutral-300",
+              // Match the header: opaque panel chrome, translucent explicit glass.
+              isGlassSurface(variant)
                 ? "bg-white/20 dark:bg-white/5"
-                : "bg-neutral-50 dark:bg-neutral-900/60",
+                : "bg-neutral-50 dark:bg-neutral-900",
               surfaceText.divider,
             )}
           >

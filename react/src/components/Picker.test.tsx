@@ -1,17 +1,121 @@
 import { I18nProvider } from "../i18n";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import Picker from "./Picker";
-import TagPicker from "./TagPicker";
+import Picker, { type PickerProps } from "./Picker";
+import { POPUP_ROW_WASH } from "../theme/Theme";
+import TagPicker, { type TagPickerProps } from "./TagPicker";
 import SplitView from "./SplitView";
 import { TRUE_COLORS, getSurfaceCornerClass } from "../theme/Theme";
+
+// The keyboard cursor's wash, read from the theme rather than restated here: a
+// retune of the constant retunes these assertions instead of vacating them.
+const CURSOR_WASH = POPUP_ROW_WASH.cursor.split(" ");
+const NO_WASH = [...CURSOR_WASH, ...POPUP_ROW_WASH.hover.split(" ")];
 
 const ITEMS = [
   { id: "a", title: "Alpha" },
   { id: "b", title: "Beta" },
 ];
 
+describe("Picker panelTone", () => {
+  const card = () => document.body.querySelector('[role="listbox"]')!.closest("[class*='ui-surface']")!.className;
+  it("auto matches the field default; an explicit tone changes the card", () => {
+    const { unmount } = render(<Picker items={ITEMS} />);
+    fireEvent.click(screen.getByRole("button"));
+    const auto = card();
+    unmount();
+    render(<Picker items={ITEMS} panelTone="blue" />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(card()).not.toBe(auto);
+  });
+});
+
+describe("Picker popup layer", () => {
+  it("opens at the chain-resolved tier outside a menu (unchanged default)", () => {
+    render(<Picker items={ITEMS} />);
+    fireEvent.click(screen.getByRole("button"));
+    const popup = document.body.querySelector<HTMLElement>(
+      '[data-slot="picker-popup"]',
+    );
+    expect(popup).not.toBeNull();
+    // No z-indexed ancestors, no menu context → the (highest ?? 20) + 1 floor.
+    expect(popup!.style.zIndex).toBe("21");
+  });
+});
+
+describe("Picker groups", () => {
+  const G = [
+    { id: "a", title: "Alpha", group: "Automation" },
+    { id: "b", title: "Beta", group: "Automation" },
+    { id: "c", title: "Gamma", group: "Tools" },
+  ];
+  it("group header selects all, then clears all, with tri-state", () => {
+    const onMultiChange = vi.fn();
+    const { rerender } = render(<Picker multi groupSelectable items={G} selectedIds={["c"]} onMultiChange={onMultiChange} />);
+    fireEvent.click(screen.getByRole("button"));
+    const header = screen.getByRole("checkbox", { name: /Automation/ });
+    expect(header).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(header);
+    expect(onMultiChange).toHaveBeenLastCalledWith(["c", "a", "b"]);
+    rerender(<Picker multi groupSelectable items={G} selectedIds={["a"]} onMultiChange={onMultiChange} />);
+    expect(screen.getByRole("checkbox", { name: /Automation/ })).toHaveAttribute("aria-checked", "mixed");
+    rerender(<Picker multi groupSelectable items={G} selectedIds={["a", "b", "c"]} onMultiChange={onMultiChange} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Automation/ }));
+    expect(onMultiChange).toHaveBeenLastCalledWith(["c"]);
+  });
+  it("renders plain headers without groupSelectable", () => {
+    render(<Picker multi items={G} />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(screen.getByText("Automation")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+});
+
 describe("Picker", () => {
+  it("renders a custom body instead of standard copy, preserving tags and search", () => {
+    render(<Picker selectedId="custom" items={[
+      { id: "custom", textValue: "Searchable workspace", title: "Hidden title", subtitle: "Hidden subtitle", description: "Hidden description",
+        body: <strong>Custom workspace</strong>, tags: [{ label: "main" }] },
+      { id: "other", title: "Other" },
+    ]} />);
+    const trigger = screen.getByRole("button");
+    expect(within(trigger).getByText("Custom workspace")).toBeInTheDocument();
+    expect(within(trigger).getByText("main")).toBeInTheDocument();
+    expect(screen.queryByText("Hidden title")).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "searchable" } });
+    const row = screen.getByRole("option", { name: "Searchable workspace" });
+    expect(within(row).getByText("Custom workspace")).toBeInTheDocument();
+    expect(within(row).getByText("main")).toBeInTheDocument();
+    expect(screen.queryByText("Hidden description")).toBeNull();
+    expect(screen.queryByText("Other")).toBeNull();
+  });
+
+  it("uses textValue for multi-select bodies and id when no text metadata exists", () => {
+    const { rerender } = render(<Picker multi selectedIds={["custom"]} items={[{ id: "custom", textValue: "Workspace label", body: <strong>Rich body</strong> }]} />);
+    expect(within(screen.getByRole("button")).getByText("Workspace label")).toBeInTheDocument();
+    rerender(<Picker multi selectedIds={["custom"]} items={[{ id: "custom", body: <strong>Rich body</strong> }]} />);
+    expect(within(screen.getByRole("button")).getByText("custom")).toBeInTheDocument();
+  });
+  it("shows a fixed trigger icon before selection and overrides only the selected trigger icon", () => {
+    const items = [{ id: "a", title: "Alpha", icon: <span data-testid="row-icon">A</span> }];
+    const { rerender } = render(<Picker items={items} leadingIcon={<span data-testid="fixed-icon">F</span>} />);
+    expect(within(screen.getByRole("button")).getByTestId("fixed-icon")).toBeInTheDocument();
+    rerender(<Picker items={items} selectedId="a" leadingIcon={<span data-testid="fixed-icon">F</span>} />);
+    expect(within(screen.getByRole("button")).queryByTestId("row-icon")).toBeNull();
+    fireEvent.click(screen.getByRole("button"));
+    expect(within(screen.getByRole("option")).getByTestId("row-icon")).toBeInTheDocument();
+  });
+
+  it("hides the caret while keeping the trigger operational", () => {
+    const { container } = render(<Picker items={ITEMS} leadingIcon="Folder" hideCaret />);
+    const button = screen.getByRole("button");
+    expect(container.querySelector("[data-picker-caret]")).toBeNull();
+    expect(button.querySelector("svg")).not.toBeNull();
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+  });
   it("paints every tone in its own tone, with no drift", () => {
     // The 21-entry literal had `red` spelling every class with *rose* and
     // `green` with *emerald*, so those two rendered as their neighbours.
@@ -406,7 +510,7 @@ describe("TagPicker — the shared field system", () => {
     );
     const cls = triggerOf(container).className;
     expect(cls).toContain("opacity-75");
-    expect(cls).not.toContain("bg-neutral-50");
+    expect(cls.split(" ")).not.toEqual(expect.arrayContaining(NO_WASH));
   });
 
   it("`tone` and its `color` alias agree", () => {
@@ -481,7 +585,9 @@ describe("Picker — multi highlight is position, not selection", () => {
     // And a highlighted row that is NOT checked is only ever a whisper.
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowUp" });
     const activeUnselected = screen.getAllByRole("option")[0];
-    expect(activeUnselected.className).toContain("bg-neutral-50");
+    expect(activeUnselected.className.split(" ")).toEqual(
+      expect.arrayContaining(CURSOR_WASH),
+    );
     expect(activeUnselected.className).not.toContain("bg-blue-50");
     expect(activeUnselected).not.toHaveAttribute("aria-selected");
   });
@@ -504,27 +610,27 @@ describe("Picker — multi highlight is position, not selection", () => {
 
   it("washes only on the keyboard's initiative - a click leaves no residue", () => {
     // The reported bug: deselecting a row kept showing the position wash,
-    // loudest on the glass popup where bg-neutral-50 reads as a grey band.
+    // loudest on the glass popup where the old `bg-neutral-50` read as a grey band.
     // The wash is the keyboard's focus-visible marker; mouse answers
     // itself via the checkbox.
     const { onMultiChange } = multi();
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
     const first = screen.getAllByRole("option")[0];
-    expect(first.className.split(" ")).toContain("bg-neutral-50");
+    expect(first.className.split(" ")).toEqual(expect.arrayContaining(CURSOR_WASH));
     // Deselect through the mouse: cursor moves for the keyboard's sake,
     // but no wash is parked on the row.
     onMultiChange.mockClear();
     fireEvent.click(first);
     expect(first).toHaveAttribute("data-active", "true");
-    expect(first.className.split(" ")).not.toContain("bg-neutral-50");
+    expect(first.className.split(" ")).not.toEqual(expect.arrayContaining(CURSOR_WASH));
     // And one arrow press brings it back.
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
     expect(screen.getAllByRole("option")[1]).toHaveAttribute(
       "data-active",
       "true",
     );
-    expect(screen.getAllByRole("option")[1].className.split(" ")).toContain(
-      "bg-neutral-50",
+    expect(screen.getAllByRole("option")[1].className.split(" ")).toEqual(
+      expect.arrayContaining(CURSOR_WASH),
     );
   });
 
@@ -534,7 +640,7 @@ describe("Picker — multi highlight is position, not selection", () => {
     expect(selected).toHaveAttribute("aria-selected", "true");
     // Opening starts on the selected row: its tone wash stays the fill.
     expect(selected.className.split(" ")).toContain("bg-blue-50");
-    expect(selected.className.split(" ")).not.toContain("bg-neutral-50");
+    expect(selected.className.split(" ")).not.toEqual(expect.arrayContaining(CURSOR_WASH));
   });
 });
 
@@ -647,7 +753,8 @@ describe("Picker — the dropdown surface follows the field", () => {
   it("takes an explicit panelVariant", () => {
     render(<Picker items={ITEMS} variant="glass" panelVariant="outlined" />);
     fireEvent.click(screen.getByRole("button"));
-    expect(popupCard()).toContain("bg-white/90");
+    expect(popupCard()).toContain("[--ui-surface-color:var(--color-white)]");
+    expect(popupCard()).toContain("ui-surface-transparency-none");
     expect(popupCard()).not.toContain("backdrop-blur");
   });
 });
@@ -753,5 +860,491 @@ describe("loading disables the trigger", () => {
     const cls = container.querySelector("button")!.className;
     expect(cls).toContain("cursor-wait");
     expect(cls).not.toContain("opacity-50");
+  });
+});
+
+describe("Picker — optionHoverTone / optionSelectedTone (popup row washes)", () => {
+  const open = (props: Partial<PickerProps> = {}) => {
+    const utils = render(<Picker items={ITEMS} {...props} />);
+    fireEvent.click(screen.getByRole("button"));
+    return utils;
+  };
+
+  it("unconfigured rows wear the neutral constant, nothing toned", () => {
+    // The backward-compatibility promise: both props unset must paint what
+    // they painted before these props existed — the neutral blend for the
+    // unselected row, the field tone's fill for the selected one.
+    open({ multi: true, selectedIds: ["b"], onMultiChange: () => {} });
+    const [alpha, beta] = screen.getAllByRole("option");
+    expect(alpha.className.split(" ")).toEqual(
+      expect.arrayContaining(POPUP_ROW_WASH.hover.split(" ")),
+    );
+    expect(beta.className).toContain("bg-blue-50");
+    expect(alpha.className).not.toMatch(/-500\/15/);
+    expect(beta.className).not.toMatch(/-500\/15/);
+  });
+
+  it("optionHoverTone tints unselected rows; the selected row keeps its fill", () => {
+    open({
+      multi: true,
+      selectedIds: ["b"],
+      onMultiChange: () => {},
+      optionHoverTone: "rose",
+    });
+    const [alpha, beta] = screen.getAllByRole("option");
+    expect(alpha.className.split(" ")).toEqual(
+      expect.arrayContaining(["hover:bg-rose-500/15", "dark:hover:bg-rose-500/20"]),
+    );
+    // Hover paints unselected rows only — the checked row keeps its tone fill.
+    expect(beta.className).toContain("bg-blue-50");
+    expect(beta.className).not.toContain("bg-rose-500/15");
+  });
+
+  it("optionSelectedTone moves fill, copy and ink — and only inside the popup", () => {
+    const { container } = open({
+      selectedId: "a",
+      onSelect: () => {},
+      optionSelectedTone: "emerald",
+    });
+    const [alpha] = screen.getAllByRole("option");
+    expect(alpha.className).toContain("bg-emerald-50");
+    expect(alpha.className).toContain("dark:bg-emerald-900/20");
+    // The title's copy ink rides the selected hue, not the field tone.
+    expect(within(alpha).getByText("Alpha").className).toContain(
+      "text-emerald-700",
+    );
+    // The field keeps its own state colours: the open rim is still blue.
+    const trigger = container.querySelector("button")!;
+    expect(trigger.className).toContain("border-blue-400");
+    expect(trigger.className).not.toContain("emerald");
+  });
+
+  it("optionSelectedTone moves the multi checkbox ink with the fill", () => {
+    open({
+      multi: true,
+      selectedIds: ["b"],
+      onMultiChange: () => {},
+      optionSelectedTone: "emerald",
+    });
+    const [, beta] = screen.getAllByRole("option");
+    expect(beta.className).toContain("bg-emerald-50");
+    // A rose row with a blue tick reads broken — the checkmark follows.
+    expect(beta.querySelector('[class*="text-emerald-500"]')).not.toBeNull();
+  });
+
+  it('"selected" follows optionSelectedTone, then the field tone', () => {
+    const first = open({
+      multi: true,
+      selectedIds: [],
+      onMultiChange: () => {},
+      optionSelectedTone: "emerald",
+      optionHoverTone: "selected",
+    });
+    const [alpha] = screen.getAllByRole("option");
+    expect(alpha.className.split(" ")).toEqual(
+      expect.arrayContaining(["hover:bg-emerald-500/15", "dark:hover:bg-emerald-500/20"]),
+    );
+    first.unmount();
+    const second = open({
+      multi: true,
+      selectedIds: [],
+      onMultiChange: () => {},
+      optionHoverTone: "selected",
+    });
+    const [alpha2] = screen.getAllByRole("option");
+    expect(alpha2.className.split(" ")).toEqual(
+      expect.arrayContaining(["hover:bg-blue-500/15", "dark:hover:bg-blue-500/20"]),
+    );
+    second.unmount();
+  });
+
+  it("the keyboard cursor is the hover wash minus the hover: prefix", () => {
+    open({
+      multi: true,
+      selectedIds: [],
+      onMultiChange: () => {},
+      optionHoverTone: "rose",
+    });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    const [alpha] = screen.getAllByRole("option");
+    expect(alpha).toHaveAttribute("data-active", "true");
+    expect(alpha.className.split(" ")).toEqual(
+      expect.arrayContaining(["bg-rose-500/15", "dark:bg-rose-500/20"]),
+    );
+  });
+});
+
+describe("TagPicker — optionHoverTone / optionSelectedTone (popup row washes)", () => {
+  const tags = ITEMS.map((i) => ({ id: i.id, label: i.title }));
+  const open = (props: Partial<TagPickerProps> = {}) => {
+    const utils = render(
+      <TagPicker items={tags} value={["b"]} onChange={vi.fn()} {...props} />,
+    );
+    // The pill's Remove button shares the trigger area — open through the
+    // popup opener, the way the file's other TagPicker tests do.
+    fireEvent.click(document.querySelector("[aria-haspopup]") as HTMLElement);
+    return utils;
+  };
+
+  it("unconfigured rows wear the neutral constant, nothing toned", () => {
+    open();
+    const [alpha, beta] = screen.getAllByRole("option");
+    expect(alpha.className.split(" ")).toEqual(
+      expect.arrayContaining(POPUP_ROW_WASH.hover.split(" ")),
+    );
+    expect(beta.className).toContain("bg-blue-50");
+    expect(alpha.className).not.toMatch(/-500\/15/);
+    expect(beta.className).not.toMatch(/-500\/15/);
+  });
+
+  it("optionHoverTone tints unchecked rows; the checked row keeps its fill", () => {
+    open({ optionHoverTone: "rose" });
+    const [alpha, beta] = screen.getAllByRole("option");
+    expect(alpha.className.split(" ")).toEqual(
+      expect.arrayContaining(["hover:bg-rose-500/15", "dark:hover:bg-rose-500/20"]),
+    );
+    expect(beta.className).toContain("bg-blue-50");
+    expect(beta.className).not.toContain("bg-rose-500/15");
+  });
+
+  it("optionSelectedTone moves fill, copy and ink — and only inside the popup", () => {
+    open({ optionSelectedTone: "emerald" });
+    const [, beta] = screen.getAllByRole("option");
+    expect(beta.className).toContain("bg-emerald-50");
+    expect(within(beta).getByText("Beta").className).toContain("text-emerald-700");
+    expect(beta.querySelector('[class*="text-emerald-500"]')).not.toBeNull();
+    // The field control itself keeps the `tone` rim; emerald lives only in
+    // the popup. (The pills wear `itemColor ?? tone`, never this prop.)
+    // The rim lives on the field shell, which when open wears the tone's
+    // inset ring. No row classes leak here — emerald stays inside the popup.
+    const shell = document.querySelector("div[class*='ring-inset']") as HTMLElement;
+    expect(shell.className).toContain("border-blue-400");
+    expect(shell.className).not.toContain("emerald");
+  });
+
+  it('"selected" follows optionSelectedTone, then the field tone', () => {
+    const first = open({ optionSelectedTone: "emerald", optionHoverTone: "selected" });
+    const [alpha] = screen.getAllByRole("option");
+    expect(alpha.className.split(" ")).toEqual(
+      expect.arrayContaining(["hover:bg-emerald-500/15", "dark:hover:bg-emerald-500/20"]),
+    );
+    first.unmount();
+    const second = open({ optionHoverTone: "selected" });
+    const [alpha2] = screen.getAllByRole("option");
+    expect(alpha2.className.split(" ")).toEqual(
+      expect.arrayContaining(["hover:bg-blue-500/15", "dark:hover:bg-blue-500/20"]),
+    );
+    second.unmount();
+  });
+
+  it("the keyboard cursor is the hover wash minus the hover: prefix", () => {
+    open({ optionHoverTone: "rose" });
+    // Opening parks the cursor on the last picked row (Beta); ArrowUp walks
+    // it back onto the unchecked row, where the cursor wash is on display.
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowUp" });
+    const [alpha] = screen.getAllByRole("option");
+    expect(alpha.className.split(" ")).toEqual(
+      expect.arrayContaining(["bg-rose-500/15", "dark:bg-rose-500/20"]),
+    );
+  });
+});
+
+describe("field dropdown widths", () => {
+  it.each([
+    [undefined, "200px"],
+    ["120%" as const, "240px"],
+    ["900%" as const, `${window.innerWidth - 16}px`],
+  ])("sizes Picker relative to its trigger (%s)", (dropdownWidth, expected) => {
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const width = this.getAttribute("data-slot") === "picker-popup" ? 1800 : 200;
+      return { x: 20, y: 20, top: 20, left: 20, right: 20 + width, bottom: 60, width, height: 40, toJSON: () => ({}) };
+    });
+    const { unmount } = render(<Picker items={[{ id: "long", title: "A long option" }]} dropdownWidth={dropdownWidth} />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(document.querySelector<HTMLElement>('[data-slot="picker-popup"]')?.style.width).toBe(expected);
+    unmount();
+    rect.mockRestore();
+  });
+});
+
+// ── allowCreate ───────────────────────────────────────────────────────────────
+
+const TRIGGER = '[aria-haspopup="listbox"]';
+
+/** Open the popup and type. Returns the combobox input driving the list. */
+function openWithQuery(value: string): HTMLElement {
+  fireEvent.click(document.querySelector(TRIGGER) as HTMLElement);
+  const search = screen.getByRole("combobox");
+  if (value) fireEvent.change(search, { target: { value } });
+  return search;
+}
+
+/** The offer row, addressed by what it promises a screen reader. */
+function offer(): HTMLElement | null {
+  return screen.queryByRole("option", { name: /as a new value$/i });
+}
+
+function listRows(): HTMLElement[] {
+  return within(screen.getByRole("listbox")).getAllByRole("option");
+}
+
+describe("Picker — allowCreate", () => {
+  it("offers nothing extra without the flag", () => {
+    render(<Picker items={ITEMS} onSelect={vi.fn()} />);
+    openWithQuery("Gamma");
+    expect(offer()).toBeNull();
+    expect(
+      screen.getByText("No items match your search."),
+    ).toBeInTheDocument();
+  });
+
+  it("replaces the no-results message with the value it can offer", () => {
+    render(<Picker items={ITEMS} allowCreate onSelect={vi.fn()} />);
+    openWithQuery("Gamma");
+    // The dead end is gone: the offer IS the list, inside the listbox.
+    expect(screen.queryByText("No items match your search.")).toBeNull();
+    const rows = listRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("Add");
+    expect(rows[0]).toHaveTextContent("Gamma");
+    expect(rows[0]).toHaveAttribute(
+      "aria-label",
+      "Add \u201cGamma\u201d as a new value",
+    );
+    // The house rule for an option nobody has picked: no attribute at all, not a
+    // `false` a screen reader would read as a verdict about the value.
+    expect(rows[0]).not.toHaveAttribute("aria-selected");
+  });
+
+  it("stays out of the way for an empty query and an exact match", () => {
+    render(<Picker items={ITEMS} allowCreate onSelect={vi.fn()} />);
+    openWithQuery("");
+    expect(offer()).toBeNull(); // nothing typed: an empty catalogue keeps its message
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "alpha" },
+    });
+    expect(offer()).toBeNull(); // the same text, whatever the case
+    expect(listRows()).toHaveLength(1);
+  });
+
+  it("withdraws the offer for a value already selected", () => {
+    render(
+      <Picker
+        items={ITEMS}
+        multi
+        allowCreate
+        selectedIds={["gamma"]}
+        onMultiChange={vi.fn()}
+      />,
+    );
+    openWithQuery("Gamma");
+    expect(offer()).toBeNull();
+  });
+
+  it("withdraws the offer while the real options are in flight", () => {
+    const { rerender } = render(
+      <Picker items={ITEMS} allowCreate onSelect={vi.fn()} />,
+    );
+    openWithQuery("Gamma");
+    expect(offer()).not.toBeNull();
+    // An async search arriving must not leave a competing offer on screen —
+    // inventing a value while the real one is coming invites the duplicate.
+    rerender(<Picker items={ITEMS} allowCreate loading onSelect={vi.fn()} />);
+    expect(offer()).toBeNull();
+  });
+
+  it("commits the typed value on Enter and reports it after the selection", () => {
+    const order: string[] = [];
+    const onSelect = vi.fn(() => {
+      order.push("select");
+    });
+    const onCreateItem = vi.fn(() => {
+      order.push("notify");
+    });
+    const { rerender } = render(
+      <Picker
+        items={ITEMS}
+        allowCreate
+        onSelect={onSelect}
+        onCreateItem={onCreateItem}
+      />,
+    );
+    const search = openWithQuery("Gamma");
+    const row = offer();
+    expect(row).not.toBeNull();
+    // Nothing else matched, so the cursor is already on the offer: typing and
+    // Enter is the whole gesture.
+    expect(search.getAttribute("aria-activedescendant")).toBe(
+      row!.getAttribute("id"),
+    );
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith({ id: "Gamma", title: "Gamma" });
+    expect(onCreateItem).toHaveBeenCalledWith({ id: "Gamma", title: "Gamma" });
+    expect(order).toEqual(["select", "notify"]);
+    // Single mode closes on the commit, like picking a row.
+    expect(document.querySelector(TRIGGER)).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    // And, as the caller who took the item renders it, the field wears it.
+    rerender(
+      <Picker
+        items={ITEMS}
+        allowCreate
+        selectedId="Gamma"
+        onSelect={onSelect}
+        onCreateItem={onCreateItem}
+      />,
+    );
+    expect(document.querySelector(TRIGGER)).toHaveTextContent("Gamma");
+  });
+
+  it("makes the offer the last stop of the arrow ring", () => {
+    render(<Picker items={ITEMS} allowCreate onSelect={vi.fn()} />);
+    const search = openWithQuery("alph"); // one row matches, the offer is the other
+    const [alpha, row] = listRows();
+    expect(listRows()).toHaveLength(2);
+    expect(search.getAttribute("aria-activedescendant")).toBe(
+      alpha.getAttribute("id"),
+    );
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(search.getAttribute("aria-activedescendant")).toBe(
+      row.getAttribute("id"),
+    );
+    expect(row).toHaveAttribute("data-active", "true");
+    expect(row.className.split(" ")).toEqual(
+      expect.arrayContaining(CURSOR_WASH),
+    );
+    // The ring does not run past its last stop.
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    fireEvent.keyDown(search, { key: "End" });
+    expect(search.getAttribute("aria-activedescendant")).toBe(
+      row.getAttribute("id"),
+    );
+    fireEvent.keyDown(search, { key: "Home" });
+    expect(search.getAttribute("aria-activedescendant")).toBe(
+      alpha.getAttribute("id"),
+    );
+  });
+
+  it("multi: commits, keeps the popup open, and the row ticks it back off", () => {
+    const onMultiChange = vi.fn();
+    const field = (selectedIds: string[]) => (
+      <Picker
+        items={ITEMS}
+        multi
+        allowCreate
+        selectedIds={selectedIds}
+        onMultiChange={onMultiChange}
+      />
+    );
+    const { rerender } = render(field([]));
+    const search = openWithQuery("Gamma");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onMultiChange).toHaveBeenCalledWith(["Gamma"]);
+    expect(document.querySelector(TRIGGER)).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    // As a caller holding the value would render it: now a row, checked, and
+    // wearing the session cue rather than the tone.
+    rerender(field(["Gamma"]));
+    const rows = listRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveAttribute("aria-selected", "true");
+    expect(rows[0]).toHaveTextContent("new");
+    expect(rows[0].className.split(" ")).toContain("bg-emerald-50");
+    expect(rows[0].className.split(" ")).not.toContain("bg-blue-50");
+    fireEvent.click(rows[0]);
+    expect(onMultiChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("multi: a value ticked off keeps its row so it can be ticked back on", () => {
+    const onMultiChange = vi.fn();
+    const field = (selectedIds: string[]) => (
+      <Picker
+        items={ITEMS}
+        multi
+        allowCreate
+        selectedIds={selectedIds}
+        onMultiChange={onMultiChange}
+      />
+    );
+    const { rerender } = render(field([]));
+    fireEvent.keyDown(openWithQuery("Gamma"), { key: "Enter" });
+    rerender(field(["Gamma"]));
+    rerender(field([])); // the caller changed their mind about it
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Gamma" } });
+    const rows = listRows();
+    expect(rows).toHaveLength(1); // the value is still on the list...
+    expect(rows[0]).not.toHaveAttribute("aria-selected"); // ...unticked, and untickable
+    expect(offer()).toBeNull(); // and a second offer for it would be noise
+    fireEvent.click(rows[0]);
+    expect(onMultiChange).toHaveBeenLastCalledWith(["Gamma"]);
+  });
+
+  it("hands the row over once the catalogue contains the value", () => {
+    const onMultiChange = vi.fn();
+    const field = (items: typeof ITEMS, selectedIds: string[]) => (
+      <Picker
+        items={items}
+        multi
+        allowCreate
+        selectedIds={selectedIds}
+        onMultiChange={onMultiChange}
+      />
+    );
+    const { rerender } = render(field([], []));
+    fireEvent.keyDown(openWithQuery("Gamma"), { key: "Enter" });
+    rerender(field([], ["Gamma"]));
+    expect(listRows()[0].className.split(" ")).toContain("bg-emerald-50");
+    // The caller's entry owns the id: the row is theirs now, tone and all.
+    rerender(field([{ id: "Gamma", title: "Gamma" }], ["Gamma"]));
+    const rows = listRows();
+    expect(rows).toHaveLength(1); // deduped, not listed twice
+    expect(rows[0]).not.toHaveTextContent("new");
+    expect(rows[0].className.split(" ")).not.toContain("bg-emerald-50");
+    expect(rows[0].className.split(" ")).toContain("bg-blue-50");
+  });
+
+  it("labels a value the catalogue has never heard of", () => {
+    render(<Picker items={ITEMS} selectedId="legacy" onSelect={vi.fn()} />);
+    // It used to fall through to the placeholder: the saved value looked lost.
+    expect(document.querySelector(TRIGGER)).toHaveTextContent("legacy");
+  });
+
+  it("keeps an unknown multi value as a pill", () => {
+    render(
+      <Picker
+        items={ITEMS}
+        multi
+        selectedIds={["legacy", "a"]}
+        onMultiChange={vi.fn()}
+      />,
+    );
+    const trigger = document.querySelector(TRIGGER) as HTMLElement;
+    // The dropped pill took the value out of the field without a trace.
+    expect(trigger).toHaveTextContent("legacy");
+    expect(trigger).toHaveTextContent("Alpha");
+  });
+
+  it("folds the id through normalizeValue, and the fold counts as a match", () => {
+    const onSelect = vi.fn();
+    render(
+      <Picker
+        items={[{ id: "ALPHA", title: "Alpha" }]}
+        allowCreate
+        onSelect={onSelect}
+        normalizeValue={(v) => v.toUpperCase()}
+      />,
+    );
+    const search = openWithQuery("  alpha  ");
+    // Folded to ALPHA, which the list already owns.
+    expect(offer()).toBeNull();
+    fireEvent.change(search, { target: { value: "gamma" } });
+    expect(offer()).not.toBeNull();
+    fireEvent.keyDown(search, { key: "Enter" });
+    // The id is the folded form; the title is what the user typed.
+    expect(onSelect).toHaveBeenCalledWith({ id: "GAMMA", title: "gamma" });
   });
 });

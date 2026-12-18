@@ -1,4 +1,9 @@
-import React, { useMemo } from "react";
+import React, {
+  forwardRef,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from "react";
 import classNames from "classnames";
 
 import {
@@ -6,7 +11,9 @@ import {
   getSurfaceCornerClass,
 } from "../../theme/Theme";
 import Pill from "../Pill";
-import WorkflowTrackerRail from "./WorkflowTrackerRail";
+import WorkflowTrackerRail, {
+  type WorkflowActiveScrollHandle,
+} from "./WorkflowTrackerRail";
 import WorkflowTrackerStepDetails from "./WorkflowTrackerStepDetails";
 import WorkflowTrackerDetails from "./WorkflowTrackerDetails";
 import WorkflowTrackerRollups from "./WorkflowTrackerRollups";
@@ -28,19 +35,33 @@ import type { WorkflowTrackerProps } from "./types";
  * Everything is driven by `data` — progress, tallies, sub-step counters and the
  * two roll-up lists are derived, never passed in. Read-only unless
  * `onStepSelect` / `onSubStepSelect` / `onStepAction` are supplied.
+ *
+ * Through a ref it answers `scrollToActive()`, and by default it also does that
+ * itself on mount and whenever the active step changes — see `followActiveStep`.
  */
-export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
+export const WorkflowTracker = forwardRef<
+  WorkflowActiveScrollHandle,
+  WorkflowTrackerProps
+>(function WorkflowTracker({
   data = sampleWorkflow,
   accentColor = "blue",
   attentionColor = "rose",
   blockedColor = "amber",
+  failedColor = "red",
+  customStatuses,
   mutedColor = "neutral",
+  autoProgressTone = true,
+  stepHoverColor = "auto",
+  stepActiveColor = "auto",
+  statusPillPlacement = "below",
+  rowTextFitting = "wrap",
   variant = "outlined",
-  cardTone = "neutral",
+  cardTone = "none",
   translucentSurfaces,
   glassOpacity = "light",
   vibrancy,
   specularMode,
+  raisedSurface = false,
   corner = DEFAULT_SURFACE_CORNER,
   iconCorner = DEFAULT_SURFACE_CORNER,
   padding = "none",
@@ -51,28 +72,41 @@ export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
   fillHeightOffset = 0,
   loading = false,
   loadingRows = 6,
+  maxVisibleSubSteps,
+  subStepLoadMode = "scroll",
+  subStepOrder = "reverse",
+  followActiveStep = true,
   emptyState,
   showHeader = true,
   showLegend = true,
   labels: labelOverrides,
   onStepSelect,
+  disableFutureSteps = false,
   onSubStepSelect,
   onStepAction,
   className,
   style,
   ...rest
-}) => {
+}, ref) {
   const styleProps = {
     accentColor,
     attentionColor,
     blockedColor,
+    failedColor,
+    customStatuses,
     mutedColor,
+    autoProgressTone,
+    stepHoverColor,
+    stepActiveColor,
+    statusPillPlacement,
+    rowTextFitting,
     variant,
     cardTone,
     corner,
     glassOpacity,
     vibrancy,
     specularMode,
+    raisedSurface,
     padding,
     translucentSurfaces,
   };
@@ -82,6 +116,17 @@ export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
   const { surfaces } = useWorkflowChrome(styleProps);
   const labels = useMemo(() => resolveLabels(labelOverrides), [labelOverrides]);
 
+  // The rail owns the scroll — it owns the shell the walk is bounded by — so
+  // the composite only passes the call through.
+  const railHandle = useRef<WorkflowActiveScrollHandle>(null);
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToActive: (options) => railHandle.current?.scrollToActive(options),
+    }),
+    [],
+  );
+
   const railStyle = {
     "--wt-rail-width":
       typeof railWidth === "number" ? `${railWidth}px` : railWidth,
@@ -90,6 +135,29 @@ export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
         ? `${fillHeightOffset}px`
         : fillHeightOffset,
   } as React.CSSProperties;
+
+  // The header's live pill answers to the same two axes as the rows: `below`
+  // pulls it into the text column under the title, `clamp` keeps a long title
+  // from lifting the card. Built once so the two placements cannot drift.
+  const clamped = rowTextFitting === "clamp";
+  const livePill = data?.live ? (
+    <Pill
+      size="md"
+      tone={mutedColor}
+      variant="outline"
+      maxWidth={clamped ? "10rem" : undefined}
+      className={classNames("tracking-wide", surfaces.chip)}
+    >
+      <span
+        aria-hidden="true"
+        className={classNames(
+          "mr-2 inline-block h-1.5 w-1.5 rounded-full",
+          `bg-${accentColor}-500 dark:bg-${accentColor}-400`,
+        )}
+      />
+      {labels.live}
+    </Pill>
+  ) : null;
 
   return (
     <div
@@ -131,28 +199,22 @@ export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
                   {data.eyebrow}
                 </p>
               )}
-              <h2 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-900 dark:text-white sm:text-3xl">
+              <h2
+                className={classNames(
+                  "mt-1 text-2xl font-semibold tracking-tight text-neutral-900 dark:text-white sm:text-3xl",
+                  clamped && "truncate",
+                )}
+              >
                 {data?.title}
               </h2>
+              {/* Under `below` the pill joins the column it belongs to, sharing
+                  the eyebrow's rhythm above the title. */}
+              {statusPillPlacement === "below" && livePill && (
+                <div className="mt-2">{livePill}</div>
+              )}
             </div>
           </div>
-          {data?.live && (
-            <Pill
-              size="md"
-              tone={mutedColor}
-              variant="outline"
-              className={classNames("tracking-wide", surfaces.chip)}
-            >
-              <span
-                aria-hidden="true"
-                className={classNames(
-                  "mr-2 inline-block h-1.5 w-1.5 rounded-full",
-                  `bg-${accentColor}-500 dark:bg-${accentColor}-400`,
-                )}
-              />
-              {labels.live}
-            </Pill>
-          )}
+          {statusPillPlacement === "side" && livePill}
         </header>
       )}
 
@@ -172,6 +234,11 @@ export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
           data={data}
           loading={loading}
           loadingRows={loadingRows}
+          maxVisibleSubSteps={maxVisibleSubSteps}
+          subStepLoadMode={subStepLoadMode}
+          subStepOrder={subStepOrder}
+          followActiveStep={followActiveStep}
+          ref={railHandle}
           showLegend={showLegend}
           emptyState={emptyState}
           labels={labelOverrides}
@@ -184,6 +251,7 @@ export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
             fillHeight && "@4xl:min-h-0 @4xl:self-stretch",
           )}
           onStepSelect={onStepSelect}
+          disableFutureSteps={disableFutureSteps}
           onSubStepSelect={onSubStepSelect}
           onStepAction={onStepAction}
         />
@@ -220,6 +288,6 @@ export const WorkflowTracker: React.FC<WorkflowTrackerProps> = ({
       </div>
     </div>
   );
-};
+});
 
 export default WorkflowTracker;

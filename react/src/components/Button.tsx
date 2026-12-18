@@ -11,6 +11,7 @@ import {
   getButtonColorClasses,
   getButtonBaseClasses,
   getButtonHoverClasses,
+  getButtonOpenClasses,
   getButtonActiveClasses,
   getButtonActiveHoverClasses,
   getControlSizeTokens,
@@ -83,6 +84,15 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   tooltip?: string;
   /** Position of the tooltip relative to the button. Defaults to 'top'. */
   tooltipPosition?: TooltipPosition;
+  /** Milliseconds the pointer must rest on the button before the tip appears.
+   * Defaults to the tooltip default of 1000; lower it for a dense toolbar where
+   * the tip is the only place the full label lives, raise it where a stray
+   * hover is common. */
+  tooltipDelay?: number;
+  /** Keep the tooltip suppressed — hides a visible tip and blocks new ones.
+   * MenuButton sets this while its menu is open so the tip never floats over
+   * menu rows; pass it yourself while a surface you own is open. */
+  tooltipDisabled?: boolean;
 }
 
 // `disabled:opacity-50` is applied conditionally rather than living here:
@@ -126,6 +136,8 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       onClick,
       tooltip,
       tooltipPosition,
+      tooltipDelay,
+      tooltipDisabled,
       type = "button",
       ...props
     },
@@ -187,6 +199,24 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         )
       : null;
 
+    // The surface this control owns is open: `Menu` stamps `aria-expanded` on
+    // whatever it is handed as a trigger, and `DropdownButton` sets it on its
+    // caret. The pointer has already left for the popup — and a tip, a submenu
+    // row, a scroll of the wheel leaves it behind — so without this the ghost
+    // trigger goes cold under the very interaction that put the popup up. The
+    // fix is the variant's own hover token, held (see `getButtonOpenClasses`),
+    // not a new colour to keep in sync. `active` already owns the persistent
+    // on-state, `accent` draws its own hover, and glass builds its own fill —
+    // all three sit this out.
+    const expanded = props["aria-expanded"];
+    const openClasses =
+      (expanded === true || expanded === "true") && !active && !accent && !isGlass
+        ? getButtonOpenClasses(
+            variant,
+            !isIconMode && accentColor ? accentColor : color,
+          )
+        : null;
+
     const resolvedSpecularMode = isGlass ? specularMode : "none";
     const specularOverlay =
       resolvedSpecularMode !== "none"
@@ -209,7 +239,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       !loading && "disabled:opacity-50",
       sizeConfig.gap,
       isIconMode ? sizeConfig.iconOnly : sizeConfig.text,
-      isGlass ? accentClasses : (accentClasses ?? colorClasses),
+      isGlass ? accentClasses : (accentClasses ?? classNames(colorClasses, openClasses)),
       weightClasses[weight],
       fullWidth && "w-full",
       isGlass && "relative",
@@ -299,7 +329,12 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
     if (tooltip) {
       return (
-        <TooltipWrapper text={tooltip} position={tooltipPosition}>
+        <TooltipWrapper
+          text={tooltip}
+          position={tooltipPosition}
+          delay={tooltipDelay}
+          disabled={tooltipDisabled}
+        >
           {button}
         </TooltipWrapper>
       );
@@ -310,5 +345,26 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 );
 
 Button.displayName = "Button";
+
+/**
+ * The class recipe `Button` assembles for a solid control at a given size,
+ * so a router link styled as a button (`SideMenu`'s CTA `path` actions) is
+ * byte-identical to a real `Button`. Composed from the very same constants
+ * the component uses — one source, no drift.
+ */
+export const getButtonLinkClasses = (
+  color: TrueColor,
+  size: ButtonSize = "md",
+): string => {
+  const sizeConfig = getControlSizeTokens(size);
+  return classNames(
+    baseClasses,
+    sizeConfig.gap,
+    sizeConfig.text,
+    getButtonBaseClasses("solid", color),
+    getButtonHoverClasses("solid", color),
+    weightClasses.normal,
+  );
+};
 
 export default Button;

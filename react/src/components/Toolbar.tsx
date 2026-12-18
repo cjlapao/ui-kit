@@ -1,3 +1,4 @@
+import type { SurfaceTone } from "../theme/Theme";
 import { type ReactNode } from "react";
 import classNames from "classnames";
 import {
@@ -13,7 +14,9 @@ import {
   getPanelToneStyles,
   getSurfaceCornerClass,
   getSurfacePaddingClass,
-  type TrueColor,
+  getSurfaceTransparencyClasses,
+  type SurfaceTransparency,
+
 } from "../theme/Theme";
 import {
   getGlassVibrancyClass,
@@ -51,8 +54,8 @@ export interface ToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
    * @default "elevated"
    */
   variant?: PanelVariant;
-  /** Accent for the tinted and translucent variants. @default "blue" */
-  tone?: TrueColor;
+  /** Optional tint for the surface. @default "none" */
+  tone?: SurfaceTone;
   /**
    * Inset around the regions, on the shared container scale — the same
    * language as the Button inside. A bar wants it small; `none` lets a
@@ -66,6 +69,7 @@ export interface ToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   vibrancy?: GlassVibrancy;
   /** Glass fill opacity for the `liquid-glass` variant. @default "frosted" */
   glassOpacity?: GlassOpacity;
+  transparency?: SurfaceTransparency;
   className?: string;
 }
 
@@ -92,6 +96,7 @@ export const Toolbar = ({
   corner = DEFAULT_SURFACE_CORNER,
   vibrancy = "medium",
   glassOpacity = "frosted",
+  transparency,
   className = "",
   ...rest
 }: ToolbarProps) => {
@@ -99,8 +104,9 @@ export const Toolbar = ({
 
   // Panel's per-variant chrome, minus its `borderColor` / `backgroundColor`
   // overrides — the parts of the switch every surface shares.
-  const variantClasses = (() => {
+  const variantClasses = getSurfaceTransparencyClasses((() => {
     switch (variant) {
+      case "none": return tone === "none" ? "" : palette.subtleBg;
       case "outlined":
         return classNames(variantBaseStyles.outlined, palette.outlineBorder);
       case "subtle":
@@ -110,7 +116,13 @@ export const Toolbar = ({
           palette.subtleBg,
         );
       case "tonal":
-        return classNames(variantBaseStyles.tonal, palette.tonalBg);
+        // The edge travels with the fill: `variantBaseStyles.tonal` carries the
+        // `border` width, this carries the tone's own hairline colour.
+        return classNames(
+          variantBaseStyles.tonal,
+          palette.tonalBg,
+          palette.tonalBorder,
+        );
       case "default":
         return classNames(variantBaseStyles.default, GLASS_RIM);
       case "glass":
@@ -130,7 +142,7 @@ export const Toolbar = ({
       default:
         return variantBaseStyles.elevated;
     }
-  })();
+  })(), variant, transparency);
 
   return (
     <div

@@ -1,3 +1,4 @@
+import { dropdownWidthRatio, type DropdownWidth } from "../../../common/utils/dropdownWidth";
 import React, {
   useCallback,
   useEffect,
@@ -10,9 +11,10 @@ import React, {
 import classNames from "classnames";
 import { createPortal } from "react-dom";
 import IconButton from "./IconButton";
-import { VariablePicker } from "./VariablePicker";
+import { VariableMenu } from "./VariableMenu";
 import { SmartValueParts, type SmartViewMode } from "./SmartVariableParts";
 import { useKitT } from "../i18n";
+import { useFieldRow } from "../contexts/FieldRowContext";
 import {
   DEFAULT_GLOW_INTENSITY,
   SURFACE_VARIANT_FOR_FIELD,
@@ -34,6 +36,7 @@ import type {
   GlowIntensity,
   InputVariant,
   SurfaceCorner,
+  SurfaceTone,
   SurfaceVariant,
   TrueColor,
 } from "../theme/Theme";
@@ -71,6 +74,8 @@ const PICKER_HEIGHT = 420;
 const SCROLLBAR = `pr-2 ${THIN_SCROLLBAR_FIELD}`;
 
 export interface SmartInputProps {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -94,6 +99,21 @@ export interface SmartInputProps {
   size?: SmartInputSize;
   /** Surface treatment, shared with `Input`, `Textarea` and `SearchBar`. */
   variant?: InputVariant;
+  /**
+   * The hue the field's *fill* wears, when it should disagree with `tone`.
+   *
+   * State colours stay with `tone` — focus border, ring, icons and the glow all
+   * follow it — while the fill follows this hue through the variant's own
+   * recipe: `glass` keeps its sheerness, `gradient` its blur, `flat` and
+   * `elevated` their border, and `underline` has no box to paint. `neutral`
+   * means the variant's own resting fill.
+   * It is the field's own surface: the suggestions panel is `panelTone`'s and
+   * `panelVariant`'s, and its rows keep `tone`.
+   * In `ghost`, only the washes follow this hue — the hover rim is an
+   * affordance the pointer asks for, so it stays in `tone`.
+   * @default "none" — whatever the variant paints today
+   */
+  inputFillTone?: TrueColor;
   /** Accent colour for focus and the picker trigger. @default "blue" */
   tone?: TrueColor;
   /**
@@ -118,6 +138,12 @@ export interface SmartInputProps {
    */
   panelVariant?: "auto" | SurfaceVariant;
   /**
+   * The dropdown card's tone. `"auto"` keeps the field default (neutral);
+   * an explicit tone tints the card.
+   * @default "auto"
+   */
+  panelTone?: "auto" | SurfaceTone;
+  /**
    * The picker card's radius. `"auto"` resolves to the theme's *container*
    * corner — the ladder holds: the card stays one step tighter than the
    * field poking out of it. An explicit token overrules.
@@ -135,6 +161,7 @@ export interface SmartInputProps {
 
 export const SmartInput: React.FC<SmartInputProps> = ({
   value = "",
+  dropdownWidth = "100%",
   onChange,
   placeholder,
   className,
@@ -145,18 +172,23 @@ export const SmartInput: React.FC<SmartInputProps> = ({
   disabled = false,
   size = "md",
   variant = "flat",
-  tone = "blue",
+  inputFillTone,
+  tone: toneProp,
   corner = "auto",
   gradientFrom,
   gradientTo,
   glowIntensity = DEFAULT_GLOW_INTENSITY,
   panelVariant = "auto",
+  panelTone = "auto",
   panelCorner = "auto",
   defaultViewMode = "token",
   autocomplete = true,
   flagMissing = true,
   "aria-label": ariaLabel,
 }) => {
+  // Not a parameter default: `explicitTone` has to be able to tell a
+  // caller who chose blue from one who said nothing.
+  const tone = toneProp ?? "blue";
   const t = useKitT();
   const [isEditing, setIsEditing] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -179,7 +211,12 @@ export const SmartInput: React.FC<SmartInputProps> = ({
 
   const pickerId = useId();
   const sizeToken = getFieldSizeTokens(size);
-  const surface = getInputVariantTokens(variant, tone, corner);
+  // In a `FieldRow` the shared control band owns the height.
+  const { inRow } = useFieldRow();
+  const surface = getInputVariantTokens(variant, tone, corner, {
+    explicitTone: toneProp,
+    fillTone: inputFillTone,
+  });
   // Tone goes through the shared field tokens — the `ring-${tone}-400`
   // template strings this used to build only reach Tailwind if a safelist
   // happens to carry them, which is how a colour sweep silently loses its
@@ -223,14 +260,16 @@ export const SmartInput: React.FC<SmartInputProps> = ({
     // the bottom of the viewport.
     const below = window.innerHeight - rect.bottom;
     const flip = below < PICKER_HEIGHT && rect.top > below;
+    const width = Math.min(rect.width * dropdownWidthRatio(dropdownWidth), Math.max(0, window.innerWidth - 16));
+    const left = Math.min(Math.max(rect.left, 8), Math.max(8, window.innerWidth - width - 8));
     setPickerPos({
       top: flip
         ? rect.top + window.scrollY - PICKER_HEIGHT - 4
         : rect.bottom + window.scrollY + 4,
-      left: rect.left + window.scrollX,
-      width: rect.width,
+      left: left + window.scrollX,
+      width,
     });
-  }, []);
+  }, [dropdownWidth]);
 
   useLayoutEffect(() => {
     if (!showPicker) return undefined;
@@ -239,7 +278,10 @@ export const SmartInput: React.FC<SmartInputProps> = ({
     // the page scrolled or the window resized.
     window.addEventListener("scroll", positionPicker, true);
     window.addEventListener("resize", positionPicker);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(positionPicker) : undefined;
+    if (containerRef.current) observer?.observe(containerRef.current);
     return () => {
+      observer?.disconnect();
       window.removeEventListener("scroll", positionPicker, true);
       window.removeEventListener("resize", positionPicker);
     };
@@ -444,6 +486,7 @@ export const SmartInput: React.FC<SmartInputProps> = ({
         "group relative flex w-full transition",
         multiline ? "items-start" : "items-center",
         MIN_HEIGHTS[size] ?? MIN_HEIGHTS.md,
+        inRow && "h-full",
         // The surface comes from the shared input tokens, so this control is
         // the same box as the Input beside it. It used to hard-code
         // `bg-white border-slate-300` with no dark-mode partner at all.
@@ -550,16 +593,18 @@ export const SmartInput: React.FC<SmartInputProps> = ({
               position: "absolute",
               top: pickerPos.top,
               left: pickerPos.left,
-              minWidth: Math.max(pickerPos.width, 320),
+              width: pickerPos.width,
               zIndex: 9999,
             }}
           >
-            <VariablePicker
+            <VariableMenu
+              className="!w-full !max-w-full"
               groups={groups}
               resolve={resolver}
               tone={tone}
               size={size}
               variant={resolvedPanelVariant}
+              panelTone={panelTone}
               corner={panelCorner}
               initialSearch={pickerFilter}
               onSelect={handleSelect}
@@ -581,6 +626,7 @@ export const SmartInput: React.FC<SmartInputProps> = ({
         className={classNames(
           "relative flex w-full overflow-hidden rounded-[28px]",
           glow.pad,
+          inRow && "h-full",
         )}
       >
         <span

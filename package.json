@@ -1,7 +1,7 @@
 {
   "name": "ui-kit-monorepo",
   "private": true,
-  "version": "0.2.4",
+  "version": "0.2.98",
   "type": "module",
   "description": "Meta root for @cjlapao/ui-kit (react/), @cjlapao/ui-kit-vue (vue/) and the shared framework-agnostic source (common/).",
   "scripts": {
@@ -18,5 +18,8 @@
     "@types/crypto-js": "^4.2.2",
     "crypto-js": "^4.2.0",
     "date-fns": "^4.4.0"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.0"
   }
 }

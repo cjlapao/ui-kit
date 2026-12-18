@@ -1,3 +1,6 @@
+import { getSurfaceAccentColor } from "../theme/Theme";
+import type { SurfaceTone } from "../theme/Theme";
+import type { SurfaceTransparency } from "../theme/Theme";
 import React, { useId, useState } from "react";
 import classNames from "classnames";
 import Panel from "./Panel";
@@ -16,7 +19,7 @@ import type {
   PanelVariant,
 } from "./Panel";
 import type { GlassOpacity, GlassVibrancy } from "../theme/glass";
-import type { CollapsibleHelpToneTokens, TrueColor } from "../theme/Theme";
+import type { CollapsibleHelpToneTokens } from "../theme/Theme";
 
 // ── Variants ──────────────────────────────────────────────────────────────────
 
@@ -72,7 +75,7 @@ export interface CollapsibleHelpTextProps
   showIcon?: boolean;
   icon?: string;
   /** Accent colour, and the tint of the card when the variant reads a tone. */
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   /** Surface treatment. @default "card" (an alias of `outlined`) */
   variant?: CollapsibleHelpTextVariant;
   /** Corner rounding. Defaults to the Panel's own default. */
@@ -81,6 +84,7 @@ export interface CollapsibleHelpTextProps
   padding?: PanelPadding;
   /** Glass fill opacity, forwarded to `Panel`. */
   glassOpacity?: GlassOpacity;
+  transparency?: SurfaceTransparency;
   /** Backdrop vibrancy, forwarded to `Panel`. */
   vibrancy?: GlassVibrancy;
   /** Specular highlight for the see-through variants, forwarded to `Panel`. */
@@ -90,6 +94,8 @@ export interface CollapsibleHelpTextProps
   /** Accessible name of the trigger while expanded. @default "Show less" */
   collapseLabel?: string;
   renderMarkdown?: (text: string) => React.ReactNode;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 }
 
 // ── Body ──────────────────────────────────────────────────────────────────────
@@ -250,16 +256,18 @@ export const CollapsibleHelpText: React.FC<CollapsibleHelpTextProps> = ({
   icon = "Help",
   children,
   className,
-  tone = "blue",
+  tone = "none",
   variant = "card",
   corner = DEFAULT_SURFACE_CORNER,
   padding = "sm",
   glassOpacity,
+  transparency,
   vibrancy,
   specularMode,
   expandLabel,
   collapseLabel,
   renderMarkdown,
+  raisedSurface = false,
   ...rest
 }) => {
   const [expanded, setExpanded] = useState(false);
@@ -270,7 +278,7 @@ export const CollapsibleHelpText: React.FC<CollapsibleHelpTextProps> = ({
   const displayText =
     expanded || !needsTruncation ? sanitized : truncate(sanitized, maxLength);
 
-  const toneTokens = getCollapsibleHelpToneTokens(tone);
+  const toneTokens = getCollapsibleHelpToneTokens(getSurfaceAccentColor(tone));
   const bare = variant === "plain";
 
   const body = (
@@ -311,9 +319,11 @@ export const CollapsibleHelpText: React.FC<CollapsibleHelpTextProps> = ({
       corner={corner}
       padding="none"
       glassOpacity={glassOpacity}
+        transparency={transparency}
       vibrancy={vibrancy}
       specularMode={specularMode}
       scrollable={false}
+      raisedSurface={raisedSurface}
       className={className}
       {...rest}
     >

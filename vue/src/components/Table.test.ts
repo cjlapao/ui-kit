@@ -67,6 +67,36 @@ describe("Table — surface family", () => {
   });
 });
 
+describe("Table — header alignment", () => {
+  const alignColumns: TableColumn<Row>[] = [
+    { id: "name", header: "Name", accessor: "name" },
+    { id: "role", header: "Role", accessor: "role", align: "center" },
+    { id: "age", header: "Age", accessor: "age", align: "right" },
+  ];
+
+  const thClass = (wrapper: ReturnType<typeof mountTable>, header: string) =>
+    thByHeader(wrapper, header)?.attributes("class") ?? "";
+
+  it("centers a centered column's header with exactly one alignment class", () => {
+    const cls = thClass(mountTable({ columns: alignColumns }), "Role");
+    expect(cls).toContain("text-center");
+    expect(cls).not.toContain("text-left");
+  });
+
+  it("keeps the left default when a column has no align", () => {
+    const cls = thClass(mountTable({ columns: alignColumns }), "Name");
+    expect(cls).toContain("text-left");
+    expect(cls).not.toContain("text-center");
+  });
+
+  it("right-aligns a right column's header without a stray left", () => {
+    const cls = thClass(mountTable({ columns: alignColumns }), "Age");
+    expect(cls).toContain("text-right");
+    expect(cls).not.toContain("text-left");
+    expect(cls).not.toContain("text-center");
+  });
+});
+
 describe("Table — density", () => {
   it("uses the default density scale", () => {
     const cls = firstTh(mountTable()).classes().join(" ");

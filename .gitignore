@@ -65,6 +65,7 @@ vue/demo/build/
 
 # React kit build outputs
 react/dist/
+react/demo/build/
 *.tsbuildinfo
 .primevue/
 .playwright-mcp/
@@ -79,3 +80,8 @@ react/dist/
 tools/i18n-cli/dist
 .npm-cache/
 .a11y-audit/
+.verify*
+.tmp/
+# GitHub Pages artifact (scripts/assemble-pages-site.mjs output)
+site/
+react/demo/probe/

@@ -1,4 +1,5 @@
 <script lang="ts">
+import { type SurfaceTone } from "../theme/Theme";
 /** One slice of the breakdown — its tone paints both the slice and the dot. */
 export interface BreakdownItem {
   id: string;
@@ -62,10 +63,12 @@ const props = withDefaults(
     /** Surface, as every card in the kit takes it. @default "outlined" */
     variant?: SurfaceVariant;
     /** @default "neutral" */
-    tone?: TrueColor;
+    tone?: SurfaceTone;
     /** @default "md" */
     padding?: SurfacePadding;
     corner?: SurfaceCorner;
+    /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+    raisedSurface?: boolean;
   }>(),
   {
     caption: "",
@@ -73,8 +76,9 @@ const props = withDefaults(
     ctaLabel: "",
     loading: false,
     variant: "outlined",
-    tone: "neutral",
+    tone: "none",
     padding: "md",
+    raisedSurface: false,
   },
 );
 
@@ -116,6 +120,7 @@ const share = (value: number) => (total.value > 0 ? `${Math.round((value / total
     :tone="tone"
     :padding="padding"
     :corner="corner"
+    :raised-surface="raisedSurface"
     :class="classNames('w-full', classAttr)"
   >
     <div class="flex flex-col gap-5">

@@ -1,3 +1,4 @@
+import type { SurfaceTone } from "../theme/Theme";
 import React, {
   useCallback,
   useEffect,
@@ -64,6 +65,7 @@ export type SplitViewLoader = (typeof SPLIT_VIEW_LOADERS)[number];
  * was pinned to `gradient` with a `subtle` glow on every surface.
  */
 const SEARCH_VARIANT_FOR_SURFACE: Record<SurfaceVariant, InputVariant> = {
+  none: "flat",
   elevated: "elevated",
   outlined: "flat",
   subtle: "ghost",
@@ -136,7 +138,7 @@ export interface SplitViewHeaderDetails {
    * When provided, it overrides title/subtitle/description/tags content.
    */
   headerBody?: React.ReactNode;
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   variant?: PanelVariant;
   /** Alias for `variant` */
   variants?: PanelVariant;
@@ -208,7 +210,7 @@ export interface SplitViewProps {
    * (white by design) or `default` (its rim is deliberately tone-free).
    * @default "neutral"
    */
-  surfaceTone?: TrueColor | "auto";
+  surfaceTone?: SurfaceTone | "auto";
   /**
    * Surface for the built-in search field. Defaults to whichever `InputVariant`
    * suits `variant`, so the field belongs to the pane it sits on.
@@ -306,6 +308,8 @@ export interface SplitViewProps {
    * correctly without a double-scroll or broken `h-full` percentage height.
    */
   panelScrollable?: boolean;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 
   /**
    * When true (default), clicking a list item immediately opens its detail panel —
@@ -443,7 +447,7 @@ const SplitView: React.FC<SplitViewProps> = ({
   tone,
   color,
   variant = "elevated",
-  surfaceTone = "neutral",
+  surfaceTone = "none",
   searchVariant,
   size = "md",
   showHighlightIndicator = true,
@@ -475,11 +479,12 @@ const SplitView: React.FC<SplitViewProps> = ({
   expandedValue,
   onExpand,
   panelScrollable = true,
+  raisedSurface = false,
 }) => {
   const t = useKitT();
   const effectiveTone = tone ?? color ?? "blue";
   // `"auto"` hands the surface to the accent; anything else names it.
-  const resolvedSurfaceTone: TrueColor =
+  const resolvedSurfaceTone: SurfaceTone =
     surfaceTone === "auto" ? effectiveTone : surfaceTone;
   // The container owns the surface; the two panes are differentiated by a
   // *tint that composites over it* rather than a fill that replaces it — so a
@@ -764,7 +769,7 @@ const SplitView: React.FC<SplitViewProps> = ({
       headerDetails?.variant ?? headerDetails?.variants ?? "subtle";
     const detailsDecoration =
       headerDetails?.decoration ?? headerDetails?.decorations ?? "none";
-    const detailsTone = headerDetails?.tone ?? "neutral";
+    const detailsTone = headerDetails?.tone ?? "none";
     const hasCustomHeaderBody =
       headerDetails?.headerBody !== undefined &&
       headerDetails?.headerBody !== null;
@@ -822,6 +827,7 @@ const SplitView: React.FC<SplitViewProps> = ({
               decoration={detailsDecoration}
               corner="none"
               padding="none"
+              raisedSurface={raisedSurface}
               className={classNames(
                 "w-full shadow-none px-3 py-4",
                 headerDetails.className,

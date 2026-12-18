@@ -1,4 +1,5 @@
 <script lang="ts">
+import type { SurfaceTone, SurfaceVariant } from "../theme/Theme";
 import type { VNode } from "vue";
 import type { TrueColor } from "../theme";
 import type { IconName } from "../icons/registry";
@@ -33,6 +34,10 @@ export interface StatTileProgress {
 }
 
 export interface StatTileProps {
+  variant?: SurfaceVariant;
+  tone?: SurfaceTone;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
   title?: string;
   value?: string | number;
   subtitle?: string;
@@ -71,9 +76,12 @@ defineOptions({ name: "StatTile", inheritAttrs: false });
 
 const props = withDefaults(defineProps<StatTileProps>(), {
   color: "blue",
+  variant: "default",
+  tone: "none",
   withDecoration: false,
   withHoverEffect: false,
   loading: false,
+  raisedSurface: false,
 });
 
 const slots = useSlots();
@@ -181,7 +189,9 @@ const metaSectionClass = computed(() =>
 
 <template>
   <Panel
-    variant="default"
+    :variant="variant"
+    :tone="tone"
+    :raised-surface="raisedSurface"
     corner="rounded"
     padding="none"
     :flex-body="true"

@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { VNodeChild } from "vue";
 import { type IconName } from "../icons/registry";
-import type { TrueColor } from "../theme";
+import type { ComponentFormat, TrueColor } from "../theme";
 
 export type SideMenuItemType = "link" | "group" | "divider";
 
@@ -68,8 +68,15 @@ export interface SideMenuItemLink extends SideMenuItemBase {
   path: string;
   icon?: IconName;
   groupName?: string;
-  /** Optional badge rendered to the right of the label (e.g. active job count). */
+  /** Optional badge rendered to the right of the label (e.g. active job count).
+   *  A plain number renders as a kit `Badge`, capped at 99 ("99+"). In the
+   *  icon rail it rides the tile's corner. */
   badge?: VNodeChild;
+  /** The row's icon also rides the SideMenuLayout mobile toggle bar, centred
+   *  among the drawer buttons — a tile that navigates to `path` and wears
+   *  this row's badge on its corner. Rows without an icon cannot join;
+   *  hidden and guards keep a row out of the bar as out of the menu. */
+  toggleBar?: boolean;
 }
 
 export interface SideMenuItemGroup extends SideMenuItemBase {
@@ -121,6 +128,14 @@ export interface SideMenuProps {
    * Defaults to [] (no view filtering on any module).
    */
   moduleViewOptions?: readonly string[];
+  /**
+   * Pins the view ladder's rung instead of letting the viewport pick it:
+   * `desktop` and `tablet` keep the docked panel (tablet wears the same
+   * docked composition, the shell has no tighter look of its own); `mobile`
+   * draws the offcanvas drawer — backdrop and close button included — at any
+   * width. Omitted, the CSS media queries decide, exactly as before.
+   */
+  format?: ComponentFormat;
 }
 
 const getSideMenuColorTokens = (color: TrueColor): SideMenuColorTokens => {
@@ -325,10 +340,12 @@ import {
   SIDE_MENU_HEADER_FILL,
   SIDE_MENU_HEADER_HEIGHT,
   SIDE_MENU_HEADER_SEAM,
+  THIN_SCROLLBAR,
 } from "../theme";
 import { useKitT } from "../i18n";
 import { RouterLink, useRoute } from "vue-router";
 import CustomIcon from "./CustomIcon.vue";
+import Badge from "./Badge.vue";
 import { useClassAttrs } from "../utils/attrsUtils";
 import VNodeRenderer from "./internal/VNodeRenderer";
 
@@ -456,10 +473,20 @@ const renderEntries = computed<SideMenuRenderEntry[]>(() =>
   }),
 );
 
+// A pinned format swaps the CSS viewport gate: `mobile` always draws the
+// drawer aside (and its backdrop), the docked rungs never do; omitted keeps
+// the `md:` queries deciding.
+const drawerGate = computed(() =>
+  props.format === "mobile" ? "" : props.format ? "hidden" : "md:hidden",
+);
+const dockedGate = computed(() =>
+  props.format === "mobile" ? "hidden" : props.format ? "flex" : "hidden md:flex",
+);
+
 // Mobile Overlay Classes
 const mobileClasses = computed(
   () => `
-    fixed inset-y-0 left-0 z-[60] w-64 bg-white/90 dark:bg-neutral-900/95 backdrop-blur-xl transition-transform duration-300 ease-in-out md:hidden
+    fixed inset-y-0 left-0 z-[60] w-64 bg-white/90 dark:bg-neutral-900/95 backdrop-blur-xl transition-transform duration-300 ease-in-out ${drawerGate.value}
     ${props.mobileOpen ? "translate-x-0" : "-translate-x-full"}
   `,
 );
@@ -470,7 +497,7 @@ const mobileClasses = computed(
 // The blur + background are applied via an inner absolute layer instead.
 const desktopClasses = computed(
   () => `
-    hidden md:flex flex-col flex-shrink-0 relative ${props.fullHeight ? "h-full" : "sticky top-16 h-[calc(100vh-64px)]"}
+    ${dockedGate.value} flex-col flex-shrink-0 relative ${props.fullHeight ? "h-full" : "sticky top-16 h-[calc(100vh-64px)]"}
     transition-all duration-300
     shadow-[10px_0_30px_-10px_rgba(0,0,0,0.1)] dark:shadow-[10px_0_30px_-10px_rgba(0,0,0,0.4)] overflow-hidden
     ${isCollapsed.value ? "w-[68px]" : "w-64"}
@@ -491,7 +518,7 @@ const handleLinkClick = () => {
   <!-- Mobile Backdrop -->
   <div
     v-if="mobileOpen"
-    class="fixed inset-0 z-50 bg-black/20 backdrop-blur-sm md:hidden"
+    :class="`fixed inset-0 z-50 bg-black/20 backdrop-blur-sm ${drawerGate}`"
     @click="onCloseMobile?.()"
   />
 
@@ -545,16 +572,24 @@ const handleLinkClick = () => {
         <!-- Mobile Close Button -->
         <button
           v-if="isMobile"
-          class="p-1 rounded-lg hover:bg-white/50 dark:hover:bg-neutral-700/50 text-gray-400 dark:text-neutral-500 hover:text-gray-700 dark:hover:text-neutral-200 transition-colors ml-auto"
+          class="flex items-center justify-center p-1 rounded-lg hover:bg-white/50 dark:hover:bg-neutral-700/50 text-gray-400 dark:text-neutral-500 hover:text-gray-700 dark:hover:text-neutral-200 transition-colors ml-auto"
           @click="onCloseMobile?.()"
         >
           <CustomIcon icon="Close" class="w-5 h-5" />
         </button>
       </div>
 
-      <!-- Navigation Items -->
+      <!-- Navigation Items. `overflow-x-hidden` is not decoration: with one
+           axis `auto`, CSS computes the other — `visible` included — to `auto`
+           too, so a row wider than the panel (a `shrink-0` badge, say) grew a
+           native sideways bar. A nav list has one axis. -->
       <div
-        class="flex-1 px-3 py-1 overflow-y-auto w-full [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-200 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-700 hover:[&::-webkit-scrollbar-thumb]:bg-neutral-300 dark:hover:[&::-webkit-scrollbar-thumb]:bg-neutral-600 [&::-webkit-scrollbar-track]:bg-transparent"
+        :class="
+          classNames(
+            'flex-1 px-3 py-1 overflow-y-auto overflow-x-hidden w-full',
+            THIN_SCROLLBAR,
+          )
+        "
       >
         <nav class="space-y-1 w-full">
           <template v-for="entry in renderEntries" :key="entry.key">
@@ -599,14 +634,19 @@ const handleLinkClick = () => {
                   :icon="entry.item.icon"
                   :class="`h-5 w-5 transition-colors duration-150 ${entry.active ? entry.tokens.iconActive : `text-gray-400 dark:text-neutral-500 ${entry.tokens.iconHover}`}`"
                 />
-                <!-- Badge in collapsed mode: small dot over the icon -->
-                <span
-                  v-if="isCollapsed && !isMobile && entry.item.badge"
-                  class="absolute -top-1 -right-1"
-                >
-                  <VNodeRenderer :nodes="entry.item.badge" />
-                </span>
               </div>
+              <!-- Badge in the rail: pinned to the tile's corner — the link
+                   itself carries `relative`, so the disc sits at the tile
+                   corner instead of over the 20px icon box, where an 18px
+                   count covered most of the glyph. A plain number rides the
+                   kit's `Badge`, capped at 99. -->
+              <span
+                v-if="isCollapsed && !isMobile && entry.item.badge"
+                class="absolute -top-1 -right-1"
+              >
+                <Badge v-if="typeof entry.item.badge === 'number'" :count="entry.item.badge" />
+                <VNodeRenderer v-else :nodes="entry.item.badge" />
+              </span>
               <span
                 v-if="!(isCollapsed && !isMobile)"
                 class="whitespace-nowrap overflow-hidden text-ellipsis flex-1"
@@ -618,7 +658,8 @@ const handleLinkClick = () => {
                 v-if="!(isCollapsed && !isMobile) && entry.item.badge"
                 class="ml-auto shrink-0 pl-2"
               >
-                <VNodeRenderer :nodes="entry.item.badge" />
+                <Badge v-if="typeof entry.item.badge === 'number'" :count="entry.item.badge" />
+                <VNodeRenderer v-else :nodes="entry.item.badge" />
               </span>
             </RouterLink>
           </template>

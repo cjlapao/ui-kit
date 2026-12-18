@@ -1,11 +1,12 @@
 <script lang="ts">
+import { getSurfaceAccentColor, type SurfaceTone } from "../theme/Theme";
 import type {
   PanelCorner,
   PanelPadding,
   PanelSpecularMode,
 } from "./Panel.vue";
 import type { GlassOpacity, GlassVibrancy } from "../theme/glass";
-import type { PlainSurfaceVariant, TrueColor } from "../theme/Theme";
+import type { PlainSurfaceVariant } from "../theme/Theme";
 
 /** Every container surface, plus `plain` for a bare row inside a list. */
 export type DetailItemCardVariant = PlainSurfaceVariant;
@@ -30,12 +31,14 @@ export interface DetailItemCardProps {
   // ── Surface ───────────────────────────────────────────────────────────────
   /** @default "plain" — this is normally a row inside a list. */
   variant?: DetailItemCardVariant;
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   corner?: PanelCorner;
   padding?: PanelPadding;
   glassOpacity?: GlassOpacity;
   vibrancy?: GlassVibrancy;
   specularMode?: PanelSpecularMode;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 }
 </script>
 
@@ -59,10 +62,12 @@ const props = withDefaults(defineProps<DetailItemCardProps>(), {
   clickable: false,
   disabled: false,
   variant: "plain",
-  tone: "blue",
+  tone: "none",
   corner: () => DEFAULT_SURFACE_CORNER,
   padding: "sm",
+  raisedSurface: false,
 });
+const resolvedAccentTone = computed(() => getSurfaceAccentColor(props.tone ?? "none"));
 
 const emit = defineEmits<{
   (event: "toggle", expanded: boolean): void;
@@ -84,7 +89,7 @@ const isExpanded = computed(() =>
 
 const hasDetails = computed(() => Boolean(slots.default));
 const interactive = computed(() => props.clickable && !props.disabled);
-const trigger = computed(() => getSurfaceTriggerTokens(props.tone));
+const trigger = computed(() => getSurfaceTriggerTokens(resolvedAccentTone.value));
 
 const toggleExpanded = () => {
   const next = !isExpanded.value;
@@ -121,6 +126,7 @@ const panelProps = computed(() =>
         tone: props.tone,
         corner: props.corner,
         padding: props.padding,
+        raisedSurface: props.raisedSurface,
         glassOpacity: props.glassOpacity,
         vibrancy: props.vibrancy,
         specularMode: props.specularMode,
@@ -153,7 +159,7 @@ const panelProps = computed(() =>
           v-if="hasDetails"
           icon="ArrowDown"
           variant="ghost"
-          :color="tone"
+          :color="resolvedAccentTone"
           size="xs"
           :disabled="disabled"
           :aria-expanded="isExpanded"

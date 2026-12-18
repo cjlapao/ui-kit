@@ -1,4 +1,5 @@
 <script lang="ts">
+import type { SurfaceTone } from "../theme/Theme";
 import type { VNodeChild } from "vue";
 import { TRUE_COLORS, type TrueColor } from "../theme/Theme";
 import type { IconName } from "../icons/registry";
@@ -55,7 +56,7 @@ export interface SplitViewHeaderDetails {
    * When provided, it overrides title/subtitle/description/tags content.
    */
   headerBody?: VNodeChild;
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   variant?: PanelVariant;
   /** Alias for `variant` */
   variants?: PanelVariant;
@@ -178,6 +179,8 @@ export interface SplitViewProps {
   autoExpand?: boolean;
   /** Controlled expanded id (only meaningful when autoExpand=false) */
   expandedValue?: string;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -295,6 +298,7 @@ const props = withDefaults(defineProps<SplitViewProps>(), {
   borderLeft: false,
   autoExpand: true,
   panelScrollable: true,
+  raisedSurface: false,
 });
 
 const emit = defineEmits<{
@@ -539,7 +543,7 @@ interface ResolvedBuiltInHeader {
   className?: string;
   detailsVariant: PanelVariant;
   detailsDecoration: PanelDecoration;
-  detailsTone: TrueColor;
+  detailsTone: SurfaceTone;
   hasCustomHeaderBody: boolean;
   hasHeaderDetailsContent: boolean;
   isDetailsBordered: boolean;
@@ -575,7 +579,7 @@ const builtInHeader = computed<ResolvedBuiltInHeader | null>(() => {
     headerDetails?.variant ?? headerDetails?.variants ?? "subtle";
   const detailsDecoration =
     headerDetails?.decoration ?? headerDetails?.decorations ?? "none";
-  const detailsTone = headerDetails?.tone ?? "neutral";
+  const detailsTone = headerDetails?.tone ?? "none";
   const hasCustomHeaderBody =
     headerDetails?.headerBody !== undefined &&
     headerDetails?.headerBody !== null;
@@ -1101,6 +1105,7 @@ const rootClass = computed(() =>
                 :variant="builtInHeader.detailsVariant"
                 :tone="builtInHeader.detailsTone"
                 :decoration="builtInHeader.detailsDecoration"
+                :raised-surface="raisedSurface"
                 corner="none"
                 padding="none"
                 :class="

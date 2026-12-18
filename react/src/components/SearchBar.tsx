@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import classNames from "classnames";
 import { useIconRenderer } from "../contexts/IconContext";
+import { useFieldRow } from "../contexts/FieldRowContext";
 import { useKitT } from "../i18n";
 import Spinner from "./Spinner";
 import {
   DEFAULT_GLOW_INTENSITY,
   TRUE_COLORS,
+  getFieldMinHeightClass,
   getFieldSizeTokens,
   getFieldToneTokens,
   getGlowTokens,
@@ -65,6 +67,8 @@ export type SearchBarSize = ControlSize;
 
 export interface SearchBarProps {
   placeholder?: string;
+  /** Accessible name for the search input. */
+  ariaLabel?: string;
   onSearch: (query: string, signal?: AbortSignal) => void;
   onClear?: () => void;
   debounceMs?: number;
@@ -79,6 +83,19 @@ export interface SearchBarProps {
    * @default "elevated"
    */
   variant?: SearchBarVariant;
+  /**
+   * The hue the field's *fill* wears, when it should disagree with `tone`.
+   *
+   * State colours stay with `tone` — focus border, ring, icons and the glow all
+   * follow it — while the fill follows this hue through the variant's own
+   * recipe: `glass` keeps its sheerness, `gradient` its blur, `flat` and
+   * `elevated` their border, and `underline` has no box to paint. `neutral`
+   * means the variant's own resting fill.
+   * In `ghost`, only the washes follow this hue — the hover rim is an
+   * affordance the pointer asks for, so it stays in `tone`.
+   * @default "none" — whatever the variant paints today
+   */
+  fillTone?: TrueColor;
   /** Shared control size scale. @default "md" */
   size?: ControlSize;
   /** Accent colour for focus ring, icon highlight, and clear-button hover. Default: 'blue' */
@@ -111,12 +128,18 @@ export interface SearchBarProps {
    * disabling it would swallow keystrokes and fight the debounce.
    */
   loading?: boolean;
+  /**
+   * Reserve N text lines of bar height — the standalone counterpart of a
+   * `FieldRow`'s shared control band.
+   */
+  lines?: 1 | 2;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export const SearchBar: React.FC<SearchBarProps> = ({
   placeholder,
+  ariaLabel,
   onSearch,
   onClear,
   debounceMs = 400,
@@ -127,13 +150,18 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   shouldClear = false,
   leadingIcon = "Search",
   variant = "elevated",
+  fillTone,
   size = "md",
-  color = "blue",
+  color: colorProp,
   gradientFrom,
   gradientTo,
   glowIntensity = DEFAULT_GLOW_INTENSITY,
   loading = false,
+  lines,
 }) => {
+  // Not a parameter default: `explicitTone` has to be able to tell a
+  // caller who chose blue from one who said nothing.
+  const color = colorProp ?? "blue";
   const t = useKitT();
   const [resolvedFrom, resolvedTo] = resolveGlowGradient(
     color,
@@ -249,7 +277,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       type="button"
       onClick={handleClear}
       className={classNames(
-        "ml-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition",
+        "ml-1 inline-flex shrink-0 items-center justify-center rounded-full transition",
+        size === "xs" || size === "sm" ? "h-4 w-4" : "h-5 w-5",
         "focus-visible:outline-none focus-visible:ring-2",
         tokens.buttonFocusRing,
         "bg-neutral-200/80 text-neutral-500 dark:bg-neutral-700/80 dark:text-neutral-300",
@@ -262,7 +291,14 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   ) : null;
 
   const sizeToken = getFieldSizeTokens(size);
-  const variantTokens = getInputVariantTokens(variant, color);
+  // In a `FieldRow` the control band owns the height; `lines` reserves a
+  // floor when there is no row doing the alignment.
+  const { inRow } = useFieldRow();
+  const linesMinHeight = lines ? getFieldMinHeightClass(size, lines) : "";
+  const variantTokens = getInputVariantTokens(variant, color, "auto", {
+    explicitTone: colorProp,
+    fillTone,
+  });
 
   const bar = (
     <div
@@ -279,6 +315,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         // A ring around a borderless underline reads as a stray box.
         variant !== "underline" && tokens.focusRing,
         disabled && "opacity-60",
+        inRow && "h-full",
+        linesMinHeight,
         variant === "gradient" ? undefined : className,
       )}
       aria-busy={loading || undefined}
@@ -305,6 +343,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         )}
       </span>
       <input
+        aria-label={ariaLabel}
         ref={inputRef}
         type="text"
         value={query}

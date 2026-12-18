@@ -10,8 +10,34 @@ import {
   formatDuration,
   dateToX,
   xToDate,
+  pickBaseUnit,
+  zoomForSpan,
+  startOfHour,
+  formatHour,
+  formatClock,
+  formatDayPeriod,
+  formatWeekday,
+  rungForZoom,
+  zoomForRung,
+  stepRung,
+  snapToCell,
+  clampViewRange,
+  effectiveViewHorizon,
+  GANTT_RUNG_HORIZONS,
+  GANTT_CONTINUATION_STYLES,
+  clipSegmentToWindow,
+  offWindowSide,
   MS_PER_DAY,
+  MS_PER_HOUR,
+  MS_PER_WEEK,
 } from "../../../../common/gantt/time";
+import {
+  GANTT_HOUR_PX_PER_DAY,
+  GANTT_MAX_ZOOM,
+  GANTT_MIN_ZOOM,
+  GANTT_ZOOM_LADDER,
+  GANTT_ZOOM_PRESETS,
+} from "../../../../common/gantt/types";
 import {
   buildRows,
   applyRowReorder,
@@ -33,9 +59,14 @@ import {
   pickLinkAt,
   LINK_HIT_RADIUS,
   LINK_ENTRY_CLEAR,
+  LINK_LANE_SPACING,
+  LINK_RIGHT_GUTTER,
   computeLinkFanOffsets,
   fanHandleOffset,
+  ganttLinkLayerWidth,
+  todayScrollLeft,
 } from "../../../../common/gantt/drag";
+import { ganttCrossingPaths } from "../../../../common/gantt/crossings";
 import { getGanttBarTokens, getGanttLaneTokens } from "../../../../common/gantt/tokens";
 import {
   sampleGanttTasks,
@@ -116,6 +147,236 @@ describe("time engine", () => {
     const r = computeViewRange([MON], [MON + 14 * MS_PER_DAY]);
     const scale = buildTimeScale(r.start, r.end, 48);
     expect(scale[scale.length - 1].id).toBe("day");
+  });
+
+  it("picks hour granularity past the hour-fine threshold", () => {
+    expect(pickBaseUnit(288)).toBe("hour");
+    expect(pickBaseUnit(GANTT_HOUR_PX_PER_DAY)).toBe("hour");
+    expect(pickBaseUnit(GANTT_HOUR_PX_PER_DAY - 1)).toBe("day");
+    expect(pickBaseUnit(96)).toBe("day");
+  });
+
+  it("builds whole-hour columns under a coarse day level at the hour rung", () => {
+    // A day-aligned range: 24 clean hour columns per day.
+    const d0 = startOfDay(MON);
+    const scale = buildTimeScale(d0, d0 + 2 * MS_PER_DAY, 1152);
+    expect(scale).toHaveLength(2);
+    const [coarse, fine] = scale;
+    expect(coarse.id).toBe("day");
+    expect(fine.id).toBe("hour");
+    expect(fine.columns).toHaveLength(48);
+    // Every hour column is exactly one hour wide at 1152 px/day (48 px/hour).
+    for (const c of fine.columns) expect(c.width).toBeCloseTo(1152 / 24, 6);
+    // Labels are 24-hour numbers starting at midnight; midnight columns carry
+    // the day-boundary emphasis.
+    expect(fine.columns[0].label).toBe(formatHour(d0));
+    expect(fine.columns[0].major).toBe(true);
+    expect(fine.columns[24].major).toBe(true);
+    expect(fine.columns[1].major).toBeUndefined();
+    // Coarse: one column per day, day number + weekday sub-label.
+    expect(coarse.columns).toHaveLength(2);
+    expect(coarse.columns[0].subLabel).toBe(formatWeekday(d0));
+  });
+
+  it("labels every hour on the hour rung — wide enough to need no merging", () => {
+    const d0 = startOfDay(MON);
+    const scale = buildTimeScale(d0, d0 + MS_PER_DAY, 1152);
+    const hour = scale.find((l) => l.id === "hour")!;
+    // 48px cells: every hour draws its own label.
+    expect(hour.columns.every((c) => c.labelSpan === 1)).toBe(true);
+    // Only the fine level labels; the coarse day level stays static.
+    const day = scale.find((l) => l.id === "day")!;
+    expect(day.columns.every((c) => c.labelSpan === undefined)).toBe(true);
+  });
+
+  it("draws ten-minute cells under an hour band on the 10 min span's rung", () => {
+    const d0 = startOfDay(MON);
+    const scale = buildTimeScale(d0, d0 + MS_PER_HOUR, 2880);
+    expect(scale).toHaveLength(2);
+    const [coarse, fine] = scale;
+    expect(coarse.id).toBe("hour");
+    expect(fine.id).toBe("minute");
+    // Six cells to the hour, each exactly 20px wide at 2880 px/day.
+    expect(fine.columns).toHaveLength(6);
+    for (const c of fine.columns) expect(c.width).toBeCloseTo(20, 6);
+    // Cells carry HH:MM clocks; the full hour is the major line, and at
+    // 20px every cell is labeled (no merging).
+    expect(fine.columns[0].label).toBe(formatClock(d0));
+    expect(fine.columns[1].label).toBe(formatClock(d0 + 10 * 60_000));
+    expect(fine.columns[0].major).toBe(true);
+    expect(fine.columns[1].major).toBeUndefined();
+    expect(fine.columns.every((c) => c.labelSpan === 1)).toBe(true);
+    // Coarse: the hour band; its midnight column is major and carries the
+    // day number, the rest just the hour number.
+    expect(coarse.columns).toHaveLength(1);
+    expect(coarse.columns[0].major).toBe(true);
+    expect(coarse.columns[0].subLabel).toBeDefined();
+  });
+
+  it("merges minute labels into readable groups on the 1-minute rung", () => {
+    const d0 = startOfDay(MON);
+    const scale = buildTimeScale(d0, d0 + 2 * MS_PER_HOUR, 5760);
+    const fine = scale[1];
+    expect(fine.id).toBe("minute");
+    expect(fine.columns).toHaveLength(120);
+    // 4px cells → the smallest divisor of the hour clearing 20px labels:
+    // every 5 minutes, starting at :00.
+    const labeled = fine.columns.filter((c) => c.labelSpan != null);
+    expect(labeled).toHaveLength(24);
+    expect(fine.columns[0].labelSpan).toBe(5);
+    expect(fine.columns[1].labelSpan).toBeUndefined(); // 00:01 — between labels
+    expect(fine.columns[5].labelSpan).toBe(5); // 00:05 carries one
+    expect(fine.columns[30].labelSpan).toBe(5); // 00:30 divides 5
+    // Every hour boundary is a major line.
+    expect(fine.columns.filter((c) => c.major)).toHaveLength(2);
+  });
+
+  it("breaks the day into 00/06/12/18 blocks on the 6-hour rung", () => {
+    const d0 = startOfDay(MON);
+    const scale = buildTimeScale(d0, d0 + 2 * MS_PER_DAY, 384);
+    const [coarse, fine] = scale;
+    expect(coarse.id).toBe("day");
+    expect(fine.id).toBe("hour6");
+    expect(fine.columns).toHaveLength(8);
+    for (const c of fine.columns) expect(c.width).toBeCloseTo(384 / 4, 6);
+    expect(fine.columns.map((c) => c.label)).toEqual([
+      formatHour(d0),
+      formatHour(d0 + 6 * MS_PER_HOUR),
+      formatHour(d0 + 12 * MS_PER_HOUR),
+      formatHour(d0 + 18 * MS_PER_HOUR),
+      formatHour(d0 + MS_PER_DAY),
+      formatHour(d0 + MS_PER_DAY + 6 * MS_PER_HOUR),
+      formatHour(d0 + MS_PER_DAY + 12 * MS_PER_HOUR),
+      formatHour(d0 + MS_PER_DAY + 18 * MS_PER_HOUR),
+    ]);
+    // Midnight blocks are the major lines.
+    expect(fine.columns.filter((c) => c.major)).toHaveLength(2);
+    expect(fine.columns[0].major).toBe(true);
+    expect(fine.columns[1].major).toBeUndefined();
+  });
+
+  it("splits the day into AM/PM halves on the 12-hour rung", () => {
+    const d0 = startOfDay(MON);
+    const scale = buildTimeScale(d0, d0 + MS_PER_DAY, 192);
+    const [coarse, fine] = scale;
+    expect(coarse.id).toBe("day");
+    expect(fine.id).toBe("dayhalf");
+    expect(fine.columns).toHaveLength(2);
+    for (const c of fine.columns) expect(c.width).toBeCloseTo(192 / 2, 6);
+    expect(fine.columns.map((c) => c.label)).toEqual([
+      formatDayPeriod(d0),
+      formatDayPeriod(d0 + 12 * MS_PER_HOUR),
+    ]);
+    expect(fine.columns[0].major).toBe(true); // midnight
+    expect(fine.columns[1].major).toBeUndefined();
+  });
+
+  it("centers 'now' in the visible timeline region, clamped to the scroll range", () => {
+    // Centered: today's x minus half the *visible* viewport (no fixed block).
+    expect(todayScrollLeft(1000, 600, 5000)).toBe(700);
+    // A fixed column block shrinks the region "now" centers in — the line
+    // lands at the middle of what's actually visible, not of the scroller.
+    expect(todayScrollLeft(1000, 600, 5000, 200)).toBe(800);
+    // Left clamp: "now" near the start never scrolls negative.
+    expect(todayScrollLeft(100, 600, 5000)).toBe(0);
+    // A wide fixed block shrinks the region, so the centering target shifts
+    // right — and only clamps once "now" is left of that region's middle.
+    expect(todayScrollLeft(100, 600, 5000, 500)).toBe(50);
+    expect(todayScrollLeft(10, 600, 5000, 500)).toBe(0);
+    // Right clamp: cannot scroll past the content edge (clamps against the
+    // full viewport width, fixed block included).
+    expect(todayScrollLeft(4900, 600, 5000)).toBe(4400);
+    // Content narrower than the viewport → nowhere to scroll.
+    expect(todayScrollLeft(300, 1200, 800)).toBe(0);
+  });
+
+  it("resolves named zoom spans through the preset table", () => {
+    // Each named span names a rung on the ladder.
+    expect(zoomForSpan("10min")).toBe(2880);
+    expect(zoomForSpan("hour")).toBe(1152);
+    expect(zoomForSpan("day")).toBe(384);
+    expect(zoomForSpan("week")).toBe(192);
+    expect(zoomForSpan("month")).toBe(96);
+    expect(zoomForSpan("quarter")).toBe(16);
+    // Same numbers the toolbar renders — one source of truth.
+    expect(GANTT_ZOOM_PRESETS.map((p) => zoomForSpan(p.label.toLowerCase() as never))).toEqual(
+      GANTT_ZOOM_PRESETS.map((p) => p.value),
+    );
+  });
+
+  it("follows the visible grid: snap takes the finer of its unit and the rung cell", () => {
+    const t = MON + 15 * 3_600_000 + 37 * 60_000; // 15:37 local
+    // Classic semantics without the zoom argument.
+    expect(snapDate(t, "day")).toBe(startOfDay(t));
+    expect(snapDate(t, "none")).toBe(t);
+    // Sub-day rungs refine every snap down to the cell grid.
+    expect(snapDate(t, "day", 1152)).toBe(startOfHour(t)); // 1h cells
+    expect(snapDate(t, "none", 1152)).toBe(startOfHour(t));
+    expect(snapDate(t, "day", 384)).toBe(MON + 12 * 3_600_000); // 6h blocks
+    expect(snapDate(t, "none", 2880)).toBe(MON + 15 * 3_600_000 + 30 * 60_000); // 10m cells
+    expect(snapDate(t, "none", 3456)).toBe(MON + 15 * 3_600_000 + 35 * 60_000); // 5m cells
+    // A snap never refines past its nominal boundary when the grid is coarser.
+    expect(snapDate(t, "day", 96)).toBe(startOfDay(t)); // 1d cells
+    expect(snapDate(t, "none", 96)).toBe(t);
+    expect(snapDate(t, "week", 96)).toBe(startOfDay(t)); // day grid: week → day
+    expect(snapDate(t, "week", 16)).toBe(startOfWeek(t)); // week cells
+  });
+
+  it("snaps to calendar-aligned cells", () => {
+    const t = MON + 15 * 3_600_000 + 37 * 60_000 + 500; // 15:37:00.5
+    expect(snapToCell(t, 60_000)).toBe(MON + 15 * 3_600_000 + 37 * 60_000);
+    expect(snapToCell(t, 5 * 60_000)).toBe(MON + 15 * 3_600_000 + 35 * 60_000);
+    expect(snapToCell(t, 3_600_000)).toBe(startOfHour(t));
+    expect(snapToCell(t, 6 * 3_600_000)).toBe(MON + 12 * 3_600_000); // block from midnight
+    expect(snapToCell(t, 12 * 3_600_000)).toBe(MON + 12 * 3_600_000);
+    expect(snapToCell(t, MS_PER_DAY)).toBe(startOfDay(t));
+    expect(snapToCell(t, MS_PER_WEEK)).toBe(startOfWeek(t));
+    // Sub-hour cells are seeded inside the hour — never across its boundary.
+    expect(snapToCell(MON + 3_600_000 - 5 * 60_000, 10 * 60_000)).toBe(MON + 50 * 60_000);
+  });
+
+  it("lands zoom on the nearest ladder rung", () => {
+    expect(GANTT_ZOOM_LADDER.map((r) => r.pxPerDay)).toEqual([
+      5760, 3456, 2880, 1728, 1152, 384, 192, 96, 16,
+    ]);
+    expect(rungForZoom(1152).id).toBe("1h");
+    expect(rungForZoom(1151).id).toBe("1h"); // tiny offsets stay put
+    expect(rungForZoom(700).id).toBe("1h"); // log-nearest to 1152 beats 384
+    expect(rungForZoom(100).id).toBe("1d"); // 96 — the month span's rung
+    expect(rungForZoom(10_000).id).toBe("1m"); // clamps to the ladder's fine end
+    expect(rungForZoom(1).id).toBe("1w"); // and to its wide end
+    expect(zoomForRung("10m")).toBe(2880);
+  });
+
+  it("steps one rung per zoom action and clamps at the bounds", () => {
+    expect(stepRung(2880, "in")).toBe(3456); // 10m → 5m
+    expect(stepRung(2880, "out")).toBe(1728); // 10m → 30m
+    expect(stepRung(192, "out")).toBe(96); // week span → month span
+    expect(stepRung(5760, "in")).toBe(5760); // the fine end holds
+    expect(stepRung(16, "out")).toBe(16); // the wide end holds
+    // Off-rung values quantise first, then step from that rung.
+    expect(stepRung(500, "out")).toBe(192); // → 6h rung → out → 12h
+    // Custom bounds shrink the steppable pool.
+    expect(stepRung(192, "in", 192, 5760)).toBe(384);
+    expect(stepRung(192, "out", 192, 5760)).toBe(192);
+  });
+
+  it("exposes six span presets and a minute-to-week zoom range", () => {
+    expect(GANTT_ZOOM_PRESETS.map((p) => p.label)).toEqual([
+      "10 min",
+      "Hour",
+      "Day",
+      "Week",
+      "Month",
+      "Quarter",
+    ]);
+    expect(GANTT_ZOOM_PRESETS.map((p) => p.value)).toEqual([2880, 1152, 384, 192, 96, 16]);
+    expect(GANTT_MIN_ZOOM).toBe(16);
+    expect(GANTT_MAX_ZOOM).toBe(5760);
+    // Every preset value is a rung of the ladder.
+    for (const p of GANTT_ZOOM_PRESETS) expect(rungForZoom(p.value).pxPerDay).toBe(p.value);
+    // The legacy hour-fine constant survives (deprecated, same value).
+    expect(GANTT_HOUR_PX_PER_DAY).toBe(192);
   });
 
   it("formats durations compactly", () => {
@@ -420,6 +681,25 @@ describe("drag / interaction math", () => {
     expect(r.end - r.start).toBe(3_600_000); // one-hour minimum
   });
 
+  it("refines drags onto the current rung's cell grid", () => {
+    const s = new Date(2026, 0, 1, 9, 15).getTime(); // 09:15 local
+    const e = s + 2 * MS_PER_DAY;
+    // On the 1h rung 12px is a quarter-hour → 09:30, snapped down to 09:00
+    // even with snap=none — the visible cell owns the drag.
+    const moved = applyDragDates({ kind: "move", originStart: s, originEnd: e }, 12, 1152, "day");
+    expect(moved.start).toBe(new Date(2026, 0, 1, 9, 0).getTime());
+    expect(moved.end - moved.start).toBe(2 * MS_PER_DAY);
+    const free = applyDragDates({ kind: "move", originStart: s, originEnd: e }, 12, 1152, "none");
+    expect(free.start).toBe(new Date(2026, 0, 1, 9, 0).getTime());
+    // On the 6h rung the free drag lands on the block: 12px = 45min →
+    // 10:00 → the 06:00 block.
+    const block = applyDragDates({ kind: "move", originStart: s, originEnd: e }, 12, 384, "none");
+    expect(block.start).toBe(new Date(2026, 0, 1, 6, 0).getTime());
+    // On the day rung, snap=none still moves freely.
+    const below = applyDragDates({ kind: "move", originStart: s, originEnd: e }, 12, 96, "none");
+    expect(below.start).toBe(s + (12 / 96) * MS_PER_DAY);
+  });
+
   it("commits edits as ISO dates and short-circuits no-ops", () => {
     const t: GanttTask = { id: "a", name: "A", start: "2026-01-01T00:00:00Z", end: "2026-01-03T00:00:00Z" };
     const same = commitDragEdit(t, toMs(t.start), toMs(t.end));
@@ -574,11 +854,9 @@ describe("drag / interaction math", () => {
     expect(tasksById.size).toBe(tasks.length);
   });
 
-  it("aligns overlapping vertical channels into a shared column", () => {
-    // Two "going back" links whose vertical drops overlap in y but would
-    // naturally drop in different columns (each hugs the left of its own
-    // target). The global alignment pass must slide both into one shared,
-    // clear column so the two legs read as a single line.
+  it("allocates overlapping vertical channels to stable adjacent lanes", () => {
+    // Two "going back" links whose vertical drops overlap in y and naturally
+    // prefer different clear columns. They must remain visibly independent.
     const bar = (
       taskId: string,
       left: number,
@@ -598,16 +876,7 @@ describe("drag / interaction math", () => {
     const paths = computeLinkPaths(links, bars, "blue");
     expect(paths).toHaveLength(2);
 
-    // The x of the longest vertical run in a path = its drop column.
-    const dropX = (d: string): number => {
-      const pts: [number, number][] = [];
-      const m = d.match(/^M\s*([\d.-]+)\s+([\d.-]+)/);
-      if (m) pts.push([Number(m[1]), Number(m[2])]);
-      for (const q of d.matchAll(/Q\s*([\d.-]+)\s+([\d.-]+)\s+[\d.-]+\s+[\d.-]+/g)) {
-        pts.push([Number(q[1]), Number(q[2])]);
-      }
-      const nums = d.match(/-?\d+(\.\d+)?/g) ?? [];
-      if (nums.length >= 2) pts.push([Number(nums[nums.length - 2]), Number(nums[nums.length - 1])]);
+    const dropX = (pts: readonly [number, number][]): number => {
       let best = 0;
       let bestLen = 0;
       for (let i = 0; i < pts.length - 1; i++) {
@@ -622,21 +891,29 @@ describe("drag / interaction math", () => {
       return best;
     };
 
-    const xa = dropX(paths[0].d);
-    const xb = dropX(paths[1].d);
-    // Both drops land in one shared clear column at A's target entry
-    // clearance (90 - 25 = 65), instead of the two different columns (65 and
-    // 95) they'd pick alone.
-    expect(xa).toBe(xb);
+    const xa = dropX(paths[0].points);
+    const xb = dropX(paths[1].points);
+    expect(Math.abs(xa - xb)).toBeGreaterThanOrEqual(LINK_LANE_SPACING);
     expect(xa).toBe(65);
+    expect(xb).toBe(95);
+
+    const reversed = computeLinkPaths([...links].reverse(), bars, "blue");
+    for (const path of paths) {
+      const match = reversed.find(
+        (candidate) =>
+          candidate.link.source === path.link.source &&
+          candidate.link.target === path.link.target,
+      );
+      expect(match).toBeDefined();
+      expect(dropX(match!.points)).toBe(dropX(path.points));
+    }
   });
 
-  it("aligns a group into the target's entry-clearance column, not the floating mean", () => {
+  it("keeps adjacent lanes near each route's preferred entry clearance", () => {
     // Two band drops share a corridor and both pass the middle bar `c`. Their
     // natural columns (35 and 54) put the group's mean (44.5) inside A's
     // entry-clearance window but a mean-based placement would float there at
-    // an arbitrary margin. The alignment must slide both into the single
-    // shared clear column at A's target entry clearance (60 - 25 = 35).
+    // an arbitrary margin. Lane allocation retains both safe preferences.
     const bar = (
       taskId: string,
       left: number,
@@ -656,15 +933,7 @@ describe("drag / interaction math", () => {
     const paths = computeLinkPaths(links, bars, "blue");
     expect(paths).toHaveLength(2);
 
-    const dropX = (d: string): number => {
-      const pts: [number, number][] = [];
-      const m = d.match(/^M\s*([\d.-]+)\s+([\d.-]+)/);
-      if (m) pts.push([Number(m[1]), Number(m[2])]);
-      for (const q of d.matchAll(/Q\s*([\d.-]+)\s+([\d.-]+)\s+[\d.-]+\s+[\d.-]+/g)) {
-        pts.push([Number(q[1]), Number(q[2])]);
-      }
-      const nums = d.match(/-?\d+(\.\d+)?/g) ?? [];
-      if (nums.length >= 2) pts.push([Number(nums[nums.length - 2]), Number(nums[nums.length - 1])]);
+    const dropX = (pts: readonly [number, number][]): number => {
       let best = 0;
       let bestLen = 0;
       for (let i = 0; i < pts.length - 1; i++) {
@@ -679,13 +948,11 @@ describe("drag / interaction math", () => {
       return best;
     };
 
-    const xa = dropX(paths[0].d);
-    const xb = dropX(paths[1].d);
-    // Shared column, at A's target entry clearance — not the floating mean
-    // (44.5) between the natural columns (35 and 54).
-    expect(xa).toBe(xb);
+    const xa = dropX(paths[0].points);
+    const xb = dropX(paths[1].points);
     expect(xa).toBe(a1.left - LINK_ENTRY_CLEAR);
-    expect(xa).not.toBeCloseTo(44.5, 1);
+    expect(xb).toBe(54);
+    expect(Math.abs(xa - xb)).toBeGreaterThanOrEqual(LINK_LANE_SPACING);
   });
 });
 
@@ -785,6 +1052,98 @@ describe("link fan slots (port distribution)", () => {
   });
 });
 
+describe("dependency crossing hops and drawing bounds", () => {
+  const horizontal: [number, number][] = [[0, 22], [100, 22]];
+  const vertical: [number, number][] = [[50, 0], [50, 44]];
+
+  it("adds a hop only to the horizontal route at a true crossing", () => {
+    const changed = ganttCrossingPaths(
+      [
+        { id: "horizontal", points: horizontal },
+        { id: "vertical", points: vertical },
+      ],
+      6,
+    );
+    expect(changed.get("horizontal")?.d).toContain("A 6 6");
+    expect(changed.get("vertical")).toBeUndefined();
+    expect(Math.min(...changed.get("horizontal")!.hitPoints.map((point) => point[1])))
+      .toBeCloseTo(16, 5);
+  });
+
+  it("does not add a hop for an endpoint touch or parallel overlap", () => {
+    const changed = ganttCrossingPaths(
+      [
+        { id: "horizontal", points: horizontal },
+        { id: "touch", points: [[100, 22], [100, 66]] },
+        { id: "parallel", points: [[20, 22], [80, 22]] },
+      ],
+      6,
+    );
+    expect(changed.size).toBe(0);
+  });
+
+  it("gives the visible hop priority over the line underneath", () => {
+    const crossing = ganttCrossingPaths(
+      [
+        { id: "horizontal", points: horizontal },
+        { id: "vertical", points: vertical },
+      ],
+      6,
+    ).get("horizontal")!;
+    const h: GanttLinkPath = {
+      link: { id: "horizontal", source: "hs", target: "ht" },
+      d: crossing.d,
+      points: crossing.hitPoints,
+      hopPoints: crossing.hopPoints,
+      from: { x: 0, y: 22 },
+      to: { x: 100, y: 22 },
+      type: "fs",
+    };
+    const v: GanttLinkPath = {
+      link: { id: "vertical", source: "vs", target: "vt" },
+      d: "M 50 0 L 50 44",
+      points: vertical,
+      from: { x: 50, y: 0 },
+      to: { x: 50, y: 44 },
+      type: "fs",
+    };
+    // The vertical link is listed first and occupies the same apex point, but
+    // the bridge is the visible foreground route there.
+    expect(pickLinkAt([v, h], 50, 16)?.link.id).toBe("horizontal");
+  });
+
+  it("keeps the minimum gutter and expands for routed geometry", () => {
+    expect(ganttLinkLayerWidth([], 300)).toBe(300 + LINK_RIGHT_GUTTER);
+    const path: GanttLinkPath = {
+      link: { id: "outside", source: "s", target: "t" },
+      d: "M 100 0 L 360 0",
+      points: [[100, 0], [360, 0]],
+      arrow: "400,0 393,-4 393,4",
+      from: { x: 100, y: 0 },
+      to: { x: 360, y: 0 },
+      type: "fs",
+    };
+    expect(ganttLinkLayerWidth([path], 300)).toBe(408);
+  });
+
+  it("stops reserving scroll width past a horizon-clamped window", () => {
+    const path: GanttLinkPath = {
+      link: { id: "far", source: "s", target: "t" },
+      d: "M 100 0 L 5000 0",
+      points: [[100, 0], [5000, 0]],
+      arrow: "5040,0 5033,-4 5033,4",
+      from: { x: 100, y: 0 },
+      to: { x: 5000, y: 0 },
+      type: "fs",
+    };
+    // Uncapped, the off-window endpoint rules the scroll content…
+    expect(ganttLinkLayerWidth([path], 300)).toBe(5048);
+    // …but a clamped rung clips the route (and stubs inside the gutter),
+    // so the layer ends at the window + minimum gutter.
+    expect(ganttLinkLayerWidth([path], 300, 300)).toBe(300 + LINK_RIGHT_GUTTER);
+  });
+});
+
 describe("pickLinkAt / linkDistance (hit radius)", () => {
   const mk = (id: string, points: [number, number][]): GanttLinkPath => ({
     link: { id, source: `${id}-s`, target: `${id}-t` },
@@ -878,5 +1237,117 @@ describe("tokens", () => {
     const lane = getGanttLaneTokens("violet");
     expect(lane.band).toContain("bg-violet-50/70");
     expect(lane.band).toContain("dark:bg-violet-950/40");
+  });
+});
+
+describe("view horizon (fine-rung window clamp)", () => {
+  it("bounds every fine rung and leaves the week rung wide open", () => {
+    expect(GANTT_RUNG_HORIZONS["1m"]).toBe(30 * 60_000); // ±30 min at a minute per cell
+    expect(GANTT_RUNG_HORIZONS["1w"]).toBeUndefined(); // a quarter must render whole
+    const fine = ["1m", "5m", "10m", "30m", "1h", "6h", "12h", "1d"] as const;
+    for (let i = 1; i < fine.length; i++) {
+      expect(GANTT_RUNG_HORIZONS[fine[i]]!).toBeGreaterThan(GANTT_RUNG_HORIZONS[fine[i - 1]]!);
+    }
+  });
+
+  it("clamps to anchor ± horizon, grown to the minimum window", () => {
+    const a = MON + 9 * 3_600_000; // 09:00 on a Monday
+    expect(clampViewRange(30 * 60_000, a)).toEqual({
+      start: a - 30 * 60_000,
+      end: a + 30 * 60_000,
+    });
+    // A minimum window below the horizon changes nothing…
+    expect(clampViewRange(30 * 60_000, a, 20 * 60_000).start).toBe(a - 30 * 60_000);
+    // …above it, the window grows symmetrically, staying centred.
+    expect(clampViewRange(30 * 60_000, a, 4 * 3_600_000)).toEqual({
+      start: a - 2 * 3_600_000,
+      end: a + 2 * 3_600_000,
+    });
+  });
+
+  it("fills the viewport but never shrinks below the rung's horizon", () => {
+    const h = 30 * 60_000;
+    expect(effectiveViewHorizon(h, 5760, 0)).toBe(h); // unmeasured — pure horizon
+    // 1000px at 5760 px/day is ~4.2h of day > the 30 min horizon → grows.
+    expect(effectiveViewHorizon(h, 5760, 1000)).toBe((1000 / 5760) * MS_PER_DAY * 1.25 / 2);
+    // A narrow pane stays at the horizon (never narrower than the table).
+    expect(effectiveViewHorizon(h, 5760, 100)).toBe(h);
+    expect(effectiveViewHorizon(h, 5760, -50)).toBe(h);
+  });
+
+  it("a clamped minute-rung window is 60 cells and a day of hours is 24", () => {
+    const anchor = MON + 9.5 * MS_PER_DAY;
+    const minute = clampViewRange(GANTT_RUNG_HORIZONS["1m"]!, anchor);
+    const scale = buildTimeScale(minute.start, minute.end, 5760);
+    const fine = scale[scale.length - 1];
+    expect(fine.columns.length).toBe(60);
+    const hours = clampViewRange(GANTT_RUNG_HORIZONS["1h"]!, anchor);
+    const hourScale = buildTimeScale(hours.start, hours.end, 1152);
+    expect(hourScale[hourScale.length - 1].columns.length).toBe(24);
+  });
+});
+
+describe("edge continuation (horizon clipping)", () => {
+  const W = 1000;
+
+  it("exposes exactly the three approved continuation styles", () => {
+    expect(GANTT_CONTINUATION_STYLES).toEqual(["chevron", "fade", "hatch"]);
+  });
+
+  it("passes a fully in-window segment through unclipped", () => {
+    expect(clipSegmentToWindow(100, 300, W)).toEqual({
+      left: 100,
+      width: 200,
+      clippedLeft: false,
+      clippedRight: false,
+    });
+  });
+
+  it("clips a bar running past the right edge", () => {
+    expect(clipSegmentToWindow(900, 1400, W)).toEqual({
+      left: 900,
+      width: 100,
+      clippedLeft: false,
+      clippedRight: true,
+    });
+  });
+
+  it("clips a bar starting before the window and one spanning all of it", () => {
+    expect(clipSegmentToWindow(-200, 300, W)).toEqual({
+      left: 0,
+      width: 300,
+      clippedLeft: true,
+      clippedRight: false,
+    });
+    expect(clipSegmentToWindow(-200, 1400, W)).toEqual({
+      left: 0,
+      width: W,
+      clippedLeft: true,
+      clippedRight: true,
+    });
+  });
+
+  it("collapses fully off-window segments to null (both sides)", () => {
+    expect(clipSegmentToWindow(-500, -10, W)).toBeNull();
+    expect(clipSegmentToWindow(1200, 1500, W)).toBeNull();
+    expect(clipSegmentToWindow(50, 50, W)).toBeNull(); // zero width
+  });
+
+  it("treats an edge-flush segment as NOT clipped on that side", () => {
+    // Exactly touching the edge is still inside — the marker is for cut
+    // geometry only, so a bar ending exactly at the edge reads finished.
+    const flush = clipSegmentToWindow(800, W, W)!;
+    expect(flush.clippedRight).toBe(false);
+    const flushLeft = clipSegmentToWindow(0, 200, W)!;
+    expect(flushLeft.clippedLeft).toBe(false);
+  });
+
+  it("reports the off-window side of a point for edge chips", () => {
+    expect(offWindowSide(-1, W)).toBe("left");
+    expect(offWindowSide(500, W)).toBeNull();
+    expect(offWindowSide(W + 1, W)).toBe("right");
+    // Bounds count as inside — consistent with clipSegmentToWindow.
+    expect(offWindowSide(0, W)).toBeNull();
+    expect(offWindowSide(W, W)).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+import { dropdownWidthRatio, type DropdownWidth } from "../../../common/utils/dropdownWidth";
 import type { VNode } from "vue";
 import {
   VALIDATION_STATUSES,
@@ -28,6 +29,8 @@ export interface ComboboxOption {
 export type ComboboxOptionInput = string | ComboboxOption;
 
 export interface ComboboxProps {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   value?: string;
   options: ComboboxOptionInput[];
   /** @default "md" */
@@ -36,6 +39,22 @@ export interface ComboboxProps {
   tone?: TrueColor;
   /** Alias for `tone`, matching `Input` and `Select`. */
   color?: TrueColor;
+  /**
+   * The hue the copy of the option matching the current value wears —
+   * Combobox's selected state is copy-only, so this moves the words, not a
+   * fill. The focus ring and glow stay `tone`'s either way.
+   * Default: the field's `tone`.
+   */
+  optionSelectedTone?: TrueColor;
+  /**
+   * The hue the active row wears — in this list the cursor follows the
+   * mouse, so pointer and keyboard share one wash. Unset keeps the
+   * field-shadow default: a suggestion list is the field's shadow, so it
+   * tints like the field does. `"selected"` follows the effective selected
+   * hue (`optionSelectedTone ?? tone`).
+   * @default undefined
+   */
+  optionHoverTone?: OptionRowTone;
   /** Entry style. @default "flat" */
   variant?: ComboboxVariant;
   /** @default "none" */
@@ -69,7 +88,11 @@ import { useKitT } from "../i18n";
 import Input from "./Input.vue";
 import Spinner from "./Spinner.vue";
 import CustomIcon from "./CustomIcon.vue";
-import { TRUE_COLORS } from "../theme/Theme";
+import {
+  TRUE_COLORS,
+  type OptionRowTone,
+  resolveOptionRowWash,
+} from "../theme/Theme";
 import type { IconName } from "../icons/registry";
 
 /**
@@ -155,6 +178,21 @@ const accent = computed<TrueColor>(() => props.tone ?? props.color ?? "blue");
 const toneClasses = computed(
   () => COMBOBOX_TONE_CLASSES[accent.value] ?? COMBOBOX_TONE_CLASSES.blue,
 );
+// The popup's row washes, resolved once (see React `Combobox`). The cursor
+// wash keeps the neutral `POPUP_ROW_WASH.cursor` until `optionHoverTone`
+// names a hue; the pointer wash keeps its field-shadow recipe (`active`)
+// either way. Selected copy is Combobox's own pair, parameterised by the
+// resolved selected hue.
+const rowWash = computed(() =>
+  resolveOptionRowWash({
+    optionHoverTone: props.optionHoverTone,
+    optionSelectedTone: props.optionSelectedTone,
+    tone: accent.value,
+  }),
+);
+const selectedCopy = computed(
+  () => buildToneClasses(props.optionSelectedTone ?? accent.value).selected,
+);
 // `error` predates `validationStatus`; the explicit status wins.
 const status = computed<ComboboxValidationStatus>(() =>
   props.validationStatus !== "none"
@@ -216,6 +254,32 @@ const close = () => {
 const onPointerDown = (event: MouseEvent) => {
   if (!containerRef.value?.contains(event.target as Node)) close();
 };
+
+// Keep an expanded list inside the viewport even when the field is near an edge.
+const dropdownLayout = ref<{ width: string; left: string }>();
+watch([open, () => props.dropdownWidth], ([isOpen], _prev, onCleanup) => {
+  if (!isOpen) {
+    dropdownLayout.value = undefined;
+    return;
+  }
+  const update = () => {
+    const anchor = containerRef.value?.getBoundingClientRect();
+    if (!anchor) return;
+    const width = Math.min(anchor.width * dropdownWidthRatio(props.dropdownWidth), Math.max(0, window.innerWidth - 16));
+    const left = Math.min(Math.max(anchor.left, 8), Math.max(8, window.innerWidth - width - 8));
+    dropdownLayout.value = { width: `${width}px`, left: `${left - anchor.left}px` };
+  };
+  const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : undefined;
+  if (containerRef.value) observer?.observe(containerRef.value);
+  window.addEventListener("resize", update);
+  window.addEventListener("scroll", update, true);
+  update();
+  onCleanup(() => {
+    observer?.disconnect();
+    window.removeEventListener("resize", update);
+    window.removeEventListener("scroll", update, true);
+  });
+}, { flush: "post" });
 
 watch(open, (isOpen) => {
   if (isOpen) document.addEventListener("mousedown", onPointerDown);
@@ -380,12 +444,12 @@ const onFocus = () => {
       :aria-label="placeholder ?? 'Options'"
       :class="
         classNames(
-          'absolute z-20 mt-1 w-full overflow-auto rounded-lg border border-neutral-200 bg-white py-1 shadow-lg',
+          'absolute z-20 mt-1 overflow-auto rounded-lg border border-neutral-200 bg-white py-1 shadow-lg',
           'dark:border-neutral-700 dark:bg-neutral-900',
           listClass,
         )
       "
-      :style="{ maxHeight: `${visibleRows * 2.5}rem` }"
+      :style="{ maxHeight: `${visibleRows * 2.5}rem`, ...dropdownLayout }"
     >
       <li
         v-if="loading"
@@ -427,9 +491,16 @@ const onFocus = () => {
             // background at the same specificity are resolved by emission
             // order, which is arbitrary.
             index === activeIndex && !option.disabled
-              ? toneClasses.active
+              ? optionHoverTone === undefined
+                ? toneClasses.active
+                : classNames(
+                    rowWash.cursor,
+                    option.value === value
+                      ? selectedCopy
+                      : toneClasses.selected,
+                  )
               : option.value === value
-                ? toneClasses.selected
+                ? selectedCopy
                 : 'text-neutral-900 dark:text-neutral-100',
             option.value === value && 'font-medium',
           )

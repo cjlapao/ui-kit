@@ -7,7 +7,7 @@
  * schemes without a single hand-edited hex.
  */
 
-import type { TrueColor } from "../theme/Theme";
+import { getSurfaceTextTokens, type SurfaceTone, type SurfaceVariant, type TrueColor } from "../theme/Theme";
 
 export interface GanttBarTokens {
   /** Bar fill (light + dark identical — saturated reads on both). Used for
@@ -69,6 +69,25 @@ export function getGanttLaneTokens(color: TrueColor): GanttLaneTokens {
   };
 }
 
+/**
+ * The hairline the mobile list's chrome and row rules are drawn with.
+ *
+ * A tinted card must rule with its own tint — a neutral grey line across a
+ * wine or amber card reads as scaffolding laid over the surface, not as part
+ * of it. A TrueColor tone therefore takes the StatTile divider pair
+ * (`border-{tone}-200` / `dark:border-{tone}-800`), while an untinted card
+ * keeps the variant's own hairline byte-identical to what
+ * `getSurfaceTextTokens(variant).divider` has always returned.
+ */
+export function getGanttSurfaceHairline(
+  tone: SurfaceTone,
+  variant: SurfaceVariant,
+): string {
+  return tone === "none"
+    ? getSurfaceTextTokens(variant).divider
+    : `border-${tone}-200 dark:border-${tone}-800`;
+}
+
 export interface GanttColumnTokens {
   /** Header cell background. */
   header: string;
@@ -116,10 +135,22 @@ export function getGanttTodayTokens(color: TrueColor): { line: string; chip: str
 }
 
 /** Selection ring for a focused/selected bar. */
-export function getGanttSelectionTokens(color: TrueColor): { ring: string; row: string } {
+export function getGanttSelectionTokens(color: TrueColor): {
+  ring: string;
+  row: string;
+  focus: string;
+} {
   const c = color;
   return {
-    ring: `ring-2 ring-${c}-400/50`,
+    // One hairline, not a frame: two pixels on a thumb-sized row reads as
+    // a box pasted on the card, so the selection wears the same 1px
+    // weight the rest of the kit's hairlines use — a touch stronger in
+    // hue to stay legible at that weight.
+    ring: `ring-1 ring-${c}-400/70`,
     row: `bg-${c}-50/70 dark:bg-${c}-950/40`,
+    // The kit's own focus treatment. Without it a row button takes the
+    // browser's default outline — a bright box pinned to the card rim,
+    // and the one ring no tinted card can flatter.
+    focus: `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-${c}-400`,
   };
 }

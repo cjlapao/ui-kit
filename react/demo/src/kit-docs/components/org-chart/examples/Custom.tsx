@@ -1,69 +1,70 @@
-import { OrganizationChart, type OrgChartNode } from "@cjlapao/ui-kit";
+import { OrganizationChart } from "@cjlapao/ui-kit";
+import type { OrgChartNode, OrgChartRenderContext } from "@cjlapao/ui-kit";
 
-const nodes: OrgChartNode[] = [
+/** `renderNode` is handed the node, its 1-based level (the same number the card carries in
+ *  aria-level), whether it reads as chosen, whether it is open and whether it has
+ *  children — and it replaces the icon, the label and the second line, and only those.
+ *  The card, its roles, its states, the corner checkbox and the round toggle are still the
+ *  component's, which is the point: a page can draw a different card without
+ *  accidentally drawing a less accessible one. */
+const NODES: OrgChartNode[] = [
   {
-    id: "founder",
-    label: "Founder & CEO",
-    description: "Amy Elsner",
+    id: "lead",
+    label: "Head of Studio",
+    description: "Amara Diallo",
     children: [
       {
-        id: "product",
-        label: "Product Lead",
-        description: "Asiya Javayant",
+        id: "research",
+        label: "Research",
+        description: "Three contracts",
         children: [
-          { id: "ux", label: "UX Designer", description: "Anna Fali" },
-          {
-            id: "pm",
-            label: "Product Manager",
-            description: "Bernardo Dominic",
-          },
+          { id: "ben", label: "Ben Ortiz", description: "Strategy" },
+          { id: "chen", label: "Chen Wei", description: "Data" },
         ],
       },
-      {
-        id: "engineering",
-        label: "Engineering Lead",
-        description: "Onyama Limba",
-        children: [
-          {
-            id: "fe",
-            label: "Frontend Engineer",
-            description: "Elwin Sharvill",
-          },
-          { id: "be", label: "Backend Engineer", description: "Stephen Shaw" },
-        ],
-      },
+      { id: "support", label: "Support", description: "On call, two people" },
     ],
   },
 ];
 
-const initials = (name: string) =>
-  name
-    .split(" ")
-    .map((part) => part.charAt(0))
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+function cardContent({ node, level, selected, expanded, hasChildren }: OrgChartRenderContext) {
+  return (
+    <>
+      <span className="flex w-full items-center justify-between gap-3">
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-neutral-400">
+          Level {level}
+        </span>
+        {hasChildren ? (
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-neutral-400">
+            {expanded ? "open" : "closed"}
+          </span>
+        ) : null}
+      </span>
+      <span className="max-w-44 truncate text-sm font-semibold text-neutral-900 dark:text-neutral-50">
+        {node.label}
+      </span>
+      {node.description ? (
+        <span className="max-w-44 truncate text-xs text-neutral-500 dark:text-neutral-400">
+          {node.description}
+        </span>
+      ) : null}
+      {selected ? (
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-neutral-500">
+          chosen
+        </span>
+      ) : null}
+    </>
+  );
+}
 
 export default function Custom() {
   return (
     <OrganizationChart
-      nodes={nodes}
-      ariaLabel="Company"
-      renderNode={({ node }) => (
-        <div className="flex items-center gap-2.5">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-neutral-200 text-xs font-semibold text-neutral-600 dark:bg-neutral-700 dark:text-neutral-200">
-            {initials(node.description ?? node.label)}
-          </span>
-          <span className="flex flex-col">
-            <span className="text-sm font-medium text-neutral-800 dark:text-neutral-100">
-              {node.label}
-            </span>
-            <span className="text-xs text-neutral-500 dark:text-neutral-400">
-              {node.description}
-            </span>
-          </span>
-        </div>
-      )}
+      nodes={NODES}
+      renderNode={cardContent}
+      selectionMode="multiple"
+      tone="violet"
+      ariaLabel="Studio chart with the page's own card content"
     />
   );
 }

@@ -1,16 +1,20 @@
 <script lang="ts">
+import { dropdownWidthRatio, type DropdownWidth } from "../../../common/utils/dropdownWidth";
 import type {
   SmartVariable,
   SmartVariableGroup,
   SmartVariableResolver,
 } from "../types/Variables";
 import type { InputVariant, TrueColor } from "../theme/Theme";
+import { THIN_SCROLLBAR_FIELD } from "../theme/Theme";
 import type { SmartViewMode } from "./SmartVariableBadge.vue";
 
 /** `Input`'s three-step scale, so the two line up when stacked. */
 export type SmartInputSize = "sm" | "md" | "lg";
 
 export interface SmartInputProps {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   value: string;
   placeholder?: string;
   /**
@@ -60,8 +64,7 @@ const SIZE_STYLES: Record<
 /** Distance from the viewport edge at which the picker flips above the field. */
 const PICKER_HEIGHT = 420;
 
-const SCROLLBAR =
-  "pr-2 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-300 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600 hover:[&::-webkit-scrollbar-thumb]:bg-neutral-400 dark:hover:[&::-webkit-scrollbar-thumb]:bg-neutral-500 [&::-webkit-scrollbar-track]:bg-transparent";
+const SCROLLBAR = `pr-2 ${THIN_SCROLLBAR_FIELD}`;
 
 /** Index of the `{{` that opens the token the caret sits in, or the caret. */
 const findTriggerStart = (value: string, caret: number): number => {
@@ -99,7 +102,6 @@ const props = withDefaults(defineProps<SmartInputProps>(), {
   disabled: false,
   size: "md",
   variant: "flat",
-  tone: "blue",
   defaultViewMode: "token",
   autocomplete: true,
   flagMissing: true,
@@ -131,7 +133,12 @@ const caret = ref<number | null>(null);
 const autoTriggered = ref(false);
 
 const sizeToken = computed(() => SIZE_STYLES[props.size] ?? SIZE_STYLES.md);
-const surface = computed(() => getInputVariantTokens(props.variant));
+// `tone` has no withDefaults entry: `explicitTone` must stay undefined when
+// the caller said nothing, and a defaulted prop never is.
+const tone = computed(() => props.tone ?? "blue");
+const surface = computed(() => getInputVariantTokens(props.variant, tone.value, "auto", {
+    explicitTone: props.tone,
+  }));
 
 const resolver = computed<SmartVariableResolver>(
   () => props.resolve ?? createDefaultResolver(props.groups),
@@ -164,12 +171,14 @@ const positionPicker = () => {
   // bottom of the viewport.
   const below = window.innerHeight - rect.bottom;
   const flip = below < PICKER_HEIGHT && rect.top > below;
+  const width = Math.min(rect.width * dropdownWidthRatio(props.dropdownWidth), Math.max(0, window.innerWidth - 16));
+  const left = Math.min(Math.max(rect.left, 8), Math.max(8, window.innerWidth - width - 8));
   pickerPos.value = {
     top: flip
       ? rect.top + window.scrollY - PICKER_HEIGHT - 4
       : rect.bottom + window.scrollY + 4,
-    left: rect.left + window.scrollX,
-    width: rect.width,
+    left: left + window.scrollX,
+    width,
   };
 };
 
@@ -196,13 +205,16 @@ watch([showPicker, isEditing], ([open, editing]) => {
   }
 });
 
-watch(showPicker, (open) => {
+watch([showPicker, () => props.dropdownWidth], ([open], _old, onCleanup) => {
   if (open) {
     positionPicker();
     // The old version measured once on open, so the panel stayed behind when
     // the page scrolled or the window resized.
     window.addEventListener("scroll", positionPicker, true);
     window.addEventListener("resize", positionPicker);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(positionPicker) : undefined;
+    if (containerRef.value) observer?.observe(containerRef.value);
+    onCleanup(() => observer?.disconnect());
   } else {
     window.removeEventListener("scroll", positionPicker, true);
     window.removeEventListener("resize", positionPicker);
@@ -339,7 +351,7 @@ const containerClass = computed(() =>
     // `bg-white border-slate-300` with no dark-mode partner at all.
     surface.value.surface,
     isEditing.value &&
-      `ring-2 ring-inset ring-${props.tone}-400/60 border-${props.tone}-400`,
+      `ring-2 ring-inset ring-${tone.value}-400/60 border-${tone.value}-400`,
     props.disabled && "opacity-60",
     classAttr.value,
   ),
@@ -477,11 +489,12 @@ const toggleLabel = computed(() =>
           position: 'absolute',
           top: `${pickerPos.top}px`,
           left: `${pickerPos.left}px`,
-          minWidth: `${Math.max(pickerPos.width, 320)}px`,
+          width: `${pickerPos.width}px`,
           zIndex: 9999,
         }"
       >
         <VariablePicker
+          class="!w-full !max-w-full"
           :groups="groups"
           :resolve="resolver"
           :tone="tone"

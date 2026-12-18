@@ -14,6 +14,13 @@ const PERMS: AccessMatrixPermission[] = [
   { group: "G2", resource: "ResA", action: "View", enabled: false },
 ];
 
+const TEXT_PERMS: AccessMatrixPermission[] = [
+  { group: "G1", resource: "ResA", action: "View", enabled: true, value: "Full control" },
+  { group: "G1", resource: "ResA", action: "Delete", enabled: false, value: "Never" },
+  // whitespace-only is no value at all — this cell must keep its icon
+  { group: "G1", resource: "ResB", action: "View", enabled: true, value: "   " },
+];
+
 // test-utils cannot infer the SFC's generic parameter from the props
 // object, so the component is cast; the props object stays fully typed.
 const mountMatrix = (props: Partial<AccessMatrixProps> = {}) =>
@@ -107,5 +114,94 @@ describe("AccessMatrix", () => {
     });
     expect(w.find("section").exists()).toBe(true);
     expect(w.text()).toContain("Loading matrix…");
+  });
+
+  it("lets the checkmark disagree with the card", () => {
+    const w = mountMatrix({ tone: "rose", checkTone: "emerald" });
+    const tick = w.find('[aria-label="Enabled"] svg');
+    expect(tick.attributes("class")).toContain("text-emerald-500");
+    expect(tick.attributes("class")).toContain("dark:text-emerald-400");
+    // the card still answers in rose (the Vue group band is the kit's own
+    // neutral treatment — it never took the tone, and this change leaves it)
+    expect(w.find("section").attributes("data-tone")).toBe("rose");
+  });
+
+  it("keeps the checkmark on the surface accent when it is not given a tone", () => {
+    const w = mountMatrix({ tone: "rose" });
+    const tick = w.find('[aria-label="Enabled"] svg');
+    expect(tick.attributes("class")).toContain("text-rose-500");
+    expect(tick.attributes("class")).not.toContain("emerald");
+  });
+
+  it("resolves an explicit checkTone of \"none\" to the neutral accent", () => {
+    const w = mountMatrix({ tone: "rose", checkTone: "none" });
+    const tick = w.find('[aria-label="Enabled"] svg');
+    expect(tick.attributes("class")).toContain("text-neutral-500");
+  });
+
+  it("recolours the disabled dash without touching its label", () => {
+    const w = mountMatrix({ dashTone: "violet" });
+    const dash = w.find('[aria-label="Disabled"] svg');
+    expect(dash.attributes("class")).toContain("text-violet-300");
+    expect(dash.attributes("class")).toContain("dark:text-violet-600");
+    // still announced as the refused state, colour or no colour
+    expect(w.find('[aria-label="Disabled"]').exists()).toBe(true);
+  });
+
+  it("keeps the dash in its shipped slate when no dashTone is given", () => {
+    // even when the tick has been made to disagree — two separate knobs
+    const w = mountMatrix({ tone: "rose", checkTone: "emerald" });
+    const dash = w.find('[aria-label="Disabled"] svg');
+    expect(dash.attributes("class")).toContain("text-slate-300");
+    expect(dash.attributes("class")).toContain("dark:text-slate-600");
+  });
+
+  it("stands a value's word in for the icons, and blanks for none", () => {
+    const w = mount(AccessMatrix as any, { props: { permissions: TEXT_PERMS } });
+    const texted = w.findAll('[data-access-cell="value"]');
+    expect(texted).toHaveLength(2); // the blank value is no value at all
+    expect(texted[0].text()).toBe("Full control");
+    expect(texted[1].text()).toBe("Never");
+    // the blank-value cell kept its tick; the word cells themselves publish no icon
+    expect(w.findAll('[aria-label="Enabled"]')).toHaveLength(1);
+    for (const cell of w.findAll('[data-access-cell="value"]')) {
+      expect(cell.find("[aria-label]").exists()).toBe(false);
+    }
+  });
+
+  it("tints a granted word one rung heavier than the tick, by checkTone", () => {
+    const w = mount(AccessMatrix as any, {
+      props: { permissions: TEXT_PERMS, tone: "rose", checkTone: "emerald" },
+    });
+    const word = w.find('[data-access-cell="value"] span');
+    expect(word.attributes("class")).toContain("text-emerald-600");
+    expect(word.attributes("class")).toContain("dark:text-emerald-400");
+    expect(word.attributes("class")).not.toContain("500");
+  });
+
+  it("keeps a refused word legibly muted, unless dashTone says otherwise", () => {
+    const w = mount(AccessMatrix as any, { props: { permissions: TEXT_PERMS } });
+    const words = w.findAll('[data-access-cell="value"] span');
+    expect(words[1].text()).toBe("Never");
+    // no dashTone: the kit's standard muted text, not the dash icon's faint 300
+    expect(words[1].attributes("class")).toContain("text-neutral-500");
+    expect(words[1].attributes("class")).toContain("dark:text-neutral-400");
+
+    const tinted = mount(AccessMatrix as any, {
+      props: { permissions: TEXT_PERMS, dashTone: "violet" },
+    });
+    const tintedWords = tinted.findAll('[data-access-cell="value"] span');
+    expect(tintedWords[1].attributes("class")).toContain("text-violet-500");
+    expect(tintedWords[1].attributes("class")).toContain("dark:text-violet-400");
+  });
+
+  it("keeps a clipped word whole as a tooltip and off the column's back", () => {
+    const w = mount(AccessMatrix as any, { props: { permissions: TEXT_PERMS } });
+    const word = w.find('[data-access-cell="value"] span');
+    expect(word.attributes("title")).toBe("Full control");
+    const cls = word.attributes("class") ?? "";
+    expect(cls).toContain("max-w-40");
+    expect(cls).toContain("truncate");
+    expect(cls).toContain("text-sm");
   });
 });

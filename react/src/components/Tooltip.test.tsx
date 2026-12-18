@@ -41,6 +41,25 @@ describe("Tooltip", () => {
     expect(container.contains(tip)).toBe(false);
   });
 
+  it("waits a full second before appearing by default", () => {
+    // A tip that fires on the first twitch of a pointer crossing the page
+    // mostly gets read by accident; a second of patience reads as intentional.
+    vi.useFakeTimers();
+    const { container } = render(
+      <Tooltip text="Explain">label</Tooltip>,
+    );
+    const trigger = container.firstElementChild as HTMLElement;
+    fireEvent.mouseEnter(trigger);
+    act(() => {
+      vi.advanceTimersByTime(999);
+    });
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+  });
+
   it("opens on keyboard focus, not only on hover", () => {
     // The wrapper is a plain div, so without a tab stop a keyboard user could
     // never surface the tooltip.
@@ -73,6 +92,34 @@ describe("Tooltip", () => {
     });
     expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
     fireEvent.mouseLeave(trigger);
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  });
+
+  it("drops a visible tip and blocks new ones while disabled", () => {
+    // The open-menu case: the surface the trigger owns covers the tip.
+    vi.useFakeTimers();
+    const { container, rerender } = render(
+      <Tooltip text="Explain" delay={0}>
+        label
+      </Tooltip>,
+    );
+    const trigger = container.firstElementChild as HTMLElement;
+    fireEvent.mouseEnter(trigger);
+    act(() => {
+      vi.advanceTimersByTime(10);
+    });
+    expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+    rerender(
+      <Tooltip text="Explain" delay={0} disabled>
+        label
+      </Tooltip>,
+    );
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    // Hovering again while suppressed shows nothing — no queued reveal either.
+    fireEvent.mouseEnter(trigger);
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
   });
 
@@ -249,5 +296,186 @@ describe("Tooltip", () => {
     expect((container.firstElementChild as HTMLElement).className).toContain(
       "w-full",
     );
+  });
+
+  describe("dismissal net", () => {
+    /*
+      The stuck-tooltip regressions: every scenario below leaves the pointer
+      sitting on the trigger, so no `mouseleave` will ever arrive and the old
+      mouse-event-only dismissal kept the tip up forever.
+    */
+    const openTip = () => {
+      vi.useFakeTimers();
+      const { container, unmount } = render(
+        <Tooltip text="Explain" delay={0}>
+          label
+        </Tooltip>,
+      );
+      const trigger = container.firstElementChild as HTMLElement;
+      fireEvent.mouseEnter(trigger);
+      act(() => {
+        vi.advanceTimersByTime(10);
+      });
+      expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+      return { trigger, unmount };
+    };
+
+    it("dismisses when the window loses focus — the alt-tab repro", () => {
+      // The reported bug: alt-tab with the cursor on the button delivered no
+      // mouseleave (an inactive window gets no mouse events) and no blur (the
+      // trigger stays the focused element; only the *window* blurs), and the
+      // tip sat over whatever you navigated to.
+      const { unmount } = openTip();
+      act(() => {
+        window.dispatchEvent(new Event("blur"));
+      });
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+      unmount();
+    });
+
+    it("dismisses when the tab goes hidden", () => {
+      const { unmount } = openTip();
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => true,
+      });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+      delete (document as unknown as Record<string, unknown>).hidden;
+      unmount();
+    });
+
+    it("dismisses on Escape even while the trigger holds focus", () => {
+      vi.useFakeTimers();
+      const { container, unmount } = render(
+        <Tooltip text="Explain" delay={0}>
+          label
+        </Tooltip>,
+      );
+      const trigger = container.firstElementChild as HTMLElement;
+      fireEvent.focus(trigger);
+      act(() => {
+        vi.advanceTimersByTime(10);
+      });
+      expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+      act(() => {
+        trigger.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+      });
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+      unmount();
+    });
+
+    it("dismisses on a click, wherever it lands", () => {
+      // Covers the click-that-disables / click-that-swaps / click-elsewhere
+      // family: the pointer stays put, mouseleave never comes, the click must.
+      const { trigger, unmount } = openTip();
+      fireEvent.pointerDown(trigger);
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+      unmount();
+    });
+
+    it("never opens on touch — a tap only activates", () => {
+      vi.useFakeTimers();
+      const { container, unmount } = render(
+        <Tooltip text="Explain" delay={0}>
+          label
+        </Tooltip>,
+      );
+      const trigger = container.firstElementChild as HTMLElement;
+      // The tap's real event, then the mouse sequence some engines synthesise
+      // up to ~300 ms after it.
+      fireEvent.pointerDown(trigger, { pointerType: "touch" });
+      fireEvent.mouseEnter(trigger);
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+      unmount();
+    });
+
+    it("does not let the click's focus re-open the tip it just dismissed", () => {
+      // pointerdown dismisses; the same click then focuses the trigger. If
+      // that focus could arm a reveal, the tip would re-bloom under a pointer
+      // that has not moved since.
+      const { trigger, unmount } = openTip();
+      fireEvent.pointerDown(trigger);
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+      fireEvent.focus(trigger);
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+      unmount();
+    });
+
+    it("keeps a keyboard-opened tip up when the mouse passes over and leaves", () => {
+      // One `visible` boolean used to mean a `mouseleave` killed a tooltip
+      // that focus legitimately owned. The reasons are tracked apart now.
+      vi.useFakeTimers();
+      const { container, unmount } = render(
+        <Tooltip text="Explain" delay={0}>
+          label
+        </Tooltip>,
+      );
+      const trigger = container.firstElementChild as HTMLElement;
+      fireEvent.focus(trigger);
+      act(() => {
+        vi.advanceTimersByTime(10);
+      });
+      expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+      fireEvent.mouseEnter(trigger);
+      fireEvent.mouseLeave(trigger);
+      expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+      fireEvent.blur(trigger);
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+      unmount();
+    });
+
+    it("tracks the trigger through scroll instead of a stale snapshot", () => {
+      // The scroll/resize re-place recomputed placement from the rect
+      // captured at show-time — stranded, just with better arithmetic.
+      vi.useFakeTimers();
+      let rect = {
+        left: 100,
+        top: 400,
+        right: 150,
+        bottom: 420,
+        width: 50,
+        height: 20,
+        x: 100,
+        y: 400,
+        toJSON: () => ({}),
+      };
+      const spy = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        // Lazy: the reassign below must be visible to the mock — a
+        // mockReturnValue(rect) would pin the first rect forever.
+        .mockImplementation(() => rect as unknown as DOMRect);
+      const { container, unmount } = render(
+        <Tooltip text="Explain" delay={0} position="bottom">
+          label
+        </Tooltip>,
+      );
+      const trigger = container.firstElementChild as HTMLElement;
+      fireEvent.mouseEnter(trigger);
+      act(() => {
+        vi.advanceTimersByTime(10);
+      });
+      const tip = document.querySelector<HTMLElement>('[role="tooltip"]')!;
+      const before = tip.style.left;
+      expect(before).not.toBe("");
+      rect = { ...rect, left: 600, right: 650, x: 600 };
+      act(() => {
+        window.dispatchEvent(new Event("scroll", { bubbles: true }));
+        vi.advanceTimersByTime(20); // the rAF-deferred re-measure
+      });
+      expect(tip.style.left).not.toBe(before);
+      spy.mockRestore();
+      unmount();
+    });
   });
 });

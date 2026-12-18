@@ -1,3 +1,5 @@
+export * from "./AiOrb";
+
 // Primitives
 export {
   default as Alert,
@@ -11,6 +13,12 @@ export {
   type AlertSize,
   type AlertVariant,
 } from "./Alert";
+export {
+  default as ActionPanel,
+  ACTION_PANEL_ACTION_LAYOUTS,
+  type ActionPanelProps,
+  type ActionPanelActionLayout,
+} from "./ActionPanel";
 export {
   default as AppDivider,
   APP_DIVIDER_VARIANTS,
@@ -164,11 +172,28 @@ export {
 export type { GlassVibrancy, GlassOpacity, SpecularMode } from "../theme/glass";
 export { default as IconButton, type IconButtonProps } from "./IconButton";
 export {
+  CollapseToggleButton,
+  CollapseChevron,
+  type CollapseToggleButtonProps,
+} from "./CollapseToggleButton";
+export {
+  default as ExpandableButton,
+  EXPAND_TRIGGERS,
+  EXPANDABLE_BUTTON_SPRINGS,
+  EXPANDABLE_BUTTON_ICON_MOTIONS,
+  type ExpandableButtonProps,
+  type ExpandTrigger,
+  type ExpandableButtonSpring,
+  type ExpandableButtonIconMotion,
+} from "./ExpandableButton";
+export {
   default as SpeedDial,
+  SPEED_DIAL_FORMATS,
   type SpeedDialProps,
   type SpeedDialItem,
   type SpeedDialType,
   type SpeedDialDirection,
+  type SpeedDialFormat,
 } from "./SpeedDial";
 export {
   default as DropdownButton,
@@ -204,6 +229,12 @@ export {
   type InputVariant,
 } from "./Input";
 export {
+  default as InputMask,
+  type InputMaskProps,
+  type InputMaskChangeEvent,
+  type InputMaskValueDetail,
+} from "./InputMask";
+export {
   default as InputOtp,
   OTP_VARIANTS,
   type InputOtpProps,
@@ -211,6 +242,11 @@ export {
   type InputOtpVariant,
   type InputOtpCellContext,
 } from "./InputOtp";
+export {
+  default as SlugInput,
+  DEFAULT_SLUG_LABEL,
+  type SlugInputProps,
+} from "./SlugInput";
 export {
   default as Rating,
   RATING_ORIENTATIONS,
@@ -266,11 +302,16 @@ export {
   type PickerItem,
   type PickerTag,
   type PickerFilter,
+  type PickerSize,
+  PICKER_FORMATS,
+  type PickerFormat,
 } from "./Picker";
 export {
   default as TagPicker,
   type TagPickerProps,
   type TagPickerItem,
+  TAG_PICKER_FORMATS,
+  type TagPickerFormat,
 } from "./TagPicker";
 export {
   default as TagPanel,
@@ -290,12 +331,34 @@ export {
   type CheckboxVariant,
 } from "./Checkbox";
 export {
+  default as Radio,
+  RADIO_ALIGNS,
+  RADIO_DESCRIPTION_PLACEMENTS,
+  RADIO_VALIDATION_STATUSES,
+  type RadioAlign,
+  type RadioDescriptionPlacement,
+  type RadioProps,
+  type RadioSize,
+  type RadioValidationStatus,
+  type RadioVariant,
+} from "./Radio";
+export {
+  default as RadioGroup,
+  RADIO_DIRECTIONS,
+  type RadioDirection,
+  type RadioGroupProps,
+  type RadioGroupSize,
+  type RadioGroupVariant,
+} from "./RadioGroup";
+export {
   default as Carousel,
   CAROUSEL_ORIENTATIONS,
   type CarouselProps,
   type CarouselOrientation,
   type CarouselResponsiveOption,
 } from "./Carousel";
+export { StackCarousel, type StackCarouselProps } from "./StackCarousel";
+export * from "./TraceGraph";
 export {
   default as Toggle,
   TOGGLE_VARIANTS,
@@ -310,13 +373,25 @@ export {
   default as MultiToggle,
   MULTI_TOGGLE_VARIANTS,
   MULTI_TOGGLE_INDICATORS,
+  MULTI_TOGGLE_FORMATS,
   type MultiToggleProps,
   type MultiToggleOption,
   type MultiToggleVariant,
   type MultiToggleIndicator,
   // `rounded` is public, so its type has to be reachable too.
   type MultiToggleShape,
+  type MultiToggleFormat,
 } from "./MultiToggle";
+export {
+  default as IconToggleGroup,
+  ICON_TOGGLE_GROUP_ROUNDED,
+  ICON_TOGGLE_GROUP_VARIANTS,
+  type IconToggleGroupProps,
+  type IconToggleGroupOption,
+  type IconToggleGroupVariant,
+  // `rounded` is public, so its type has to be reachable too.
+  type IconToggleGroupShape,
+} from "./IconToggleGroup";
 export {
   default as ButtonSelector,
   type ButtonSelectorProps,
@@ -325,11 +400,13 @@ export {
 } from "./ButtonSelector";
 export {
   default as FormField,
+  FORM_FIELD_NOTE_TOKENS,
   type FormFieldProps,
   type FormFieldLayout,
   type FormFieldValidationStatus,
   type FormFieldWidth,
 } from "./FormField";
+export { default as FieldRow, type FieldRowProps } from "./FieldRow";
 export {
   default as FormLayout,
   type FormLayoutProps,
@@ -351,9 +428,21 @@ export {
 } from "./InputGroup";
 export {
   default as MultiSelectPills,
+  MULTI_SELECT_PILLS_FORMATS,
   type MultiSelectPillsProps,
+  type MultiSelectPillsFormat,
   type MultiSelectPillOption,
 } from "./MultiSelectPills";
+export {
+  default as MultiSelectPanel,
+  MULTI_SELECT_PANEL_LABEL_ALIGNS,
+  MULTI_SELECT_PANEL_FORMATS,
+  type MultiSelectPanelLabelAlign,
+  type MultiSelectPanelFormat,
+  type MultiSelectPanelProps,
+  type MultiSelectPanelOption,
+  type MultiSelectPanelSurfaceProps,
+} from "./MultiSelectPanel";
 export {
   default as SearchBar,
   type SearchBarProps,
@@ -365,18 +454,34 @@ export {
 export { default as Toolbar, type ToolbarProps } from "./Toolbar";
 export {
   default as PageHeader,
+  PAGE_HEADER_VARIANTS,
   type PageHeaderProps,
   type PageHeaderVariant,
 } from "./PageHeader";
 export {
   default as ScrollArea,
   type ScrollAreaProps,
+  type ScrollAreaVirtualScroll,
   type ScrollAreaVariant,
 } from "./ScrollArea";
 export {
   default as ColorSwatches,
   type ColorSwatchesProps,
 } from "./ColorSwatches";
+export {
+  default as CustomColorSwatches,
+  type CustomColorSwatchesProps,
+  type SwatchColor,
+  type SwatchText,
+  type SwatchDualValue,
+} from "./CustomColorSwatches";
+export {
+  default as AvatarGroup,
+  AVATAR_GROUP_ROUNDED,
+  type AvatarGroupProps,
+  type AvatarGroupItem,
+  type AvatarGroupRounded,
+} from "./AvatarGroup";
 export { default as Chat, type ChatProps } from "./Chat";
 export {
   createLocalChatStorage,
@@ -397,7 +502,9 @@ export {
   default as ActivityFeed,
   type ActivityFeedProps,
   type ActivityFeedItem,
+  type ActivityFeedSubItem,
   type ActivityFeedFilter,
+  type ActivityFeedLoaderType,
 } from "./ActivityFeed";
 export {
   default as BreakdownCard,
@@ -424,6 +531,7 @@ export {
   type InfoRowPadding,
   type InfoRowVariant,
   type InfoRowLoader,
+  type InfoRowSubItem,
 } from "./InfoRow";
 export {
   default as SectionCard,
@@ -450,13 +558,21 @@ export {
   type PanelVariant,
   type PanelCorner,
   type PanelPadding,
+  type PanelSize,
   type PanelDecoration,
   type PanelSpecularMode,
   type PanelAction,
+  type PanelMenu,
   type PanelActionLayout,
   type PanelLoaderType,
   type PanelMediaPlacement,
 } from "./Panel";
+export {
+  default as PanelList,
+  type PanelListProps,
+  type PanelListItem,
+  type PanelListGap,
+} from "./PanelList";
 export {
   default as CollapsiblePanel,
   type CollapsiblePanelProps,
@@ -492,8 +608,10 @@ export {
 export {
   DatePicker,
   DATEPICKER_APPEND_TO,
+  DATEPICKER_FORMATS,
   DATEPICKER_SELECTION_MODES,
   type DatePickerAppendTo,
+  type DatePickerFormat,
   type DatePickerProps,
   type DatePickerSelectionMode,
   type DatePickerValue,
@@ -603,12 +721,19 @@ export {
   type SideMenuProps,
   type SideMenuSettings,
   type SideMenuLoaderType,
+  type SideMenuSearchScope,
   type SideMenuItem,
   type SideMenuItemLink,
   type SideMenuItemGroup,
   type SideMenuItemDivider,
   type SideMenuItemType,
+  type SideMenuItemSelect,
+  type SideMenuSelectPicker,
+  type SideMenuChildItem,
   type SideMenuDropdownItem,
+  type SideMenuCta,
+  type SideMenuCtaAction,
+  type SideMenuDetailItem,
   type SideMenuItemGuard,
   type SideMenuGuardClaim,
   type SideMenuGuardAnyClaim,
@@ -619,6 +744,7 @@ export {
   type SideMenuGuardAnyModule,
   type SideMenuGuardCustom,
 } from "./SideMenu";
+export { SideMenuIconButton, type SideMenuIconButtonProps, type SideMenuFooterContext } from "./SideMenuIconButton";
 export {
   default as SideMenuLayout,
   type SideMenuLayoutProps,
@@ -716,6 +842,8 @@ export {
   default as StatCard,
   STAT_CARD_LOADERS,
   STAT_CARD_PROGRESS_TYPES,
+  STAT_CARD_ICON_PLACEMENTS,
+  STAT_CARD_FORMATS,
   type StatCardProps,
   type StatCardTrend,
   type StatCardSize,
@@ -723,19 +851,32 @@ export {
   type StatCardError,
   type StatCardPage,
   type StatCardLoader,
+  type StatCardIconPlacement,
   type StatCardProgressType,
+  type StatCardFormat,
 } from "./StatCard";
 export {
   default as StatHealthCard,
   type StatHealthCardProps,
 } from "./StatHealthCard";
-export { default as Stepper, type StepperProps, type Step } from "./Stepper";
+export {
+  default as Stepper,
+  type StepperProps,
+  type Step,
+  type StepperStep,
+} from "./Stepper";
+export {
+  default as CondensedStepper,
+  type CondensedStepperProps,
+} from "./CondensedStepper";
+export type { CondensedZone } from "./condenseStepperPlan";
 export {
   default as Table,
   type TableProps,
   type TableColumn,
   type TableSortState,
   type TablePaginationState,
+  type TableInfiniteScrollState,
   type Column,
   type TableVariant,
   type TableLoaderType,
@@ -744,11 +885,19 @@ export {
   default as AccessMatrix,
   type AccessMatrixProps,
   type AccessMatrixPermission,
+  type MatrixState,
 } from "./AccessMatrix";
 export {
   default as VariablePicker,
   type VariablePickerProps,
+  VARIABLE_PICKER_FORMATS,
+  type VariablePickerFormat,
 } from "./VariablePicker";
+export {
+  default as VariableMenu,
+  filterGroupVariables,
+  type VariableMenuProps,
+} from "./VariableMenu";
 export {
   default as KeyValueArrayField,
   type KeyValueArrayFieldProps,
@@ -785,6 +934,7 @@ export {
   type SidePanelProps,
   type SidePanelVariant,
   type SidePanelSide,
+  type SidePanelDockSide,
 } from "./SidePanel";
 
 // TimelinePanel
@@ -801,6 +951,8 @@ export {
   type TimelinePanelLoaderType,
 } from "./TimelinePanel";
 
+export { Led, LED_ANIMATIONS, type LedProps, type LedAnimation, type LedVariant } from "./Led";
+
 // ConnectionFlow
 export * from "./ConnectionFlow";
 
@@ -808,12 +960,25 @@ export {
   default as Tree,
   TREE_SELECTION_MODES,
   TREE_SIZES,
+  TREE_TAG_TONES,
+  TREE_TAG_PLACEMENTS,
   collectExpandableIds,
   type TreeProps,
   type TreeItem,
   type TreeSelectionMode,
   type TreeSize,
+  type TreeTag,
+  type TreeTagTone,
+  type TreeTagPlacement,
+  type TreeRowVariant,
 } from "./Tree";
+export {
+  default as FileTree,
+  resetFileTreeWarned,
+  type FileTreeProps,
+  type FileTreeQuickLink,
+  type FileTreeIcon,
+} from "./FileTree";
 
 // Organization Chart
 export {
@@ -847,5 +1012,48 @@ export * from "./WorkflowTracker";
 // Gantt (editable timeline: drag/resize/reorder, lanes, groups, dependencies)
 export * from "./Gantt";
 
+// TaskBoard (kanban columns + swimlanes, real-time drag, collaboration)
+export * from "./TaskBoard";
+
+// GradientBackdrop (soft gradient backdrops: templates + custom themes, light/dark derived)
+export * from "./GradientBackdrop";
+
 // Chart (PrimeUI-style compound charts — SVG + Canvas)
 export * from "./chart";
+
+// Terminal
+export * from "./Terminal";
+
+export { PageBodyLayout, PAGE_BODY_LAYOUT_VARIANTS, type PageBodyLayoutProps, type PageBodyLayoutVariant, type PageBodyRegionSide } from "./PageBodyLayout";
+export { Menu, MENU_VARIANTS, type MenuItem, type MenuProps } from "./Menu";
+export { MenuButton, type MenuButtonProps, type MenuButtonPillConfig } from "./MenuButton";
+export { FileUpload, type FileUploadProps, type FileUploadLabels, type FileUploadButtonSettings, type FileRejection } from "./FileUpload";
+export { IdentityPicker, IDENTITY_EMOJIS, type IdentityPickerProps, type IdentityPickerLabels, type IdentityValue, type IdentityMode, type IdentityEmoji } from "./IdentityPicker";
+export { DotStepper, type DotStepperProps, type DotStepperStep } from "./DotStepper";
+
+// Composable knowledge and memory views
+export * from "./knowledge";
+
+export { default as ContentActions, type ContentActionsProps } from "./ContentActions";
+
+export {
+  default as CodeBlock,
+  CODE_BLOCK_FORMATS,
+  type CodeBlockProps,
+  type CodeBlockFormat,
+} from "./CodeBlock";
+
+export { FilterBar, FILTER_BAR_FORMATS } from "./FilterBar";
+export type { FilterBarProps, FilterBarFormat, FilterBarFilter, FilterBarOptionFilter, FilterBarTextFilter, FilterBarSingleFilter, FilterBarOption, FilterBarValue, FilterBarLoaderType } from "./FilterBar";
+
+export * from "./AiRobot";
+export * from "./AgentMap";
+export { GridBackground, GRID_BACKGROUND_PATTERNS, type GridBackgroundPattern, type GridBackgroundProps } from "./GridBackground";
+
+// DiagramFlow
+export * from "./DiagramFlow";
+
+export { ResponsiveTabs, type ResponsiveTabItem, type ResponsiveTabsProps, type TabsOverflowMenuProps } from "./ResponsiveTabs";
+
+export * from "./BacklogTable";
+export { default as ContentHeader, type ContentHeaderProps } from "./ContentHeader";

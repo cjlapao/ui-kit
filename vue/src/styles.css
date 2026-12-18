@@ -5,6 +5,11 @@
    dynamic class names Theme.ts builds in template literals. Imports must
    precede all non-import statements. */
 @import "../../common/safelist.css";
+@import "../../common/surface-transparency.css";
+@import "../../common/multi-toggle.css";
+/* The pinned-cell blend — opaque backing from the card's own surface — for
+   both kits' Gantt pins (and any Table sticky cells the twin adopts). */
+@import "../../common/table-sticky-surface.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -190,6 +195,65 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: timeline-current-pulse 2.4s ease-out infinite;
+}
+
+/* ---- Pill attention pulse ----
+   A pill that must be the thing the eye lands on glows INWARD from its own
+   rim. Inset was the point, not a detail: an outward halo paints over the
+   neighbourhood, so hosts needed padding to absorb it — an inset shadow is
+   clipped to the border-box, so the attention call never spills. The
+   component sets `--pill-glow` (and `--pill-glow-dark`, preferred in the dark
+   theme) inline from the tone — the Select accent precedent — so these rules
+   are colour-agnostic: no per-tone class shapes to safelist and no second
+   hand-written colour map; the alpha lives in `color-mix`.
+
+   A running keyframe animation wins over the plain declarations that paint
+   the `focus-visible` ring and solid's `shadow-sm`, so the Tailwind shadow
+   variables are re-composited ahead of the glow — the ring still fires on a
+   pulsing, clickable pill. */
+.pill-pulse {
+  --_pill-glow: var(--pill-glow, currentColor);
+  animation: pill-pulse 2s ease-in-out infinite;
+}
+:where(.dark) .pill-pulse {
+  --_pill-glow: var(--pill-glow-dark, var(--pill-glow, currentColor));
+}
+
+@keyframes pill-pulse {
+  0%,
+  100% {
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 0 0 color-mix(in srgb, var(--_pill-glow) 55%, transparent);
+  }
+  55% {
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 10px 3px color-mix(in srgb, var(--_pill-glow) 38%, transparent);
+  }
+}
+
+/* No motion — but the faint static inner glow stays, so reduced-motion users
+   still see *which* pill matters. */
+@media (prefers-reduced-motion: reduce) {
+  .pill-pulse {
+    animation: none;
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 7px 2px color-mix(in srgb, var(--_pill-glow) 32%, transparent);
+  }
 }
 
 /* ---- CustomIcon hover colour ----
@@ -493,5 +557,61 @@
   .shimmer-band,
   .ambient-pulse {
     animation: none !important;
+  }
+}
+
+/* ---- Panel attention pulse ----
+   The container-scale twin of the pill's pulse. Inward on purpose: an outer
+   halo would be sheared by the panel's `overflow-hidden` and would paint over
+   the card's neighbours besides, while an inset shadow is the section's own
+   paint, clipped to its border-box and following the corner radius, so the
+   attention call never spills into the layout. It touches no property the
+   panel's other states touch — the hover wash and pressed step are backgrounds,
+   the active rim is an outline — so a card can be hovered, pressed, selected
+   and pulsing at once, and all four read. `Panel` sets `--panel-glow` (and
+   `--panel-glow-dark`, preferred in the dark theme) inline from the accent hue
+   — `borderColor ?? tone`, blue floor. */
+.panel-pulse {
+  --_panel-glow: var(--panel-glow, currentColor);
+  animation: panel-pulse 2s ease-in-out infinite;
+}
+:where(.dark) .panel-pulse {
+  --_panel-glow: var(--panel-glow-dark, var(--panel-glow, currentColor));
+}
+
+@keyframes panel-pulse {
+  0%,
+  100% {
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 0 0 color-mix(in srgb, var(--_panel-glow) 55%, transparent);
+  }
+  55% {
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 10px 3px color-mix(in srgb, var(--_panel-glow) 38%, transparent);
+  }
+}
+
+/* No motion — but the faint static inner glow stays, so reduced-motion users
+   still see *which* card matters, exactly as the pill promises. */
+@media (prefers-reduced-motion: reduce) {
+  .panel-pulse {
+    animation: none;
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 7px 2px color-mix(in srgb, var(--_panel-glow) 32%, transparent);
   }
 }

@@ -1,11 +1,15 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
 import StatCard, {
   STAT_CARD_LOADERS,
   STAT_CARD_PROGRESS_TYPES,
   type StatCardSize,
 } from "./StatCard";
 import StatHealthCard from "./StatHealthCard";
+import StatTile from "./StatTile";
+import StatCountTile from "./StatCountTile";
+import StatGraphTile from "./StatGraphTile";
 import { SURFACE_PADDINGS } from "../theme/Theme";
 
 describe("StatCard — content", () => {
@@ -157,10 +161,10 @@ describe("StatCard — gradient", () => {
     expect(section(container).getAttribute("data-gradient")).toBe("true");
   });
 
-  it("defaults to blue when no tone is given", () => {
+  it("uses a neutral gradient when no tone is given", () => {
     const { container } = render(<StatCard value="1" gradient />);
     expect(section(container).style.background).toContain(
-      "var(--color-blue-950)",
+      "var(--color-neutral-950)",
     );
   });
 
@@ -186,9 +190,18 @@ describe("StatCard — gradient", () => {
 
   it("tints the icon chip as white glass", () => {
     const { container } = render(
-      <StatCard value="1" icon="Shop" gradient tone="violet" />,
+      <StatCard value="1" icon="Shop" gradient tone="violet" iconBackground />,
     );
     expect(chipOf(container)).toBeTruthy();
+  });
+
+  it("keeps a bare icon white on the wash when there is no chip", () => {
+    const { container } = render(<StatCard value="1" icon="Shop" gradient />);
+    expect(container.innerHTML).not.toContain("bg-white/20");
+    // `CustomIcon` wraps its svg in a span of its own; the tinting span is
+    // the one above it.
+    const glyph = container.querySelector("svg")!.closest("span")!.parentElement!;
+    expect(glyph.className).toContain("text-white");
   });
 
   it("uses a solid trend pill so it reads on the wash", () => {
@@ -240,10 +253,10 @@ describe("StatCard — progress", () => {
     );
   });
 
-  it("falls back to blue when the card has no tone", () => {
+  it("uses a neutral progress accent when the card has no tone", () => {
     const { container } = render(<StatCard value="1" progress />);
     expect(arcOf(container)?.getAttribute("stroke")).toBe(
-      "var(--color-blue-400)",
+      "var(--color-neutral-400)",
     );
   });
 
@@ -274,19 +287,174 @@ describe("StatCard — tone", () => {
         new RegExp(`bg-${tone}-50\\b`).test(el.className),
     );
 
-  it("tints the icon chip from the card tone by default", () => {
+  it("tints the icon chip from the card tone when iconBackground is set", () => {
     const { container } = render(
-      <StatCard value="1" icon="Shop" tone="violet" />,
+      <StatCard value="1" icon="Shop" tone="violet" iconBackground />,
     );
     expect(softChipOf(container, "violet")).toBeTruthy();
   });
 
   it("lets iconTone override the card tone", () => {
     const { container } = render(
-      <StatCard value="1" icon="Shop" tone="violet" iconTone="amber" />,
+      <StatCard
+        value="1"
+        icon="Shop"
+        tone="violet"
+        iconTone="amber"
+        iconBackground
+      />,
     );
     expect(softChipOf(container, "amber")).toBeTruthy();
     expect(softChipOf(container, "violet")).toBeUndefined();
+  });
+});
+
+describe("StatCard — icon treatment", () => {
+  const titleOf = (container: HTMLElement) =>
+    [...container.querySelectorAll("span")].find(
+      (el) =>
+        typeof el.className === "string" &&
+        el.className.includes("font-medium") &&
+        el.textContent === "L",
+    )!;
+
+  const glyphWrapOf = (container: HTMLElement) =>
+    // `CustomIcon` wraps its svg in a span of its own; the card's tinting
+    // span is the one above it.
+    container.querySelector("svg")!.closest("span")!.parentElement!;
+
+  it("renders the icon bare by default — no chip, tone tints the glyph", () => {
+    const { container } = render(<StatCard label="L" value="1" icon="Shop" tone="violet" />);
+    expect(container.innerHTML).not.toContain("bg-violet-50");
+    expect(glyphWrapOf(container).className).toContain("text-violet-600");
+  });
+
+  it("lets iconTone tint the bare glyph", () => {
+    const { container } = render(
+      <StatCard label="L" value="1" icon="Shop" tone="violet" iconTone="amber" />,
+    );
+    expect(glyphWrapOf(container).className).toContain("text-amber-600");
+  });
+
+  it("puts the icon before the title by default, centred on it", () => {
+    const { container } = render(<StatCard label="L" value="1" icon="Shop" />);
+    const title = titleOf(container);
+    // Icon and title share one `items-center` row, the icon first — and the
+    // title carries no half-leading, so the centring is of the glyphs
+    // themselves, true whatever the title or icon size.
+    expect(title.parentElement!.className).toContain("items-center");
+    expect(title.className).toContain("leading-none");
+    expect(title.previousElementSibling!.querySelector("svg")).not.toBeNull();
+  });
+
+  it("pins the icon top-right with iconPlacement=\"right\"", () => {
+    const { container } = render(
+      <StatCard label="L" value="1" icon="Shop" iconPlacement="right" />,
+    );
+    const title = titleOf(container);
+    // The title leads the row; the icon sits in the right-hand cluster.
+    expect(title.parentElement!.className).toContain("justify-between");
+    const iconCluster = title.nextElementSibling!;
+    expect(iconCluster.querySelector("svg")).not.toBeNull();
+    // It is not the centred left row — the icon is after the title.
+    expect(title.parentElement!.firstElementChild).toBe(title);
+  });
+
+  it("keeps actions pinned right beside a left icon", () => {
+    const { container } = render(
+      <StatCard
+        label="L"
+        value="1"
+        icon="Shop"
+        actions={<button type="button">act</button>}
+      />,
+    );
+    const row = titleOf(container).parentElement!.parentElement!;
+    expect(row.lastElementChild!.querySelector("button")).not.toBeNull();
+    expect(row.querySelector("svg")).not.toBeNull();
+  });
+});
+
+describe("StatCard — title scale", () => {
+  const titleOf = (container: HTMLElement) =>
+    [...container.querySelectorAll("span")].find(
+      (el) =>
+        typeof el.className === "string" &&
+        el.className.includes("font-medium") &&
+        el.textContent === "L",
+    )!;
+
+  it("titles a step above the old copy scale", () => {
+    const { container } = render(<StatCard label="L" value="1" size="md" />);
+    expect(titleOf(container).className).toContain("text-base");
+  });
+
+  it("steps the title with the card size", () => {
+    const sizes = { xs: "text-xs", sm: "text-sm", md: "text-base", lg: "text-base", xl: "text-lg" } as const;
+    for (const [size, cls] of Object.entries(sizes)) {
+      const { container, unmount } = render(
+        <StatCard label="L" value="1" size={size as "xs"} />,
+      );
+      expect(titleOf(container).className).toContain(cls);
+      unmount();
+    }
+  });
+
+  it("lets labelSize override it", () => {
+    const { container } = render(<StatCard label="L" value="1" labelSize="xl" />);
+    expect(titleOf(container).className).toContain("text-lg");
+  });
+
+  it("keeps the subtitle on the copy scale", () => {
+    const { container } = render(
+      <StatCard label="L" value="1" subtitle="sub" size="md" />,
+    );
+    const subtitle = [...container.querySelectorAll("div")].find(
+      (el) => el.textContent === "sub",
+    )!;
+    expect(subtitle.className).toContain("text-sm");
+    expect(subtitle.className).not.toContain("text-base");
+  });
+});
+
+describe("StatCard — footer divider follows the surface", () => {
+  const stripOf = (container: HTMLElement) =>
+    container.querySelector(".border-t") as HTMLElement;
+
+  it("takes the alpha hairline over a toned surface", () => {
+    // The opaque `-200/-800` hairline is the same hue as a tonal fill one
+    // step off — on a neutral tonal card the line was effectively invisible.
+    const { container } = render(
+      <StatCard label="L" value="1" variant="tonal" tone="neutral" footer={<span>f</span>} />,
+    );
+    expect(stripOf(container).className).toContain("border-neutral-400/40");
+    expect(stripOf(container).className).toContain("dark:border-neutral-500/40");
+  });
+
+  it("carries the hue on every toned variant", () => {
+    for (const variant of ["subtle", "glass", "simple", "liquid-glass"] as const) {
+      const { container, unmount } = render(
+        <StatCard label="L" value="1" variant={variant} tone="violet" meta={[{ text: "m" }]} />,
+      );
+      expect(stripOf(container).className).toContain("border-violet-400/40");
+      unmount();
+    }
+  });
+
+  it("keeps the opaque hairline on plain surfaces", () => {
+    const { container } = render(
+      <StatCard label="L" value="1" variant="elevated" tone="violet" footer={<span>f</span>} />,
+    );
+    expect(stripOf(container).className).toContain("border-violet-200");
+    expect(stripOf(container).className).not.toContain("400/40");
+  });
+
+  it("stays white glass on a gradient", () => {
+    const { container } = render(
+      <StatCard label="L" value="1" variant="tonal" tone="violet" gradient footer={<span>f</span>} />,
+    );
+    expect(stripOf(container).className).toContain("border-white/20");
+    expect(stripOf(container).className).not.toContain("400/40");
   });
 });
 
@@ -486,5 +654,469 @@ describe("StatCard — the revamp", () => {
       );
       expect(container.innerHTML).toContain("rose");
     });
+  });
+});
+
+/**
+ * `active`, `pulse` and their two hue overrides are `Panel`'s own vocabulary,
+ * forwarded and not recomputed: the card already hands the surface its `tone`,
+ * so the selection's `borderColor ?? tone` chain, the kit's blue floor and the
+ * glow's habit of following the selection all arrive for free. A metric card
+ * and a bare panel answering the same four props must look the same at the
+ * surface, which is the point of resolving the hues in exactly one place.
+ */
+describe("StatCard — the hues a card can wear", () => {
+  const cardOf = (ui: ReactElement) =>
+    render(ui).container.querySelector("section")!;
+
+  const surfaceOf = (ui: ReactElement) => {
+    const card = cardOf(ui);
+    return {
+      cls: card.className,
+      glow: card.style.getPropertyValue("--panel-glow"),
+      glowDark: card.style.getPropertyValue("--panel-glow-dark"),
+      active: card.getAttribute("data-active"),
+    };
+  };
+
+  /** The hue of the active wash, in the same spelling `Panel`'s tests read. */
+  const surfaceColourOf = (cls: string, mode: "light" | "dark") => {
+    for (const token of cls.split(/\s+/)) {
+      const isDark = token.startsWith("dark:");
+      if (mode === "dark" ? !isDark : isDark) continue;
+      const match = (isDark ? token.slice(5) : token).match(
+        /^\[--ui-surface-color:var\(--color-([a-z]+-\d+|white|neutral-\d+)\)\]$/,
+      );
+      if (match) return match[1];
+    }
+    return undefined;
+  };
+
+  it("wears neither rim nor glow until it is asked to", () => {
+    const { cls, glow, glowDark, active } = surfaceOf(
+      <StatCard label="Revenue" value="$1.42M" tone="cyan" />,
+    );
+    expect(cls).not.toContain("panel-pulse");
+    expect(cls).not.toContain("outline-");
+    expect(glow).toBe("");
+    expect(glowDark).toBe("");
+    expect(active).toBeNull();
+  });
+
+  it("breathes the glow in the card's own hue", () => {
+    const { cls, glow, glowDark } = surfaceOf(
+      <StatCard label="Live users" value="1,204" tone="cyan" pulse />,
+    );
+    expect(cls).toContain("panel-pulse");
+    expect(glow).toBe("var(--color-cyan-500)");
+    expect(glowDark).toBe("var(--color-cyan-300)");
+  });
+
+  it("lets the glow disagree with the card while the rim keeps its hue", () => {
+    const { cls, glow, glowDark } = surfaceOf(
+      <StatCard
+        label="Failed jobs"
+        value="7"
+        tone="cyan"
+        active
+        activeTone="amber"
+        pulse
+        pulseTone="rose"
+      />,
+    );
+    expect(glow).toBe("var(--color-rose-500)");
+    expect(glowDark).toBe("var(--color-rose-300)");
+    expect(cls).toContain("outline-amber-500");
+    expect(cls).not.toContain("outline-rose-500");
+  });
+
+  it("dresses the whole selected state in activeTone, rim and wash together", () => {
+    const { cls, active } = surfaceOf(
+      <StatCard label="Revenue" value="$1.42M" tone="cyan" activeTone="amber" active />,
+    );
+    expect(active).toBeDefined();
+    expect(cls).toContain("outline-amber-500");
+    expect(cls).toContain("dark:outline-amber-400");
+    expect(cls).not.toContain("outline-cyan-500");
+    expect(surfaceColourOf(cls, "light")).toBe("amber-50");
+    expect(surfaceColourOf(cls, "dark")).toBe("amber-500");
+  });
+
+  it("selects in the card's own hue when no opinion is given", () => {
+    const { cls } = surfaceOf(
+      <StatCard label="Revenue" value="$1.42M" tone="cyan" active />,
+    );
+    expect(cls).toContain("outline-cyan-500");
+    expect(surfaceColourOf(cls, "light")).toBe("cyan-50");
+  });
+
+  it("floors an untoned card to blue, rim and glow alike", () => {
+    const { cls, glow } = surfaceOf(
+      <StatCard label="Sessions" value="12" tone="none" active pulse />,
+    );
+    expect(cls).toContain("outline-blue-500");
+    expect(glow).toBe("var(--color-blue-500)");
+  });
+
+  it("follows the selection into the glow when only activeTone is given", () => {
+    // Selected *and* pulsing says both things in one colour, until `pulseTone`
+    // is the licence to split them.
+    const { glow } = surfaceOf(
+      <StatCard label="Revenue" value="$1.42M" tone="cyan" activeTone="amber" active pulse />,
+    );
+    expect(glow).toBe("var(--color-amber-500)");
+  });
+
+  it("carries the state into every tile that wraps it", () => {
+    // `StatGraphTile` forwards with a wholesale `{...props}`, the shape most
+    // likely to be tidied into an enumerated list and quietly drop a prop.
+    const tiles: ReactElement[] = [
+      <StatTile key="tile" label="Revenue" value="$1.42M" tone="cyan" active activeTone="amber" pulse pulseTone="rose" />,
+      <StatCountTile key="count" label="Signups" value={12} tone="cyan" active activeTone="amber" pulse pulseTone="rose" />,
+      <StatGraphTile
+        key="graph"
+        label="Traffic"
+        data={[{ day: "Mon", views: 12 }]}
+        series={[{ key: "views", label: "Views" }]}
+        tone="cyan"
+        active
+        activeTone="amber"
+        pulse
+        pulseTone="rose"
+      />,
+    ];
+    for (const tile of tiles) {
+      const { cls, glow } = surfaceOf(tile);
+      expect(cls).toContain("outline-amber-500");
+      expect(cls).toContain("panel-pulse");
+      expect(glow).toBe("var(--color-rose-500)");
+    }
+  });
+
+  /** The hue of the hover wash, in either of the two spellings `Panel` writes. */
+  const hoverHueOf = (cls: string): string | undefined => {
+    for (const token of cls.split(/\s+/)) {
+      const utility = token.match(/^hover:bg-([a-z]+)-\d+/);
+      const variable = token.match(
+        /^hover:\[--ui-surface-color:var\(--color-([a-z]+)-\d+\)\]$/,
+      );
+      const hue = utility?.[1] ?? variable?.[1];
+      if (hue) return hue;
+    }
+    return undefined;
+  };
+
+  /**
+   * The pointer asks the selection what to wear, but only the card that *is*
+   * selected: a KPI chosen in amber answers the hover in amber too, while its
+   * unselected neighbours in the same dashboard keep hovering in their own tone.
+   * `hoverColor` remains the way back for a card that should keep hovering in its
+   * brand hue.
+   */
+  it("hovers in the hue the card is chosen in", () => {
+    const { cls } = surfaceOf(
+      <StatCard
+        label="Revenue"
+        value="$1.42M"
+        tone="cyan"
+        active
+        activeTone="amber"
+        onClick={() => {}}
+      />,
+    );
+    expect(hoverHueOf(cls)).toBe("amber");
+    expect(cls).toContain("hover:ring-amber-300/70");
+    // The card is still its own hue at rest.
+    expect(cls).not.toMatch(/(?:hover|active):bg-cyan-/);
+
+    // The same card with the selection taken away hovers in its own hue again —
+    // the follow is the state's, not the hue's, and a grid of neighbours that
+    // were all handed the group's `activeTone` depends on that.
+    const neighbour = surfaceOf(
+      <StatCard
+        label="Revenue"
+        value="$1.42M"
+        tone="cyan"
+        activeTone="amber"
+        onClick={() => {}}
+      />,
+    );
+    expect(hoverHueOf(neighbour.cls)).toBe("cyan");
+    expect(neighbour.cls).not.toContain("hover:ring-amber-300/70");
+  });
+
+  it("answers the pointer without being clickable, and only when asked", () => {
+    const lifted = cardOf(
+      <StatCard label="Revenue" value="$1.42M" tone="cyan" hoverable />,
+    );
+    expect(hoverHueOf(lifted.className)).toBe("cyan");
+    expect(lifted.className).toContain("cursor-pointer");
+    // A card nobody clicks stays a card: the hover is an answer to the pointer,
+    // not a claim to be a control.
+    expect(lifted.getAttribute("role")).toBeNull();
+
+    const still = cardOf(
+      <StatCard label="Revenue" value="$1.42M" tone="cyan" />,
+    );
+    expect(hoverHueOf(still.className)).toBeUndefined();
+  });
+
+  it("lets hoverColor overrule the chosen hue, on a card and on a tile", () => {
+    const { cls } = surfaceOf(
+      <StatCard
+        label="Revenue"
+        value="$1.42M"
+        tone="cyan"
+        active
+        activeTone="amber"
+        hoverColor="rose"
+        onClick={() => {}}
+      />,
+    );
+    expect(hoverHueOf(cls)).toBe("rose");
+    expect(cls).toContain("outline-amber-500");
+
+    const tile = surfaceOf(
+      <StatTile
+        label="Revenue"
+        value="$1.42M"
+        tone="cyan"
+        active
+        activeTone="amber"
+        hoverColor="rose"
+        onClick={() => {}}
+      />,
+    );
+    expect(hoverHueOf(tile.cls)).toBe("rose");
+    expect(tile.cls).toContain("outline-amber-500");
+  });
+});
+
+describe("StatCard — mobile format", () => {
+  /** Everything the desktop stack draws besides the row's own three parts. */
+  const extras = {
+    subtitle: "across 3 regions",
+    trend: { value: "+12%", direction: "up" as const, label: "vs. last week" },
+    meta: [{ text: "updated now" }],
+    footer: "Updated just now",
+    progress: 40,
+    actions: <button type="button">do-it</button>,
+    body: <span>body-content</span>,
+  };
+
+  const cardOf = (ui: ReactElement) =>
+    render(ui).container.querySelector("section")!;
+
+  it("draws one line — glyph, figure, word — and mounts none of the stack", () => {
+    const { container } = render(
+      <StatCard format="mobile" icon="Shop" label="Active" value={0} {...extras}>
+        child-content
+      </StatCard>,
+    );
+    // The row's own three parts. `0` is a real figure, not emptiness.
+    expect(container.textContent).toContain("Active");
+    expect(container.textContent).toContain("0");
+    expect(container.querySelectorAll("svg").length).toBeGreaterThan(0);
+    // Everything else is never mounted — not hidden, absent.
+    for (const gone of [
+      "across 3 regions",
+      "+12%",
+      "vs. last week",
+      "updated now",
+      "Updated just now",
+      "do-it",
+      "body-content",
+      "child-content",
+    ]) {
+      expect(container.textContent).not.toContain(gone);
+    }
+    expect(container.querySelector('[role="progressbar"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Previous page"]')).toBeNull();
+  });
+
+  it("is byte-identical to the default treatment when asked for desktop", () => {
+    const props = {
+      label: "Total balance",
+      value: "$1.42M",
+      icon: "Shop",
+      tone: "blue" as const,
+      trend: { value: "+12%", direction: "up" as const },
+      pages: [{ value: 1 }, { value: 2 }],
+    };
+    const plain = render(<StatCard {...props} />);
+    const explicit = render(<StatCard {...props} format="desktop" />);
+    expect(explicit.container.innerHTML).toBe(plain.container.innerHTML);
+    const mobile = render(<StatCard {...props} format="mobile" />);
+    expect(mobile.container.innerHTML).not.toBe(plain.container.innerHTML);
+    // The row still reads the page's data — only the arrows disappear.
+    expect(mobile.container.textContent).toContain("1");
+    expect(mobile.container.querySelector('[aria-label="Previous page"]')).toBeNull();
+  });
+
+  it("fills the whole item with the card's tone", () => {
+    const card = cardOf(
+      <StatCard format="mobile" label="Needs you" value={2} tone="amber" />,
+    );
+    // The wash arrives through Panel's fill-swap doors, not a loose `bg-*`
+    // class, so it *replaces* the variant's white instead of racing it.
+    expect(card.className).toMatch(/amber/);
+    expect(card.className).toContain("border-amber-300");
+    // `elevated` carries the colour without a width; the row adds the width.
+    expect(card.classList.contains("border")).toBe(true);
+  });
+
+  it("lets the gradient outrank the tone fill", () => {
+    const card = cardOf(
+      <StatCard format="mobile" label="Uptime" value="99.9%" tone="emerald" gradient />,
+    );
+    expect(card.style.background).toContain("linear-gradient");
+    expect(card.className).not.toContain("border-emerald-300");
+    expect(card.classList.contains("border")).toBe(false);
+  });
+
+  it("draws the row's own skeleton, not the stacked one", () => {
+    const { container } = render(
+      <StatCard format="mobile" label="Active" value={7} icon="Shop" loading />,
+    );
+    expect(container.textContent).not.toContain("Active");
+    expect(container.textContent).not.toContain("7");
+    const row = container.querySelector('[aria-hidden="true"]');
+    expect(row).not.toBeNull();
+    // dot, figure bar, word bar — the row's own order, pulsing.
+    expect(row!.querySelectorAll(".animate-pulse").length).toBe(3);
+  });
+
+  it("keeps the row's shape on failure — message and retry, nothing else", () => {
+    const onRetry = vi.fn();
+    const { container } = render(
+      <StatCard
+        format="mobile"
+        label="Active"
+        value={7}
+        icon="Shop"
+        error={{ message: "Registry unreachable", onRetry }}
+      />,
+    );
+    expect(container.textContent).toContain("Registry unreachable");
+    expect(container.textContent).not.toContain("Active");
+    expect(container.textContent).not.toContain("7");
+    const retry = [...container.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Try Again"),
+    );
+    expect(retry).toBeDefined();
+    retry!.click();
+    expect(onRetry).toHaveBeenCalled();
+  });
+
+  it("keeps the compact chip scale on the row", () => {
+    const card = cardOf(
+      <StatCard format="mobile" size="sm" icon="Shop" iconBackground value="1" />,
+    );
+    // `sm` means `h-6` on the row; the stack's `h-8` must not leak in.
+    expect(card.querySelector('[class*="h-6"]')).not.toBeNull();
+    expect(card.querySelector('[class*="h-8"]')).toBeNull();
+  });
+
+  it("dresses the row tighter by default", () => {
+    const props = { label: "A", value: "1" };
+    // The row's own default is what pinning `xs` / `rounded-sm` draws.
+    const auto = render(<StatCard {...props} format="mobile" />);
+    const pinned = render(
+      <StatCard {...props} format="mobile" padding="xs" corner="rounded-sm" />,
+    );
+    expect(pinned.container.innerHTML).toBe(auto.container.innerHTML);
+    // The stack keeps its roomier default either way.
+    const desktop = render(<StatCard {...props} />);
+    const desktopPinned = render(<StatCard {...props} padding="md" corner="rounded-lg" />);
+    expect(desktopPinned.container.innerHTML).toBe(desktop.container.innerHTML);
+    // A caller who pins their own keeps it, on either format.
+    const own = render(<StatCard {...props} format="mobile" padding="lg" corner="rounded-xl" />);
+    expect(own.container.innerHTML).not.toBe(auto.container.innerHTML);
+  });
+
+  it("is still a button when the row has a job", () => {
+    render(<StatCard format="mobile" label="A" value="1" onClick={() => {}} />);
+    const card = screen.getByRole("button");
+    expect(card.tagName).toBe("SECTION");
+  });
+});
+
+describe("StatCard — tablet format", () => {
+  /** The full desktop composition, in the mobile suite's own shape. */
+  const stack = {
+    label: "Active",
+    value: 0,
+    icon: "Shop",
+    subtitle: "across 3 regions",
+    trend: { value: "+12%", direction: "up" as const, label: "vs. last week" },
+    meta: [{ text: "updated now" }],
+    footer: "Updated just now",
+    progress: 40,
+    actions: <button type="button">do-it</button>,
+    pages: [{ value: 1 }, { value: 2 }],
+  };
+
+  it("wears the whole desktop composition — nothing dropped", () => {
+    const { container } = render(
+      <StatCard format="tablet" {...stack}>
+        child-content
+      </StatCard>,
+    );
+    // Everything the mobile row leaves unmounted is here, mounted.
+    for (const present of [
+      "Active",
+      "across 3 regions",
+      "+12%",
+      "vs. last week",
+      "updated now",
+      "Updated just now",
+      "do-it",
+      "child-content",
+    ]) {
+      expect(container.textContent).toContain(present);
+    }
+    expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Previous page"]')).not.toBeNull();
+  });
+
+  it("dresses the rung tighter by default", () => {
+    const props = { label: "A", value: "1" };
+    // The rung's own default is what pinning `sm` / `rounded-md` draws.
+    const auto = render(<StatCard {...props} format="tablet" />);
+    const pinned = render(
+      <StatCard {...props} format="tablet" padding="sm" corner="rounded-md" />,
+    );
+    expect(pinned.container.innerHTML).toBe(auto.container.innerHTML);
+    // Genuinely its own rung: neither the row's dressing nor the stack's.
+    const mobile = render(<StatCard {...props} format="mobile" />);
+    const desktop = render(<StatCard {...props} />);
+    expect(mobile.container.innerHTML).not.toBe(auto.container.innerHTML);
+    expect(desktop.container.innerHTML).not.toBe(auto.container.innerHTML);
+    // A caller who pins their own keeps it, on any rung.
+    const own = render(
+      <StatCard {...props} format="tablet" padding="lg" corner="rounded-xl" />,
+    );
+    expect(own.container.innerHTML).not.toBe(auto.container.innerHTML);
+  });
+
+  it("left the two older rungs byte-for-byte as they were", () => {
+    const props = {
+      label: "Total balance",
+      value: "$1.42M",
+      icon: "Shop",
+      tone: "blue" as const,
+    };
+    // The ladder widening touched the accepted values, not the renders:
+    // each older rung still matches its own pinned-dressing twin.
+    const plain = render(<StatCard {...props} />);
+    const desktop = render(<StatCard {...props} format="desktop" />);
+    expect(desktop.container.innerHTML).toBe(plain.container.innerHTML);
+    const desktopPinned = render(<StatCard {...props} padding="md" corner="rounded-lg" />);
+    expect(desktopPinned.container.innerHTML).toBe(plain.container.innerHTML);
+    const mobile = render(<StatCard {...props} format="mobile" />);
+    const mobilePinned = render(
+      <StatCard {...props} format="mobile" padding="xs" corner="rounded-sm" />,
+    );
+    expect(mobilePinned.container.innerHTML).toBe(mobile.container.innerHTML);
   });
 });

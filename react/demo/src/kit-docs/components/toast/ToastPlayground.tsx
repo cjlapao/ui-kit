@@ -1,45 +1,64 @@
-import React, { useState } from "react";
+import React, { createContext, useContext, useState } from "react";
 import {
   Button,
-  Input,
-  MultiToggle,
   Panel,
-  Textarea,
   ToastProvider,
   ToastViewport,
   useToast,
   type AlertIntent,
   type AlertVariant,
   type ControlSize,
+  TOAST_DEFAULT_WIDTH,
   type ToastMode,
   type ToastPosition,
   type TrueColor,
 } from "@cjlapao/ui-kit";
+import { Playground } from "../../shared/playground/Playground";
+import { usePlayground } from "../../shared/playground/state";
 import {
-  Control,
-  PlaygroundPanel,
-  SelectControl,
-  ToggleRow,
-} from "../../shared/PlaygroundPanel";
-import { ControlAccordion } from "../../shared/ControlAccordion";
-import {
-  alertIntentOptions,
-  alertVariantOptions,
-  controlSizeOptions,
-  toastModeOptions,
-  toastPositionOptions,
-  trueColorOptions,
-} from "../../shared/options";
+  PLAYGROUND_PROGRESS,
+  TOAST_PLAYGROUND_GROUP,
+  toastCode,
+  toastConfig,
+} from "./toastPlayground";
 
-/** Demo presets for the auto-dismiss window. */
-const LIFE_OPTIONS: { label: string; value: string }[] = [
-  { label: "5 s (default)", value: "5000" },
-  { label: "2 s", value: "2000" },
-  { label: "10 s", value: "10000" },
-  { label: "Sticky", value: "0" },
-];
+/**
+ * Toast's playground.
+ *
+ * The options are a config (see `toastPlayground.ts`); what lives here is the
+ * two pieces of state a toast cannot be declarative about:
+ *
+ *   - **Raising.** A toast is imperative — `toast.show` is a call, not an
+ *     element — so the raiser sits in the stage and fires through this
+ *     context. It is a component rendered by `<Playground>`, which cannot
+ *     take page props, hence the context rather than a closure.
+ *   - **The corner.** A viewport is immutable about its corner once mounted, so
+ *     changing Position or Mode re-targets it by remounting the corner
+ *     viewport (same group, fresh element). That viewport is a *sibling* of the
+ *     playground, not part of the stage: switching to the Code view unmounts
+ *     the stage, and a deck you already raised should not vanish while you
+ *     read the source that made it.
+ */
 
-const PLAYGROUND_GROUP = "toast-playground";
+interface ToastDemoApi {
+  /** Raises one card with the options currently on the controls. */
+  fire: () => void;
+  /** Where the deck actually is, which is where the last raise said. */
+  livePosition: ToastPosition;
+  liveMode: ToastMode;
+}
+
+const ToastDemoContext = createContext<ToastDemoApi | null>(null);
+
+const useToastDemo = (): ToastDemoApi => {
+  const api = useContext(ToastDemoContext);
+  if (!api) {
+    throw new Error(
+      "ToastPlayground: the raiser must render inside the demo provider.",
+    );
+  }
+  return api;
+};
 
 export const ToastPlayground: React.FC = () => (
   <ToastProvider>
@@ -48,233 +67,136 @@ export const ToastPlayground: React.FC = () => (
 );
 
 const Controls: React.FC = () => {
+  const playground = usePlayground(toastConfig);
+  const { state } = playground;
   const { toast } = useToast();
-  const [intent, setIntent] = useState<AlertIntent>("success");
-  const [variant, setVariant] = useState<AlertVariant>("glass");
-  const [size, setSize] = useState<ControlSize>("md");
-  const [position, setPosition] = useState<ToastPosition>("bottom-right");
-  const [mode, setMode] = useState<ToastMode>("stacked");
-  const [overrideTone, setOverrideTone] = useState(false);
-  const [color, setColor] = useState<TrueColor>("emerald");
-  const [life, setLife] = useState("5000");
-  const [closable, setClosable] = useState(true);
-  const [withProgress, setWithProgress] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [withActions, setWithActions] = useState(false);
-  const [title, setTitle] = useState("Build 482 shipped");
-  const [detail, setDetail] = useState("All 12 services are healthy.");
+
+  const [livePosition, setLivePosition] = useState<ToastPosition>("bottom-right");
+  const [liveMode, setLiveMode] = useState<ToastMode>("stacked");
+  const [liveGroup, setLiveGroup] = useState(true);
+  const [retargetKey, setRetargetKey] = useState(0);
+
+  const position = state.position as ToastPosition;
+  const mode = state.mode as ToastMode;
+  const sticky = state.life === "0";
+  const grouped = state.withGroup === true;
 
   const fire = () => {
     const id = toast.show({
-      group: PLAYGROUND_GROUP,
-      intent,
-      variant,
-      size,
-      color: overrideTone ? color : undefined,
-      title: title || undefined,
-      detail: detail || undefined,
-      closable,
-      loading,
-      progress: withProgress ? 62 : undefined,
-      actions: withActions
-        ? [
-            {
-              label: "Acknowledge",
-              onClick: () => toast.close(id),
-            },
-          ]
+      // Both sides of the routing key move together: a grouped message never
+      // reaches an ungrouped viewport.
+      group: grouped ? TOAST_PLAYGROUND_GROUP : undefined,
+      intent: state.intent as AlertIntent,
+      variant: state.variant as AlertVariant,
+      size: state.size as ControlSize,
+      color: state.overrideTone ? (state.color as TrueColor) : undefined,
+      title: (state.title as string) || undefined,
+      detail: (state.detail as string) || undefined,
+      icon: state.icon ? undefined : false,
+      closable: Boolean(state.closable),
+      loading: Boolean(state.loading),
+      progress: state.withProgress ? PLAYGROUND_PROGRESS : undefined,
+      actions: state.withActions
+        ? [{ label: "Acknowledge", onClick: () => toast.close(id) }]
         : undefined,
-      life: life === "0" ? undefined : Number(life),
-      sticky: life === "0",
+      life: sticky ? undefined : Number(state.life),
+      sticky,
     });
-    // The viewport is immutable about its corner once mounted; re-target it
-    // only when the corner changed, so a stacked deck doesn't remount (and
-    // replay entries) on every raise.
-    if (position !== livePosition || mode !== liveMode) {
+    // Re-target only when the corner actually moved, so a stacked deck is not
+    // remounted (and does not replay its entries) on every raise. `group` is
+    // part of that: a viewport cannot change its routing key live either.
+    if (
+      position !== livePosition ||
+      mode !== liveMode ||
+      grouped !== liveGroup
+    ) {
       setLivePosition(position);
       setLiveMode(mode);
-      setRetargetKey((k) => k + 1);
+      setLiveGroup(grouped);
+      setRetargetKey((key) => key + 1);
     }
   };
 
-  // A viewport is immutable about its corner once mounted, so the playground
-  // re-targets by remounting the corner viewport (same group, fresh element).
-  const [retargetKey, setRetargetKey] = useState(0);
-  const [livePosition, setLivePosition] = useState<ToastPosition>(position);
-  const [liveMode, setLiveMode] = useState<ToastMode>(mode);
+  // What the column actually is, in the words the reader set the controls with:
+  // a fixed measure, or a band the copy sits inside. Matches what the Code view
+  // prints, which is the point of the playground.
+  const ceiling = state.maxWidth === "none" ? null : (state.maxWidth as string);
+  const column =
+    ceiling === null
+      ? `a ${state.width as string} column`
+      : state.width === TOAST_DEFAULT_WIDTH
+        ? `a column sized to the copy, up to ${ceiling}`
+        : `a column sized to the copy between ${state.width as string} and ${ceiling}`;
 
   return (
     <>
-      <PlaygroundPanel
-        controls={
-        <div className="space-y-3">
-          <ControlAccordion
-            groups={[
-              {
-                id: "core",
-                title: "Core",
-                controls: (
-                  <>
-                    <Control label="Intent">
-                      <MultiToggle
-                        fullWidth
-                        size="sm"
-                        options={alertIntentOptions}
-                        value={intent}
-                        onChange={(value) => setIntent(value as AlertIntent)}
-                      />
-                    </Control>
-                    <SelectControl
-                      label="Variant"
-                      options={alertVariantOptions}
-                      value={variant}
-                      onChange={(value) => setVariant(value as AlertVariant)}
-                    />
-                    <div className="grid grid-cols-2 gap-3">
-                      <Control label="Size">
-                        <MultiToggle
-                          fullWidth
-                          size="sm"
-                          options={controlSizeOptions}
-                          value={size}
-                          onChange={(value) =>
-                            setSize(value as ControlSize)
-                          }
-                        />
-                      </Control>
-                      <SelectControl
-                        label="Mode"
-                        options={toastModeOptions}
-                        value={mode}
-                        onChange={(value) => setMode(value as ToastMode)}
-                      />
-                    </div>
-                    <SelectControl
-                      label="Position"
-                      options={toastPositionOptions}
-                      value={position}
-                      onChange={(value) =>
-                        setPosition(value as ToastPosition)
-                      }
-                    />
-                  </>
-                ),
-              },
-              {
-                id: "tone",
-                title: "Tone",
-                controls: (
-                  <>
-                    <ToggleRow
-                      label="Override the intent's tone"
-                      checked={overrideTone}
-                      onChange={setOverrideTone}
-                    />
-                    {overrideTone && (
-                      <SelectControl
-                        label="Colour"
-                        options={trueColorOptions}
-                        value={color}
-                        onChange={(value) => setColor(value as TrueColor)}
-                      />
-                    )}
-                  </>
-                ),
-              },
-              {
-                id: "behavior",
-                title: "Behavior",
-                controls: (
-                  <>
-                    <SelectControl
-                      label="Auto-dismiss"
-                      options={LIFE_OPTIONS}
-                      value={life}
-                      onChange={setLife}
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <ToggleRow
-                        label="Closable"
-                        checked={closable}
-                        onChange={setClosable}
-                      />
-                      <ToggleRow
-                        label="Progress"
-                        checked={withProgress}
-                        onChange={setWithProgress}
-                      />
-                      <ToggleRow
-                        label="Loading"
-                        checked={loading}
-                        onChange={setLoading}
-                      />
-                      <ToggleRow
-                        label="Actions"
-                        checked={withActions}
-                        onChange={setWithActions}
-                      />
-                    </div>
-                  </>
-                ),
-              },
-              {
-                id: "content",
-                title: "Content",
-                controls: (
-                  <>
-                    <Control label="Title">
-                      <Input
-                        size="sm"
-                        value={title}
-                        onChange={(event) => setTitle(event.target.value)}
-                      />
-                    </Control>
-                    <Control label="Detail">
-                      <Textarea
-                        size="sm"
-                        rows={3}
-                        value={detail}
-                        onChange={(event) => setDetail(event.target.value)}
-                      />
-                    </Control>
-                  </>
-                ),
-              },
-            ]}
-          />
-          <p className="text-xs opacity-70">
-            The toast lands in <strong>{livePosition}</strong> as{" "}
-            <strong>{liveMode}</strong> — pick a new corner, then raise again.
-            Fire a few to watch the deck stack; hover it to fan out.
-          </p>
-        </div>
-      }
-      preview={
-        <div className="flex h-full w-full items-start justify-center p-4">
-          <Panel variant="outlined" tone="neutral" padding="md">
-            <div className="flex flex-col items-start gap-3">
-              <Button variant="solid" color="blue" onClick={fire}>
-                Show toast
-              </Button>
-              <span className="text-xs opacity-60">
-                It appears in the corner of the page, not here — toasts are
-                fixed-position and escape the page content on purpose.
-              </span>
-            </div>
-          </Panel>
-        </div>
-        }
-      />
+      <ToastDemoContext.Provider value={{ fire, livePosition, liveMode }}>
+        <Playground
+          playground={playground}
+          preview={Raiser}
+          code={toastCode}
+          filename="Toast.tsx"
+          hint={
+            <p className="text-xs opacity-70">
+              The toast lands in <strong>{livePosition}</strong> as{" "}
+              <strong>{liveMode}</strong> in <strong>{column}</strong> — pick a
+              new corner, then raise again. Fire a few to watch the deck stack;
+              hover it to fan out. Width is the deck&apos;s column only: it
+              changes no type and no height, which is what <strong>Size</strong>{" "}
+              is for. With a ceiling set, shorten the <strong>Detail</strong> and
+              watch the column shrink with it — and the widest card in the deck
+              decides the width for all of them. Switch the stage to Code to read
+              the <code>toast.show</code> call these settings make.
+            </p>
+          }
+        />
+      </ToastDemoContext.Provider>
       {/*
-        The corner viewport is remounted when the position/mode change so the
-        raise always lands where the controls say.
+        Outside the panel on purpose: the deck survives the switch to the Code
+        view, because it was never part of the stage.
+
+        The two halves of the geometry axis are handed over the way the Code view
+        prints them: a `width` the reader never moved is the kit's own default and
+        prints no line, so the preview must not smuggle it in as a floor either —
+        that would hold a two-word toast at 300px while the snippet claims the
+        deck is content-sized.
       */}
       <ToastViewport
         key={`vp-${retargetKey}-${livePosition}`}
-        group={PLAYGROUND_GROUP}
+        group={liveGroup ? TOAST_PLAYGROUND_GROUP : undefined}
         position={livePosition}
         mode={liveMode}
+        width={
+          state.width === TOAST_DEFAULT_WIDTH
+            ? undefined
+            : (state.width as string)
+        }
+        maxWidth={
+          state.maxWidth === "none" ? undefined : (state.maxWidth as string)
+        }
       />
     </>
+  );
+};
+
+/** The stage: the button that raises, and the note about where it lands. */
+const Raiser: React.FC = () => {
+  const { fire, livePosition, liveMode } = useToastDemo();
+  return (
+    <div className="flex h-full w-full items-start justify-center p-4">
+      <Panel variant="outlined" tone="neutral" padding="md">
+        <div className="flex flex-col items-start gap-3">
+          <Button variant="solid" color="blue" onClick={fire}>
+            Show toast
+          </Button>
+          <span className="text-xs opacity-60">
+            It appears in the corner of the page, not here — toasts are
+            fixed-position and escape the page content on purpose. Right now{" "}
+            <strong>{livePosition}</strong> holds the deck in{" "}
+            <strong>{liveMode}</strong> mode.
+          </span>
+        </div>
+      </Panel>
+    </div>
   );
 };

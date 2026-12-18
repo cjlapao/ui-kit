@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import HelpButton from "./HelpButton";
 import {
   CONTROL_SIZES,
@@ -14,6 +14,17 @@ const panel = () =>
   document.querySelector('[role="dialog"]') as HTMLElement | null;
 
 describe("HelpButton", () => {
+  it("opens and closes with the compact field-label trigger", () => {
+    const { unmount } = render(<HelpButton content="Field guidance" compact />);
+    const trigger = screen.getByRole("button", { name: /show help/i });
+    expect(trigger.className).toContain("h-6 w-6");
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    unmount();
+  });
+
   describe("tones — generated from the theme, no hand-written map", () => {
     it.each(TRUE_COLORS)("renders a panel with tone %s without throwing", (tone) => {
       const { unmount } = render(<HelpButton content="x" color={tone} />);
@@ -24,7 +35,7 @@ describe("HelpButton", () => {
     it.each(TRUE_COLORS)(
       "the header carries %s's own accent (not the neutral fallback)",
       (tone) => {
-        const { unmount } = render(<HelpButton content="x" color={tone} />);
+        const { unmount } = render(<HelpButton content="x" color={tone} tone={tone} />);
         const html = panel()!.innerHTML;
         // band tint + heading copy (light + dark) — all in the tone's own
         // family. The old 12-entry table fell through to a fixed neutral for

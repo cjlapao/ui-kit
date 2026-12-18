@@ -1,6 +1,8 @@
+import { getSurfaceAccentColor } from "../theme/Theme";
+import type { SurfaceTone } from "../theme/Theme";
+import type { SurfaceTransparency } from "../theme/Theme";
 import React, {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -8,13 +10,15 @@ import React, {
 } from "react";
 import classNames from "classnames";
 import Button from "./Button";
+import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
+import { useScrollOverflow } from "../hooks/useScrollOverflow";
 import Panel from "./Panel";
+import { ScrollArea, type ScrollAreaVariant } from "./ScrollArea";
 import Spinner from "./Spinner";
 import { useSurfaceText } from "../contexts/SurfaceContext";
 import {
   DEFAULT_SURFACE_CORNER,
   getSurfacePaddingClass,
-  THIN_SCROLLBAR_FIELD,
 } from "../theme/Theme";
 import type { ControlSize, PlainSurfaceVariant, TrueColor } from "../theme/Theme";
 import type {
@@ -52,8 +56,6 @@ const GAP_CLASSES: Record<ControlSize, string> = {
 
 /** Grid row unit for the masonry span maths. */
 const MASONRY_ROW_PX = 8;
-
-const SCROLLBAR = THIN_SCROLLBAR_FIELD;
 
 export interface InfiniteScrollPanelProps<T> {
   items: T[];
@@ -100,10 +102,18 @@ export interface InfiniteScrollPanelProps<T> {
   // ── States ────────────────────────────────────────────────────────────────
   loadingComponent?: React.ReactNode;
   emptyComponent?: React.ReactNode;
-  /** Shown once `hasMore` is false and there is something to show. */
+  /** Shown once `hasMore` is false, there is something to show, and the
+   * content overflows the scroll area (see `showEndMarker`). */
   endComponent?: React.ReactNode;
   /** Copy for the built-in end marker. @default "You have reached the end" */
   endMessage?: React.ReactNode;
+  /**
+   * Render the end-of-list marker at all. It only appears once the content
+   * actually overflows the scroll area — a list that fits on one page just
+   * ends; `false` switches the marker (built-in and `endComponent`) off even
+   * then. @default true
+   */
+  showEndMarker?: boolean;
   /** Copy for the built-in empty state. @default "No items found" */
   emptyMessage?: React.ReactNode;
   /** Called when `onLoadMore` rejects, in addition to the retry state. */
@@ -112,17 +122,42 @@ export interface InfiniteScrollPanelProps<T> {
   // ── Surface ───────────────────────────────────────────────────────────────
   /** @default "plain" — this is usually dropped into a card the app owns. */
   variant?: InfiniteScrollPanelVariant;
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   corner?: PanelCorner;
   padding?: PanelPadding;
   glassOpacity?: GlassOpacity;
+  transparency?: SurfaceTransparency;
   vibrancy?: GlassVibrancy;
   specularMode?: PanelSpecularMode;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
   /** Fixed height for the scroll area. Otherwise it fills its parent. */
   height?: number | string;
+  /**
+   * Floor for the scroll area's height, so one page — or none — still fills
+   * it and the area keeps its presence.
+   */
+  minHeight?: number | string;
   className?: string;
   /** Class for the scrolling element itself. */
   bodyClassName?: string;
+  /**
+   * Reserve the `ScrollArea` overlay bar's 10px lane on the content's right
+   * edge. A caller whose rows already trail their own ≥10px inset — or that
+   * deliberately bleeds them edge-to-edge, like the Gantt mobile card feed —
+   * refunds it with `false` so the content keeps an equal inset on both
+   * edges and the thumb floats over the trailing inset instead of stacking a
+   * second lane beside it. See `ScrollArea`'s `gutter`. @default true
+   */
+  gutter?: boolean;
+  /**
+   * Bar visibility for the region's overlay scrollbars. A touch-first
+   * surface — a phone feed — has no use for a thumb it never grabs:
+   * wheel and touch scroll the content either way, and a thumb floating
+   * over the rows' right edge only reads as smudge. `@default "auto"`
+   * (the `ScrollArea` default: macOS-style, visible on hover/scroll).
+   */
+  scrollbarVariant?: ScrollAreaVariant;
 }
 
 interface ScrollBodyProps<T>
@@ -155,69 +190,39 @@ function ScrollBody<T>({
   emptyComponent,
   endComponent,
   endMessage = "You have reached the end",
+  showEndMarker = true,
   emptyMessage = "No items found",
   onError,
   tone,
   padding = "none",
   height,
+  minHeight,
   bodyClassName,
+  gutter = true,
+  scrollbarVariant,
 }: ScrollBodyProps<T>) {
   const surface = useSurfaceText();
 
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [error, setError] = useState<unknown>(null);
   const [columnCount, setColumnCount] = useState(1);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
 
-  const busy = isLoading || isLoadingMore;
+  const { error, busy, loadMore } = useInfiniteScroll({
+    rootRef: containerRef, sentinelRef, hasMore, onLoadMore, isLoading,
+    itemCount: items.length, minItems, rootMargin, onError,
+  });
 
-  const loadMore = useCallback(async () => {
-    if (isLoadingMore || !hasMore) return;
-    setIsLoadingMore(true);
-    setError(null);
-    try {
-      await onLoadMore();
-    } catch (caught) {
-      // Was `console.error` and nothing else, so a failed page looked exactly
-      // like the end of the list.
-      setError(caught ?? new Error("Failed to load more items"));
-      onError?.(caught);
-    } finally {
-      setIsLoadingMore(false);
-    }
-  }, [isLoadingMore, hasMore, onLoadMore, onError]);
-
-  // ── Sentinel ──────────────────────────────────────────────────────────────
-  // An IntersectionObserver, not a debounced scroll handler comparing
-  // `getBoundingClientRect`s. The old approach missed fast scrolls, fired on
-  // every resize, and could not see the sentinel at all inside a nested
-  // scroller that had not scrolled yet.
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    const root = containerRef.current;
-    if (!sentinel || !root || !hasMore || error) return undefined;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting) && !busy) {
-          void loadMore();
-        }
-      },
-      { root, rootMargin: `0px 0px ${rootMargin}px 0px`, threshold: 0 },
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [hasMore, error, busy, rootMargin, loadMore]);
-
-  // Keeps fetching while the panel is under-filled.
-  useEffect(() => {
-    if (!hasMore || busy || error) return;
-    if (items.length < minItems) void loadMore();
-  }, [items.length, minItems, hasMore, busy, error, loadMore]);
+  // The end marker answers "is there more than a page to scroll?", so a short
+  // list that never scrolls simply ends. The marker's own box is excluded from
+  // the measurement, so showing it cannot be what made it worth showing.
+  const overflow = useScrollOverflow(containerRef, {
+    excludeRef: footerRef,
+    deps: [items, hasMore, error, busy, columnCount, layout],
+  });
 
   // ── Columns ───────────────────────────────────────────────────────────────
   const usesColumns = layout !== "list";
@@ -382,7 +387,6 @@ function ScrollBody<T>({
             color={tone}
             leadingIcon="Refresh"
             onClick={() => {
-              setError(null);
               void loadMore();
             }}
           >
@@ -408,39 +412,53 @@ function ScrollBody<T>({
     }
 
     if (items.length === 0) return null;
+    if (!showEndMarker || !overflow) return null;
 
-    // The list used to just stop, with no signal that it was finished.
+    // The list used to just stop, with no signal that it was finished — but
+    // only once there was actually something to finish: a list that fits on
+    // one page has no end of scrolling to announce.
     return (
-      endComponent ?? (
-        <div
-          className={classNames(
-            "flex items-center justify-center p-6 text-center text-xs",
-            surface.muted,
-          )}
-        >
-          {endMessage}
-        </div>
-      )
+      <div ref={footerRef}>
+        {endComponent ?? (
+          <div
+            className={classNames(
+              "flex items-center justify-center p-6 text-center text-xs",
+              surface.muted,
+            )}
+          >
+            {endMessage}
+          </div>
+        )}
+      </div>
     );
   })();
 
+  // The `ScrollArea` is the scroller — the kit's own scrollbars, not the
+  // browser's (the old `scrollbar-thin` classes belonged to a plugin this
+  // kit never installed, so the bar was always the platform default). The
+  // hook watches the *viewport* element, so `viewportRef` is what the
+  // IntersectionObserver and the reset-to-top both need.
   return (
-    <div
-      ref={containerRef}
-      className={classNames(
-        "relative flex h-full min-h-0 flex-col overflow-y-auto overflow-x-hidden",
+    <ScrollArea
+      viewportRef={containerRef}
+      horizontal={false}
+      gutter={gutter}
+      variant={scrollbarVariant}
+      className={classNames("h-full min-h-0", bodyClassName)}
+      viewportClassName={classNames(
+        "flex flex-col",
         // The inset lives on the scrolling element, not on the Panel around
-        // it. A browser draws a scrollbar at the *scroller's* border edge, so
-        // padding the Panel instead left the bar floating inside the card with
-        // a strip of card still visible to its right.
+        // it, so the scrollbar reaches the card's edge.
         getSurfacePaddingClass(padding),
-        // `scrollbar-thin scrollbar-track-*` came from the tailwind-scrollbar
-        // plugin, which this kit does not install — every one of those classes
-        // was inert.
-        SCROLLBAR,
-        bodyClassName,
       )}
-      style={height === undefined ? undefined : { height }}
+      // The content wrapper is the ScrollArea's measurement box; it must not
+      // participate in the flex column, so it stacks its children as blocks.
+      contentClassName="block!"
+      style={
+        height === undefined && minHeight === undefined
+          ? undefined
+          : { height, minHeight }
+      }
       aria-busy={busy}
     >
       {body}
@@ -448,21 +466,24 @@ function ScrollBody<T>({
           to watch even before the first scroll. */}
       {(hasMore || Boolean(error)) && <div ref={sentinelRef} aria-hidden="true" />}
       {footer}
-    </div>
+    </ScrollArea>
   );
 }
 
 export function InfiniteScrollPanel<T>({
   variant = "plain",
-  tone = "blue",
+  tone: surfaceTone = "none",
   corner = DEFAULT_SURFACE_CORNER,
   padding = "none",
   glassOpacity,
+  transparency,
   vibrancy,
   specularMode,
+  raisedSurface = false,
   className,
   ...rest
 }: InfiniteScrollPanelProps<T>) {
+  const tone = getSurfaceAccentColor(surfaceTone);
   const body = <ScrollBody<T> tone={tone} padding={padding} {...rest} />;
 
   if (variant === "plain") {
@@ -472,11 +493,13 @@ export function InfiniteScrollPanel<T>({
   return (
     <Panel
       variant={variant}
-      tone={tone}
+      tone={surfaceTone}
       corner={corner}
       glassOpacity={glassOpacity}
+        transparency={transparency}
       vibrancy={vibrancy}
       specularMode={specularMode}
+      raisedSurface={raisedSurface}
       // No inset here: the scrolling body owns it, so its scrollbar reaches
       // the card's edge.
       padding="none"

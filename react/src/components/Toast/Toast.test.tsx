@@ -8,6 +8,10 @@ import {
 } from ".";
 import { useToast, type ToastApi } from "./useToast";
 import { TOAST_EXIT_MS } from "./toastStore";
+import { createToastStore } from "./toastStore";
+import { makeToast } from "./useToast";
+import { deriveColumnWidth } from "./ToastViewport";
+import type { ToastMessage } from "./types";
 import {
   ALERT_INTENT_CONFIG,
   ALERT_INTENTS,
@@ -45,6 +49,7 @@ const renderToastApp = (
     gap?: number;
     limit?: number;
     width?: string;
+    maxWidth?: string;
     zIndex?: number;
     breakpoints?: ToastBreakpoints;
     group?: string;
@@ -419,6 +424,139 @@ describe("Toast", () => {
       expect(style!.textContent).toContain("max-width: 767px");
       expect(style!.textContent).toContain("width: 90vw");
     });
+
+    it("emits a breakpoint maxWidth as the CSS property, not the prop name", () => {
+      renderToastApp({ breakpoints: { "479px": { maxWidth: "92vw" } } });
+      const style = Array.from(document.querySelectorAll("style")).find((s) =>
+        s.textContent?.includes("data-ktoast-instance"),
+      );
+      expect(style).toBeTruthy();
+      expect(style!.textContent).toContain("max-width: 479px");
+      // `maxWidth: 92vw` would be a declaration no stylesheet reads.
+      expect(style!.textContent).toContain("max-width: 92vw");
+      expect(style!.textContent).not.toContain("maxWidth");
+    });
+  });
+
+  describe("content-sized column (maxWidth)", () => {
+    /**
+     * jsdom lays nothing out, so the card's two readings are faked here and
+     * nowhere else. The width reading is only answered while the card has
+     * flashed `width: max-content` on itself — the same flash the component
+     * makes in a browser — and every other box stays at zero, which is what
+     * leaves the fixed-column tests above measuring nothing at all.
+     */
+    const stubIntrinsicWidths = (widthOf: (text: string) => number) => {
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+        function (this: Element) {
+          const el = this as HTMLElement;
+          const asking =
+            el.classList.contains("kit-toast-message") &&
+            el.style.width === "max-content";
+          const width = asking
+            ? widthOf(el.textContent ?? "")
+            : 0;
+          return {
+            x: 0,
+            y: 0,
+            top: 0,
+            left: 0,
+            right: width,
+            bottom: 0,
+            width,
+            height: 0,
+            toJSON: () => ({}),
+          } as DOMRect;
+        },
+      );
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("keeps the fixed column, and no ceiling, when maxWidth is absent", () => {
+      stubIntrinsicWidths(() => 240);
+      renderToastApp();
+      act(() => {
+        api!.success("Saved");
+      });
+      const el = container();
+      expect(el.style.width).toBe("18.75rem");
+      expect(el.style.maxWidth).toBe("");
+      expect(el.style.minWidth).toBe("");
+    });
+
+    it("takes the column from the card's own content and caps it at maxWidth", () => {
+      stubIntrinsicWidths(() => 240);
+      renderToastApp({ maxWidth: "30rem" });
+      act(() => {
+        api!.success("Saved");
+      });
+      const el = container();
+      expect(el.style.width).toBe("240px");
+      expect(el.style.maxWidth).toBe("30rem");
+      // No floor was asked for: a two-word card is not held open at 18.75rem.
+      expect(el.style.minWidth).toBe("");
+    });
+
+    it("reads width as the floor once a ceiling is set", () => {
+      stubIntrinsicWidths(() => 120);
+      renderToastApp({ maxWidth: "30rem", width: "20rem" });
+      act(() => {
+        api!.info("Saved");
+      });
+      const el = container();
+      // CSS owns the clamp, so both bounds are published and the measured
+      // number is handed over un-trimmed: 120px under a 20rem floor.
+      expect(el.style.width).toBe("120px");
+      expect(el.style.minWidth).toBe("20rem");
+      expect(el.style.maxWidth).toBe("30rem");
+    });
+
+    it("sizes the deck to its widest card, not to the newest one", () => {
+      stubIntrinsicWidths((text) => (text.includes("longer") ? 420 : 180));
+      renderToastApp({ maxWidth: "40rem" });
+      act(() => {
+        api!.info("short note");
+        api!.info("a much longer sentence that needs room");
+      });
+      // One column, one width for the deck: the cards stay 100% of it.
+      expect(container().style.width).toBe("420px");
+    });
+
+    it("holds the column for a card still waiting its turn behind the limit", () => {
+      stubIntrinsicWidths((text) => (text.includes("longer") ? 420 : 180));
+      renderToastApp({ maxWidth: "40rem", limit: 1 });
+      act(() => {
+        api!.info("a much longer sentence that needs room");
+        api!.info("short note");
+      });
+      // The wide card is hidden by `limit` and still decides the column: it is
+      // only waiting its turn at the corner.
+      expect(cards()[0].getAttribute("data-visible")).toBeNull();
+      expect(container().style.width).toBe("420px");
+    });
+
+    it("holds the widest card's room while it leaves, and hands it back when it is gone", () => {
+      stubIntrinsicWidths((text) => (text.includes("longer") ? 420 : 180));
+      renderToastApp({ maxWidth: "40rem" });
+      let widest = 0;
+      act(() => {
+        api!.info("short note");
+        widest = api!.info("a much longer sentence that needs room");
+      });
+      expect(container().style.width).toBe("420px");
+      act(() => {
+        api!.close(widest);
+      });
+      // Removing, not yet spliced: still on screen, still `width: 100%` of the
+      // column — pulling it in now would re-wrap the card as it flies away.
+      expect(container().style.width).toBe("420px");
+      settle();
+      // Out of the store, out of the registry, and the deck takes the room back.
+      expect(container().style.width).toBe("180px");
+    });
   });
 
   it("survives StrictMode: one portal, one container, no duplicate cards", () => {
@@ -437,5 +575,58 @@ describe("Toast", () => {
     expect(document.querySelectorAll(".kit-toast")).toHaveLength(1);
     expect(cards()).toHaveLength(1);
     expect(within(card()).getByText("once")).toBeTruthy();
+  });
+});
+
+/**
+ * The one piece of arithmetic `maxWidth` adds, tested as a function rather than
+ * through the DOM: jsdom cannot tell an 18rem card from a 40rem one, so the
+ * rules about *which* cards the column is taken from are the testable part, and
+ * they belong to this function rather than to a render.
+ */
+describe("deriveColumnWidth", () => {
+  /** Real messages from the real store — only `removing` is ever staged. */
+  const deck = (...titles: string[]): readonly ToastMessage[] => {
+    const store = createToastStore();
+    const toast = makeToast(store);
+    titles.forEach((title) => toast.show({ title, sticky: true }));
+    return store.getSnapshot().messages;
+  };
+
+  const widthsOf = (
+    messages: readonly ToastMessage[],
+    byIndex: Record<number, number>,
+  ): Map<number, number> =>
+    new Map(
+      messages
+        .map((m, i) => [m.id, byIndex[i]] as [number, number])
+        .filter(([, width]) => width !== undefined),
+    );
+
+  it("takes the widest card, not the newest", () => {
+    const messages = deck("a", "b", "c");
+    expect(deriveColumnWidth(messages, widthsOf(messages, { 0: 300, 1: 180 }))).toBe(
+      300,
+    );
+  });
+
+  it("keeps the room for a card still leaving, and gives it back when it is gone", () => {
+    const messages = deck("a", "b");
+    const widths = widthsOf(messages, { 0: 300, 1: 180 });
+    const leaving = messages.map((m, i) =>
+      i === 0 ? { ...m, removing: true } : m,
+    );
+    // Mid-exit it is still on screen, and it is `width: 100%` of the column.
+    expect(deriveColumnWidth(leaving, widths)).toBe(300);
+    // Spliced from the store — and out of the registry with it.
+    expect(deriveColumnWidth(leaving.slice(1), widths)).toBe(180);
+  });
+
+  it("is null until something has actually measured", () => {
+    // The signal to hold the column at its floor rather than guess one.
+    expect(deriveColumnWidth([], new Map())).toBeNull();
+    const messages = deck("a");
+    expect(deriveColumnWidth(messages, new Map())).toBeNull();
+    expect(deriveColumnWidth(messages, widthsOf(messages, { 0: 0 }))).toBeNull();
   });
 });

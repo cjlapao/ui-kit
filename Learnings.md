@@ -4,6 +4,173 @@
 
 ## Top-Level Patterns (High Priority)
 
+### How to add a new icon to the registry (repeatable workflow — first done for `Brain`, 2026-11-28)
+
+The React components directory is the single source of truth; Vue and both
+`registry.ts`/`index.ts` files are all generated from it. Never hand-edit
+`react/src/icons/registry.ts`, `react/src/icons/index.ts`, or anything in
+`vue/src/icons/`.
+
+1. **Clean the raw SVG first** (SVG Repo / Figma exports are never clean):
+   - Remove the `SVGRepo_bgCarrier` / `SVGRepo_tracerCarrier` /
+     `SVGRepo_iconCarrier` wrapper `<g>`s, `id` attributes, `version`,
+     `xmlns:xlink`, `xml:space`, `aria-hidden` / `role` / `class` on the root
+     (Iconify exports carry `class="iconify iconify--…"` + `aria-hidden` +
+     `role="img"` — the class points at an Iconify stylesheet that never ships,
+     and a-hiding an icon component is wrong for consumers), HTML comments and
+     metadata elements (`<title>`, `<desc>`) — keep the inner shapes.
+   - **Carrier stripping gotcha**: drop bgCarrier/tracerCarrier with a strict
+     empty-tag regex (`<g id="SVGRepo_…" …></g>`), but iconCarrier *holds* the
+     shapes — unwrap its wrapper tags keeping the content. A greedy
+     `[\s\S]*?</g>` strip swallows the shapes with it; the `<g`-leftover and
+     path-count guards catch both mistakes before any write. Don't anchor
+     shape guards to `$` — heredoc pastes end with a newline (`\s*$`).
+   - **Replace every hardcoded colour with `currentColor`** (`fill="#0F0F0F"` →
+     `fill="currentColor"`; for stroke icons, `stroke="#..."` →
+     `stroke="currentColor"`). Watch for colour hidden in a CSS class —
+     exports like `<style>.st0{fill:#000000}</style>` + `class="st0"` on the
+     paths (the fill is invisible to a `fill=` grep): delete the `<style>`
+     block and put `fill="currentColor"` on every classed path. **Multi-colour
+     exports collapse to one `currentColor` silhouette** — that's the kit
+     convention (overlapping shapes merge; the icon reads by shape, not colour).
+     A root `stroke="#000"` / `stroke="#000000"` must be dropped too (every shape
+     inherits it).
+     Non-`path` primitives (`<ellipse>`, `<circle>`, `<rect>`, `<polygon>`) are fine as-is —
+     verify them by **attribute set**, not string prefix (junk attrs like
+     `class` shift the prefix), and keep their geometry attrs byte-exact.
+     When the source puts the fill on the root
+     `<svg>` (e.g. `fill="#000000"`, paths inheriting), **move it down onto the
+     paths** and set the root back to `fill="none"` — match `Bug.tsx`, don't
+     keep a root fill. This is what makes the icon follow the current
+     text colour like every other icon — verify with
+     `grep -o 'fill="[^"]*"'` / `stroke=` on the result: only `none` or
+     `currentColor` are allowed. (The hardcoded colour isn't always black —
+     `#292929` greys appear too; same fix.)
+     - **Periodic monochrome audit** (run after ~10 additions): scan
+       `react/src/assets/icons/*.svg` for `(fill|stroke)="…"` outside
+       `none|currentColor` and the components for hex/`style=`. Found legacy
+       drift — the assets were the stale side, the `.tsx` is the runtime
+       source of truth and the asset should be mirrored to it: `UX`/`Complete`
+       carried `fill="#000000"` on the **root** (fixed to `none` + per-path
+       `currentColor`), `Windows` root fill shadowed an inner
+       `fill="currentColor"` group, `Close1`/`Library` had path-level black,
+       `Image.svg` kept a full-canvas `fill="white"` rect its `.tsx` had
+       already dropped. Exempt by user decision: brand icons (`Docker`,
+       `PodmanDesktop` incl. real `<linearGradient>` defs + `style=`),
+       `ReverseProxyOld` (Old-variant) and **orphan assets** with no
+       component/registry entry (`tags.svg`, `Cluster.svg` — grep the registry
+       first; editing dead files is churn). Gotcha: `grep … | head || echo
+       "clean"` never prints "clean" — the pipe status is `head`'s, the
+       fallback is dead code; count with `grep -c` first.
+   - **Drop identity `<defs>`/`clipPath` export junk.** Figma exports wrap
+     content in `<g clip-path="url(#clipN_…)">` plus a `<defs>` whose rect
+     equals the full viewBox — a clip that clips nothing. Delete the attribute,
+     the `<defs>` block, and its generated ids together; keeping duplicate ids
+     across inlined icons makes them steal each other's clip. Only keep a clip
+     if its shape is genuinely smaller than the viewBox (check the rect vs the
+     viewBox numbers before deleting).
+   - Keep the original `viewBox` (do not resize paths to force 24×24) and
+     `fill="none"` on the root `<svg>`.
+   - **Never invent a `fill-rule`/`clip-rule` the source doesn't have.** Icons
+     with holes (checkered flag, donuts) often rely on default *nonzero*
+     winding with reverse-wound subpaths; adding `evenodd` silently changes the
+     render. Copy whatever the source declares, exactly — and drop
+     attribute-less nested `<g>` wrappers (no transform/clip on them = safe to
+     flatten; the React components keep paths directly under `<svg>`).
+     **Sketch/Figma export groups are different**: they carry real state —
+     a `transform="translate(…)"` is geometry (flattening the group would shift
+     the icon), and a group-level `fill-rule="evenodd"` is inherited by the
+     path. Keep one `<g transform>` wrapper and push `fill-rule` (plus the
+     `fill`) down onto the path; drop the group's `id`/`stroke="none"`/
+      Nested group `fill-rule`s *chain* — take the innermost one
+      (`SwitchOn`: Page-1 said `evenodd`, the child group overrode it back to
+      `nonzero`, so the path emits with NO rule = default nonzero; copying the
+      outer `evenodd` would have filled the switch track solid).
+      The Vue generator passes `<g>` children through
+     `innerHTML` untouched, so this survives conversion (verify `transform` and
+     `fill-rule` appear in the emitted file).
+   - **Drop invisible hit-area filler shapes** — exports include a full-canvas
+     invisible shape: `<path fill="none" d="M0 0h24v24H0z">` (path form) or
+     `<rect x="0" y="0" width="{vbW}" height="{vbH}" fill-opacity="0">`
+     (Clarity's rect form — it still *captures pointer events*, so drop it
+     rather than keeping it "just in case"). Don't confuse it with real `<rect>`
+     geometry like `Backup`'s tray bar — the tell is 0,0 + full-canvas +
+     invisible fill. No kit icon has one. When verifying `d` strings, filter it
+     out before comparing counts.
+   - **Drop no-op default/dead attributes** — e.g.
+     `preserveAspectRatio="xMidYMid meet"` *is* the SVG spec default,
+     `baseProfile="full"` / `enable-background` are legacy leftovers,
+     `fill-opacity="1"` is the default, and `stroke-width`/`stroke-linejoin`
+     without any `stroke=` paints nothing. No kit icon carries any of them.
+    - **Transcribe CSS-class/inline styling before deleting it.** Illustrator-
+      style exports (`DollarClipboard`) put shared styles in
+      `<defs><style>.cls-1,.cls-2{fill:none;stroke:#020202;…}</style></defs>`
+      and reference them via `class="cls-N"`; others (`PriceTag`) hide the
+      colour in an inline `style="fill:#231f20"` on the path — React renders
+      `style` verbatim, so a hardcoded colour survives everything except an
+      explicit transcription. Delete the `<defs>`/`<style>`/`style=` and the
+      attribute-less wrapper `<g id data-name>`, but first copy each class
+      declarations onto its elements as attributes (`fill`, `stroke` →
+      `currentColor`, `stroke-width` minus the `px` suffix,
+      `stroke-miterlimit`, plus per-class extras like `stroke-linecap="square"`
+      only on the elements whose class declares it). Native `<line x1 y1 x2 y2>`
+      primitives survive verbatim (same rule as `<rect>`/`<circle>`).
+      **Generate multi-element icons by positional index, never by
+      `find()`-style prefix lookup** — a self-referential `startsWith` test
+      returns the first match for every element and silently duplicates
+      geometry; assert the element count *and* that all extracted geometries
+      are distinct, then compare asset-vs-tsx as per-element attribute *sets*
+      (parse `[\w-]+="…"` pairs; a naive `\w+` key regex mangles kebab
+      attribute names).
+2. **Drop the cleaned SVG** at `react/src/assets/icons/<Name>.svg` (PascalCase
+   file name = icon name).
+3. **Create the React component** `react/src/icons/components/<Name>.tsx`
+   following `Bug.tsx` exactly: `forwardRef<SVGSVGElement, SVGProps>`, spread
+   `{...props}` then `ref={ref}` on `<svg>`, **JSX camelCase attributes**
+   (`fillRule`, `clipRule`, `strokeWidth`, … — kebab-case gets silently dropped
+   by React; the vitest suite fails on it), `fill="currentColor"` on paths, and
+   `<Name>.displayName = "<Name>";`.
+   - Do **not** run `react/scripts/generate-icons.ts`: it wipes and rebuilds
+     the whole `src/icons` dir (formatting churn on 140+ files). It exists only
+     as a bulk bootstrap.
+4. **Verify the long `d` strings survived copying** — diff the path data of the
+   pasted file against the original with node:
+   `s.match(/\sd="([^"]*)"/)[1]` (regex needs the leading `\s` or it matches
+   `id="…"` instead). Use `matchAll` to check **every** path, and collapse
+   whitespace (`replace(/\s+/g, " ")`) before comparing — exports sometimes
+   line-wrap inside `d`, and collapsing is safe there because whitespace only
+   separates numbers.
+   - **≥5 paths (or any path with 500+ chars): skip manual pasting entirely.**
+     Save the raw original to a temp file and *generate* both the asset SVG and
+     the `.tsx` mechanically with a node one-liner: `matchAll(/<path d="([^"]*)"[^>]*>/g)`
+     out of it, re-emit with `fill="currentColor"` per path (first `Robot`).
+     Then "verify" is trivially re-running the same extraction — drift becomes
+     structurally impossible instead of hoped-for.
+5. **Regenerate, in this order** (from repo root):
+   - `node scripts/generate-icon-registry.mjs` → `react/src/icons/registry.ts`
+   - `node scripts/generate-icons-index.mjs` → `react/src/icons/index.ts`
+   - `cd vue && npm run generate:icons` → mirrors every React component into
+     `vue/src/icons/` and rewrites `vue/src/icons/registry.ts` + `index.ts`.
+     Expect the Vue diff to be big the first time — it realigns stale hand
+     edits with the React list; that is correct.
+     Run it **from `vue/`** (`tsx` resolves from `vue/node_modules`; plain
+     `npx tsx …` from the repo root tries to download it and dies in the
+     sandbox). If the npm script itself is blocked, call the local binary
+     directly: `TMPDIR=$PWD/../.icon-tmp ./node_modules/.bin/tsx
+     scripts/generate-vue-icons.ts`.
+6. **Validate**: `cd react && npx vitest run src/icons/icons.test.ts` (drift
+   guard + kebab-attribute guard) and a `tsc --noEmit` on the new files. The
+   demo `IconsPage` lists `iconRegistry` automatically — no demo edit needed.
+- **Sandbox/gotcha**: `tsx`/`vitest` write IPC pipes/temp dirs under
+  `TMPDIR` (default `~/.cache/go-tmp`, read-only in the sandbox). Prefix the
+  commands with `TMPDIR=<workspace-relative writable dir>` (e.g.
+  `TMPDIR=$PWD/.tmp npx tsx scripts/generate-vue-icons.ts`) instead of
+  escalating sandbox access.
+- **Registry entry cost**: adding `Foo.svg` + `Foo.tsx` + the two generator
+  runs produces exactly 3 added lines in the react `registry.ts`
+  (import / `IconName` union / map entry) — anything more means the generator
+  picked up something unintended.
+
 ## Technical Debt & Gotchas
 
 | Date | Category | Insight / Lesson | Ref |
@@ -933,6 +1100,23 @@ reference that pattern, not re-teach it.
   and its defaults are not elevated/blue/auto, that is the bug.
 | 2026-09-01 | Design | Kit defaults are a contract: surface `elevated`, tone `blue` (so `tonal` washes are blue by default), entry `auto` via `INPUT_VARIANT_FOR_SURFACE`. Inherited, not re-decided, per component. | DynamicFormField |
 | 2026-09-21 | Design | Where a component separates surface `tone` from accent `color`, the ACCENT defaults to the kit blue even when the surface tone stays neutral — a plain Table highlights in blue, not gray; washes stay keyed to `tone` so the chrome keeps its quiet default. | Table |
+| 2026-11-17 | WebKitGTK / Perf | **A layout animation is a measurement driver: anything observing the resized subtree is inside the animation's frame budget.** A `width`/`height` transition relayouts the flex row every frame; `ScrollArea`'s ResizeObserver then ran four forced-layout reads + three fresh-object `setState`s per frame, and `PageBodyLayout`'s `min-width: fit-content` re-measured every zone's content recursively — the collapse itself drove the measurement that made the collapse expensive on WebKitGTK 2.52. Fixes that keep the visual contract: `contain: layout style` (never `paint` — popovers/pickers render outside the box and paint containment amputates them invisibly) on the animating shell and every `data-page-region`; one swept property per shell (the rail's inset moved to an inner element inside the containment); an additive `motion="slide"` that takes the final flow size in ONE layout and counter-animates `transform`+`opacity` (composited on HTML elements — never `scaleX`, it distorts glyphs); value-guarded `setState` + field-deps + ref-stable `ResizeObserver` subscription + rAF coalescing in `ScrollArea`; a double-rAF enter chain replacing the `offsetWidth` flush in `SidePanel` (a transition needs two computed styles — one committed frame gives that without a read; the old flush landed inside other panels' animations). `prefers-reduced-motion` is read at render (inline `transition` can't be media-query overridden — the `Progress` lesson) and yields instant open/collapse AND immediate unmount, since `transition: none` means no `transitionend` will ever come. | SidePanel, WorkflowTrackerRail, PageBodyLayout, ScrollArea, Theme.ts |
+| 2026-11-17 | CSS | **Custom properties inherit downward only — an element can never publish a variable to an ancestor's `calc()`.** `PageBodyLayout`'s zone floor wants `calc(var(--page-zone-min-left) + …)` computed on the row, but the widths are owned by the zones. The compromise that keeps both lessons ("floor the row", "the layout must not own what its children own"): the ZONE (docked `SidePanel`, collapsible rail) performs one direct style write of its own already-known number onto `[data-page-row]` via `closest()` in a `useLayoutEffect`-adjacent effect — zero measurement, zero state in the layout, cleanup on unmount so a closed panel stops flooring the row. A zone that publishes nothing contributes its `0px` fallback and still holds its width as a `shrink-0` flex item. | PageBodyLayout |
+| 2026-11-17 | Cross-kit | **The Vue `SidePanel` is knowingly behind the React one** (divergence recorded, not silently fixed, per task constraint): `vue/src/components/SidePanel.vue:140` still animates `transition-[width] duration-300 ease-in-out` — it never received the shared `PANEL_SLIDE_*` curve, has no `motion` prop, no containment, and its mount handoff keeps the measure-then-rAF pattern. `common/theme/Theme.ts` gained the shared pieces (`PANEL_MOTIONS`, `prefersReducedMotion`, `getSurfacePaddingPx`) so a Vue port needs component work only. Vue's suites were run after the `common/` change and are unchanged (5 failures identical to `HEAD`). | vue SidePanel.vue |
+| 2026-11-17 | Component | **A capped in-memory list gets the same two tails as a paged feed — and freezes its cap from a first-page measurement.** `WorkflowTrackerRail`'s nested sub-steps (an agent run's tool calls, easily dozens) fold past `maxVisibleSubSteps` behind `subStepLoadMode`, mirroring `ActivityFeed`'s `loadMode`: `"scroll"` reuses the shared `useInfiniteScroll` with a sentinel inside a `ScrollArea`, but the box has no caller-known height (rows wrap, and the sub-steps arrive as one array, not pages) — so the cap is the first page's measured `offsetHeight`, recorded once in a `useLayoutEffect` guarded to non-zero, before the cap is applied; appended pages then scroll inside the frozen height instead of pushing the rail open. `"button"` (and any scroll-mode render without an `IntersectionObserver` — the honest degrade: no scroller to watch) reveals the slice behind Show more/Show less, folded back to the cap. The reveal is a synchronous slice bump (`visibleCount` state keyed to the step's mount), so appending rows never un-caps the box, and shrinking data clamps at the slice. | WorkflowTrackerRail, NestedSubSteps, useInfiniteScroll |
+| 2026-11-18 | Component | **A newest-first capped list anchors the VIEWPORT, not the scroll box — and follows appends only at the tail.** `WorkflowTrackerRail` sub-steps default to `subStepOrder="reverse"`: the first page is the LAST `maxVisible` rows (the live tail), the frozen-height box opens at the bottom, and the reveal direction is up — so the infinite-scroll sentinel moves to the head of the list, and prepending a page must shift `scrollTop` by exactly the `scrollHeight` growth (capture before the reveal, apply in the same component's layout effect keyed on the visible count) or every revealed page jumps the rows under the reader down by one page. Appended live rows: at the bottom, pin to the bottom; scrolled up, slide the loaded window by the append delta so the reading position holds. The button tail counts what it adds (`Show {count} more`) and pages `maxVisible` at a time — revealing the whole 100-row backlog on one click defeats the cap. One-line `min-w-0 flex-1 truncate` labels: in a box this narrow, a wrapping row's longest unbreakable token drives the table's min-content width and the scroller clips sideways past it. | WorkflowTrackerRail, NestedSubSteps, ScrollArea |
+| 2026-11-18 | CSS / Layout | **A `display: table` content wrapper sizes from descendants' min-content — a `truncate` label cannot fight it from inside.** `ScrollArea`'s content is `table min-w-full`: one long unbreakable token in any row (a file path in a sub-step label) sets the table's min-content width past the viewport, and the rows then render past the card — `overflow-x: hidden` on the viewport makes it invisible clipping/scroll offset, `horizontal={false}` stops the bar but not the geometry; the only reliable cap is pinning the table itself: `contentClassName="table-fixed w-full"` (fixed layout + width, not min-width — fixed layout still honors max-content when `width: auto`). The symptom to trust is `scrollWidth > clientWidth` on a scroller that renders no bar, and text hanging out the panel's PADDING edge in a screenshot. | WorkflowTrackerRail, ScrollArea |
+| 2026-11-20 | Cross-kit | **Panel's `pulse` attention state is React-only; Vue knowingly lags** (the 2026-11-19 `active` row records its own; same scope rule). `react/src/components/Panel.tsx` gained `pulse?: boolean` — the Pill's inward glow at container scale: `.panel-pulse` in `react/src/styles.css` animates an **inset** box-shadow swell (`0 → inset 0 0 10px 3px @38%` at 55%, 2s ease-in-out infinite) from the section's own rim, re-compositing the five `--tw-*-shadow` variables inside every keyframe so the variants' resting `shadow-xl`/rings and the `focus-visible` inset ring survive. Inward is not a detail: an outer halo is sheared by the Panel's `overflow-hidden` (the rim lesson again) and paints over neighbours, while an inset shadow is the element's own paint — clipped to the border-box, following the corner radius, immune to the clipping. Hue rides inline `--panel-glow`/`--panel-glow-dark` custom properties from the accent rule (`borderColor ?? tone ??` kit blue — so a selected-and-pulsing card's rim and glow always agree): keyframes stay colour-agnostic, **zero safelist work**, dark rides `-300` a step brighter. `disabled` wins over the pulse — deliberately unlike the rim: selection is information, a pulse is a demand. `panel-` joined `CONTRACT_PREFIXES` in `styles.contract.test.ts` (the `pill-` precedent) so the raw hook cannot ship ruleless. `vue/src/components/Panel.vue` is untouched: no `pulse` prop; a Vue port needs only the prop, the class and the two custom properties — the keyframes live in the shared stylesheet, not the component. | Panel.tsx, styles.css, styles.contract.test.ts |
+| 2026-11-19 | Cross-kit | **Panel's `active` selection state is React-only; Vue knowingly lags** (divergence recorded, not silently fixed, per task scope). `react/src/components/Panel.tsx` gained `active?: boolean`: a 2px inset outline rim (`getSurfaceActiveTokens` — `outline-2 -outline-offset-2 outline-{c}-500 dark:outline-{c}-400`; an outline because `border-2`/`ring-2` would fight the variants' resting width classes for one property and an outer ring is clipped by the Panel's own `overflow-hidden`) plus a variant-aware fill swap — tonal/simple take `tonalBg`, glass/default `glassBg`, liquid-glass `liquidBg`, the pale rest `subtleBg` — so no variant flattens onto one wash. The hue follows the accent rule (`borderColor ?? tone ??` kit blue), an explicit `backgroundColor` beats the fill while the rim still ignites (caller's paint wins over state; selection stays legible), the rim survives the disabled veil, and `data-active` is the caller's CSS hook — Panel adds no ARIA, the caller owns `aria-pressed`. `vue/src/components/Panel.vue` is untouched: no `active` prop. A Vue port needs the same nine-branch fill map, the rim OUTSIDE `getSurfaceTransparencyClasses` (fills go inside — a plain `bg-*` outside it competes with `ui-surface-fill` for `background-color`), and the two safelist shapes, which the shared generator already emits (`outline-{COLOR}-500`, `dark:outline-{COLOR}-400`). | Panel.tsx, Theme.ts, generate-safelist.mjs |
+| 2026-11-24 | Cross-kit | **The field family's `backgroundColor` fill override is React-only; Vue knowingly lags** *(superseded 2026-11-25: the prop is `fillTone`/`inputFillTone` now — see the row below; the mechanics and the Vue gap are unchanged)* (divergence recorded, not silently fixed — the same scope rule as the Panel `active` and `pulse` rows above, and the caller chose React-now deliberately rather than by omission). The shared half is already in place: `common/theme/Theme.ts` carries `InputVariantOptions.backgroundColor`, `fieldFillFor(variant, hue)` and the re-hued `ghostFillShades(hue)`, and the Vue fields call that getter directly (`Input.vue:183`, `Select.vue:195`, `InputGroup.vue:145`, `SmartInput.vue:136`) — so a port is component work only: declare the prop in each `defineProps` beside `variant`, add it to those four options bags, and thread it through the wrappers that forward `variant`. Untouched today: no Vue prop, no Vue test, no Vue demo control. The contract that has to travel with the port lives in `react/src/theme/inputVariants.test.ts` (`field background override`) — byte-identical output when the option is absent, fill-and-nothing-else when present — and because it asserts against `common/`, a Vue pass that leaves the React suite unchanged is the proof neither side moved. | common/theme/Theme.ts, react field family |
+| 2026-11-24 | Cross-kit | **`SidePanel`'s `subHeader` strip and `headerPills` slot are React-only; Vue knowingly lags** (divergence recorded, not silently fixed — the same standing rule as the 2026-11-17 Vue-`SidePanel` row: the Vue component is the legacy port and porting it is component work, not decision work). React gained a `flex-none` non-scrolling strip between the header and the scroll container (`data-sp-sub-header`, strip padding off the `size` token — header `px`, tighter `py`, the Modal tabs-strip precedent) and a pills slot in the header's right cluster, `[collapse] [headerActions] [headerPills] [close]` (`data-sp-header-pills`, centred with the close button by `items-center` siblinghood, no per-size optical code). Both live inside `data-sp-content`, so collapsing hides them with the blanket `inert` + `opacity-0` for free. Vue has neither; its `footer` already matches — sticky in both kits. A port is one named slot between the header and body divs and one before the close `IconButton`. | vue/src/components/SidePanel.vue |
+| 2026-11-25 | Cross-kit | **The rename the 2026-11-24 row above predates:** the field-family fill override is `fillTone` on the six controls that *are* a field and `inputFillTone` on the eight that *have* one (`Picker`, `TagPicker`, `Combobox`, `SmartInput`, `DatePicker`, `KeyValueArrayField`, `DynamicFormField`, and `VariablePicker`'s search field — a new prop there, since its card fill was never its problem). `Panel`, `StatCard` and `MultiSelectPanel` keep `backgroundColor`: the card fill and the field fill are two different decisions and the two names are what keeps them so. Vue is still behind by exactly the same list — no Vue prop, no Vue test, no Vue demo control — and now behind on the *vocabulary* as well, which a port has to adopt rather than translate: a Vue `Input.vue` that declares `backgroundColor` would read as a card fill to anyone who has also opened `Panel.vue`. The portable half is `react/src/components/fieldFamilyFillContract.test.tsx`, which asserts the rule across all sixteen controls against `common/` and is the thing a Vue pass has to leave untouched. | react field family, Theme.ts |
+| 2026-11-26 | Cross-kit | **A `MultiToggle` separator pays its own way — the item `gap` is cancelled on both sides of the rule.** The component gained three independent knobs, ported identically to both kits: a `{ type: "separator" }` option (as many as a row needs; not a radio, no keyboard step, no segment slot, `value` optional), `gap` (px), and `separatorPadding` (px, `DEFAULT_SEPARATOR_PADDING` shared in `common/theme/multiToggleMotion.ts`). The spacing model is the lesson: `gap` rides the track's flex `column-gap` — a flex gap structurally *cannot* touch the first or last child, so "don't impose it on the edges" needed no code — and the separator cancels it with `margin: -gap` left and right, so the only space around a rule is its own padding and a neighbour never pays gap *plus* separator. The rule is `role="separator"` + `aria-orientation="vertical"`, a `w-0 border-l` hairline in the surface's `divider` token with a per-size `my-*` inset. Two consequences to remember: the even-segment indicator maths (`100% / count`) only holds while nothing breaks the evenness, so a separator or a gap flips the pill to the measured-segment path (`usesFreeFlowLayout`); and `background={false}` skips `getSurfaceVariantClasses` *and* takes the solid text pair regardless of the track variant — a trackless group's copy sits on the page, not on a surface. | MultiToggle (React + Vue), multiToggleMotion.ts |
+| 2026-11-26 | Cross-kit | **`ActivityFeed`'s row state hues are React-only; Vue knowingly lags** (divergence recorded, not silently fixed — the caller chose React-now, and it is the same scope rule as the field-family `fillTone` row above). React's feed gained `rowHoverTone` / `rowActiveTone` on the component and `hoverTone` / `activeTone` on the item, both pass-throughs to the row Panel's `hoverColor` / `activeTone`; `FeedRow` hands them over only when the chain produced a hue, so a feed that names nothing keeps Panel's neutral veil and blue-floor selection byte-identical. It also starts passing `pulseTone={item.attentionTone}` beside the `borderColor` it already passed: `activeHue` now prefers `activeTone`, so without that second hand-off naming a *selection* hue would have quietly repainted the *urgency* glow — the two messages parting is exactly the licence `pulseTone` exists to grant, and with no new prop set both still resolve to `attentionTone`, which is why the pre-existing `attentionTone` test is the no-regression proof. The hand-off is gated on the state too — `activeTone={item.active ? activeHue : undefined}` — because `pulseHue` rides `activeHue` and, unlike the hover follow, Panel does not gate that chain on `active`: the first browser pass found a row nobody had selected pulsing in the feed's selection hue, which is exactly the class of bug jsdom cannot see (no `:hover`, and a glow that lives in a custom property). A hue is not a state, on the glow as on the hover. Nothing in `common/theme` moved: the emitted shapes are the theme's `--ui-surface-color` / `--ui-surface-alpha` hover pair and the `outline-{hue}-{step}` rim, both already safelisted across 21 tones, so `generate-safelist.mjs` and `themeSafelist.test.ts` gained nothing — the feed's hover is invisible in jsdom, so the browser is where a hue is *seen* and the test is only where it is *said*. Vue is behind by exactly that list — no prop, no test, no playground control — and the gap is structural, not cosmetic: `vue/src/components/Panel.vue` has `hoverColor` but no `activeTone`, and its `activeHue` is `borderColor ?? tone` with no follow at all, so a port is `Panel.vue` work first (the prop, then the gated `active ? activeTone : undefined`) and `ActivityFeed.vue:487-493` / `:544` after it. The portable half is the React test list in `ActivityFeed.test.tsx` (`row hover and selection hues`), which a Vue pass has to leave untouched. | react/src/components/ActivityFeed.tsx, vue/src/components/Panel.vue |
+| 2026-11-26 | Cross-kit | **`ActivityFeed`'s `fullHeight` is React-only; Vue knowingly lags** (divergence recorded, not half-fixed — same scope rule as the row-hue row above, and this time the lag is cheap rather than structural). The prop is one word of kit vocabulary doing one job — fill a parent that already has a height — and the recipe was not invented here, it is `Table`'s: `flexBody` on the `Panel` (body section becomes `flex-1 flex flex-col min-h-0`), `h-full min-h-0` on the card root, `flex-1 min-h-0` on the card column *and* on the `relative` body wrapper, a `ScrollArea` on `h-full min-h-0` in the body slot. Three existing rules had to be respected rather than re-decided: the Loader stays a **sibling** of the scroller (an `absolute inset-0` overlay inside a scroller scrolls away with the content — the Table's rule, already the feed's shape for `maxHeight`); the Load-more tail stays outside it, so `flex-1` on the body pins the button to the card's bottom instead of letting it drift after the rows; and `Panel`'s `scrollable` goes `false` **only** under the prop — the body section carries `overflow-auto` by default, which under a stretched card is a second scroller competing with the feed's, and `undefined` is passed otherwise so a feed that never asks renders byte-identical. Two rules inherited, not invented: `maxHeight` **wins** the body (`const fill = fullHeight && maxHeight === undefined`, verbatim `MemoryLibrary.tsx:55`) — a cap the caller chose is not demoted to a floor, which is why `Gantt` may turn `height` into `minHeight` and this may not: there `height` *is* the canvas, here the cap is a deliberate ask (and the playground has to release the cap for the fill to be visible at all). And **filling counts as a scroller**: `infinite` gained `|| fill`, because a feed filling a parent has a real viewport to watch — omit that half and scroll-mode paging silently degrades to the button in exactly the layout that most wants it. `Panel` needed no change (`flexBody` already existed, `Panel.tsx:1143,1156`), and the root's `overflow-hidden` (`:1276`) is precisely why a bare `h-full` is not an answer: without a scroller it turns a long feed into a silent clip. Nothing entered the build — `h-full`/`min-h-0`/`flex-1` are utilities `Table` already puts on those same elements, so `generate-safelist.mjs` and `themeSafelist.test.ts` gained nothing. The Vue port is the stretch chain alone: `vue/src/components/Panel.vue` already has `flexBody` (`:68,270,607,617`) and `vue/src/components/ActivityFeed.vue` has no `maxHeight` at all, so there is no cap for it to disagree with — and Vue's own `Table.vue:1461-1477` runs the `overflow-y-auto` shape rather than a `ScrollArea`. The portable half is the React test list in `ActivityFeed.test.tsx` (`full height`), which a Vue pass has to leave untouched. | react/src/components/ActivityFeed.tsx, vue/src/components/ActivityFeed.vue |
+| 2026-11-26 | Docs-app | **A prop documented at word 880 of a wall is a structure bug, not a wording bug** (found by the reader, not by me: "*the api part seems broken and does not follow the playground example*"). `ActivityFeedPage` documented its API as one ~893-word, 1211px-tall `<p>` — and imitating the page above you in the same file is how that survives: only **5 of 144** pages do this, while **76** use the house `PropsTable` (Prop / Type / Default / Description), which is also what `Table` does. The fix was never to re-word the wall; it was to count the adoptions and then join them — three tables (card 19 rows, item 12, sub-item 5) **in the playground's own control order**, so the row a reader hunts for after flipping a toggle is the row they land on, `maxHeight`/`fullHeight` directly under the paging props. Two traps worth recording. (1) `PropsTable` ran `decodeDocEntities` on `description` **only** — a `default` of `"the card&rsquo;s tone"` printed its nine characters next to a description that decoded the same text; the file's own comment claimed the decoder lived "at the one place the strings are rendered", which was true of one of its **two** string columns, so both go through it now (`type` stays verbatim — a type expression is code, and `&lt;` there means the three characters). A shared renderer decoding *some* of its own columns is the kind of asymmetry that quietly teaches callers to avoid entities everywhere. (2) The "wall" a probe reports can be a stale reading: my first pass measured a 352-word `<p>` under **Playground**, and a second probe found none — the dev server was HMR-ing under the read (another session edits this tree). Measure structure on a cold `page.goto`, or over a `vite build`, before believing a number; and note the playground's footer prose really is 363 words (the house median across the 116 playgrounds is ~100–150, and the only longer one has far more controls) — pre-existing, recorded, and deliberately not mine to rewrite under this change. | react/demo/src/kit-docs/components/activity-feed/ActivityFeedPage.tsx, react/demo/src/kit-docs/shared/A11ySections.tsx |
+| 2026-11-28 | Design | **The copy button must never claim row height — the reveal lives out of flow.** A details panel showed its copyable rows taller than their plain neighbours: the copy `IconButton` sits in the value cluster, a flex line, and its 28–40px `box` is always the tallest item there, outranking the 16–28px text line it annotates. React's "hidden" wrapper (`max-w-0 overflow-hidden`) collapsed *width* only — a clipped element still claims its content's height — and Vue's `opacity-0` button claims both, so neither reveal was the culprit, the flow was. Both kits now centre the button `absolute right-0 top-1/2 -translate-y-1/2` on the cluster and leave an empty (therefore zero-height) spacer as the only copy-related element in flow: React animates it `w-0` → button-box+gap beside the button's fade (the old `max-w` + `ml-2` reserved exactly that total, per size), Vue keeps the static spacer that already reserved the same width through the cluster's `gap-1`. Two consequences worth pinning: an absolutely placed invisible button is still hit-testable, so the closed state needs `pointer-events-none` — the overflow-clipped wrapper could not be clicked by definition, an absolutely placed one can (React-only, Vue always kept its hidden button clickable by design); and because the spacer is an empty div the row line is decided by text alone in every state, which is what the new both-kits tests pin (button parent `absolute`, sibling spacer an empty `w-0`/`w-8`). | InfoRow |
+| 2026-11-28 | Design | **A value-as-pill is chrome, not a value type — copy keeps writing the raw string.** A caller who wants a chip-value ("current", "wal") had exactly one bad option: pass a styled node as `value`, which drops the copy button because the node channel has nothing to serialise. `showAsPill` + `pillTone` + `pillVariant` (both kits; defaults are Pill's own `blue`/`soft`, deliberately independent of the row's `tone` — that paints interaction wash, this paints content) wrap the *same measured value span* in a `Pill`: copy semantics byte-identical, booleans localise to Yes/No *then* pill, and loading/error/`—`/sub-items (the Vue `#value` slot) stay plain. Three mechanics made it. (1) Height parity with the copy-button row above: the pill size **derives from the row** (`md→sm` etc., a table pinned by tests in both kits) so its box equals the value line (16/20/24/28px) at sm–xl — the `xs` row is the single documented ≤3px exception, Pill's floor being `h-4`. (2) The shrink chain needs `maxWidth="100%"` on the Pill: Pill's own label span gains `truncate` only when `maxWidth` is set, and without that `overflow-hidden` the inner value span cannot shrink inside the two nested inline-flex layers. (3) Colour ownership: pill mode suppresses the row's value-colour class (the tone paints text — no two `text-*` classes race on one span) while a caller `valueClassName` colour still wins; `wrap` is ignored, a pill is one line. The tooltip anchors the **span**, not the pill — `Pill(TooltipWrapper(span))` is the only nesting where the focus handlers land on the element the truncation tooltip measures (and clone). Vue kept a single copy of the span markup via a `ValueShell` internals-local (renders `Pill` or the bare slot fragment — never a wrapper span, `display:contents` and friends would break the flex-item min-width): four copies for tooltip×pill is exactly the drift the view object exists to prevent. | InfoRow, InfoRowContent.vue |
 
 ## A Panel cannot be positioned by its caller - position a shell around it
 
@@ -958,3 +1142,1676 @@ the Panel inside as a plain block. Table's toolbar menus are the reference.
 - Rule: any new `palette.*` shade/alpha used by a component must land in
   the safelist script + regenerated + `npx @tailwindcss/cli -i src/styles.css
   -o dist/index.css`, or it does not exist.
+
+## A virtual scrollbar must follow what can scroll, not the overflow area
+- `ScrollArea` hides the native bar and draws its own from
+  `scrollWidth - clientWidth`. A `SideMenu` grew a thin horizontal bar inside
+  its item list — and only in `floating`/`floating-glass`, because
+  `borderSides: "all"` leaves the panel 2px narrower than the flush variants
+  while the list's content box (`table min-w-full`) honours the widest row's
+  min-content: a `shrink-0` nowrap badge, a nested row without `w-full`.
+- `overflow-x: hidden` on the viewport does **not** fix it: `scrollWidth`
+  reports content clipped by `hidden` exactly as loudly as content that
+  scrolls, so the bar keeps drawing over an axis with nothing to scroll.
+  `table-layout: fixed` fails for the same reason — both measured live in
+  headless Chrome, where the overflow stayed at 190px with the bar still up.
+- Fix: the region declares its axes. `horizontal={false}` clamps `overflow-x`
+  **inline** (a class would fight the viewport's own `overflow-auto` in the
+  cascade and could lose, leaving an axis that scrolls with no bar on it),
+  skips the x measurement, and renders no bar at all — a `role="scrollbar"`
+  that scrolls nothing is a lie to the pointer and to a screen reader alike.
+- Rule: a one-axis scroll region passes `horizontal={false}`. Proving it needs
+  real layout: assert the overflow is still there (`scrollWidth - clientWidth
+  > 1`) while the bar element is absent. jsdom reports no overflow at all, so
+  a green test there proves nothing about this class of bug.
+
+## A clickable container has to decide whose click it is
+
+- `Panel` already took `onClick` and already auto-lit `hoverable` from it, so
+  the gap was never the handler: it was that the click was wrong in **both**
+  directions. No `role`, no tab stop, no Enter/Space — and every click inside
+  the card bubbled into the `<section>`, so pressing one of the panel's *own*
+  `actions` fired the card's handler too. A card that opens something and also
+  holds a Delete button was doing both.
+- The kit already had every piece, and looking for them first is what made
+  this small: `getSurfaceTriggerTokens(tone)` ships the hover wash and a
+  complete **inset** focus ring (inset because an outer ring is clipped by any
+  `overflow: hidden` ancestor — "which every `Panel` has"), and
+  `CollapsiblePanel` carries the reason a card is a `div`/`section` with
+  `role="button"` and never a native `<button>`: the actions render buttons,
+  and a button inside a button is invalid.
+- Keyboard activation goes through `sectionRef.current.click()`, not a direct
+  call to `onClick`. A native button turns Enter and Space into a *click*;
+  doing the same keeps pointer and keyboard on one guarded path and hands
+  callers the `MouseEvent` their `onClick` is typed for. Two handlers that can
+  drift beat one that cannot.
+- **Ignore a click when the pointer was dragged — not when text is selected.**
+  The first cut asked `window.getSelection()?.isCollapsed`. Headless Chrome
+  showed the cost: after the user drag-selected any copy, the selection stayed
+  live and Enter on the focused card then did *nothing* — a stale selection
+  anywhere on the page had quietly disabled the card's keyboard. Record the
+  press point on `mouseDown`, compare on `mouseUp` (≈4px slop), and the drag is
+  attributed to the card actually dragged; keyboard activation has no preceding
+  press, so it is untouched.
+- `role="button"` around arbitrary content is a real defect, not a style
+  choice: a card named after all of its text swallows the controls inside it.
+  The demo proved it without trying to — a card holding a button labelled
+  "Delete" is announced as *two* buttons both named "Delete", and the jsdom
+  test had to drop to `querySelector` because `getByRole` could not tell them
+  apart. Warn once, name both ways out (`clickable={false}`, or a real
+  `Button`/`Link`), and scope the check to the body so the component's own
+  chrome never triggers it.
+- Rule: a container that becomes a control must answer three questions — what
+  is it to a screen reader, can the keyboard activate it, and whose click was
+  that. Answering only the third (or only the first) is how both bugs above
+  shipped. Verify with real input: `Input.dispatchMouseEvent` needs
+  `buttons: 1` on the press and `text` on key events, and the target must be
+  inside the viewport, or the click lands on nothing and the probe still looks
+  green.
+
+## A glass field that ignores its tone is just an elevated box
+
+- `variant="glass"` accepted `tone` on nine React fields and four Vue ones and
+  then threw it away: `getInputVariantTokens` reads its `tone` argument in the
+  `ghost` branch **only**, so every other variant took its `surface` verbatim
+  from the token table, where glass is hard-coded `bg-white/45 dark:bg-white/10`
+  — white, no hue, in both schemes. Measured in the browser the computed fill
+  was `oklab(1 0 0 / 0.1)`, which is why a "glass" field reads as `elevated`
+  dropped onto a photo. The fix belongs in the token, not in whichever component
+  was open at the time: the same branch repairs all thirteen call sites at once.
+- A **resolved** value is not a **chosen** one. Every field does
+  `tone ?? color ?? "blue"`, so tinting glass from the resolved tone would
+  silently repaint every bare `<Input variant="glass">` in the product. The
+  distinction has to be carried from the call site (`explicitTone`) because a
+  function handed `"blue"` cannot reconstruct it.
+- And a **destructuring default destroys that distinction outright**: four of
+  the fourteen sites defaulted `tone = "blue"` (or `color = "blue"`) in the
+  parameter list, where the local is indistinguishable from a caller's choice.
+  The default has to move out of the parameter into the body
+  (`const tone = toneProp ?? "blue"`) so `explicitTone` can still be undefined.
+  Vue's `withDefaults` is the same trap wearing a different hat. The suite found
+  this, not the review — `SearchBar` came out blue with no tone passed.
+- Strip, then paint — never `surface.replace("bg-white/45", …)`. A literal
+  replace goes silently stale the day someone edits the token table: it finds
+  nothing, the old fill survives underneath, and the field is untinted again
+  with nothing said about it. Follow `stripBorderColor`/`stripTextColor` and
+  anchor the regex, because a naive `bg-` match also eats `bg-gradient-to-r`,
+  `bg-cover` and `bg-center`. Two strippers over one string is its own hazard —
+  `stripBorderColor` edits the same `surface` when a validation status is set.
+- Choose a *look* on rendered pixels, not on class strings. Five candidate fills
+  were cloned onto the live field and screenshotted over the demo photo **and**
+  over a plain background: the photo made a sheer fill look decisive, and a
+  `bg-{tone}-100/45` that reads clearly over a photo is a whisper over a plain
+  app surface. Button's control-glass fill (`bg-{tone}-200/65`) was rejected for
+  a field — its own docstring says that opacity is tuned for a small target
+  that has to stay legible against its own label; a field spans a row.
+- Safelist checks must fail loudly. Verifying all 21 tones against
+  `dist/index.css` first reported "no missing tones" for **zero** colours,
+  because the palette extraction had silently produced an empty list. Assert the
+  count you expect, and assert the browser's computed style too — a class can be
+  written correctly in source and simply not exist in the stylesheet.
+- A test that compares a component to a function the component does not call
+  passes vacuously. Three Vue matrix tests did `getInputVariantTokens(variant)`
+  — no tone — and compared it to a component that also ignored the tone: green
+  while both sides were wrong. The first honest assertion this area had was
+  written today, in a `SmartInput.test.ts` that did not exist before.
+- `Page.captureScreenshot` wants **document** coordinates with
+  `captureBeyondViewport` and **viewport** coordinates without it. Handing it
+  `getBoundingClientRect()` output with the flag set produces a pristine white
+  PNG that looks exactly like a passing screenshot; `scale` belongs inside
+  `clip`, and leaving it out yields no data at all.
+
+## A collaboration channel carries intent, never data
+
+- `TaskBoard`'s `transport` publishes only presence, `grab`, `hover` and
+  `release`. Card data never rides it: after a drop the app commits through its
+  own backend and every client gets the new `cards` prop. Mixing the two makes
+  the board a sync engine with conflict rules it cannot know; keeping them
+  apart lets any pub/sub room plug in with a few lines. The docs' live example
+  needs a *second* BroadcastChannel standing in for the backend — without it
+  the other tab sees the drag but never sees the drop land.
+- Lock arbitration has to be a pure reducer every client runs over the same
+  events: the earliest `grab` wins (`at`, ties by `userId`), so two people
+  grabbing at once agree on the winner without a server. The loser's drag is
+  cancelled by an effect that watches holds against the active drag — pointer
+  and keyboard alike, because both run through the same drag state.
+- Expire holds on the **local** receive clock (`seen`), not on the peer's `at`
+  — peer clocks drift. And apply your own heartbeat locally too, or your own
+  hold expires under a pointer that is simply holding still.
+- Answer a newcomer's `presence` immediately (once per unknown peer). With
+  heartbeat-only presence a fresh tab showed "1 online" for up to five seconds.
+  Closing a tab mid-drag frees its card at once through `pagehide → leave`; the
+  8 s TTL is only the fallback for a laptop lid.
+- Remote ghosts render in a portaled, fixed overlay measured against the
+  buckets, never inside them — a peer's drag must not move a pixel of your own
+  layout or your own drop target.
+- jsdom cannot show it, a real browser does: a pointer drag sweeps a text
+  selection across every card it crosses. Set `body.style.userSelect = "none"`
+  for the life of the drag (restore the previous value) and clear the selection
+  on lift. Found by driving headless Chrome over CDP with
+  `Input.dispatchMouseEvent`, not by the unit suite.
+- TaskBoard is React-only for now: **Vue is a step behind.** The engine lives in
+  `common/taskboard` so the Vue port renders against the same logic.
+
+## ScrollArea content is a table — full-height children need `flex!`
+
+- `ScrollArea` wraps its children in a `display: table` box (`table min-w-full`)
+  so wide content can widen it. A child that must fill the area's height — a
+  kanban row whose columns stretch to the tallest — gets no definite height
+  through an anonymous table cell, so `h-full` / stretch quietly do nothing.
+  Pass `contentClassName="flex! h-full"`: the Tailwind v4 important suffix beats
+  `table` regardless of stylesheet order, and the row inside then stretches
+  (default `align-items: stretch`) without any percentage height.
+- Drag auto-scroll that looks for its scrollers by attribute has to resolve a
+  ScrollArea frame to its `[data-slot="scrollarea-viewport"]` — the frame is
+  `overflow: hidden` and never scrolls.
+- Collapse animations that unmount content: keep the region mounted and
+  `inert` for the transition (`usePresence`), then unmount. `inert` keeps focus,
+  arrow-key navigation and drop targets out of a region that is still visible
+  while it closes. Mount the other state's layer only during the transition
+  too, or the steady state carries a hidden duplicate of every label.
+
+## Derive a dark theme from a fit, not from a guess
+
+- `GradientBackdrop` derives a missing light or dark side. The formula is a
+  least-squares fit of OKLCH lightness over the 24 hand-picked light/dark pairs
+  of the six templates — not an inverted-lightness rule of thumb. A single
+  global line (`L_dark = 1.04 − 0.84·L_light`) missed the glow colours by 0.11:
+  the six glows share one light value but use different darks. Fitting **per
+  colour role** (glow / from / via / to) halved the worst error (0.079).
+- Fit each direction separately. Inverting the near-flat `from` line
+  (`L_dark = 0.33 − 0.14·L_light`) multiplies every difference by ~7, so a
+  mid-tone dark colour would come back pure black. The regression of light on
+  dark is its own line.
+- Keep the hue, scale chroma (×2 going dark, median of the pairs) and cap it —
+  near-grey pairs make the chroma ratio swing from 0.6 to 3.1, so the ratio is
+  only a guide. Out-of-gamut results keep L and H and give up chroma (binary
+  search), the CSS Color 4 way.
+- Lock the templates with golden strings: the generator must reproduce every
+  original hand-written CSS string byte for byte before anything consumes it.
+
+## PageBodyLayout / docked SidePanel (2026-10-25)
+
+- A layout must not own behaviour its children already have. Giving the
+  layout collapse state, toggles and resize handles duplicated what the rail
+  and SidePanel do themselves (two expand icons, a toggle outside the panel).
+  Rule: the layout is zones sized by content; collapsible/resizable controls
+  animate and resize themselves in flow and the centre follows.
+- A flex column with `min-w-0` lets its child's inline `minWidth` overflow
+  into the neighbouring zone instead of scrolling. Put the minimum on the
+  flex item itself and floor the row at `min-width: fit-content`.
+- The react demo imports the built `react/dist/index.css`, not the kit
+  sources. A utility class new to the kit renders as nothing until
+  `npm run build` in `react/`, while classes that already existed keep
+  working — so the failure looks geometric (0px-wide line, square corners, a
+  grip fallen to the top of its box), not like missing styles. Rebuild before
+  judging the demo, and measure with getComputedStyle when it looks half-styled.
+- A resize line on a rounded panel must inset by the corner radius on the
+  edge it runs along, or it runs past the curve. Map it from the same corner
+  scale (`BAR_INSET` beside `INNER_CORNER`), never a fixed inset.
+| 2026-11-18 | CSS / Test | **The contract guard scans comments too — grep the new prefix across `react/src` before adding it to `CONTRACT_PREFIXES`.** Adding `pill-` to guard `.pill-pulse` (a raw hook whose colour rides as an inline `--pill-glow`/`--pill-glow-dark` custom property of `var(--color-{tone}-{shade})` — the Select-accent precedent, so no safelist shape and no hand-written colour map) failed on a phantom emitted class: the tokeniser matched the phrase "pill-scale corner" inside an unrelated InputOtp comment. Rephrase the comment, don't weaken the guard. Second, from the same feature: a running keyframe animation beats the plain declaration that paints the `focus-visible` ring — any keyframe animating `box-shadow` must re-composite the `--tw-*-shadow` variables ahead of its own layer, or the pulse eats the focus ring on a clickable pill. | Pill |
+
+## Sub tasks on TaskBoard cards — presentational dots inside a control (2026-11-18)
+
+- Progress rendered **inside** a `role="button"` card must not be interactive:
+  `DotStepper` dots are buttons, so the stepper grew a `readOnly` mode — dots
+  as `role="img"` spans with their tooltips, `tabIndex={-1}` stacks, clicks
+  left to the card. Reusing `disabled` for this was the wrong tool: it fades
+  the row `opacity-50` (pending dots sink to ~10%) and announces a disabled
+  control where none exists.
+- Chrome-probe test assertions break when card content adds semantic tags:
+  `container.querySelector("section")` for "plain renders no Panel chrome"
+  started matching the DotStepper group inside a card. Scope such probes
+  (`:scope > section`) — they guard the wrapper, not the content. Same trap
+  one notch smaller: `within(card).getByText("1/3")` broke when a sub task
+  `done/total` fraction printed the same string as the checklist glyph —
+  sample data with two count-ish badges per card must keep their texts
+  distinct.
+- The sub task model resolves in the engine, not the renderer: `resolveSubtasks`
+  in `common/taskboard` maps `done`/`status` to one of four stepper statuses
+  (first unstated item = active), and the strings are deliberately identical
+  to react's `StepStatus`, so the card just hands the list to `DotStepper`.
+  `applyMove` already spreads cards, so new per-card fields ride through
+  moves/undo/collab with zero engine work.
+- Panel drops `aria-*` props it does not model (DotStepper's `aria-disabled`
+  has never reached its section element — it only paints `opacity-50`): assert
+  what Panel actually forwards before testing a caller's aria story.
+
+## SideMenu `searchScope` — one question, two consumers (2026-11-18)
+
+- The menu search filters in two places, and only one of them is the filter: the
+  `visibleItems` memo decides which top-level rows survive, and `renderLinkRow`
+  independently re-filters `visibleChildren` so a matched parent shows only the
+  branches that matched. A scope prop that touched only the memo would leave
+  depth-0 matches rendering empty. One derived boolean (`searchTopOnly`) read by
+  both is what keeps them telling the same story.
+- Depth-0-only matching makes the no-results row reachable by a query that does
+  match *something*, one level down. That is the point of the mode, and it came
+  for free only because `hasVisibleLink` is derived from `visibleItems` — a
+  second source of truth about "did anything match" would have shown an empty
+  list with no explanation.
+- `ExampleCard`'s `description` is typed `string`, unlike a props-table row's,
+  which takes JSX — so the `<C>` code-span component the prose elsewhere uses
+  cannot appear there. Quote a literal (`searchScope='top'`) instead of
+  reaching for markup that would render as text.
+
+## AvatarGroup chip popovers — hover timing is the caller's business (2026-11-18)
+
+- `Popover`'s hover mode opens on `mouseenter`, which is right for one trigger
+  and wrong for a **row of touching triggers**: a condensed strip packs eight
+  chips into ~200 px, so crossing it flashed a panel per chip — worse than the
+  native `title` it replaced. The fix is a 400 ms dwell, and it lives in the
+  chip, not in `Popover`: the component that knows its own density owns the
+  open intent (`visible` + `onOpenChange`, `triggerMode="hover"` kept for the
+  150 ms cross-the-gap grace that lets the pointer travel into the panel).
+  Adding `delay` to the shared component would have been the tempting shape and
+  the wrong one — one component's rhythm is not every caller's.
+- A panel anchored inside a *moving* strip must be dismissed, not tracked.
+  `Popover` observes its trigger wrapper with a `ResizeObserver`, so an open
+  panel during the 20 ms/item cascade re-measures every animation frame — the
+  layout-animation-is-a-measurement-driver lesson, one notch smaller. Closing
+  on `expanded` is both cheaper and more honest: a panel has nothing to point
+  at while its chip slides away.
+- `Popover` clones its trigger with `onClick`/`aria-haspopup`/`aria-expanded`,
+  but `handleTriggerClick` calls the trigger's own handler first, so wrapping
+  an element that already reports a click is safe — assert it anyway (one
+  test), because the override is one refactor away.
+- Checked in `axe-core/axe.js` rather than assumed: role `img` lists
+  `aria-expanded` in `attributes.allowed`, and `ariaAttributes['aria-haspopup'].global`
+  is `true` — so a Popover trigger on a `role="img"` chip does not trip
+  `aria-allowed-attr`. Read the library's own standards table before dropping a
+  role you think is in the way.
+- jsdom never fires `animationend`, so a Popover's overlay stays in the DOM
+  after a close: assert a close on the trigger's `aria-expanded`, which flips
+  immediately, not on the node's absence.
+
+## A ghost field has to survive a white page (2026-11-21)
+
+- `ghost` rested on `bg-{tone}-50`, which is a *different colour* per tone
+  family. Measured as ΔE76 from white across the 21 TrueColors, a chromatic
+  `-50` sits 5.0–12.1 from the page while an achromatic one sits 1.4–3.0 —
+  `neutral-50` and the page are the same paint. So "the grey inputs are too
+  light" was never a grey problem; it was one token answering for two families.
+  The fix is `ghostFillShades(tone)` in `Theme.ts`: chromatic rests at `-100`,
+  the five achromatic tones at `-200`, hover one rung up, rim one rung above
+  that. One formula and a named list (`ACHROMATIC_TONES`), no per-tone table to
+  drift. Same shape as the Panel `tonalBg` fix — the answer was in the ladder,
+  not in a special case.
+- Keep the *rest* border transparent and put the rim on hover. Giving the rest
+  state a border would have made `ghost` and `flat` the same box; the hover
+  border is what says "this is a field you can type in" without redrawing it.
+  Hover stays a colour response, never geometry — same rule as everywhere else.
+- `inputVariantTokens.ghost` is a decoy: every call goes through
+  `getInputVariantTokens`, which overwrites `surface`, so the literal in the
+  table is dead text that still reads as the spec. It has to be edited in the
+  same commit as the helper or the next reader audits the wrong thing.
+- Several field tests were green for a false reason.
+  `expect(cls).toContain("bg-violet-50")` is satisfied by `dark:bg-violet-500/10`
+  sitting in the same class list — the assertion passed while the light fill
+  changed underneath it. Split the class list, or anchor at word boundaries
+  (`/(^|\s)bg-violet-100(\s|$)/`). The substring traps are the reason only two
+  tests failed for the right reason when the ladder moved.
+- Baseline before blaming the diff: eight React suites and four Vue Button
+  assertions were already red on a clean tree. `git stash push <my files>` →
+  rerun the same files → `git stash pop` costs a minute and keeps an unrelated
+  failure from being adopted.
+
+## A tri-state prop that Vue quietly made boolean (2026-11-22)
+
+- `collapsible?: boolean` on `InfoRow.vue` meant three things — *undefined: derive
+  from the `#body` slot; true/false: force it* — and Vue's prop casting collapsed
+  the first into the second: an absent `Boolean` prop arrives as `false`, so
+  `props.collapsible ?? hasBody` read `false ?? hasBody` and the body never opened
+  a disclosure. Nine red tests later the fix is one line in `withDefaults` —
+  `collapsible: undefined` — which keeps the absent-ness the `??` was written for.
+  `CollapsiblePanel.vue` had already learned this (`expanded: undefined`); the
+  trap only bites anyone writing the *next* tri-state prop, so it deserves a
+  second telling: any prop whose `undefined` carries meaning gets an explicit
+  `undefined` default, no exceptions.
+- `last:border-0` outranks the plain `border-b` class it is meant to lift —
+  a pseudo-class is specificity, and Tailwind's ordering doesn't save you. So an
+  opt-in `bottomBorder` edge cannot stack next to the hairline: the row computes
+  one edge or the other (`sectionEdge` suppresses the hairline), and the caller's
+  rule deliberately carries **no** `last:` clause — the last row of a key/value
+  table is exactly where the caller asked hardest for the edge. A `last:` there
+  would have quietly un-drawn the feature at its most visible spot.
+- In Vue tests, `wrapper.findAll("div")[0]` on a *plain* row is the row root
+  itself, not the new main-line child — a click "on the toggle" landed on the
+  root and re-emerged as a stray fallthrough emit. Resolve the node first
+  (`rowRoot(w).children[0]`), then `new DOMWrapper(node)` and trigger on that;
+  index-into-`findAll` asserts the tree, not the interaction.
+- Yesterday's baseline habit paid for itself again: the eight React suites and
+  four Vue Button assertions were still red on the shared tree before any of
+  this work — confirmed against `git log` (other commits, other components)
+  rather than adopted from the diff.
+
+## MenuButton — composing Button and Menu, and proving the tree was already red (2026-11-22)
+
+- Widening a prop that *shadows* a base vocabulary prop needs the shadow removed
+  first: `title` collides with the HTML `title?: string` inside `ButtonProps`, and
+  Pill already ships `label?: string` — both had to enter the `Omit` list before
+  `MenuButtonProps.title: ReactNode` / `MenuButtonPillConfig.label: ReactNode`
+  could typecheck. And spreading the pill config onto `<Pill {...pill}>` leaks the
+  widened `label` back into Pill's own `label` slot; destructure it and pass it as
+  children instead.
+- The popup height cap rides a custom property: `MenuPopup` writes
+  `--menu-popup-max-height: innerHeight - top - 8` on the fixed portal and the
+  `MenuSurface` scroll div folds it into `min(…, var(--menu-popup-max-height, 100dvh))`.
+  jsdom makes that cheap to assert — zero rects pin `pos.top` to 4, so the property
+  is exactly `innerHeight - 12`, and the portal is just the body child whose style
+  says `position: fixed`. `Array.prototype.at` is not in the kit's lib target;
+  `branch[branch.length - 1]` it is.
+- Inline submenus are collapsed until their parent row is clicked, so a selection
+  deep in the tree must be *walked to* in tests: assert the parent's value echo,
+  click the parent, then query the `menuitemradio`. Querying the leaf directly
+  tests a closed branch and "fails" correctly but confusingly.
+- Docs shared primitives have exact prop names worth grepping before first use —
+  `PropsTable` takes `props` (not `rows`), `EventLogControl` takes `log` (not
+  `events`), and `ControlAccordion`'s `defaultOpen` lives per-group, not top-level.
+  `SurfaceCorner` has no `rounded-4xl`; the playground's option lists are the
+  ground truth for state unions.
+- The baseline habit again, upgraded: 18 failures on the shared tree were not
+  merely checked against `git log` — a `git worktree` at HEAD with symlinked
+  `node_modules` reproduced 7 of them on a pristine checkout, and the rest
+  (traceGraph i18n keys, StatTileDrilldown timeouts) belong to a parallel WIP that
+  also has uncommitted edits to `styles.css`/`Popover.tsx`/`StatCard.tsx` sitting
+  in the same tree. With two features in flight, a green full-suite run is not the
+  gate; *my files green + baseline-identical failures* is.
+
+## The menu's scroll became the kit's ScrollArea (2026-11-22)
+
+- The collision cap now rides the `ScrollArea` **frame** as an *inline* style
+  (`min(…, var(--menu-popup-max-height, 100dvh))`) and the built-in
+  `max-h-[inherit]` viewport scrolls inside it. Inline, not a class — the
+  viewport's own `overflow-auto` competes with class-set clamps in the cascade,
+  and a lost contest leaves an axis that scrolls with no bar.
+- A menu must not gain a tabbable scroll viewport: `ScrollArea` defaults
+  `tabIndex: 0` while overflowing, which would insert a stray tab stop into a
+  roving-focus menu whose focused rows already scroll into view natively.
+  `tabIndex={-1}` keeps the keyboard the menu's own.
+- `horizontal={false}` on lists: a `role="scrollbar"` that scrolls nothing is
+  a promise the region cannot keep. And for tests, `ScrollArea`'s `data-slot`
+  attributes are the stable hooks — structural CSS queries like
+  `[data-menu-padding] > div` quietly re-point at whatever renders first.
+
+## A playground control that does nothing is often a frozen module graph (2026-11-23)
+
+- `Panel` grew `activeTone`/`pulseTone` and `MultiSelectPanel` grew
+  `checkboxTone`, and the report came back "the pulse colour doesn't change —
+  in the playground". It wasn't the prop: the docs app aliases
+  `@cjlapao/ui-kit` → `react/src/index.ts`, and a `vite dev` server started
+  *before* the edit keeps the transformed module graph it already resolved. The
+  **new docs file** HMRs in (the swatch row renders, so the control looks
+  alive) while the **old `Panel` module** answers it and drops the unknown
+  prop. The tell was that the same tab also couldn't resolve a component added
+  to `components/index.ts` after the server started. Restart before debugging
+  the prop — the user's own restart closed it.
+- The cheap discriminator, before reading any source: read the handoff off the
+  live page.
+  `getComputedStyle(document.querySelector('.panel-pulse')).getPropertyValue('--panel-glow')`
+  answers `var(--color-blue-500)` when the tab runs the pre-prop component and
+  `var(--color-rose-500)` when it does not — which of three hue props is at
+  fault stops being a guess.
+- Verified rather than assumed, because the feature rides on it: a custom
+  property consumed **inside `@keyframes`** (`.panel-pulse` →
+  `--_panel-glow: var(--panel-glow, currentColor)` → `color-mix` in the
+  keyframe's `box-shadow`) *is* re-resolved per frame by Chromium when the
+  property changes mid-animation. A colour-agnostic keyframe driven by a var
+  needs no animation restart when the caller changes the hue — no hue-keyed
+  `animation-name`, no remount `key`. Measure the animated state separately
+  from the `prefers-reduced-motion` static rule: measuring only the static rule
+  would have left that claim untested.
+- Playwright note for these throwaway harnesses: only `playwright-core` is
+  installed and it is CJS — import it by absolute path as a default export
+  (`const { chromium } = pw`). `NODE_PATH` does not apply to ESM resolution,
+  and a named import throws.
+
+## Toggle rows in a menu — a switch that is not a switch (2026-11-22)
+
+- A menu row is one `<button>`, so the kit `Toggle` cannot live inside it: an
+  `<input>` inside a button is illegal HTML and the activation would double-fire.
+  `type: "toggle"` therefore draws a *presentational* span switch — `aria-hidden`,
+  no input, no second control — and the row's own `menuitemcheckbox` +
+  `aria-checked` carries the state. Same contract as the TaskBoard subtask dots:
+  controls don't live inside controls, they get mirrored.
+- The theme's toggle track tokens are input-bound (`peer-checked:bg-…`), useless
+  to a no-input span. Peel the `peer-checked:`/`dark:peer-checked:` prefixes and
+  paint the remainder from the `checked` prop — consistency without duplicating
+  the palette. Off-state is variant-invariant neutral (`bg-neutral-200
+  dark:bg-neutral-600`), on-state is the solid token, thumb travel mirrors the
+  size table's right-wall flush rule.
+- Widening `checkable` to include `toggle` was not enough: the leading glyph
+  slot keyed off `checkable`, so toggles lost their icon. The slot gates on
+  `checkbox | radio` specifically; the switch draws *last* — after `trailing`
+  and the value echo — so a row can carry text and a switch at once.
+
+## Menu defaults — tiered flyouts and an earn-your-gutter icon slot (2026-11-22)
+
+- Submenus are `tiered` by default: cascading popups are what menus actually
+  want (no unbounded vertical growth, no focus maze through inline sections),
+  so the boring default is the good one. `inline` remains for consumers that
+  want in-place disclosure — the tests that exercise its semantics now pin
+  `submenuMode="inline"` explicitly, because a default flip must not silently
+  re-target a test.
+- The leading glyph gutter is *earned*: a list reserves the 20px slot only when
+  some row in that list paints one — an `icon`, or a checkbox/radio check that
+  lands in the same slot. Per-list (each nested MenuList decides for itself),
+  all-or-nothing for alignment: one icon row keeps the gutter for the whole
+  list; a text-only list starts flush at the menu padding.
+- An eslint-disable-next-line guards the `<ul>` handlers by *next line* —
+  inserting a const between directive and JSX silently un-guards it and turns
+  the directive into an "unused directive" warning. Directives stay adjacent
+  to their target, always below other insertions.
+
+## closeOnSelect — a layered default was the missing half (2026-11-22)
+
+- The per-item stay-open flag existed but was invisible: no tests, no PropsTable
+  row, no playground control — so it read as "missing feature". An option no
+  one can discover is a feature that doesn't ship; docs surfaces are part of
+  the API.
+- Closing is now three layers, nearest wins: `item.closeOnSelect ??
+  props.closeOnSelect ?? !checkable`. A menu-wide false turns the whole menu
+  into a multi-pick/live-preview panel; a single row can still opt back in.
+  Each layer boundary got its own test — precedence bugs hide exactly where
+  two `??`s meet.
+
+## Submenu clicks end the branch, not the menu (2026-11-22)
+
+- Selecting a plain row inside a submenu no longer nukes the whole popup: the
+  chain collapses back to the root list and focus returns to the row that
+  opened it. Only clicks at the root close the menu — unless the author said
+  so: an explicit `closeOnSelect: true` (item or menu-wide) closes everything
+  at any depth. The layering thus gained a fourth question — *what* closes —
+  answered by `depth` and by explicit-vs-implicit: implicit defaults are
+  depth-aware, author intent is obeyed literally.
+- Focus restore after branch collapse goes through `data-menu-id` (now on
+  every row) rather than `getElementById` — item ids are consumer strings, so
+  they must be matched by dataset walk, never interpolated into a selector.
+- Inline sections collapse by toggling each ancestor in `findSelectedBranch`
+  that is expanded — same contract as tiered `setPath([])`, which keeps the
+  two submenu modes honest with each other.
+
+## MenuSwitch thumb frozen — the stale-CSS trap bites again (2026-11-23)
+
+- Symptom: the row-level toggle's switch changed track color but the thumb never
+  travelled. The markup was byte-for-byte the real Toggle's recipe; the class
+  simply was not in the *served* CSS. `translate-x-3` is a bare utility the kit
+  uses nowhere else (the real Toggle drives the same travel through
+  `peer-checked:translate-x-3`), so when the demo's statically imported
+  `react/dist/index.css` predates the component, only MenuSwitch-unique classes
+  go missing — everything else looks styled and the bug reads as a component
+  defect. Rebuild after *any* new kit literal
+  (`cd react && ./node_modules/.bin/tailwindcss -i ./src/styles.css -o
+  ./dist/index.css`) and `grep "\.translate-x-3 {"` before believing a control
+  is broken. jsdom can't catch this: the class is on the node either way, so
+  pair the class-composition test with the CSS rebuild ritual.
+
+## Menu-wide closeOnSelect=false protects the root, not submenus (2026-11-23)
+
+- "Never close" meant the whole popup freezes, but a submenu is its own
+  interaction: selecting a plain row in an open submenu must still end that
+  branch (collapse to root, focus back on the opening row) even when the menu
+  opted out of closing. The activate check split from one `explicit ?? !checkable`
+  gate into three: explicit true closes everything; row-level false pins the
+  row and its submenu (the effort-row flow); implicit + plain + depth>0 always
+  collapses — regardless of the menu-wide flag, which now only governs the root
+  list. A global opt-out should never be able to freeze a nested surface that
+  has its own collapse contract.
+
+## Open menu owns the space — the trigger's tooltip steps aside (2026-11-23)
+
+- A portalled tooltip (z 9999) stayed frozen over the just-opened Menu's rows:
+  the cursor rested on the trigger the whole time, so neither mouseleave nor
+  blur ever fired. Suppression is a surface-ownership rule, not a hover event:
+  `TooltipWrapper.disabled` (hides a visible tip, cancels the pending reveal,
+  and blocks new ones while set) threaded through `Button.tooltipDisabled` and
+  the standalone `Tooltip`. MenuButton mirrors the menu's open state (`open ??
+  internalOpen`, updated in the `onOpenChange` wrapper) — it must work for the
+  uncontrolled menu too, and closing hands the tooltip back to normal hover.
+
+## A field's fill is one of six decisions `tone` makes — splitting it belongs in the theme (2026-11-24)
+
+- `tone` on a field drives focus border, focus ring, icons, the inline button's
+  ring, the gradient's glow **and** the resting fill. A caller who wanted a
+  tinted field with brand-neutral states had no way to ask for it — the only
+  lever moved all six. `InputVariantOptions.backgroundColor` takes the fill off
+  that list, in `getInputVariantTokens` (the single owner of field surface
+  tokens), so the ten field controls get it by forwarding one option and no
+  component can be fixed by a local patch that leaves the others wrong. The
+  states keep coming from `getFieldToneTokens`/`resolveGlowGradient`, which is
+  what makes the decoupling structural rather than a naming promise.
+- **Per-variant recipe, not one tone step.** `flat`/`elevated` take `-50`,
+  `glass` `-100/45` (sheer, over its own blur), `gradient` `-50/80` (sheer, so
+  the glow behind the field still reads), dark rides `-500/10` and `-500/15`;
+  `ghost` re-hues the washes of its own `ghostFillShades` ladder rather than being
+  painted.
+  `underline` has no box, so there the option is a documented no-op, and
+  `neutral` means "the variant's own resting fill" (the Panel precedent) rather
+  than a hue. A flat `bg-{hue}-100` for all six would have erased the difference
+  between `flat` and `glass`.
+- **Ordering, not just content:** the override is applied *after* the `glass`
+  `explicitTone` branch, because that branch writes the whole fill itself.
+  Applied before it, the tone silently wins on exactly the variant that most
+  wants the option, and the bug reads as "the prop does nothing on glass". Same
+  family as the two-strippers-over-one-string trap: `stripFillClass` runs first
+  so the old fill cannot survive underneath the new one.
+- **A `hover:` class is still an affordance, not paint.** In `ghost` the washes —
+  rest, hover step, both dark steps — follow `backgroundColor`; the hover rim stays
+  in `tone`. The first cut moved the rim with the fill on the ladder-legibility
+  argument (the rim sits one rung under the hover step, so the box reads as
+  deepening *and* gaining an edge). That argument only holds while both sides read
+  the same hue: under an override it produced a rose field answering the pointer in
+  rose, which is precisely what the caller had not asked for, and it contradicted
+  this option's own docstring ("only the `bg-*` colour utilities are replaced")
+  from the day it was written. The ladder survives the split because
+  `ghostFillShades` is called twice — `rest`/`hover` from the background hue, `rim`
+  from the tone — so the rim keeps its rung whatever the wash wears. Worth keeping
+  as the general rule: *a state class earns its hue from whatever the state answers
+  to, and a pointer or keyboard state answers to the tone.*
+- The regression bar is code, not intention: with the option absent the getter
+  is byte-identical for all six variants; with it present, every non-fill token
+  (border width/sides, blur, shadow, radius, the hover rim) plus
+  `text`/`icon`/`translucent` are untouched. `fieldFillFor` returning only `bg-*`
+  *colour* utilities is what makes that invariant structural — and the comparison
+  exempts nothing but `bg-*`, which is exactly how the rim regression was
+  catchable in the first place.
+- **Forwarding wrappers: grep the render sites, don't trust the shared object.**
+  `DynamicFormField`'s `Map` branch renders `<KeyValueArrayField>` with an
+  explicit prop list instead of spreading `shared`, so a hue added to `shared`
+  alone tinted three of four branches and quietly skipped the key/value rows — a
+  partial feature that no test fails. Every explicit prop list in a wrapper is a
+  gap of that shape. Conversely `PasswordInput`/`SlugInput` inherit through
+  `{...rest}` and now *test* it, including that the prop never lands on the
+  `<input>` as an unknown DOM attribute.
+
+## The safelist guard is only green against a rebuilt stylesheet (2026-11-24)
+
+- `themeSafelist.test.ts` asserts generated classes against `dist/index.css`, so
+  it passes just as happily on a build from *before* the change: a green run is
+  no evidence that a class the theme has only just started emitting is in the
+  bundle. Rebuild (`cd react && npm run build`, or the tailwind one-liner in the
+  MenuSwitch row above) before trusting it. The trap is symmetric — a stale
+  stylesheet also hides a class that *was* removed.
+- What that caught here: the field override's first pass added
+  `@source inline("bg-{COLOR}-50/80")` on the theory it was a new shape. It was
+  already declared twice above, once for `InputGroup`'s box, and the stale `dist`
+  had the class in it, so the test never contradicted the wrong theory. The
+  right entry was a comment recording that **no shape is new** — the reflex is to
+  "add the missing shape" and duplicate one, and duplicated `@source inline`
+  lines make the file's real coverage impossible to read.
+- What is genuinely new is a *producer*, not a shape: `themeSafelist.test.ts`
+  now walks `getInputVariantTokens` across six variants × 21 hues with the
+  override set. A fifth recipe added in `Theme.ts` later has to show up in the
+  generator or the build says so — which is the failure mode this file has
+  accumulated rows about for months.
+
+## A prop's name is the component's vocabulary — `fillTone` where the control *is* the field, `inputFillTone` where it *has* one (2026-11-25)
+
+- The override landed as `backgroundColor` and lasted one day. The word was
+  already the **card's**: `Panel`, `StatCard` and `MultiSelectPanel` take
+  `backgroundColor` for the surface they paint. `VariablePicker` is a card
+  holding a search field, so in its own prop list the word could not mean
+  "paint the field, not the card" — the bug report wrote itself. Now the rule is
+  one line and it is a role test, not a look test: `fillTone` where the control
+  *is* the field, `inputFillTone` where it *has* one, mirroring
+  `inputVariant`/`inputClassName` those composites already carry. The theme
+  keeps a single option, `fillTone`, because `getInputVariantTokens` only ever
+  paints a field; composites map theirs into that bag. One option in the theme,
+  two public names is not duplication — the two names are the only place the
+  card/field distinction is written down.
+- **The names that lost, and what each would have cost:** `fillColor` is already
+  the chart family's (`react/src/components/chart/props.ts`); `fieldTone` reads
+  as a second `tone` on a component that has one; `fieldColor` worse, because
+  `color` is a literal *alias* of `tone` on six of these components, so it would
+  have joined a family of aliases meaning the opposite of what it says;
+  `backgroundTone` still reads as "the card's tone"; `surfaceTone`/`surfaceColor`
+  collide with the existing `SurfaceTone` type. What survived says what it
+  paints (fill) and what it accepts (a `TrueColor`), and nothing else. Naming is
+  cheapest before the first commit and gets more expensive every day after — the
+  whole cost here was a day of grep.
+- **A JSX site takes the *target's* word, not the caller's.** The mechanical
+  rename produced `fillTone={inputFillTone}` on a `<KeyValueArrayField>` at
+  `DynamicFormField.tsx:331` and the same at `KeyValueArrayField.tsx:474` for its
+  internal `Rows` — `TS2322: Property 'fillTone' does not exist`. Composite→composite
+  forwards keep `inputFillTone`; composite→`<Input>`/`<SearchBar>` forwards use
+  `fillTone`. Worth noting *how* this was caught: the props are typed interfaces,
+  not `Record<string, unknown>` bags, so the compiler read the catalogue for me.
+- **The contract suite is the durable half, and it found three things on its own
+  first run** (`react/src/components/fieldFamilyFillContract.test.tsx`, sixteen
+  rows, hue and tone deliberately disagreeing). Popups portal into
+  `document.body`, so a container-scoped leak scan silently checks nothing —
+  every popup assertion had to move to the body. Four of the five `open()`
+  helpers were no-ops (wrong trigger, or a controlled value discarding the typed
+  text), and only became visible once each row asserted the reveal had *added
+  nodes* — a contract whose setup quietly does nothing is worse than no
+  contract, because it reads like coverage. And `InputGroup`'s focus affordance
+  is an `outline`, not a border, so "the tone still owns the affordance" has to
+  accept `border|ring|outline` or it fails a component that was always correct.
+- **Prove it can fail.** Adding ` border-${options.fillTone}-400}` to the fill
+  assembly in `Theme.ts` reddened all sixteen rows; deleting it returned them to
+  green. Nobody should trust a cross-component contract they have never watched
+  reject something.
+- The hue under test is `fuchsia`, not the `rose` the design notes reach for.
+  Rose is the kit's semantic error colour — `VariablePicker` paints a missing
+  value `text-rose-500` — and a leak detector that flags a semantic colour gets
+  weakened inside a week.
+
+## A legacy component retires by absorbing its semantics, not by rewriting its callers — Menu takes DropdownMenu's popup vocabulary (2026-11-25)
+
+- Deprecating `DropdownMenu` looked like a migration ("port the eight call
+  sites") and was really an absorption ("say everything it says"). Menu was
+  already the richer widget — submenus, checks, typeahead, Panel surfaces —
+  but four observable behaviours kept the old component irreplaceable:
+  `align: "end"`, `width: "trigger"`, the split-button caret as the alignment
+  reference, and the SideMenu popup tier. A replacement that cannot *say* what
+  the legacy thing says gets forked, not adopted.
+- **Alignment belongs in the pure geometry, not the component.** `start`/`end`
+  joined `center`/`grow` in `common/tooltip/placement.ts` as one more edge
+  mode of `alignAlong`, so the parity is testable as arithmetic
+  (`tooltipPlacement.test.ts`) and both kits inherit it for free. The
+  component-side test (`Menu.test.tsx`) then only proves the plumbing — mock
+  `getBoundingClientRect` (the portal is the element containing
+  `[role="menu"]`, the trigger is the button) and assert the pixel the math
+  implies. One number per test; the interesting assertion is always
+  `end ≠ grow ≠ center` at the same geometry.
+- **`"end"` is not `"grow"` pretending.** Grow asks "which way has room" and
+  an edge-pinned menu must not: `end` differs from `grow` exactly when the box
+  fits right (grow starts at the trigger's left edge, end keeps the right
+  edges flush), and `start` differs from `grow` exactly when it does not
+  (grow retreats, start holds and lets the clamp move it) — the two geometries
+  where an untested mode hides, so each got its own number. The z-tier came
+  last: `resolveOverlayZIndex` already walked the anchor chain, but a docked
+  SideMenu's aside carries no z-index, so the popup must take
+  `max(chain, useMenuPopupZIndex() ?? 0)` — the same `max` the
+  DropdownMenu/Picker pair learned the hard way.
+- The trigger-width floor (`width: "trigger"`) moved `minWidth` from the
+  portal's static style into the measured style state, because a floor that
+  reads the anchor can only exist after the anchor is measured. The numeric
+  path still lands as `minWidth: 256` → `"256px"`; existing floor assertions
+  pass untouched — parity with the old tests is part of parity with the old
+  component.
+- Housekeeping that outed itself: a `TagPicker`/`Picker` highlight-wash suite
+  failed on one run of an "unchanged" tree and passed on the next, which reads
+  as flakiness and was not — a parallel editor was mid-refactor of those exact
+  files (the `POPUP_ROW_WASH` token extraction) while the tests ran, and the
+  mtimes said so. A failing run is only evidence about the tree you can still
+  reproduce; check mtimes and `git diff` before believing any same-tree
+  green/red pair.
+- The menu's "right padding looks off" report was one measured pixel delta —
+  rows sat 8px from the panel's left edge and 21px from its right — and one
+  root cause: `ScrollArea` reserves the overlay bar's lane as a permanent
+  `pr-2.5` inside its content, and embedding it inside an already-padded
+  surface stacks a second inset that only the right edge pays. A lane belongs
+  to exactly one owner; `gutter={false}` refunds it when the surface's own
+  row padding (≥10px) already clears the thumb. The report never mentioned a
+  number, so the first fix was measuring the screenshot instead of reading
+  the JSX.
+
+## A borderless variant that gains an edge has to move its hover rung with it (2026-11-25)
+
+- `tonal` was the one Panel variant with a tinted fill and no edge of its own:
+  `dark:ring-white/5` at rest, and a `hover:ring-{c}-300/70` ignition borrowed
+  from `outlined`, which starts from nothing. Giving it a resting hairline
+  meant re-deriving the hover step too — `{c}-300/70` laid over white is
+  *lighter* than the solid `{c}-300` it now had to beat, so the pointer would
+  have faded the very edge that had just appeared. The rule the fill already
+  obeyed (`surfaceTintDepth`: `plain` / `sheer` / `tinted`) is the rule the rim
+  obeys: one step past wherever the variant already sits, not one step past
+  zero. And the ignition follows the property the variant actually wears —
+  `surfaceRimKind.tonal` moved from `ring` to `border` in the same edit, or the
+  deeper colour would have been written into a transparent ring.
+- The existing hairlines each fitted one mode, which is why a third token is
+  the right shape rather than a reuse: `border-{c}-300` reads 1.18:1 against a
+  `tonal` fill in light but `border-{c}-500/25` only manages 1.06:1 in dark,
+  and `outlined`'s `dark:border-{c}-500/50` is 1.59:1 over `tonal`'s
+  `{c}-500/15` — a frame, not an edge. `tonalBorder` is therefore the light
+  half of `border` plus the dark half of `outlineBorder`, and every rung is
+  measured over the composite of the fill, not over the page: a rim has to
+  beat its own surface (1.10:1) before it has to beat the background (1.20:1).
+- Three arguments for `border` over `ring` on a Panel, not one: `ring-1` with
+  no ring colour is `currentColor` (the kit has now been bitten by this
+  repeatedly, and a `tonal` card's text colour is a tone's 700-shade); the
+  Popover arrow is a rotated square that draws two *border* sides, so
+  `getPanelEdgeChrome` has to be handed the same token the panel wears or the
+  arrow reads as a heavier V than the card it points at; and `active` already
+  paints a 2px inset `outline` over the resting border, so a resting border is
+  the one edge that survives the pressed state unchanged.
+- `common/safelist.css` is a committed *generated* file, and `npm run build`
+  does not regenerate it. Adding the missing
+  `@source inline("dark:hover:border-{COLOR}-400/50")` line to
+  `scripts/generate-safelist.mjs` left `themeSafelist.test.ts` red until
+  `node scripts/generate-safelist.mjs` was run by hand — which reads like a
+  Tailwind limitation and is a stale artifact. The guard is only as good as
+  `generator → safelist.css → build → dist/index.css`, in that order, every
+  time. (Second lesson in the same file: check whether a shape is genuinely
+  new before adding it — `hover:border-{c}-400` was already declared twice.)
+- Four copies of the variant base map had to move together:
+  `SURFACE_VARIANT_BASE.tonal`, React's `variantBaseStyles.tonal`, Vue's, and
+  Vue TimelinePanel's — plus Vue Toolbar's private copy of the same table. A
+  fifth file, Vue's `panelRimKind`, is the one that says which property *Vue*
+  ignites, so tonal had to move in both tables or the hover would have lit a
+  ring that no longer exists.
+- jsdom computes no colours, so a class-list test cannot see an edge at all —
+  it can only assert that a string is present. The rim's existence is
+  arithmetic: `react/src/theme/tonalRim.test.ts` composites each palette token
+  over the page and asserts ratio floors per tone, with a canary half that
+  pins the *rejected* rung (the old `{c}-300/70` / `{c}-500/30`) as a failure,
+  asserting direction per tone and the minimum across all 21 — a single
+  average ratio would have passed the exact version that shipped wrong.
+
+## A rim is the fill's neighbour toward the page, and a callout is not a panel (2026-11-26)
+
+- `getAlertVariantTokens`'s `solid` shipped `border: "border-transparent"`,
+  which measures **1.000:1 against its own fill and 1.000:1 against the page** —
+  not a weak edge, no edge. A single card survives that on the fill's own
+  luminance; a `stacked` deck does not, because the only thing the `gap` shows
+  of the card behind is another identical `{c}-400` fill, and agreement is
+  invisibility. The answer is the fill's neighbour **on the ramp, one rung
+  toward the page** (`{c}-600` light / `{c}-500` dark over the `-700` / `-400`
+  fill: 1.239 / 1.216 against the fill, 2.931 / 3.704 against the page, worst of
+  21 tones). The rung one step *past* the fill (`-800` / `-600`) cleared both
+  ratio floors — 1.250 against the fill, and 6.875 against the page — and was
+  rejected by eye as a frame dropped over the tone. Which is why
+  `react/src/theme/alertRim.test.ts` asserts **ordering** (page → rim → fill for
+  `solid`, page → fill → rim for the pale `tonal`, whose rim has to pass the
+  fill to be seen at all, the law `tonalRim.test.ts` already holds Panel to),
+  and pins the rejected rungs as canaries that must keep failing: floors alone
+  would have shipped the frame.
+- `tonal` was first built by borrowing `getPanelToneStyles`'s `tonalBg` /
+  `tonalBorder` — "one word for one surface" — and that was wrong, because the
+  two objects are not in the same conversation. A `Panel` sits inside content
+  someone is already reading; a toast arrives unannounced in the corner of
+  someone's work. Measured as fill-vs-page, Panel's tint is **1.099** light /
+  **1.138** dark: a card made of air, exactly what the review said. The callout
+  now declares its own opaque pair (`{c}-200` / `{c}-800`, **1.164** / **1.179**)
+  and keeps the *law* rather than the palette, with a test that fails if the two
+  converge again. Re-declining the two measured alternatives: dark `{c}-900`
+  lifts every copy pair but is the page's own darkness on the neutrals, so the
+  card stops being a tone, and `{c}-100` clears the rim bar by two hundredths
+  and belongs to `subtle`.
+- Copy is measured **per role, not per card**: title and body at 4.5:1 (AA
+  small text), the intent glyph at 3:1 (WCAG 1.4.11 — it is a graphical object,
+  and the test says so in the bar it asserts, rather than quietly failing at
+  4.123). Which needed `paint()` in the new `react/src/theme/paletteProbe.ts` to
+  take a `props` filter: a surface string carries `bg-…` **and** `text-…`, and
+  measuring a fill against its own `text-white` is a tautology dressed as a
+  test. The probe is shared with `tonalRim.test.ts` on purpose — two suites
+  hand-parsing the same composite is two chances to be wrong about it.
+- The same sweep found `solid`'s detail at `text-white/90` landing at
+  **4.31–4.36:1** on yellow, lime and green: the alpha did the damage the shade
+  had been chosen to avoid. Now `/95` (worst 4.613) — a secondary line is still
+  copy, and the fill pays for it in alpha rather than shade.
+- Walking `getAlertVariantTokens` from `themeSafelist.test.ts` turned up five
+  shapes the generator had never emitted, including `dark:hover:text-{c}-950`:
+  `solid`'s dismiss has been hovering **to its own rest colour** for its whole
+  life. A missing rim shape is quieter still — the border falls back to
+  `currentColor`, so a rim test would have measured a colour the stylesheet
+  never contained. Every colour token table has to be walked there, and the
+  guard is only green against a rebuilt `dist/index.css`.
+- A toast's close button sat a full padding-step off its own border, which reads
+  as a control parked in the card's top-right quadrant. The fix is a
+  `closeInset` field on `ToastSizeTokens` (half the card's padding back, on both
+  axes — one axis only reads as a misalignment) and a box one rung narrower,
+  with the ladder **bottoming out at 24px**: WCAG 2.5.8's minimum target, so
+  "make the × smaller" has a floor, and the floor is a number rather than a
+  preference. Geometry in the table, not in the component, or the table stops
+  being the description of the card.
+- "Give me more width" was not a missing feature: `ToastViewport` has owned a
+  `width` prop since the component existed (the deck's column, every card at
+  `width: 100%` of it), and the playground had it hard-coded. Check whether the
+  lever exists before adding one — and when a control has to be added, keep it
+  off the axes the others move: `Size` is type-and-padding, width is the column,
+  and the caption now says so beside both.
+
+## A labelled control's height is its tallest flex item, so the glyph — not the label — was sizing the Button (2026-11-27)
+
+- The FilterBar's ghost "Clear all" read as the smaller control next to its
+  outline "Add filter", and both were the same `Button` at the same `size`.
+  Measured in Chromium: **42 vs 46**. A labelled Button is a flex row, so its
+  height is **the tallest item plus the vertical padding** — and the shared
+  control scale hands the glyph a box one rung taller than the size's bare text
+  line (`md`: `h-6` = 24 over `text-sm`'s 20). Every control that never carries
+  an icon therefore stood 4px below its identical twin that does — at every size
+  except `xs`, where the glyph and the line already agreed, and by 8px at `xl`.
+- The fix is typographic, not a height ladder: `ControlSizeTokens.text` now
+  carries a `leading-*` **equal to that row's `icon`** (leading-4/5/6/7/8 ⇔
+  h-4/5/6/7/8), so the line box is the taller item whether or not a glyph is
+  present, and an icon costs width, never height. Rejected: a per-size
+  `min-h-[…]` ladder in the component (a second table to keep in step, and it
+  would have to guess the variant's border), dropping a labelled button's glyph
+  one rung (breaks the scale's own promise that icon dimensions are *identical
+  across controls* — IconButton's 24px glyph would stop being Button's), and
+  `height` on the button (clips a wrapping label). `Select` was already fixed
+  this way — make the line box equal to the region that centres the content —
+  which is the argument for putting it in the table rather than in `Button`.
+- The border stays. `outline`'s 1px rim lives inside its box, so a bordered
+  primary is still 2px above a borderless secondary beside it: too subtle to
+  re-cut every outline control in the kit for, and not what the row was
+  complaining about. Where the actions belong to one group, the group owns it —
+  `.fb-actions` is now `align-items: stretch` (was `center`), so each button
+  takes the group's box, and the result summary opts back out with
+  `self-center`: its 1px rule is a divider, and a full-height one outshouts the
+  buttons it follows.
+- Both halves are invisible to jsdom, which has no layout engine.
+  `Button.test.tsx` asserts the *pairing* (`leading-N` ↔ `h-N`, per size, on the
+  rendered control); `.qa/filterbar-button-height-qa.mjs` measures 30 size×variant
+  boxes in the demo and prints the Δ column. **Its first green run was a lie**:
+  the demo `@import`s `../../dist/index.css`, and the stale build contained no
+  `.leading-8` rule — four sizes looked fixed and `xl` still measured 8px apart.
+  Rebuild the stylesheet (`npx @tailwindcss/cli -i ./src/styles.css -o
+  ./dist/index.css`) before believing a layout probe; same trap as the safelist
+  guard.
+
+## A pass-through prop is only exposed if the playground can turn the knob (2026-11-27)
+
+- `FilterBar` spreads `{...searchProps}` onto `SearchBar`, so `debounceMs` and
+  `autoSearch` were reachable, typed and unit-tested since the component existed
+  (`FilterBar.test.tsx` debounces with fake timers and gates on Enter), and the
+  props table named both. What was missing was the **playground**: one inverted
+  `manual` toggle buried in the *Behavior* group, and no debounce control at all
+  — the two search timings were invisible on the one surface whose job is to show
+  them. Both now sit in the **Search** group beside the variant and the accent,
+  spelled the way `SearchBar` spells them (`Debounce (ms)` number input,
+  `Auto search` switch — the same words `SearchBarPlayground` uses), and the
+  props row carries `default: "debounceMs 400 / autoSearch true"`. Grepping the
+  prop name in the docs page is not proof of exposure; open the playground.
+- `.qa/filterbar-search-props-qa.mjs` proves the wiring, not the markup. The
+  observable is the bar's `[role=status]` summary: the playground filters its own
+  list from `onSearch`, so that text can only change **when the callback fires** —
+  set 400 → fired at 437ms, set 1500 → 1535ms, timed from the last keystroke at
+  20ms polling; `autoSearch` off reads as "typing changed nothing for 900ms,
+  Enter changed it in 159ms". A test asserting only the input's value would have
+  passed with `debounceMs` never leaving the playground.
+- Two things bite in that probe. `.fb-search` **collapses itself** when the field
+  is empty and loses focus, and focusing the debounce input *is* losing focus —
+  the field goes `inert` mid-run and every later `fill` times out, so re-open the
+  trigger before each entry. And the `Auto search` switch is an `sr-only`
+  checkbox under a styled `<span>`, so `getByRole("switch").click()` is
+  intercepted: click the `ToggleRow` `<label>`, and read state with
+  `isChecked()` — a `role="switch"` checkbox carries no `aria-checked`.
+
+## `::-webkit-scrollbar` sizes each bar along its own axis — a `w-*`-only constant left the horizontal one massive (2026-11-27)
+
+- `width` thins the *vertical* bar; the *horizontal* bar is sized by `height`.
+  `THIN_SCROLLBAR`/`THIN_SCROLLBAR_FIELD` carried only `w-1.5`, and the
+  docblock's contract that "scrollers that also scroll horizontally add their
+  own `h-*`" had exactly zero honourers. Every `overflow-auto` body that met
+  content running wide — a `Panel` over a card list, Tabs panels — grew a
+  ~15px browser-default bar wearing the kit's rounded thumb: a fat grey slab
+  under each card, which is what the report looked like. `h-1.5` is inert when
+  nothing scrolls sideways, so both axes belong in the shared constant, not in
+  a per-scroller addendum nobody writes.
+- The contract could rot precisely because its consumers re-typed the string
+  instead of importing it — the drift the constant's own comment claimed to
+  prevent. Ten scrollers in vue (Panel, Modal, InlinePanel, InfiniteScrollPanel,
+  SmartInput, SideMenu, CollapsiblePanel, ConnectionFlowSvg) and both kits'
+  HelpButton now import the constant; `@source "../../common/**/*.ts"` keeps
+  extraction working. Grep for `::-webkit-scrollbar\]:w-` without a matching
+  `h-` when auditing.
+- While there: vue `Tabs` and both `HelpButton`s still wore
+  `scrollbar-thin scrollbar-thumb-*` from the never-installed
+  `tailwind-scrollbar` (the 2026-08-21 lesson, recurring) — those bars were
+  *fully* native on both axes, and `scrollbar-width: thin` must not be added
+  alongside webkit pseudo styling, since Chrome ≥121 disables the pseudo
+  styles the moment `scrollbar-width` is non-`auto`.
+
+## `aria-expanded` is the open-state carrier a trigger already publishes — derived hover paint, structural tooltip suppression (2026-11-27)
+
+- Three `MenuButton` reports (tooltip floating over open rows, ghost trigger losing
+  its fill, caret hugging the text) all resolved to *ownership*, not styling: who
+  owns the disclosure attribute, who owns the fill while open, who owns the right
+  edge. `Menu` already publishes `aria-expanded` on whatever it is handed as a
+  trigger, so `getButtonOpenClasses` derives the open paint from the variant's own
+  hover token (`getButtonHoverClasses` with `hover:` → `aria-expanded:`) instead of
+  adding a second colour table that can drift. Tailwind v4 ships `aria-expanded:`
+  natively (compiles to `[aria-expanded="true"]`), so no CSS was authored, and
+  because the rule rides the attribute rather than component state,
+  `DropdownButton`'s caret inherits it for free. Skip the paint for `active`
+  (already owns the on-state), `accent` and glass (build their own fill).
+- The rewrite regex needs `:` in its boundary class: `/(^|\s)hover:/g` silently
+  leaves `dark:hover:bg-x-500/10` untouched — the `dark:` prefix means `hover:` is
+  preceded by a colon, not whitespace, so light mode looked right and dark mode
+  shipped nothing. `/(^|\s|:)hover:/g` keeps `group-hover:`/`peer-hover:` alone
+  (hyphen, not colon) and converts the whole chain. Unit-test the *dark* token of a
+  derived class, not just the light one.
+- A derived class is still a template literal, so it is invisible to the scanner:
+  without `@source inline("aria-expanded:bg-{…}-{100,800}")` (plus the `dark:` and
+  `text`/`underline` shapes) in `scripts/generate-safelist.mjs`, the DOM carries the
+  right class and paints nothing. `themeSafelist.test.ts` is the backstop — it only
+  runs against an existing `react/dist/index.css`, so extend the *generator*, then
+  rebuild, then let the walk tell you which shapes were missing.
+- Tooltip suppression has to be structural. `tooltipDisabled` only reaches the tip
+  the component owns; an author hand-wrapping `<Tooltip><MenuButton/></Tooltip>`
+  anchors the tip to `Tooltip`'s wrapper span, the cursor never leaves the trigger
+  so no `mouseleave` fires, and the tip sits on top of the rows it describes.
+  `Menu` now also stamps `data-menu-open` (a data attribute, so a plain `<button>`
+  trigger is not handed an unknown prop onto the DOM) and `TooltipWrapper` asks
+  `anchorsOpenSurface(anchor)` — `closest` *or* `querySelector`, which is what
+  catches the wrapped case — at the moment the delay elapses, plus a
+  `MutationObserver` on the anchor while visible. Checking only at show time leaves
+  an already-visible tip stranded; checking only with the observer lets a pending
+  timer paint over the rows.
+- `Button` centres its slots (`justify-center`), so a trigger that must pin an
+  affordance to the right edge needs a flexible copy column: the title/subtitle
+  span is now `flex-1 min-w-0` and the pill carries `shrink-0` in both its raw-node
+  and config forms. Without that, a pinned `width` parks the whole group in the
+  middle and the caret lands beside the words — which is what `align` is for; it
+  moves the copy (`items-*`/`text-*`) and never the caret.
+- Two build traps this surfaced: `cloneElement`'s props are typed against the cast
+  element's props, so a `data-*` attribute must be declared in that cast type
+  (`type TriggerProps = React.HTMLAttributes<HTMLElement> & { "data-menu-open"?: string }`)
+  or only the `tsup` **dts** build complains — vitest passes, `npm run build` fails
+  with TS2769. And the playground/demo import `../../dist/index.css`, so no CSS or
+  theme change is visible to anyone until `cd react && npm run build` has run; an
+  app that bundles Tailwind itself instead needs `common/safelist.css` plus
+  `@source` over the kit sources. In this sandbox vitest needs `TMPDIR` pointed
+  inside the workspace (`~/.cache/go-tmp` is not writable).
+
+## A chip gets one animation per event: measure every frame, animate only when the row changed shape (2026-11-27)
+
+- "The filter pills animate twice — right to left, then a second later left to
+  right" was true and measurable: a chip's entry ran `css-Transition
+  grid-template-columns dur=380` at t=5758ms, and **`waapi-flip
+  translateX(48px) → 0 dur=320` fired at t=6688ms** — the same row replaying a
+  48px slide ~930ms after the chip had already landed. Three separate faults in
+  `FilterChips` piled up to produce it, all found by hooking
+  `Element.prototype.animate` and polling `getAnimations()` on `[data-chip]`
+  (`.qa/filterbar-chips-qa.mjs`), because no amount of reading the JSX ranks
+  "which of these two systems moves this node, and when".
+- The FLIP's `useLayoutEffect` had **no dependency array**, so it also ran on the
+  render the exit timer schedules ~900ms after any chip change, comparing today's
+  geometry against positions recorded mid-transition and animating a difference
+  that had already been paid for. But simply keying the effect on the chip list
+  was wrong too, in the opposite direction: FLIP's before-state must be *the
+  previous frame*, so a measurement that skips commits leaves a stale `left`, and
+  the next real chip change bills that stale delta to an innocent neighbour (a
+  `status` chip slid 48px for a reflow the search region had done long before).
+  The contract is now **measure on every commit, animate only on a commit that
+  changed the row's shape** — ids *and* labels, since a widening label is the one
+  thing the CSS column collapse cannot animate and the only thing the FLIP is for.
+- Two layout faults hid behind it. `[...chips, ...ghosts]` **appended** the
+  still-mounting exiting chip, so removing a middle chip teleported it to the end
+  of the row and its neighbours jumped a whole frame before anything animated; the
+  merge now refreshes each slot in place and leaves a departed chip in the slot the
+  stylesheet is collapsing. And a chip whose column has collapsed to `0fr` still
+  owns **one row `gap`** until it unmounts, so the row snapped a further 8px about
+  a second after the chip had visually left — `--fb-gap` is now declared once on
+  `.kit-filter-bar` and an exiting chip hands its share back with a transitioned
+  `margin-*: calc(-1 * var(--fb-gap))`, with `:first-child` / `:last-child`
+  corrections because *whichever neighbour exists* is the one that loses the gap.
+  Unmount is then geometrically a no-op.
+- Timings came from the spring, not from luck: the FLIP hard-coded `320ms` and the
+  ghost a `900ms` timer, while the bar animates on `CONTROL_SPRING_TOKENS[spring]`.
+  `precise` *is* 320 and `gentle` *is* 900, so both constants matched some preset
+  by accident and disagreed with the default (`snappy`, 380). Both now read
+  `motion.duration` / `motion.easing`, with one named 32ms grace frame so the timer
+  never clips the collapse. `QA_REDUCED=1` checks the part that matters there: the
+  exit timer must not depend on transitions, which `prefers-reduced-motion`
+  switches off — chips still leave, nothing gets stuck.
+- Two probe traps worth keeping. Below ~1500px the docs playground's bar **wraps**,
+  and a 224px inline text field jumping between lines moves the whole chip row
+  sideways 48px — a false lead that looked exactly like chip motion until the trace
+  also printed `.fb-filters`' own children (`QA_W=1680` for a clean run). And
+  sampling every node's `getBoundingClientRect` in a loop, on top of Playwright's
+  actionability waits, sat past four minutes without printing: bound probes with
+  `timeout 200` and trace the nodes you actually care about.
+
+## DiagramFlow's complex-scenario pass: keep the old DOM byte-identical by making every new pixel opt-in (2026-12-03)
+
+- S96 (K1–K6: shapes/fills, border ports, connector styles + caps, nested/collapsible
+  groups, states + badges, viewport/minimap/export) shipped against an unedited
+  99-test `DiagramFlow.test.tsx` whose snapshot must not move. Every one of the 66 new
+  tests lives in a sibling file (`DiagramFlow.shapes/ports/lines/groups/states/viewport.test.tsx`),
+  and every new element renders only when a graph *asks*: the cap layer draws
+  **explicit** caps only (`edge.sourceCap ?? 'none'`), derived arrow caps stay markers,
+  badges/state icons render behind a truthiness gate, the scroll listener attaches only
+  when `onViewportChange || minimap` exist. `TestNoRefUseMeansUnchanged` pins the whole
+  idea by diffing rendered HTML with and without a ref — `forwardRef` costs zero DOM.
+- Three jsdom traps cost real time and are worth remembering. (1) The harness's `TMPDIR`
+  is read-only, so every vitest run needs `TMPDIR=$PWD/node_modules/.tmp` or jsdom dies
+  with ENOENT. (2) `getComputedStyle().getPropertyValue('--custom')` is catastrophically
+  slow in jsdom — a rim-sync probe calling it per node hit the 5s timeout; gate custom-
+  property reads behind a cheap `querySelector(...)` truthiness check. (3) React emits
+  `markerStart`/`markerEnd` props as `marker-start`/`marker-end`; tests must read both
+  spellings or they "prove" markers are missing.
+- Undo round-trips need `toEqual` against the *original*, which means the operation must
+  restore the exact key set: `{...group, collapsed: false}` fails because `collapsed`
+  now exists where it didn't. The fix is a delete-on-default pattern —
+  `(({collapsed: _o, ...rest}) => rest)(group)` — not a conditional value.
+- Two rules that keep states honest rather than decorative: the `dimmed` cue is a fixed
+  `opacity: .65` (measured ≈7:1 against both themes' surfaces, safely above the 3:1
+  AA-large bar) and warning/error states add *glyphs in the DOM*, so forced-colours and
+  greyscale keep the cue — a CSS-only colour change could not. Both live in
+  `states.ts` with a `@media (forced-colors: active)` block in `diagram-flow.css`.
+- `exportImage` builds its SVG from the **model**, never from the live DOM. That single
+  choice makes "excludes the inspector and editing chrome" a structural guarantee
+  instead of a removal list, keeps the export deterministic, and makes it jsdom-testable
+  (SVG Blob text assertions; PNG needs a real canvas and is only smoke-covered).
+- Perf bound, measured rather than felt: 200 nodes + 199 edges render in ~2.1s and a
+  node click costs ~350ms in jsdom (≈4ms/node of re-render). Named bounds in
+  `TestHundredsOfNodesStayInteractive` are 3s/600ms with the measured numbers in the
+  failure messages — jsdom is the slow floor, not the shipping target.
+- Shapes must keep one geometry contract in two places: the outline path and the port
+  anchor. Bounding-box anchors made connectors visibly detach from hexagon slants, pill
+  caps and cylinder arcs — the fix is a single parameter source (`hexB`, `cylinderRy`,
+  `actorR`…) that both the `d`-builder and `diagramFlowShapeOutlinePoint` read, an
+  optional `shape` threaded through `ports.ts`, and `PathEndpoint.anchor` so the
+  orthogonal router starts on the outline while the box keeps driving obstacles. The
+  docstring claim "every outline passes through the side midpoints" is a *test*: the
+  actor head broke it until the head circle moved to (w/2, r).
+
+## A `none` panel carrying a tone still paints — so the ladder's floor belonged on the force path, not in `TINTED_VARIANTS` (2026-12-07)
+
+- `Panel`'s `none` variant is not "no fill" when a tone is set: `fillClasses` falls
+  through to `palette.subtleBg` (`react/src/components/Panel.tsx:961-966`), the same
+  `bg-{c}-50/80 dark:bg-{c}-500/10` the `subtle` variant wears. So
+  `nestedPanelSurface`'s `TINTED_VARIANTS` — the set that decides who may wear the
+  depth washes — calls a toned `none` untinted while the component paints it as
+  tinted. `ActivityFeed variant="none" tone="none" rowTone="zinc"` inside a
+  `SidePanel surfaceTone="neutral"` is the report this came from: a `zinc-50/80` row
+  on a near-white ground is a ~2% step, and `raisedSurface`, the documented way back,
+  was a no-op because the floor tested `tinted`.
+- The tempting one-line fix — admit `none` to `TINTED_VARIANTS` — is wrong twice over.
+  It makes the *auto* ladder fire, so every nested toned `none` card across ~50 Panel
+  consumers suddenly gains a wash nobody asked for; and it still needs `matches` to
+  exclude it, since that demands `tinted`. The gate lives beside the floor instead
+  (`const paintable = tinted || (variant === "none" && tone !== "none")`, read only by
+  `force && paintable`): an ask can now floor at step 1, the auto rules never see the
+  condition, and an untoned `none` — which paints nothing — stays the documented no-op.
+- Rows and sub-rows had drifted apart without anyone noticing: sub-rows hard-apply
+  `NESTED_PANEL_WASH[1]` (`react/src/components/ActivityFeed.tsx:716-722`) while rows
+  could only *earn* a step by matching their parent. Same card, two elevations, and
+  only one of them findable. `rowRaisedSurface` makes the ask explicit rather than
+  automatic — auto-flooring would have repainted every feed already setting `rowTone`
+  on a `none` card and dimmed its copy 4%.
+- Vue's `rowView` fed the rows from `props.raisedSurface` — the **card's** knob — so
+  lifting the card lifted the rows and vice versa, while React never wired it at all
+  (`ActivityFeed.tsx:1050` hands it to the card Panel only). When a card-level and a
+  row-level prop share a stem, grep which one each renderer actually reads; a
+  "works in React, broken in Vue" report is often a name collision.
+- Three mechanics traps. (1) jsdom cannot show a 4% wash: assert the overlay's
+  classes on `:scope > [data-nested-panel-wash]` instead, and remember `element.className`
+  is a *string* — `?.className.toContain(...)` throws `TypeError: ... is not a
+  function` where you meant `?.classList.contains(...)`. (2) Before inserting a test
+  "after the rowTone test", `grep -n "^  describe("` first: in `ActivityFeed.test.tsx`
+  the row-surface tests live inside `describe("scrollable body (maxHeight)")`, so the
+  new ones got filed there too. (3) In a playground, a helper component defined in the
+  body is a fresh type each render and remounts the preview — feed filters and open
+  disclosures vanish on any keystroke. Return JSX from a function instead
+  (`const shell = (feed: ReactNode) => …`), the pattern `override` and `dotsMenu`
+  already use in that file.
+- `SidePanel` spells its surface knobs apart from `Panel`: `surfaceTone: SurfaceTone`
+  drives the fill (`SidePanel.tsx:338`, code default `none` at `:467` against a JSDoc
+  that says `neutral`) while `tone: TrueColor` is only the handle accent. A
+  `SurfaceToneControl` belongs on the former.
+
+## A hover rim drawn outside the edge is the first pixel a scroller takes (2026-12-07)
+
+- Reported from Aeon's Changes tab (`theme.ActivityFeed`: `variant`/`tone` `none`,
+  `rowVariant: "simple"`, `rowTone: "neutral"`, `padding: "sm"`, hover and active hue the
+  person hue): the hovered row's rim painted on the top and the right and simply was not
+  there on the left and the bottom. It is not a colour problem — the rim was *drawn* and
+  then clipped. `getSurfaceHoverTokens()` emits its ring rim as `hover:ring-1` with no
+  inset, and a ring is a box-shadow: it paints **outside** the border box. Every Panel
+  clips with `overflow-hidden` (`Panel.tsx:1310` already says this about the focus ring),
+  and a content row is flush with whatever scrolls it — `.qa/panel-row-rim-clip.mjs`
+  measures the feed row's nearest clipping ancestor at `left: 0, right: 0` with
+  `padding: t0 r0 b0 l0`. The Panel body's own scroller carries `pr-1`
+  (`Panel.tsx:1159`), which is the *only* reason a right-hand rim survives in a mount
+  that has no inner scroll wrapper: the rim's completeness was an accident of the
+  scrollbar gutter. Fix in the token, not in the row: `hover:ring-inset` beside the width
+  (`Theme.ts:1387-1390`, rule 4 of the getter's docblock). Padding on the `<li>` was the
+  other candidate and is the wrong altitude — it shifts the rows, needs bottom room for
+  the last row too, and leaves every other Panel in a scroller with the same cut edge.
+  Inset is also what the other two state rims already answer: `focus-visible:ring-2
+  focus-visible:ring-inset` (`Theme.ts:1208`) and the selection rim `outline-2
+  -outline-offset-2` (`Theme.ts:1427`).
+- Two build traps sit between a theme edit and a browser read, and both let a probe lie:
+  1. **`hover:ring-inset` is a static class, so it must be *named*.** Tone-built classes
+     come from `scripts/generate-safelist.mjs` → `common/safelist.css`, which
+     `react/src/styles.css:7` imports. A class no scanned source spells is emitted by
+     nothing, and the class silently does nothing on the element. Add the `@source inline`
+     line to the generator (the file is marked generated), re-run it, and only then
+     rebuild.
+  2. **`react/dist/index.css` is a build artifact, and `react/demo` imports *it***
+     (`react/demo/src/index.css:3` → `../../dist/index.css`), while the JS is aliased to
+     `react/src`. So a `Theme.ts` edit hot-reloads the class *names* into the DOM while
+     the stylesheet behind them stays whatever was last built — tsup's `onSuccess` runs
+     `npx @tailwindcss/cli -i ./src/styles.css -o ./dist/index.css`
+     (`react/tsup.config.ts`), which is also why that file's mtime is the truth. A probe
+     run against a stale `dist` reports a rim that is really the old outer ring: same
+     colour, wrong side of the edge. Rebuild the CSS before believing any rim read.
+  A long-running demo server adds a third: the 5175 server kept serving a stale
+  transformed `common/theme/Theme.ts` even after `touch` — Vite watched `react/src` and
+  not `common/**`. Measure on a fresh server (`npx vite --port 5177` from `react/demo`)
+  and confirm with `curl …/@fs/.../common/theme/Theme.ts | grep -c hover:ring-inset`.
+- What to read in the page. jsdom computes no colours and no geometry, so the honest pair
+  is (a) `getComputedStyle(row)['--tw-ring-shadow']`, which must *start* with `inset` —
+  Tailwind v4 bakes the keyword into the shadow, and `--tw-ring-inset` reads empty even
+  when the rim is inset, so reading that var says nothing; and (b) a clipper walk: for the
+  row, walk `parentElement` while `overflowX/Y === "visible"` is false, and report the
+  per-side gap between the row's rect and the ancestor's rect plus its `padding-*`. A
+  side at `0` with an outside ring is a side that cannot paint. Then screenshot at
+  `deviceScaleFactor: 4` clipped to the row — a 1px rim is invisible at 1x, and the whole
+  bug was 1px.
+
+## A tooltip dismissed only by the trigger's own handlers strands the moment the window is no longer there (2026-12-07)
+
+The stuck-tooltip report (alt-tab away with a tip open, come back, the tip
+outlives everything) was structural, not a race: dismissal rested on the four
+handlers cloned onto the trigger (`mouseenter/mouseleave/focus/blur`), and the
+browser stops delivering precisely those. An inactive window receives no mouse
+events, so `mouseleave` never fires; and alt-tab blurs the *window*, not the
+element — the trigger stays `document.activeElement`, so no `blur` either.
+Handlers on the trigger can never dismiss what happened outside the trigger.
+
+The fix is a dismissal net (React/Vue shared in
+`common/tooltip/dismissal.ts`): open-claims are two independent booleans
+(`hover`, `focus` — a mouse leaving must not pull down a keyboard-held tip),
+and while any claim or a pending reveal is alive, window-level capture
+listeners watch blur, `visibilitychange`, Escape, any `pointerdown`, pointer
+geometry against the anchor's **live** `getBoundingClientRect` (stale-rect
+re-place was its own stranding), and the anchor's `isConnected`/disabled
+state. `pointer-moved-away` ends only the hover claim; every other reason
+collapses fully. A tap never opens a tip: a tap is `pointerdown`→`pointerup`
+then a synthesised mouse sequence, so `pointerdown(pointerType: touch)`
+stamps a timestamp and the hover handler discounts `mouseenter` for 700 ms
+(the same guard kills touch's synthetic enter); a click's follow-up `focus`
+must not re-arm what the same click just dismissed — 500 ms press guard.
+
+GOTCHAS, each one cost a test run:
+
+- **Epoch-zero timestamps.** `performance.now()` starts at 0 on a fresh page
+  (and under fake timers), so a press/touch "last seen" ref initialised to
+  `0` makes every hover in the page's first 700 ms look like a tap's
+  synthetic enter. Guard-timestamp refs init to `-Infinity`, never `0`.
+- **Window-level listeners turn leaked mounts into crashes.** The Vue suite
+  clears `document.body.innerHTML` in `afterEach`; a component never
+  unmounted then has its Teleport anchor yanked out from under it, and the
+  net's window listeners stay attached — the *next* test's `blur`/`keydown`
+  fires `hide()` on the orphan and the renderer dies on `insertBefore` of
+  null. Any component that listens on `window` demands an unmount-everything
+  `afterEach` (track every `mount()`, unmount in `afterEach`, tolerate
+  double-unmount).
+- **`vi.mock`-style `mockReturnValue(rect)` pins the first object.** A
+  scroll test that reassigns its `rect` and re-measures needs
+  `mockImplementation(() => rect)`, or the live-rect fix under test never
+  actually sees the new rect.
+- **Kit docs quote component sources verbatim.**
+  `truncatedTextFixture.tsx` excerpt groups and `badgeIconPreview.test.tsx`
+  (`/onFocus:\s*show/`) pin literal lines of `TooltipWrapper.tsx`; renaming
+  handlers means updating the quotes in the same commit, and the page's
+  i18n check bans the literal `…` character anywhere in the wrapper file.
+- **jsdom delivers window/document capture listeners for bubble-dispatched
+  events** — `window.dispatchEvent(new Event("blur"))` inside `act()` is a
+  faithful alt-tab repro; the failure mode is in the component, not the
+  dispatch.
+
+Both kits gained the `data-menu-open` MutationObserver guard (Vue had none —
+the React-only parity gap the same audit caught), pending-reveal re-checks
+(`disabled`/open-menu at timer fire, not just at arm), and mirror suites of
+the net: React 63 + Vue 23 tooltip tests green; specs in
+`docs/superpowers/specs/2026-12-07-tooltip-dismissal-net-design.md`.
+
+
+## A layout switch must *replace* the property it flips — `classNames` cannot settle a same-property pair (2026-12-08)
+
+- `classNames(row, "items-start")` does **not** beat `row`'s `items-center`.
+  Both classes ship, and the winner is whichever appears later in the generated
+  stylesheet — not the leftmost argument. A density/layout switch therefore has
+  to be two *complete* token sets that never overlap on one property: `row`
+  carries `items-center h-9 gap-2 …`, `rowStacked` carries
+  `items-start py-1.5 gap-2 …`, and the row's own base literal had
+  `items-center` **removed** so the pair can never both be emitted. Same trap
+  for the chevron's box: `h-6 w-6` vs `h-5 w-6`.
+- The whole `TreeSizeTokens` object is the place to write both sets, as literal
+  strings. Tailwind scans source, so `rowStacked`/`firstLine`/`tagRow` are
+  complete class literals beside their one-line siblings — a template-composed
+  class name would be invisible to the build and silently unstyled.
+- Gate the branch on "does this row actually stack" (`tagPlacement === "below"
+  && node.trailing?.length`), not on the prop alone: an untagged row keeps
+  `h-9 items-center`, so a list with nothing to report keeps its old pitch and
+  the 43 pre-existing `Tree` tests passed untouched.
+- **`src/styles.contract.test.ts` scans comments too.** A doc comment reading
+  `/** The name → pill-strip gap. */` is a `pill-`-prefixed token under
+  `CONTRACT_PREFIXES`, and the guard demands a `.pill-strip` rule in the
+  `styles.css` closure — prose fails the build. Same bug sits in a
+  `WorkflowTracker/surfaces.ts` comment today (`panel-wide`, from `aaf4b494`).
+  Avoid a hyphenated word that opens with `fb-`, `pill-`, `panel-` or
+  `startup-stage-` anywhere in `react/src`, comments included.
+- **jsdom drops a CSS declaration it cannot parse**, so an unparseable inline
+  style is untestable: `mask-image: linear-gradient(to right, #000 0, #000
+  calc(100% - 0.75rem), transparent 100%)` comes back as `""`. Write each edge
+  fade as its own gradient running *in from* the edge it hides —
+  `linear-gradient(to left, transparent 0, #000 0.75rem)` — which needs no
+  `calc()` (a gradient holds its last stop's colour past the final stop) and
+  intersects the two of them with `mask-composite: intersect` rather than
+  adding them, where a union would hide nothing. jsdom keeps `maskImage` but
+  silently drops the `WebkitMaskImage` twin: assert the unprefixed one.
+
+Both rows wear the same `TreeItem.trailing` data either way — placement is a
+layout decision, not a data one, which is why `tagPlacement` lives on `Tree`
+and `FileTree` forwards it; spec and plan in
+`docs/superpowers/specs/2026-12-08-filetree-below-tags-design.md` and
+`docs/superpowers/plans/2026-12-08-filetree-below-tags.md`.
+
+## A placeholder is not a name, and `autoSearch: false` hands `onClear` to whoever embeds the field (2026-12-08)
+
+Embedding `SearchBar` inside `FileTree` as the folder's search turned up four
+things the props table does not tell you:
+
+- **A placeholder names nothing.** `computeAccessibleName` on a
+  `placeholder`-only `<input>` returns `""` with this repo's
+  `dom-accessibility-api`, so `getByRole("textbox", { name })` finds no element
+  and a screen reader announces a bare edit box whose hint vanishes under the
+  reader's first keystroke. When the input belongs to another component that
+  exposes no `id` to point a `htmlFor` at, wrap the component in a `<label>`
+  carrying an `sr-only` span: the implicit association takes the label's first
+  labelable descendant, and `SearchBar`'s input is that, since its ✕ is
+  rendered after it. `FilterBar` renders `SearchBar` with a placeholder alone
+  and has the same silent gap today.
+- **`autoSearch={false}` deletes the only wire that fired while typing, which
+  moves `onClear` onto you.** `SearchBar`'s ✕ and Escape run `handleClear`,
+  which empties the field, calls `onClear` and refocuses — and never calls
+  `onSearch`; only the *typed-to-empty* path calls `onSearch("")`, directly,
+  outside the debounce effect. So an embedding component that owns the filter
+  must wire `onClear`, or the box reads empty over rows still filtered by the
+  term nobody can see the source of. Read the page's `onClear` off the spread
+  object and chain it after yours — spreading it and then overriding is what
+  lets both run.
+- **Keep the field mounted, `hidden` and `inert`.** Unmounting an uncontrolled
+  field when its trigger closes throws away what the reader typed, and strands
+  the trigger's `aria-controls` on an id that no longer exists. `FilterBar`
+  already keeps its search region this way; a second embedding got to copy the
+  contract instead of rediscovering it.
+- **Two testing traps, both of them mine.** A recursive filter keeps the
+  *ancestors* of a hit, so after a re-root the folder merely containing a match
+  stays on screen — assert the rule, not the intuition that "nothing matches".
+  And `getByText` matches an element's own text nodes, so a sentence with a
+  `<b>` count inside it matches nothing: assert on
+  `document.body.textContent`, or scope with a function matcher.
+
+The spec and plan for the feature are
+`docs/superpowers/specs/2026-12-08-filetree-search-design.md` and
+`docs/superpowers/plans/2026-12-08-filetree-search.md`.
+
+## A docs page stacks feeds, so a probe that scans the document credits the wrong instance (2026-12-08)
+
+`.qa/feed-row-accent-preview.mjs` asked the playground to give one row an
+`accentBar`, then counted `[data-accent-bar]` under `li > section` and reported
+**three**. Nothing was wrong with the feature: the other two belong to the
+AuditLog `ExampleCard` two screens below, which wears edges on its own two
+entries. A docs page stacks several instances of the very component under test —
+often over the same fixture, so even the row text matches — and a document-wide
+`querySelectorAll` silently merges them.
+
+What this cost, and what fixes it:
+
+- Scope to the stage the playground owns. Walk up from a control-column label to
+  the *first* ancestor containing `li > section`; that is the grid holding the
+  controls and the preview together, and nothing under an `ExampleCard` is in it.
+  Assert the count inside that root, not on `document`.
+- The scope has to be computed **inside** `page.evaluate`. Handing it in from Node
+  passes a serialised `undefined` and the first `querySelectorAll` throws
+  `Cannot read properties of undefined` three frames into the page.
+- A control that exists only while a toggle is on — here `Accent hue` under
+  **accent bar** — needs its own `waitForFunction` on the label after the click.
+  `networkidle` settles long before React re-renders the conditional row, and
+  `selectOption` then fails as "no <select> under …", which reads like a wrong
+  label and is really a missing render.
+- The measurements that made the feature trustworthy at 4× DPR: bar `width: 2` at
+  `rowCorner: rounded`, `height` equal to the row, `top/bottom/left` offsets of
+  `0` (it is the row's edge, not an inset decoration), `toDot: 10` (edge and dot
+  read as two marks), the dot's own class still `bg-blue-500` under a violet
+  edge (the bar never inherits `tone`), and `overflow: hidden` on the row — the
+  clip that keeps the bar inside the corner.
+
+The feature and its spec: `docs/superpowers/specs/2026-12-07-activityfeed-item-accent-bar-design.md`.
+
+## An AA-passing ink can still not read as ink — the dark solid's copy left its fill's hue (2026-12-11)
+
+The report from a consumer app: three dark-theme solid `Button`s (blue, amber,
+purple) whose labels read muddy, "too dark, make it easier to read". Pixel
+analysis of the screenshots showed fills near the `-400` steps carrying
+near-black text at 6–10:1 — *above* AA — and yet blue and purple were the
+complaint while amber read fine. The numbers were right and the pair was
+wrong: `{c}-950` on `{c}-400` is the fill's own hue taken two hundred steps
+down, a duotone, and a duotone at 400-weight label size reads as bleed rather
+than glyph. The contrast gate's own matrix said it, once read by tone instead
+of by minimum: the cool tones clustered on the gate (indigo 5.14, violet 5.36,
+purple 5.39, sky 6.37, blue 5.58) while amber sat at 8.73. A minimum that
+passes says the worst tone clears a legal bar; it does not say the set reads
+consistently.
+
+What changed, and what did not:
+
+- The dark-side ink of the solid family is now a neutral `black`:
+  `dark:bg-{c}-400 dark:text-black` base, `-300` hover, `-300` active, `-200`
+  active-hover (the gated `icon` active follows `solid` verbatim, per its own
+  comment). Measured minima: 6.73 base (indigo — a third better at the worst
+  pair), 10.45 and 14.07 on the transient fills. The kit's fill rule — step
+  out of the mid-luminance band, `-700`/`-400` under white — is untouched;
+  only the ink moved, from the fill's hue to the page's other absolute.
+- Deliberately **not** swept: `Stepper`'s active number, `Checkbox`'s tick,
+  `Alert` solid, the tree row's selected fill — all still `{c}-950` on
+  `-400`. A tick is a 3:1 graphic; the others were not in the report. If the
+  same complaint arrives about one of them, the measurement here already
+  covers it.
+- `dark:text-black` is a *static* literal inside the same template string as
+  the dynamic `bg-${color}-400`s, so the `@source` scan of `common/**/*.ts`
+  emits it — no safelist shape was needed, but the published `dist/index.css`
+  is generated, not written: a token-string change is only really shipped
+  after the Tailwind CLI step runs (`onSuccess` in `tsup.config.ts` /
+  `build:css`), and `themeSafelist.test.ts` is only green against a rebuilt
+  stylesheet.
+- Environment trap, worth one line each: the harness's `TMPDIR` pointed at
+  `~/.cache/go-tmp`, outside the sandbox, which turned every browser-launching
+  suite into a phantom failure (75 red tests that went green with
+  `TMPDIR=<workspace>/.tmp/...`); and running the whole jsdom suite under full
+  parallelism flaked the animation-timing previews (42 gaugePreview cases at
+  one point) — `--maxWorkers=2`, and re-run failures serially before
+  believing them.
+
+The before/after sheet is `.tmp/ink-check.png` (three tones × new ink / old
+ink / active state, rendered against the rebuilt `react/dist/index.css`).
+
+**Round two — it was the fill, not the ink.** The follow-up report, a
+screenshot of a compact solid button inside an otherwise-dark banner: the
+black-ink fix measured 4.85:1 in the consumer's own pixels and *still* "felt
+a bit off" at small size on a dark page. The vivid `-400` fill was the
+outlier all along: on dark chrome a bright chip reads as a highlight someone
+pasted on, whichever ink sits on it — `{c}-950` (5.14 min), `black` (6.73
+min), both AA, both chips. The dark solid now mirrors the light one, the
+dark-UI primary idiom: **deep saturated fill + white ink**, with the fill
+pinned by a per-tone table (`DARK_SOLID_FILL_STEP` in `common/theme/Theme.ts`)
+at the lightest step of `-500/-600/-700` that keeps white at AA — the most
+vibrancy white tolerates per hue (indigo -500 at 4.58, purple/violet/blue
+-600 at 5.3–5.9, red/fuchsia/rose -600 at 4.5–4.8, warm and mid tones -700
+at 4.92–5.85, neutrals -500). Hover steps exactly one deeper, min 6.06, so
+the hover-rules-in-the-improving-direction invariant holds by construction.
+The active state stays the light tile (`-300` + `black`, 10.45): selection is
+still a tile, not a hint, and now flips against a dark base instead of
+matching one. The gated `icon` active follows `solid` verbatim as its comment
+promises. Two new safelist shapes were genuinely required this time
+(`dark:hover:bg-{c}-{600,700,800}` + the matching `dark:aria-expanded:`
+steps), and `IconToggleGroup.test.tsx`'s leak-check pinned the old literal
+(`not.toContain("dark:bg-blue-400")`) — a pin must name the *current* fill
+to keep meaning anything. A `not.toContain` on a class the token set no
+longer emits is a green tautology.
+
+The general rule this drills in: when a reported pair passes AA but still
+"feels off," stop tuning the ink — audit which of the two colors is foreign
+to the surface it sits on, and move *that* one.
+
+## A header-less Panel puts its kebab on a line of its own — the `title` ReactNode is the way back (2026-12-13)
+
+Activity Feed rows *are* Panels, so an item's `menu` went straight to the row's
+Panel rather than into bespoke kebab markup in the feed. The dots arrived — one
+line *below* the content. Nothing had broken: Panel's kebab lives in the header,
+and a feed row has no title, so Panel synthesised a header just to hold the
+dots. Flip `title` on and they jumped onto the content's line.
+
+The fix was not a new "keep the kebab inline" prop. Panel already owns the
+layout that puts the dots on the content line — the title row's
+`flex items-start justify-between gap-3` (:1242-1278) — and it renders a
+non-string `title` verbatim (:1162-1164). So a kebab row hands its whole
+content cluster to `title` and gets the trigger flush-right on its own line at
+zero added height, while the feed keeps drawing the row's grammar and Panel
+only lays it out. The transferable rule: to place chrome *inside* a
+component's layout, hand it the prop that already owns that region instead of
+bolting markup beside it. A `ReactNode`-typed surface prop is usually the
+region that owns it.
+
+What it costs, measured rather than assumed: an opened row's gap to its
+sub-rows moves from the body's 12px to the content column's 16px (`gap-4`,
+:1404), and the content gives up the body's `pr-1` thumb-lane refund because
+the kebab now owns that lane. Both are the price of using Panel's layout. The
+alternative — absolute-positioning the dots out of a header the row doesn't
+have — buys the pixels and loses the corner's alignment with every card kebab
+in the kit.
+
+What it took to get right:
+
+- Panel builds its body section as `children ? <section…> : null` (:1280). Once
+  the content moved to `title`, the natural children expression
+  `<>{rowContent}{subRegion}</>` became a *two-null array, not a null*: Panel
+  drew an empty body and the column's `gap-4` parked 16px of nothing under
+  every kebab row with no sub-items. The branch has to pick the *value* —
+  `const rowBody = item.menu ? subRegion : <>…</>` — with `subRegion` itself
+  `hasSubs ? <region> : null`.
+- Pin that trap by naming the body, not by counting children:
+  `row.querySelector("div.pr-1")` is Panel's body section, so `toBeNull()` on
+  it says what matters. An earlier `column.children === 1` was green for the
+  wrong reason — a `.parentElement` chain from `[data-panel-menu]` lands on
+  Panel's `space-y-3` header wrapper, not on the column, so it counted the
+  wrong element. `closest("div.gap-4")` names the column honestly.
+- Panel's card-action guard is *section*-scoped
+  (`isClickOwnedByDescendant(sectionRef.current, …)`, :849), so one guard
+  covers both row modes and both need a test: a dots press must not call
+  `onClick`, and must not flip `aria-expanded`. They cannot share a test — with
+  `onClick` set the row stops being the toggle and carries no `aria-expanded`
+  at all, so the fold assertion inside it silently checks nothing.
+- Moving content out of the body also silences Panel's dev warning for
+  interactive descendants of the body (:870-886). Right verdict — the content
+  now sits in the header, where that check never looked — but it reads like a
+  regression unless the note exists.
+
+## A card has three sizes and they answer three questions — say which one a prop means (2026-12-13)
+
+`PanelProps.size` finally gave the controls a prop. Before it, the card's
+buttons and its kebab were two hardcoded numbers that had never met: the
+actions fell through to `size ?? "md"` and the kebab to `size="sm"`, while the
+one scale a caller could actually reach was `padding` — so asking for a chunkier
+card moved the copy and left the buttons alone. Deriving the control scale from
+`padding` was the first attempt and is wrong: inset answers "room around the
+copy", which is not a question about buttons. The rule for a container that
+carries more than one scale: name each one, and write the other two in the
+prop's own JSDoc so the reader cannot confuse them — `padding` is the body's
+inset, `size` is the card's controls, `menu.size` is the popup's row density,
+and setting one moves none of them. A `size="xl"` drawer has 48px controls and
+`xs` popup rows until someone asks otherwise.
+
+What surprised me, in order:
+
+- Destructuring an entry's `size` inside the actions map — `const { size } =
+  action` — reads the card's `size` when the entry names none, because the
+  prop-level `size` is already in scope and the local shadows nothing until it
+  is named. `const { size: actionSize, … } = action` and
+  `size={actionSize ?? size}` says which is which. Any prop whose name matches a
+  per-item field is this trap waiting.
+- Menu's row density is `px-2 py-1 text-xs` at `xs` and `px-2.5 py-1.5 text-xs`
+  at `sm`. `"py-1.5".includes("py-1")` is true, so asserting a scale with
+  `className.toContain("py-1")` passes for two different scales — a size test
+  that looks strict is a tautology. Assert tokens: `className.split(" ")` and
+  `toContain`/`not.toContain` against whole classes.
+- Assert what the control published, not what it looked like: `Button` (:308)
+  and `IconButton` (:257) both print `data-size`, so a wiring test reads
+  `data-size` and does not re-derive a class string. The card's `<section>`
+  deliberately gained no `data-size` — it has no size of its own, and adding one
+  would advertise a fourth scale.
+- Two `render()` calls in one test collide: RTL's returned `getByRole` binds to
+  the document, not to `container`, so a "this render vs that render" comparison
+  throws *Found multiple elements*. Query off each `container` (or `within`).
+  The comparison form is worth it anyway — comparing the section's class string
+  against the same card with no `size` pins `size` as not-a-second-inset-axis
+  without hardcoding the padding scale's own classes.
+- A default change is a decision and needs a test that says so. `md` → `sm` for
+  unstyled `actions` is the only visible regression here; case one of
+  `describe("Panel — size")` exists to be the record, not to discover anything.
+  Grep the callers before believing the blast radius: the kit's only internal
+  `PanelAction[]` producer (`knowledge/shared.tsx:131`) already names a size per
+  action, so nothing inside the kit moved — but 4 docs examples did shrink.
+- In the feed, the popup inherits the row's scale **only when the row named
+  one**: `{ size: item.size, ...item.menu }` behind `item.size ? … : item.menu`.
+  Absent means the feed says nothing about size and the menu keeps Panel's
+  resting corner density. A feed that fills in its own defaults for a caller's
+  object turns every default into a value the caller has to fight.
+
+Vue drifted as a result: `vue/src/components/Panel.vue:944,:1025` still run
+`:size="action.size ?? 'md'"` and a hardcoded `sm` kebab. React-only work is
+fine; leaving the drift undocumented is not.
+
+## Two scrollers, one position — only one of them may have an opinion (2026-12-14)
+
+A Tauri-only report: wheel sideways over a wide `Table` and it goes right, then
+a bit left, then jitters — while dragging the bar by hand is smooth. The React
+`Table` splits header and body into two scrollers "kept aligned" by writing each
+other's `scrollLeft` (`react/src/components/TableViewport.tsx`), and that "kept
+aligned" was doing all the work: two writers, one number, and the header's
+number is not the body's number in two separate ways. Every time the header
+reported its own, the body was dragged back by the difference. Dragging looked
+fine because the hand is on the bar and the eye is not on the seam.
+
+What surprised me, in order:
+
+- The jump was exactly 10px, which is `SCROLLAREA_LANE_PX`
+  (`ScrollArea.tsx:117`) — the size of a jump tells you what disagreed. The
+  body's content pays the overlay bar's lane at the trailing edge and the
+  header's table never sees it, so `alignHeaderLane` (:38) pays it on the header
+  as well. Its only trigger was the `ResizeObserver` on the frame and its
+  ancestors — and a table whose rows arrive after the first paint grows its
+  *content* without growing a capped frame, so nothing is observed and the
+  header sits 10px short of the body's maximum for the life of the table. The
+  lane is now re-read on the body's scroll (:416), which is also where the
+  follow clamps against it.
+- Chromium will not wheel-scroll an `overflow: hidden` box; WebKit — what Tauri
+  renders with — will. So the bug is invisible in the browser everything is
+  tested in, and faking the quirk in a probe (`overflow: auto`) still did not
+  reproduce it, because the wheel handler `preventDefault()`s whatever it
+  consumes and the engine never got the delta. What *did* reproduce it was
+  writing `header.style.paddingRight = "0px"` from the probe — a change the
+  component's observer cannot see — and the trace came back `1147 → 1137 → 1147`
+  on the last stretch of the scroll. That is the report, in numbers: right, then
+  left, then settle.
+- The wheel's `preventDefault` used to be "only when we consumed something",
+  which is precisely *nowhere*: at the ends nothing is consumed, and the delta
+  went to whatever clipped box was under the pointer. A purely sideways gesture
+  over a table with a sideways range is ours at the ends too (:117). A gesture
+  with a vertical part in it still goes to the page, and the snap-back cleans up
+  after the engine.
+- The header used to be written from the body's scroll event — one dispatch
+  later, a visible seam while a wheel is running. `followBody()` (:72) now runs
+  right after the write, in the same handler.
+- One old test was the bug written as a requirement: "keeps body scrolling
+  aligned when focus scrolls a clipped header control" scrolled the header and
+  asserted the body followed. The requirement was the *focus*, never the scroll,
+  so the component now listens for `focusin` on the header (:150), works out
+  where the control sits inside the table, and moves the body there; the header
+  follows, as it does for everything else. Deleting a test is sometimes the
+  second half of the fix.
+- jsdom's `scrollWidth - clientWidth` is 0, and 0 has to keep meaning "no layout
+  yet" rather than "cannot travel", or every header-tracking test writes 0. The
+  `max > 0 ? Math.min(value, max) : value` escape hatch survives into
+  `followBody` for exactly that.
+- Breaking the fix and re-running, the habit that keeps paying: with the
+  snap-back write and the `focusin` listener commented out, three tests fail —
+  `Table.test.tsx:1049`, `:1065`, and the older "synchronizes horizontal
+  scrolling", which is the one that goes through the body's scroll. Anything
+  still green would have been decoration.
+
+The Vue `Table` runs a single scroller with a sticky header, so it has no second
+writer to disagree with and could not have shown this. Nothing to port — and no
+reason to think the React split was free either; it just cost a bug nobody had
+pointed at yet.
+
+## An icon is one dropped file, two generators, and a colour contract written on the paths (2026-12-14)
+
+Adding the `Timeline` icon (SVG Repo paste, 24×24, `fill="#000000"` on the root)
+was the fifth-odd time through this door, so the recipe is now written down
+before the next batch arrives.
+
+The pipeline, in the order that works:
+
+1. Write `react/src/icons/components/Timeline.tsx` by hand in the house shape —
+   `forwardRef<SVGSVGElement, SVGProps<SVGSVGElement>>`, `displayName`, spread
+   `{...props}` and `ref` on the root. The components directory is the single
+   source of truth; nothing else about an icon is hand-edited.
+2. `node scripts/generate-icon-registry.mjs` — rebuilds `react/src/icons/registry.ts`
+   (imports, `IconName` union, `iconRegistry` map) by scanning the directory and
+   reading each file's own `export const X`. Filenames are only where to look;
+   the export name is the icon name.
+3. `node scripts/generate-icons-index.mjs` — rebuilds `react/src/icons/index.ts`.
+4. `npm --prefix vue run generate:icons` — one pass over the React components
+   emits every Vue artifact: `vue/src/icons/components/*.ts` (same SVG via
+   `innerHTML`), plus the Vue `index.ts` and `registry.ts` derived from their
+   React counterparts. There is no hand-written Vue icon file to remember.
+5. `npx vitest run src/icons/icons.test.ts` from `react/` — the drift guard fails
+   loudly when the directory has outgrown the registry, and the attribute guards
+   fail kebab-case (`fill-rule=` → `fillRule`) and `class=` in JSX positions.
+
+The colour contract is what the paste actually threatens. Every shipped icon
+paints with `currentColor` and nothing else: the root svg carries
+`fill="none"`, and each paint element carries `fill="currentColor"` (or
+`stroke="currentColor"` with its `strokeWidth`/`strokeLinecap`/`strokeLinejoin`
+for stroke icons — `Alarm.tsx` is the exemplar). That is what makes an icon
+tintable from CSS `color`, the theme, or a `text-*` utility. So on the way in:
+
+- A hard colour literal can sit on the root, on the paths, or on both — grep
+  the paste for `fill=`/`stroke=` hex values before trusting it. A root
+  `fill="#000000"` (the `Timeline` paste) does not inherit, so the icon stays
+  black in a dark theme; a path `fill="#1C274C"` (the `Flag` paste) looks
+  themed at a glance because it is *near*-black, and never tints either. The
+  rule is the same from any direction: no literals anywhere — root ends at
+  `fill="none"`, every paint element ends at `currentColor`. (`Trophy` had
+  both at once: root `#000000` *and* path `#231F20`.)
+- Do not repair the pasted root, *replace* it. Every shipped root is exactly
+  `viewBox` + `fill="none"` + `xmlns`, then `{...props}` `ref={ref}` — nothing
+  else survives. Illustrator-era pastes arrive with `version`,
+  `enable-background`, `xml:space="preserve"`, `xmlns:xlink` nobody uses, and
+  worst an `id` (`Layer_1`) that is a *global* DOM id: two renders, duplicate
+  ids, and it invites CSS/`url(#…)` collisions. Only `viewBox` carries over
+  unchanged — icons legitimately differ (16, 24, 48, 64), sizing is the
+  consumer's, never baked `width`/`height`.
+- The trap when removing it: `fill="none"` on the root plus *no* fill on the
+  paths is an invisible icon. The path must gain `fill="currentColor"` in the
+  same edit that drops the literal.
+- SVG Repo's carrier groups (`SVGRepo_bgCarrier`, `SVGRepo_tracerCarrier`,
+  `SVGRepo_iconCarrier`) and its upload comments come out — no shipped
+  component carries them, and the two carriers only re-declare stroke defaults
+  that never apply to an empty group. The `InProgress` paste added a third
+  class of debris: a `<style type="text/css">.st0{fill:none;}</style>` block
+  plus the `<rect class="st0">` it styled — an invisible canvas-padding rect
+  from the export tool. The style block goes (a class rule inside an icon is
+  global-pollution bait, and `class=` itself fails the guard), and then the
+  styled-only rect has no reason to exist: strip the pair together, since
+  keeping the "inert" rect alone would have it inherit paint instead.
+- Kebab-case is a silent dropper, not a warning: React drops `stroke-width=`
+  in a JSX attribute position while logging, so the icon renders subtly wrong
+  at a glance. The vitest guard checks attribute positions only — deliberately
+  not inside `d="…"`, where a kebab spelling is just path data. This is not
+  decoration to tidy: the `Clipboard` paste carved its checkmark out of the
+  board with `fill-rule="evenodd" clip-rule="evenodd"` — kebab, so unrenamed
+  React drops it and the check floods into a blob. Read every paste's
+  `fill-rule` before deciding what a path is supposed to look like, and note
+  the Vue emitter renames back (`fillRule` → `fill-rule=`) so both kits agree.
+- The Vue generator is strict on purpose: any camelCase SVG attribute outside
+  its `ATTR_RENAMES`/`KEEP_CAMEL` maps throws per-file instead of emitting a
+  silently-renamed attribute. If a paste uses a new attribute spelling, that
+  throw is the to-do, not the failure.
+
+Two traps that are only visible once you know the directories disagree:
+
+- `react/src/assets/icons/*.svg` (257 files) and `react/src/icons/components/*.tsx`
+  (262) have drifted. The old `react/scripts/generate-icons.ts` regenerates from
+  the assets directory **after wiping `src/icons/`** — running it deletes every
+  icon pasted since the drift. Nothing in `package.json` calls it any more
+  (`prebuild` runs the two `../scripts/` generators); treat it as a loaded gun.
+  New icons do not need an asset file; the component is the record.
+- `tsx` (the Vue generator's runner) creates an IPC pipe under `TMPDIR` and
+  dies with `EROFS` in a sandbox where the cache temp dir is read-only.
+  `TMPDIR=$PWD/.tmp/tsx-tmp npm --prefix vue run generate:icons` is the fix.
+- Chaining the generators and the vitest guard with `&&` in one shell line
+  raced another agent's `prebuild` (which reruns both React generators)
+  rewriting `registry.ts` mid-read: the drift guard matched only the map tail
+  (`  Name: Name,`), so a partial read reported *every* recently added icon
+  missing at once. All six green seconds later against the settled file. In a
+  shared tree, run the guard as its own step — and when a drift guard fails
+  immediately after you generated the very file it reads, suspect the race
+  before the state; `stat -c '%y %n'` on the generated file vs the test's
+  start time settles it in one look.
+
+`Timeline` came in at `viewBox="0 0 24 24"`, one compound path, root
+`fill="none"`, path `fill="currentColor"` — tintable like the rest, registered
+as `iconRegistry.Timeline` / `IconName "Timeline"` in both kits, all six guard
+tests green. The next batch is the same five steps: drop the file, run the two
+React generators, run the Vue one, run the guard.

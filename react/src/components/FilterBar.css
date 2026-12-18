@@ -1,0 +1,187 @@
+/* ── FilterBar class contract ───────────────────────────────────────────────
+   Emitted by FilterBar.tsx. The component ships no layout for these nodes
+   itself — the collapsed search, the chip collapse and the menu arrive are
+   defined entirely here, in the stylesheet published as ./styles.css.
+   This file MUST stay @imported by src/styles.css, or the published
+   stylesheet stops matching the component's markup (the build check in
+   scripts/check-css-contract.mjs fails, and src/styles.contract.test.ts
+   catches it from source). */
+
+/* Motion identity: FilterBar overrides these inline from its `spring` prop
+   (CONTROL_SPRING_TOKENS); the values here are the "snappy" default. --fb-gap
+   is the chip row's gap, declared once because an exiting chip has to hand
+   its share of it back by the same amount. */
+.kit-filter-bar { --fb-duration: 380ms; --fb-easing: ease-out; --fb-gap: .5rem; --fb-filters-min: 4rem; --fb-fade: 1.5rem; }
+
+/* ── The bar's own width: fullWidth={false} ─────────────────────────────────
+   A bar is a block, so it takes the width its container offers. `fit` makes it
+   a block that takes the width it *needs* instead — the same `max-content` the
+   chip row uses inside the scroll window, pointed at the bar — with that
+   container still the ceiling. Nothing else has to know: the search's own box
+   goes 40px → 352px on press, arriving chips widen the row, the empty row gives
+   its floor back, and so an empty bar carries no phantom width. Past the
+   ceiling `filtersOverflow` decides what gives, exactly as it does at any
+   width — the strip grows a row, or the row scrolls. */
+.kit-filter-bar[data-fb-width="fit"] { width: max-content; max-width: 100%; }
+
+/* ── One-row mode: filtersOverflow="scroll" ───────────────────────────────
+   The bar's other layout, and the reason this file owns it: the strip never
+   grows a row. Search, the caption, the actions and the slots keep their
+   natural width, the filter area is the single item that gives, and when it
+   has given all it can the chip row scrolls sideways. The utilities on the
+   nodes are the `"wrap"` default; these unlayered rules are the opt-in, and
+   they outvote them the same way `.fb-search-input > *` outvotes its `w-full`. */
+.kit-filter-bar[data-fb-overflow="scroll"] { flex-wrap: nowrap; }
+/* `.fb-actions` gives up its grow: the free space belongs to the row, so a new
+   chip lands in it beside the search instead of widening a gap nobody asked
+   for. It stays right-aligned inside what is left of itself. */
+.kit-filter-bar[data-fb-overflow="scroll"] .fb-search,
+.kit-filter-bar[data-fb-overflow="scroll"] .fb-actions,
+.kit-filter-bar[data-fb-overflow="scroll"] .fb-slot { flex: 0 0 auto; }
+/* `flex-wrap: nowrap` is the difference between a squeeze and a stack. Left to
+   the wrapping layout's `wrap`, the row is placed by its *hypothetical* width:
+   too wide to sit beside the caption, it drops to a second line and the bar
+   grows a row instead of narrowing one. With the line kept, the row is free to
+   shrink to its floor and the caption stays at its head. */
+.kit-filter-bar[data-fb-overflow="scroll"] .fb-filters { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
+/* The divider and the Filters heading are furniture: pinned, never squeezed,
+   never scrolled away — a row that has scrolled must still say what it is, and
+   a funnel cut in half says nothing. A half glyph is worse than no row at all. */
+.kit-filter-bar[data-fb-overflow="scroll"] .fb-filters > :not(.fb-filters-scroll) { flex: 0 0 auto; }
+/* Something has to give when the bar cannot seat the furniture, the floor and
+   the actions at once — a narrow bar carrying a long action block, say. It is
+   never the actions, which are the wall the row runs into, and never a chip,
+   which is the row's whole content. So the region clips what it cannot seat and
+   the row survives as a sliver. Without this the region was given 31px while its
+   own children needed 136, and the chips drove straight through the Add filter
+   button: the row is `width: max-content` now, and an overflowing flex container
+   paints its children wherever they were standing. */
+.kit-filter-bar[data-fb-overflow="scroll"] .fb-filters { overflow: hidden; }
+
+/* The floor: about one chip, so a sliver of the row — and with it the hint
+   that the row scrolls — always survives the squeeze. A row with nothing in it
+   has nothing to scroll and pays nothing, or the empty bar would carry a
+   4rem void beside its own caption. */
+.fb-filters-scroll { flex: 0 1 auto; min-width: var(--fb-filters-min); }
+.fb-filters-scroll[data-fb-row="empty"] { min-width: 0; }
+
+/* One line, never a second one — this is the row that scrolls. It carries the
+   chips and the inline fields, and it is what an exiting chip's :last-child
+   corrections measure themselves against, exactly as they did against
+   `.fb-filters` in the wrapping layout. */
+.fb-chip-row { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--fb-gap); }
+/* Inside the window, nothing gives. The defaults (`flex: 0 1 auto`, plus the
+   wrapping layout's `max-width: 100%` and the `min-width: 0` the exit animation
+   needs) let a squeeze have its way: the chips were ellipsised to their first
+   letters and the inline field to a sliver, a row that fitted rather than a row
+   that worked. So the row is given exactly the width of what it holds and every
+   item keeps its own, and the window — not the content — carries the overflow,
+   which is the only thing scrolling is for. The row's width is not cosmetic
+   either: the component resizes its `data-fb-scroll` marker off this node's
+   ResizeObserver, and a block-level row stays the window's width however many
+   chips arrive, so a row that grew off the edge never said it had. An exiting
+   chip still collapses — its `0fr` column takes the row's max-content with it. */
+.kit-filter-bar[data-fb-overflow="scroll"] .fb-chip-row { width: max-content; }
+.kit-filter-bar[data-fb-overflow="scroll"] .fb-chip,
+.kit-filter-bar[data-fb-overflow="scroll"] .fb-text-fields { flex: 0 0 auto; max-width: none; }
+
+/* The edge that still has content behind it fades; the edge you are against
+   does not. `data-fb-scroll` is the row's position, written by the component
+   on the scroller's viewport — `ScrollArea`'s own `mask` fades *both* ends for
+   as long as the axis overflows, which would leave the Filters heading under a
+   permanent left fade at rest. --fb-fade is set inline from
+   SCROLLAREA_MASK_FADE_PX so this fade and the kit's are the same depth. */
+.fb-filters-scroll [data-fb-scroll="start"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--fb-fade)), transparent 100%); mask-image: linear-gradient(to right, #000 calc(100% - var(--fb-fade)), transparent 100%); }
+.fb-filters-scroll [data-fb-scroll="end"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - var(--fb-fade)), transparent 100%); mask-image: linear-gradient(to left, #000 calc(100% - var(--fb-fade)), transparent 100%); }
+.fb-filters-scroll [data-fb-scroll="both"] { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fb-fade), #000 calc(100% - var(--fb-fade)), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 var(--fb-fade), #000 calc(100% - var(--fb-fade)), transparent 100%); }
+
+/* Expandable search. Collapsed = the trigger button only; the SearchBar
+   stays mounted inside a zero-width window so its query survives collapse —
+   never display:none on the window, that would drop the input's value. */
+.fb-search {
+  position: relative;   /* centreing box for the trigger */
+  display: inline-flex; /* row: trigger footprint + input window */
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 2.5rem;    /* collapsed footprint = the icon button */
+  max-width: 100%;
+}
+/* showSearch={false} hides the wrapper; the display above outvotes the
+   [hidden] attribute's UA default, so the override must be explicit. */
+.fb-search[hidden] { display: none; }
+
+/* The window: width 0 + opacity 0 hide the field without removing layout.
+   The overshoot in the spring easing is why width transitions cleanly here;
+   opacity is on a short plain curve so the field is fully visible well
+   before the width settles. */
+.fb-search-input {
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: width var(--fb-duration) var(--fb-easing), opacity 150ms ease-out;
+}
+/* The SearchBar holds the open width unconditionally (this unlayered rule
+   beats its own `w-full` utility), so the field is revealed by the window
+   instead of re-wrapping its contents mid-animation. */
+.fb-search-input > * { width: 22rem; }
+.fb-search[data-expanded="true"] .fb-search-input { width: 22rem; opacity: 1; }
+
+.fb-search-trigger { position: absolute; inset: 0; margin: auto; }
+/* The Button's own class sets display:inline-flex, which outvotes the
+   [hidden] attribute's UA default — the override must be explicit. */
+.fb-search-trigger[hidden] { display: none; }
+
+/* The filters region, the action group and the end slots are real layout
+   nodes so they can stay mounted, hidden and inert under the skeleton
+   rewrite — the search region's contract, widened to text fields and
+   consumer slot content. The [hidden] overrides are load-bearing for the
+   same reason as above: these rules set display, the UA default cannot. */
+.fb-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fb-gap); min-width: 0; }
+.fb-filters[hidden] { display: none; }
+/* One box for the whole action group — `stretch`, where `.fb-filters` above
+   gets `center`. Each button would otherwise keep the height its own variant
+   implies: the default outline "Add filter" carries its 1px rim inside the box
+   and the ghost "Clear all" beside it carries none, so the pair sat two heights
+   apart and the quieter action read as the smaller control. Stretch hands every
+   button the group's height, and the label stays centred because Button is
+   itself a centred flex row. The result summary opts back out with `self-center`
+   in the component: its 1px rule is a divider, not a control, and a
+   full-height one would outshout the buttons. (A glyph has no part in this any
+   more — the theme pins each control size's line box to its glyph box, so an
+   icon costs a Button width, never height.) */
+.fb-actions { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: stretch; justify-content: flex-end; gap: .5rem; min-width: 0; }
+.fb-actions[hidden] { display: none; }
+.fb-slot { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
+.fb-slot[hidden] { display: none; }
+
+/* Inline entry fields for type="text" filters, between the chips and the
+   action group, in declaration order. */
+.fb-text-fields { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
+.fb-text-field { display: inline-flex; width: 14rem; max-width: 100%; }
+
+/* Applied filters animate as chips. This is a real layout hook, not just
+   theming: FilterChips keeps a removed chip mounted for one beat
+   (data-exiting="true") and the grid-column collapse is what animates it
+   out of the row; @starting-style animates the entry. */.fb-chip { display: inline-grid; grid-template-columns: 1fr; max-width: 100%; opacity: 1; transform: scale(1); transition: grid-template-columns var(--fb-duration) var(--fb-easing), opacity 150ms ease-out, transform var(--fb-duration) var(--fb-easing), margin-left var(--fb-duration) var(--fb-easing), margin-right var(--fb-duration) var(--fb-easing); }
+.fb-chip > * { min-width: 0; overflow: hidden; }
+/* The collapsed column is 0 but the flex `gap` around the chip is not, so an
+   exiting chip still occupies one gap until FilterChips unmounts it — which
+   showed up as the row jumping a further 8px about a second after the chip had
+   already collapsed. Handing that gap back inside the same transition makes the
+   unmount geometrically a no-op. Whichever neighbour exists is the one that
+   loses the gap: a first or last chip has nothing on that side to pull in. */
+.fb-chip[data-exiting="true"] { grid-template-columns: 0fr; opacity: 0; transform: scale(.85); pointer-events: none; margin-right: calc(-1 * var(--fb-gap)); }
+.fb-chip[data-exiting="true"]:last-child { margin-right: 0; margin-left: calc(-1 * var(--fb-gap)); }
+.fb-chip[data-exiting="true"]:first-child { margin-left: 0; }
+.fb-chip[data-exiting="true"] > * { padding-left: 0; padding-right: 0; border-width: 0; }
+@starting-style { .fb-chip { opacity: 0; transform: scale(.85); grid-template-columns: 0fr; } }
+
+/* Filter popup arrive — also a real rule, not just a theming hook. The Menu
+   surface rides this class inside a portal on document.body, so it does NOT
+   inherit --fb-* from .kit-filter-bar; the fallbacks are load-bearing. */
+.fb-menu { animation: fb-arrive var(--fb-duration, 380ms) var(--fb-easing, ease-out) both; }
+@keyframes fb-arrive { from { opacity: 0; transform: translateY(-5px) scale(.98); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .kit-filter-bar *, .fb-menu { animation: none !important; transition: none !important; }
+}

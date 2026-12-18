@@ -114,9 +114,10 @@ export interface GanttColumn {
 export type GanttSnap = "none" | "hour" | "day" | "week";
 
 /**
- * Zoom, expressed as pixels per day. Presets (see `GANTT_ZOOM_PRESETS`):
- * `day` = 48, `week` = 16, `month` = 5, `quarter` = 1.6. Continuous values in
- * between are valid — the time scale re-derives its header levels for any.
+ * Zoom, expressed as pixels per day — but zoom is a **discrete ladder**:
+ * every zoom state is one rung of `GANTT_ZOOM_LADDER` (1m/5m/10m/30m/1h/6h/
+ * 12h/1d/1w cells), and any value handed in is quantized to the nearest rung.
+ * The presets in `GANTT_ZOOM_PRESETS` map the named spans onto rungs.
  */
 export type GanttZoom = number;
 
@@ -126,17 +127,77 @@ export interface GANTT_ZOOM_PRESET {
   value: number;
 }
 
-/** Discrete zoom presets for the toolbar. */
-export const GANTT_ZOOM_PRESETS: GANTT_ZOOM_PRESET[] = [
-  { label: "Day", value: 48 },
-  { label: "Week", value: 16 },
-  { label: "Month", value: 5 },
-  { label: "Quarter", value: 1.6 },
+/**
+ * Rung ids, zoomed-in → zoomed-out. The id names the cell (grid-line) size
+ * of the scale: `1m` = one minute per cell … `1w` = one week per cell.
+ */
+export type GanttRungId = "1m" | "5m" | "10m" | "30m" | "1h" | "6h" | "12h" | "1d" | "1w";
+
+/** One rung of the zoom ladder: a cell size and the px/day that draws it. */
+export interface GanttRung {
+  id: GanttRungId;
+  /** Cell size in ms — the fine level's grid column width. */
+  cellMs: number;
+  /** Pixels per day at which that cell size reads comfortably. */
+  pxPerDay: number;
+}
+
+/**
+ * The discrete zoom ladder, most-zoomed-in (1-minute cells) first. Zoom never
+ * sits between rungs: ± / pinch / keys hop to a neighbour, and a named span
+ * jumps to the rung it names (see `GANTT_ZOOM_PRESETS`). Cell widths are the
+ * tuned px/day column below — a rung is defined by its cell, not its width.
+ */
+export const GANTT_ZOOM_LADDER: GanttRung[] = [
+  { id: "1m", cellMs: 60_000, pxPerDay: 5_760 },
+  { id: "5m", cellMs: 5 * 60_000, pxPerDay: 3_456 },
+  { id: "10m", cellMs: 10 * 60_000, pxPerDay: 2_880 },
+  { id: "30m", cellMs: 30 * 60_000, pxPerDay: 1_728 },
+  { id: "1h", cellMs: 3_600_000, pxPerDay: 1_152 },
+  { id: "6h", cellMs: 6 * 3_600_000, pxPerDay: 384 },
+  { id: "12h", cellMs: 12 * 3_600_000, pxPerDay: 192 },
+  { id: "1d", cellMs: 86_400_000, pxPerDay: 96 },
+  { id: "1w", cellMs: 7 * 86_400_000, pxPerDay: 16 },
 ];
 
-/** Inclusive zoom bounds applied to wheel/button zoom. */
-export const GANTT_MIN_ZOOM = 0.4;
-export const GANTT_MAX_ZOOM = 96;
+/**
+ * The named spans for the toolbar, each landing on a ladder rung: 10 min →
+ * the 10-minute scale, hour → 1 hour, day → 6 hours, week → 12 hours, month →
+ * 1 day, quarter → 1 week. Values are the rungs' px/day (the single source of
+ * truth `zoomForSpan` reads).
+ */
+export const GANTT_ZOOM_PRESETS: GANTT_ZOOM_PRESET[] = [
+  { label: "10 min", value: 2_880 },
+  { label: "Hour", value: 1_152 },
+  { label: "Day", value: 384 },
+  { label: "Week", value: 192 },
+  { label: "Month", value: 96 },
+  { label: "Quarter", value: 16 },
+];
+
+/**
+ * Named zoom span — the toolbar preset labels, lowercased. `10min` joins the
+ * ladder's 10-minute rung so quick tasks open at a measurable size.
+ */
+export type GanttZoomTier = "10min" | "hour" | "day" | "week" | "month" | "quarter";
+
+/**
+ * Inclusive zoom bounds applied to wheel/button zoom — the ladder ends.
+ * `minZoom`/`maxZoom` props narrow the steppable range further.
+ */
+export const GANTT_MIN_ZOOM = 16;
+export const GANTT_MAX_ZOOM = 5_760;
+
+/**
+ * Zoom (px per day) at which the timeline becomes "hour-fine": the header
+ * gains whole-hour columns (≥ 8 px per hour) and dragging refines day/none
+ * snapping to the hour. Drives both `pickBaseUnit` and `snapDate`.
+ *
+ * @deprecated Legacy of the continuous zoom. Zoom is now the discrete
+ * `GANTT_ZOOM_LADDER`; granularity follows the current rung's cell. Kept for
+ * callers of `pickBaseUnit` / `snapDate` without a px/day context.
+ */
+export const GANTT_HOUR_PX_PER_DAY = 192;
 
 /** Time scale header column. */
 export interface GanttTimeColumn {
@@ -151,11 +212,23 @@ export interface GanttTimeColumn {
   end: number;
   /** Rendered width in px. */
   width: number;
+  /**
+   * Day-boundary emphasis: true on the midnight hour column at the hour
+   * tier, so the scale and body grid draw a stronger border there.
+   */
+  major?: boolean;
+  /**
+   * Merged label: this column draws the level's label, centered across
+   * itself plus the next `labelSpan − 1` columns. Absent on levels that
+   * label every column, and on the unlabeled members of a merged level
+   * (borders still draw there).
+   */
+  labelSpan?: number;
 }
 
 /** A resolved time scale level (one row of headers). */
 export interface GanttTimeScaleLevel {
-  /** Stable level id: "year" | "quarter" | "month" | "week" | "day" */
+  /** Stable level id: "year" | "quarter" | "month" | "week" | "day" | "hour" */
   id: string;
   columns: GanttTimeColumn[];
 }
@@ -206,11 +279,14 @@ export interface GanttLinkPath {
   /** SVG path `d` in the link layer's coordinate space (origin = timeline origin). */
   d: string;
   /**
-   * The route polyline (pre-corner-rounding) the same `d` is derived from —
-   * in the link layer's coordinate space. Kept on the path so hit-testing
-   * (`pickLinkAt`) can measure pointer distance without parsing path data.
+   * Hit-test geometry in the link layer's coordinate space. Normally this is
+   * the route polyline; crossing hops include sampled arc points so nearest-
+   * route selection follows the visible connector rather than the line below.
    */
   points: GanttPt[];
+  /** Sampled visible bridge arcs. Hit testing gives these priority over the
+   *  straight connector passing underneath a crossing. */
+  hopPoints?: GanttPt[][];
   /**
    * Arrowhead polygon points (SVG `<polygon points>`), or undefined when the
    * approach is too short for a head. Computed in the engine so the
@@ -251,3 +327,17 @@ export const DEFAULT_GANTT_LABELS: GanttLabels = {
   duration: "Duration",
   task: "Task",
 };
+
+// ── Mobile-view vocabularies (shared: both kits' mobile lists read them) ────
+
+/** How the mobile list groups its rows: per swimlane, or one flat list. */
+export const GANTT_MOBILE_GROUPINGS = ["lane", "flat"] as const;
+export type GanttMobileGrouping = (typeof GANTT_MOBILE_GROUPINGS)[number];
+
+/**
+ * Which tasks the mobile list shows, relative to the `today` anchor: that
+ * day, its ISO week, or everything. The date-window twin of the chart's
+ * zoom ladder — on a phone the window is a choice, not a drag.
+ */
+export const GANTT_MOBILE_DATE_SCOPES = ["today", "week", "all"] as const;
+export type GanttMobileDateScope = (typeof GANTT_MOBILE_DATE_SCOPES)[number];

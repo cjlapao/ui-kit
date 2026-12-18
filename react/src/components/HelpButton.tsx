@@ -1,9 +1,11 @@
+import type { SurfaceTone } from "../theme/Theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
 import classNames from "classnames";
+import { THIN_SCROLLBAR } from "../theme/Theme";
 import IconButton from "./IconButton";
 import CustomIcon from "./CustomIcon";
 import Panel from "./Panel";
@@ -39,8 +41,10 @@ export interface HelpButtonProps {
    * "auto" (default) picks the side with the most available space.
    */
   placement?: HelpButtonPlacement;
-  /** Accent color for the trigger button and the panel header band. @default "sky" */
+  /** Accent color for the trigger button. @default "sky" */
   color?: TrueColor;
+  /** Container tint; omitted means no tint. @default "none" */
+  tone?: SurfaceTone;
   /**
    * Surface treatment of the floating panel — the shared container family the
    * `Panel` reference owns, so a help panel and a card beside it read the same.
@@ -49,8 +53,12 @@ export interface HelpButtonProps {
   variant?: SurfaceVariant;
   /** Corner radius of the panel, on the shared container scale. @default "rounded-md" */
   corner?: SurfaceCorner;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
   /** Size of the trigger icon button, on the shared control scale. @default "xs" */
   size?: ControlSize;
+  /** Compact 24px trigger for field labels. Overrides the trigger size. @default false */
+  compact?: boolean;
   /** Icon for the trigger button. Defaults to "Help". */
   icon?: IconName;
   /** Maximum width of the floating panel in px. Defaults to 360. */
@@ -69,7 +77,7 @@ export interface HelpButtonProps {
 /* ------------------------------------------------------------------ */
 /*
  * The header band's tint, top accent and copy colour all come from
- * `getPanelToneStyles(color)`, so every one of the 21 TrueColors is present
+ * `getPanelToneStyles(tone)`, so every one of the 21 TrueColors is present
  * and a new tone in the theme reaches this component automatically. A
  * hand-written per-colour map is exactly the drift the hardening brief exists
  * to eliminate (§5.2): the previous 12-entry table fell through to a neutral
@@ -285,10 +293,13 @@ const HelpButton: React.FC<HelpButtonProps> = ({
   content,
   title,
   placement = "auto",
+  tone = "none",
   color = "sky",
   variant = "elevated",
   corner = DEFAULT_SURFACE_CORNER,
+  raisedSurface = false,
   size = "xs",
+  compact = false,
   icon = "Help",
   maxWidth = 360,
   loading = false,
@@ -363,7 +374,7 @@ const HelpButton: React.FC<HelpButtonProps> = ({
   }, [open, recompute]);
 
   // Generated from the theme — all 21 tones, no local map to drift.
-  const palette = getPanelToneStyles(color);
+  const palette = getPanelToneStyles(tone);
   // Copy colour follows the surface, so a see-through (glass) panel gets the
   // higher-contrast ink instead of a hardcoded neutral pair (§4).
   const surfaceText = getSurfaceTextTokens(variant);
@@ -376,6 +387,8 @@ const HelpButton: React.FC<HelpButtonProps> = ({
         ref={buttonRef}
         icon={icon}
         size={size}
+        customSizeClass={compact ? "h-6 w-6 leading-none" : undefined}
+        iconClassName={compact ? "!h-3.5 !w-3.5" : undefined}
         variant="ghost"
         color={color}
         onClick={toggle}
@@ -410,9 +423,10 @@ const HelpButton: React.FC<HelpButtonProps> = ({
               corners to the shared corner radius. */}
           <Panel
             variant={variant}
-            tone={color}
+            tone={tone}
             corner={corner}
             padding="none"
+            raisedSurface={raisedSurface}
             scrollable={false}
           >
             <div className="flex flex-col">
@@ -452,7 +466,12 @@ const HelpButton: React.FC<HelpButtonProps> = ({
               </div>
 
               {/* ---- Content body ---- */}
-              <div className="px-4 py-3 overflow-y-auto max-h-[55vh] scrollbar-thin scrollbar-thumb-neutral-300 dark:scrollbar-thumb-neutral-700">
+              <div
+                className={classNames(
+                  "px-4 py-3 overflow-y-auto max-h-[55vh]",
+                  THIN_SCROLLBAR,
+                )}
+              >
                 {loading ? (
                   <div className="space-y-3" aria-hidden="true">
                     <span className="block h-3 w-24 animate-pulse rounded bg-black/10 dark:bg-white/10 motion-reduce:animate-none" />

@@ -1,4 +1,5 @@
 import classNames from "classnames";
+import { useFieldRow } from "../contexts/FieldRowContext";
 import {
   type ForwardedRef,
   type ReactNode,
@@ -103,6 +104,19 @@ export interface TextareaProps extends Omit<
   size?: TextareaSize;
   /** Surface treatment, matching `Input`. @default "elevated" */
   variant?: TextareaVariant;
+  /**
+   * The hue the field's *fill* wears, when it should disagree with `tone`.
+   *
+   * State colours stay with `tone` — focus border, ring, icons and the glow all
+   * follow it — while the fill follows this hue through the variant's own
+   * recipe: `glass` keeps its sheerness, `gradient` its blur, `flat` and
+   * `elevated` their border, and `underline` has no box to paint. `neutral`
+   * means the variant's own resting fill.
+   * In `ghost`, only the washes follow this hue — the hover rim is an
+   * affordance the pointer asks for, so it stays in `tone`.
+   * @default "none" — whatever the variant paints today
+   */
+  fillTone?: TrueColor;
   /** Accent tone for the focus indicator. @default "blue" */
   tone?: TrueColor;
   validationStatus?: TextareaValidationStatus;
@@ -131,7 +145,8 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     {
       size = "md",
       variant = "elevated",
-      tone = "blue",
+      fillTone,
+      tone: toneProp,
       validationStatus = "none",
       className,
       resize = "vertical",
@@ -153,13 +168,21 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     },
     ref: ForwardedRef<HTMLTextAreaElement>,
   ) {
+    // The fallback, kept out of the parameter list so `explicitTone` below
+    // can tell a caller who chose blue from a caller who said nothing.
+    const tone = toneProp ?? "blue";
     const [focused, setFocused] = useState(false);
     const generatedId = useId();
     const textareaId = id ?? generatedId;
     const helpId = `${textareaId}-help`;
 
     const sizeToken = sizeTokens[size] ?? sizeTokens.md;
-    const variantTokens = getInputVariantTokens(variant, tone);
+    // In a `FieldRow` the shared control band owns the height.
+    const { inRow } = useFieldRow();
+    const variantTokens = getInputVariantTokens(variant, tone, "auto", {
+      explicitTone: toneProp,
+      fillTone,
+    });
     const resizeClass = resizeClasses[resize] ?? resizeClasses.vertical;
     const glow = getGlowTokens(glowIntensity);
     const [glowFrom, glowTo] = resolveGlowGradient(
@@ -188,14 +211,24 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           variant === "underline" ? "px-0" : sizeToken.padding,
           sizeToken.text,
           sizeToken.minHeight,
+          inRow && "flex-1 min-h-0",
           focusClass,
           disabledClasses,
           resizeClass,
           validationStatus !== "none" ? statusClasses[validationStatus] : null,
           className,
         ),
+      // The deps are the *inputs* of `variantTokens`, not just `variant`:
+      // the memo reads `variantTokens.surface`/`.text`, and a ghost field's
+      // wash follows `fillTone` while its rim follows `tone`. Omitting the
+      // fill inputs left a field whose classes went stale whenever only
+      // `fillTone` changed — the playground symptom was a ghost +
+      // `fillTone="neutral"` + `tone="blue"` field keeping its old wash and
+      // hover rim until the tone was touched again (which moves `focusClass`,
+      // the only dep any of those props can reach).
       [
         className,
+        inRow,
         focusClass,
         resizeClass,
         sizeToken.minHeight,
@@ -203,6 +236,9 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         sizeToken.text,
         validationStatus,
         variant,
+        tone,
+        toneProp,
+        fillTone,
       ],
     );
 
@@ -210,7 +246,7 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
 
     return (
       <div
-        className={classNames("flex flex-col gap-1.5", fullWidth && "w-full")}
+        className={classNames("flex flex-col gap-1.5", fullWidth && "w-full", inRow && "h-full")}
       >
         {label && (
           <label

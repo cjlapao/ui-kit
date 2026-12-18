@@ -1,3 +1,4 @@
+import { getSurfaceAccentColor } from "../../theme/Theme";
 import React, {
   useCallback,
   useEffect,
@@ -642,7 +643,7 @@ const TimelinePanel: React.FC<TimelinePanelProps> = ({
   headerAction,
   items,
   variant = "simple",
-  tone = "neutral",
+  tone: surfaceTone = "none",
   padding = "sm",
   corner = "none",
   lineColor,
@@ -660,7 +661,9 @@ const TimelinePanel: React.FC<TimelinePanelProps> = ({
   vibrancy,
   glassOpacity,
   specularMode,
+  raisedSurface = false,
 }) => {
+  const tone = getSurfaceAccentColor(surfaceTone);
   const isDark = useIsDark();
   const palette = getPanelToneStyles(tone);
 
@@ -790,7 +793,7 @@ const TimelinePanel: React.FC<TimelinePanelProps> = ({
     // so it rendered as an invisible box.
     <Panel
       variant={variant}
-      tone={tone}
+      tone={surfaceTone}
       padding={padding}
       corner={corner}
       className={className}
@@ -799,6 +802,7 @@ const TimelinePanel: React.FC<TimelinePanelProps> = ({
       vibrancy={vibrancy}
       glassOpacity={glassOpacity}
       specularMode={specularMode}
+      raisedSurface={raisedSurface}
       scrollable={false}
       bodyClassName="!space-y-0"
       aria-busy={loading}

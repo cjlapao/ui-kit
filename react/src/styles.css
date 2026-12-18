@@ -5,8 +5,31 @@
    dynamic class names Theme.ts builds in template literals. Imports must
    precede all non-import statements. */
 @import "../../common/safelist.css";
+@import "../../common/surface-transparency.css";
+@import "../../common/multi-toggle.css";
+/* The pinned-cell blend — opaque backing from the card's own surface — for
+   Table sticky cells and both kits' Gantt pins. */
+@import "../../common/table-sticky-surface.css";
+@import "@xterm/xterm/css/xterm.css";
+@import "./components/Led.css";
+@import "./components/CodeBlock.css";
+@import "./components/knowledge/knowledge.css";
+@import "./components/AgentMap/agent-map.css";
+@import "./components/NetworkGraph/network-graph.css";
+@import "./components/DiagramFlow/diagram-flow.css";
+@import "./components/internal/inspector-resize.css";
+@import "./components/internal/inspector-dock.css";
+@import "./components/Inspector/inspector.css";
+/* Component stylesheets must be imported BOTH here and by their .tsx. The
+   public ./styles.css is generated solely from this entry (the Tailwind CLI
+   step in tsup.config.ts overwrites the dist/index.css that tsup emits from
+   the .tsx imports), so a stylesheet that is only imported from TSX never
+   ships — src/styles.contract.test.ts guards the closure. */
+@import "./components/FilterBar.css";
+@import "./components/StartupStageStepper.css";
+@import "./components/GridBackground.css";
 
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *):not(:where([data-color-scheme="light"], [data-color-scheme="light"] *)));
 
 /* Scan the React sources plus the shared (framework-agnostic) TS in common/.
    @source paths are relative to this file (react/src/). */
@@ -250,6 +273,217 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: timeline-current-pulse 2.4s ease-out infinite;
+}
+
+/* ---- Pill attention pulse ----
+   A pill that must be the thing the eye lands on glows INWARD from its own
+   rim. Inset was the point, not a detail: an outward halo paints over the
+   neighbourhood, so hosts needed padding to absorb it — an inset shadow is
+   clipped to the border-box, so the attention call never spills. The
+   component sets `--pill-glow` (and `--pill-glow-dark`, preferred in the dark
+   theme) inline from the tone — the Select accent precedent — so these rules
+   are colour-agnostic: no per-tone class shapes to safelist and no second
+   hand-written colour map; the alpha lives in `color-mix`.
+
+   A running keyframe animation wins over the plain declarations that paint
+   the `focus-visible` ring and solid's `shadow-sm`, so the Tailwind shadow
+   variables are re-composited ahead of the glow — the ring still fires on a
+   pulsing, clickable pill. */
+.pill-pulse {
+  --_pill-glow: var(--pill-glow, currentColor);
+  animation: pill-pulse 2s ease-in-out infinite;
+}
+:where(.dark) .pill-pulse {
+  --_pill-glow: var(--pill-glow-dark, var(--pill-glow, currentColor));
+}
+
+@keyframes pill-pulse {
+  0%,
+  100% {
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 0 0 color-mix(in srgb, var(--_pill-glow) 55%, transparent);
+  }
+  55% {
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 10px 3px color-mix(in srgb, var(--_pill-glow) 38%, transparent);
+  }
+}
+
+/* No motion — but the faint static inner glow stays, so reduced-motion users
+   still see *which* pill matters. */
+@media (prefers-reduced-motion: reduce) {
+  .pill-pulse {
+    animation: none;
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 7px 2px color-mix(in srgb, var(--_pill-glow) 32%, transparent);
+  }
+}
+
+/* ---- Panel attention pulse ----
+   The card-scale sibling of the pill's pulse above: same inward swell, same
+   colour-agnostic contract, on a container surface. Inward is the whole
+   point twice over — an outer halo would be sheared by the panel's
+   `overflow-hidden` (the lesson the active rim learned) and would paint
+   over the card's neighbours besides; an inset shadow is the section's own
+   paint, clipped to its border-box and following the corner radius, so the
+   attention call never spills into the layout. It touches no property the
+   panel's other states touch — the hover wash and pressed step are
+   backgrounds, the active rim is an outline — so a card can be hovered,
+   pressed, selected and pulsing at once, and all four read.
+   `Panel` sets `--panel-glow` (and `--panel-glow-dark`, preferred in the
+   dark theme) inline from the accent hue — `pulseTone ?? borderColor ?? tone`,
+   blue floor — the Select accent precedent the pill follows: no per-tone class
+   shapes to safelist, and the alpha lives in `color-mix`. */
+.panel-pulse {
+  --_panel-glow: var(--panel-glow, currentColor);
+  animation: panel-pulse 2s ease-in-out infinite;
+}
+:where(.dark) .panel-pulse {
+  --_panel-glow: var(--panel-glow-dark, var(--panel-glow, currentColor));
+}
+
+@keyframes panel-pulse {
+  0%,
+  100% {
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 0 0 color-mix(in srgb, var(--_panel-glow) 55%, transparent);
+  }
+  55% {
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 10px 3px color-mix(in srgb, var(--_panel-glow) 38%, transparent);
+  }
+}
+
+/* No motion — but the faint static inner glow stays, so reduced-motion users
+   still see *which* card matters, exactly as the pill promises. */
+@media (prefers-reduced-motion: reduce) {
+  .panel-pulse {
+    animation: none;
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 7px 2px color-mix(in srgb, var(--_panel-glow) 32%, transparent);
+  }
+}
+
+/* ---- Workflow status-node pulse ----
+   The dot-scale member of the family the pill and the panel started: the
+   attention swell is inset, so it is the node's own paint. The workflow
+   tracker is the case that forced the issue — a running SUB-STEPS row sits
+   flush against a `ScrollArea` viewport that clips sideways
+   (`overflow-x: hidden`), and the node's halo was a sibling disc scaled to 2×
+   *behind* it. Half of that ripple lay outside the viewport, so every live
+   sub-step rendered as a half-moon: only the inside of the pulse survived.
+   An inset shadow is clipped to the node's border-box by construction, so the
+   running node reads whole in the rail, in the nested box, in the detail table
+   and in the legend alike — nothing to give the host's padding, nothing for an
+   overflow context to shear.
+
+   It is a *glow*, not a fill. An earlier cut drove the spread out to the
+   disc's own radius so the core carried the hue too; at the peak of the swell
+   that left nothing of the node but a solid disc of the status colour — the
+   hollow running node flashed into a filled one every 2s and stopped matching
+   every other hollow status beside it. So the spread now stays a band against
+   the rim (`spread + blur ≲ radius`) and the blur, not the spread, does the
+   reaching: the colour leaves the rim at full strength, where it is the same
+   hue as the border, and fades out before the centre so the disc's own fill
+   survives as the core. Blur holds its value across the whole cycle while the
+   alpha breathes — at rest a zero-blur shadow is a hard ring, which is exactly
+   the thick-border look this family keeps being asked to avoid.
+
+   One hue for rim and swell still holds — the *rung* answers the theme instead.
+   `WorkflowStatusNode` sets `--status-node-glow` to `{c}-600` and
+   `--status-node-glow-dark` to `{c}-400`, the pair this component's glyphs
+   already use (`text-{c}-600 dark:text-{c}-400`), while the border stays
+   `{c}-500` in both themes (`statusTokens.hollow`). That one step is what makes
+   the swell read as movement rather than as paint: on the near-black dark fill a
+   band matching the rim simply flattens into it, so the dark theme takes a rung
+   *lighter* than the rim — emitted light; on the white light fill a lighter band
+   disappears into the core, so it takes one *darker* — a travelling shade. Still
+   one hue chosen by rung from one scale, never by hand, so the same
+   colour-agnostic contract as the two above holds: no per-tone class shapes to
+   safelist, the alpha lives in `color-mix`, a host setting `--status-node-glow`
+   overrides both themes and `--status-node-glow-dark` stays the dark-only knob.
+   The Tailwind shadow variables are re-composited ahead of the glow so a node
+   that ever gains a utility shadow keeps it while resting. */
+ .status-node-pulse {
+   --_status-node-glow: var(--status-node-glow, currentColor);
+   --_status-node-blur: var(--status-node-blur, 5px);
+   --_status-node-spread: var(--status-node-spread, 1px);
+   animation: status-node-pulse 2s ease-in-out infinite;
+ }
+ :where(.dark) .status-node-pulse {
+   --_status-node-glow: var(--status-node-glow-dark, var(--status-node-glow, currentColor));
+ }
+
+@keyframes status-node-pulse {
+  0%,
+  100% {
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 var(--_status-node-blur) 0
+        color-mix(in srgb, var(--_status-node-glow) 0%, transparent);
+  }
+  55% {
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 var(--_status-node-blur) var(--_status-node-spread)
+        color-mix(in srgb, var(--_status-node-glow) 90%, transparent);
+  }
+}
+
+/* No motion — the static inner glow stays, so reduced-motion users still see
+   *which* node is the live one, exactly as the pill and the panel promise.
+   Same soft band, quieter alpha: the point is to mark the node, not to fill
+   it in. */
+@media (prefers-reduced-motion: reduce) {
+  .status-node-pulse {
+    animation: none;
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000),
+      inset 0 0 var(--_status-node-blur) var(--_status-node-spread)
+        color-mix(in srgb, var(--_status-node-glow) 46%, transparent);
+  }
 }
 
 /* ---- CustomIcon hover colour ----
@@ -622,6 +856,17 @@
   max-width: 320px;
 }
 
+/* The `mobile` rung's bottom sheet: the same wrapper element, the same keyframes
+   and the same phase machine — only where it lives changes. `max-width` above is
+   scoped to the anchored card (it is what keeps the 32px day cells from floating
+   in a sparse table on a wide field), so the sheet lifts it here rather than the
+   card losing it there. Positioning, the corner treatment and the scrim come from
+   the shared sheet classes in `src/components/thumbRung.ts`; this rule is the one
+   thing the stylesheet has to say about the view. */
+.dp-date-picker-overlay--sheet {
+  max-width: none;
+}
+
 /* ---- Popover overlay ----
    The open/close motion PrimeVue uses for anchored overlays (the same 300 ms
    scale/opacity ease as the date picker overlay above): natural state ↔
@@ -940,4 +1185,606 @@
    as safelist syntax), so it is a named utility. */
 @utility tab-actions-cap {
   max-width: 20%;
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   ExpandableButton — the elastic label reveal (components/ExpandableButton.tsx).
+
+   The control is a circle with a glyph in it. Something — a hover, a focus, a
+   click — pulls a label out from behind the glyph, and it comes out *elastic*:
+   overshooting past its final width and settling back, the way a thing with
+   mass would.
+
+   Three ideas carry it:
+
+   1. The reveal is `grid-template-columns: 0fr → 1fr`. A fr column holding a
+      clipped item has no intrinsic width of its own, so it interpolates all
+      the way to the label's natural width. No measured pixels, no `max-width`
+      guess that clips a long label or leaves a short one stranded.
+   2. The easing overshoots — a control point above 1 (`0.34, 1.56, 0.64, 1`)
+      drives the interpolated value past its target and settles it back. That
+      past-the-target instant is the entire illusion of a spring.
+   3. One switch, `--_eb-open`, flips 0 → 1 on the button and every part
+      derives its opened value from it: the label's width, fade, slide and the
+      gap it pushes the glyph with, the glyph's pop/tilt/lift, the raised
+      shadow. The alternative is one selector list per animated property; this
+      way the open state is written once and the physics cannot desync.
+
+   The curve and the duration are custom properties set inline by the
+   component (a preset, or a caller's own), so no dynamic class ever needs a
+   safelist entry — and `prefers-reduced-motion` can zero them from here.
+   ──────────────────────────────────────────────────────────────────────────── */
+.eb-btn {
+  --_eb-ease: var(--eb-spring-easing, cubic-bezier(0.34, 1.56, 0.64, 1));
+  --_eb-dur: var(--eb-spring-duration, 600ms);
+  --_eb-fade: var(--eb-fade-duration, 300ms);
+  /* Relative to the label's own font-size, so the gap and the run-up scale
+     with the control instead of staying 12px at every size. */
+  --_eb-gap: var(--eb-label-gap, 0.6em);
+  --_eb-slide: var(--eb-label-slide, 0.8em);
+  --_eb-open: 0;
+  /* The track's column, switched with the rest. Declared on the button, not
+     on the track: a local declaration on the track would beat the inherited
+     opened value and the label would never come out.
+
+     Both ends of the trip are indirections so a stable actions row — which has
+     already priced this reveal in px — can replace them. Left to themselves
+     they are `0fr → 1fr`, which is the right answer for a control that moves on
+     its own account: `1fr` is exactly the label's natural width. Inside a stable
+     row that is only *nearly* the room the row parked — the room is the pinned
+     open box minus the pinned closed box, rounded up — and a track that runs past
+     the room is a reveal that has left it: the row packs to the trailing edge
+     with `safe`, so overflowing does not clip quietly, it gives up and moves the
+     whole cluster to the other edge for a frame. Pricing both from the one
+     measured number is what keeps the label inside the room it was given. */
+  --_eb-cols: var(--_eb-cols-closed, 0fr);
+  --_eb-shadow-1: rgb(15 23 42 / 0.12);
+  --_eb-shadow-2: rgb(15 23 42 / 0.07);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* Colour keeps the button family's 150ms vocabulary; shape and depth follow
+     the spring, which is the whole point of the control. */
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow var(--_eb-dur) var(--_eb-ease),
+    transform 150ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Transparent rectangular hit area includes the visual button's rounded corners.
+   It follows the animated bounds without reserving space or covering neighbors. */
+.eb-hitbox {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+}
+/* `actionsWidth="stable"` on `ContentActions`: the actions row keeps one width
+   whatever the cursor is doing, so the title and description beside it stop
+   changing their line count when an action reveals. `--ca-base` is what the row
+   costs with nothing revealed — its children side by side, gaps and the row's own
+   padding included — and `--ca-pool` is the widest single reveal in the row
+   (components/internal/ActionsReserve.tsx). The row is pinned at the sum, and a
+   reveal spends the room that sum parked instead of buying more, so nothing the
+   labels do can move the row's box: that is the whole mechanism, and the reason
+   it replaced a `padding-inline-start` that gave the width back as the label track
+   took it. Cancelling two transitions held only while both clocks agreed, and
+   starting a second reveal while the first label is still closing restarts one
+   and not the other — measured in a browser, up to 4px of the description, on the
+   hover a reader actually performs. A pinned box cannot fall out of step.
+
+   Pinning the box leaves the room unplaced, and where it lands is the whole
+   visible difference: `flex-end` packs the children against the trailing edge and
+   leaves the room ahead of them, so the icons sit exactly where an
+   `actionsWidth="auto"` row puts them and the reveal grows back toward the edge
+   into space that is already there. `safe` is what makes the pin honest — content
+   that does overflow a `flex-end` row is otherwise pushed past its leading edge,
+   where the row's own `overflow-x-auto` cannot reach it; on overflow the packing
+   falls back to the start instead. Logical properties, so RTL needs no rule of
+   its own. */
+[data-slot="content-actions-actions"][data-actions-width="stable"] {
+  flex-basis: calc(var(--ca-base, 0px) + var(--ca-pool, 0px));
+  justify-content: flex-end;
+  justify-content: safe flex-end;
+}
+
+/* The measuring pair a stable row asks for: the same control pinned closed and
+   pinned open, in a box that costs the row nothing. 0×0 and clipped is the shape
+   that makes that true in both directions — no width of its own, and no
+   contribution to the row's `overflow-x-auto` either, which matters most for
+   `labelPlacement="before"`, where the open state overflows the control's leading
+   edge. `visibility` rather than `display` is the whole point: the layout it
+   produces is what it is for. Siblings of the control rather than its children
+   because a button cannot contain a button; `.eb-action` is the containing block
+   those boxes need. */
+.eb-action {
+  position: relative;
+  display: inline-flex;
+  /* Belt and braces over the actions row's `[&>*]:shrink-0`: this wrapper is
+     that row's direct child now, and a cell squeezed below the control clips the
+     control. */
+  flex-shrink: 0;
+}
+.eb-measure {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  /* Off to the pointer as well, so a caller restoring visibility cannot make the
+     measuring render answer for the control beside it. */
+  pointer-events: none;
+}
+.eb-measure-inner {
+  /* Stacked, not side by side: each box is measured on its own, and a row of two
+     `max-content` boxes would still be two `max-content` boxes — but stacked, the
+     pair cannot nudge each other's baseline either. */
+  display: block;
+  width: max-content;
+}
+:where(.dark) .eb-btn {
+  --_eb-shadow-1: rgb(0 0 0 / 0.45);
+  --_eb-shadow-2: rgb(0 0 0 / 0.6);
+}
+
+/* The glyph leans as the label leaves — the icon reads as the thing doing the
+   pulling. Which parts of the move a given `iconMotion` uses is decided by the
+   multipliers, so one transform declaration serves all of them. */
+.eb-icon {
+  --_eb-pop: 0;
+  --_eb-tilt: 0;
+  --_eb-lift: 0;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  transform:
+    scale(calc(1 + var(--_eb-pop) * var(--_eb-open) * 0.15))
+    rotate(calc(var(--_eb-tilt) * var(--_eb-open) * -8deg))
+    translateY(calc(var(--_eb-lift) * var(--_eb-open) * -2px));
+  transition: transform var(--_eb-dur) var(--_eb-ease);
+}
+.eb-btn[data-icon-motion="pop-tilt"] .eb-icon {
+  --_eb-pop: 1;
+  --_eb-tilt: 1;
+}
+.eb-btn[data-icon-motion="pop"] .eb-icon {
+  --_eb-pop: 1;
+}
+.eb-btn[data-icon-motion="tilt"] .eb-icon {
+  --_eb-tilt: 1;
+}
+.eb-btn[data-icon-motion="lift"] .eb-icon {
+  --_eb-lift: 1;
+}
+
+/* The grid trick. `0fr` really is zero — a clipped item's automatic minimum
+   size is 0 — and `1fr` is the label's natural width, with everything between
+   them interpolated.
+
+   The easing is the row's, not the control's, and only for the parts that change
+   width. A stable row has exactly one label of room, so anything that arrives
+   past its mark has left the room, and leaving it is not a quiet failure: the row
+   packs `safe flex-end`, and content that overflows falls back to the leading
+   edge — the cluster jumping across the card for a frame is what an overshoot
+   costs here. `--ca-ease` is the overshoot-free curve the reservation is held on
+   (§ActionsReserve); outside a stable row there is no `--ca-ease` to inherit and
+   the label is back on the control's own spring. The transform below keeps the
+   bouncy curve: a translate belongs to its own element and reflows nothing. */
+.eb-label-track {
+  display: grid;
+  grid-template-columns: var(--_eb-cols);
+  align-items: center;
+  transition: grid-template-columns var(--_eb-dur) var(--ca-ease, var(--_eb-ease));
+}
+.eb-label {
+  /* Which side the label lives on decides both the direction it runs up from
+     and the side its gap sits on, so both are switched here rather than in an
+     extra copy of the open-state selector list. */
+  --_eb-run-up: calc(-1 * var(--_eb-slide));
+  --_eb-gap-after: var(--_eb-gap);
+  --_eb-gap-before: 0px;
+  overflow: hidden;
+  white-space: nowrap;
+  /* Every opened value is a function of the same switch — `opacity: 0` would
+     have been a label that never arrives. */
+  opacity: var(--_eb-open);
+  padding-inline-start: calc(var(--_eb-open) * var(--_eb-gap-after));
+  padding-inline-end: calc(var(--_eb-open) * var(--_eb-gap-before));
+  transform: translateX(calc(var(--_eb-run-up) * (1 - var(--_eb-open))));
+  transition:
+    opacity var(--_eb-fade) ease,
+    transform var(--_eb-dur) var(--_eb-ease),
+    padding-inline-start var(--_eb-dur) var(--ca-ease, var(--_eb-ease)),
+    padding-inline-end var(--_eb-dur) var(--ca-ease, var(--_eb-ease));
+}
+.eb-btn[data-label-placement="before"] {
+  flex-direction: row-reverse;
+}
+.eb-btn[data-label-placement="before"] .eb-label {
+  --_eb-run-up: var(--_eb-slide);
+  --_eb-gap-after: 0px;
+  --_eb-gap-before: var(--_eb-gap);
+}
+
+/* Resting depth, and the deeper hover state: both derived from the same
+   declaration through `--_eb-open`, so the raise rides the spring too. */
+.eb-btn[data-elevate="true"] {
+  box-shadow:
+    0 calc(4px + var(--_eb-open) * 6px) calc(6px + var(--_eb-open) * 9px)
+      calc(-1px - var(--_eb-open) * 2px) var(--_eb-shadow-1),
+    0 calc(2px + var(--_eb-open) * 2px) calc(4px + var(--_eb-open) * 2px)
+      calc(-1px - var(--_eb-open) * 1px) var(--_eb-shadow-2);
+}
+
+/* The press: a satisfying squish, quick enough not to read as lag. */
+.eb-btn[data-squish="true"]:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+/* THE open state, spelled once. `focus-visible` rides along with hover so a
+   keyboard user is never handed a name they cannot see; a control that owns
+   its open state (`data-expanded`) ignores the pointer entirely. */
+.eb-btn:is(
+    [data-expanded="true"],
+    [data-expand-hover="true"][data-hovered="true"]:not(:disabled),
+    [data-expand-hover="true"]:focus-visible:not(:disabled),
+    [data-expand-focus="true"]:focus:not(:disabled)
+  ) {
+  --_eb-open: 1;
+  --_eb-cols: var(--_eb-cols-open, 1fr);
+}
+
+/* On a touchscreen there is no hover to earn: a tap focuses the control, so
+   that is what opens it. */
+@media (hover: none) {
+  .eb-btn[data-expand-hover="true"]:focus:not(:disabled) {
+    --_eb-open: 1;
+    --_eb-cols: var(--_eb-cols-open, 1fr);
+  }
+}
+
+/* Reduced motion: the label still opens — it carries the control's meaning —
+   it simply arrives. */
+@media (prefers-reduced-motion: reduce) {
+  .eb-btn {
+    --_eb-dur: 1ms;
+    --_eb-fade: 1ms;
+  }
+  .eb-btn[data-squish="true"]:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   CondensedStepper — the flank accordions on the shared springs
+   (components/CondensedStepper.tsx).
+
+   The strip is one line; each flank is a clipped grid column that springs
+   open exactly like ExpandableButton's label — 0fr → 1fr on the overshoot
+   curve, no measured pixels anywhere (the physics is the same trick, not a
+   copy of it). The centre pill carries no squish logic either: it is the
+   row's only shrinkable child, so as a flank grows the label ellipsizes on
+   its own and the action chip fades through [data-open].
+
+   The spring arrives inline as --cs-spring-* custom properties, resolved by
+   the component from the shared token table — so a caller can retune the
+   physics without a safelist entry, `data-animated="false"` drops the
+   transitions entirely, and reduced motion trades the overshoot for a short
+   Material settle.
+   ──────────────────────────────────────────────────────────────────────────── */
+.cs-strip {
+  --_cs-ease: var(--cs-spring-easing, cubic-bezier(0.34, 1.56, 0.64, 1));
+  --_cs-dur: var(--cs-spring-duration, 600ms);
+}
+/* ── The stretch ruler ───────────────────────────────────────────────────
+   The strip becomes a five-track grid — flank, dash, anchor, dash, flank
+   — and the squeeze choreography is ONE transition on the template
+   itself, because grid-template-columns is an animatable property:
+
+   open the done side and its dash runs 1fr → 0fr against its 15px floor
+   (the push, first stage); the anchor's track is next in line — minmax
+   (0, auto) lets the label yield, then the chip, until the anchor is
+   just its index (the squeeze, second stage); the far dash, still 1fr,
+   gives way last. Hovering the queue side mirrors it. The overshoot
+   curve is clamped by the track floors, so the bounce settles on 15px
+   instead of breathing through the layout.
+
+   Compact mode never sets these tracks: dashes keep their token width
+   and the row stays a quiet flex line.
+   ──────────────────────────────────────────────────────────────────────── */
+.cs-strip[data-stretch="true"] {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(15px, 1fr) minmax(0, auto) minmax(15px, 1fr) auto;
+  transition: grid-template-columns var(--_cs-dur) var(--_cs-ease);
+}
+.cs-strip[data-stretch="true"][data-open="past"] {
+  grid-template-columns: auto minmax(15px, 0fr) minmax(0, auto) minmax(15px, 1fr) auto;
+}
+.cs-strip[data-stretch="true"][data-open="future"] {
+  grid-template-columns: auto minmax(15px, 1fr) minmax(0, auto) minmax(15px, 0fr) auto;
+}
+.cs-strip[data-stretch="true"] > .cs-zone-l {
+  grid-column: 1;
+}
+.cs-strip[data-stretch="true"] > .cs-dash-l {
+  grid-column: 2;
+  width: auto;
+}
+.cs-strip[data-stretch="true"] > .cs-pill {
+  grid-column: 3;
+}
+.cs-strip[data-stretch="true"] > .cs-dash-r {
+  grid-column: 4;
+  width: auto;
+}
+.cs-strip[data-stretch="true"] > .cs-zone-r {
+  grid-column: 5;
+}
+.cs-flank {
+  display: grid;
+  grid-template-columns: 0fr;
+  transition: grid-template-columns var(--_cs-dur) var(--_cs-ease);
+}
+.cs-strip[data-open="past"] .cs-flank-past,
+.cs-strip[data-open="future"] .cs-flank-future {
+  grid-template-columns: 1fr;
+}
+.cs-flank > * {
+  /* A clipped item's automatic minimum size is 0 — this is what lets the
+     column really reach zero, and what makes 1fr the content's own width.
+     The clip is its own element (.cs-flank-clip): the revealed row needs
+     `width: max-content` to keep the strip on one line, and an element
+     that declares its own width refuses to shrink to the zero track —
+     clip and content-width never share an element. */
+  min-width: 0;
+  overflow: hidden;
+}
+.cs-flank-clip {
+  /* The clip exists to shear HORIZONTALLY — that is the reveal axis.
+     Vertically it was shearing the discs' 10px diffusion glow flat,
+     and a sheared glow reads as circles cut at the top and bottom.
+     Breathing room for the glow, bought back by the negative margin:
+     the strip's row height never notices, and a collapsed flank still
+     clips to a zero-width column. */
+  padding-block: 12px;
+  margin-block: -12px;
+}
+/* The conveyor — the fido. The quiet motif (three ticks, two dots)
+   indicates and never moves; the REVEAL window — the six nearest the
+   anchor — is what slides when the run does. The newcomer springs in
+   from the centre side, the oldest drifts out left and fades as a
+   ghost taken out of flow the moment it is born, so the live six never
+   lurch. Both flanks drift LEFT: the past walks away from the anchor,
+   the queue is consumed by it. */
+@keyframes cs-disc-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px) scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes cs-disc-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-12px) scale(0.5);
+  }
+}
+[data-animated="true"] .cs-disc-enter {
+  animation: cs-disc-in var(--_cs-dur) var(--_cs-ease) both;
+}
+[data-animated="true"] .cs-flank-row .cs-ghost {
+  position: absolute;
+  left: 0;
+  animation: cs-disc-out calc(var(--_cs-dur) * 0.8) ease both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs-disc-enter,
+  .cs-flank-row .cs-ghost {
+    animation: none;
+  }
+}
+/* The revealed items are hover-expand badges — the centre pill's own
+   gesture, one notch smaller: a circle at rest wearing the surface
+   dress, the title on a 0fr grid track that the spring opens on
+   hover/focus. The opening badge pushes its neighbours along the row,
+   and the ruler absorbs it (dashes toward their floors first, the
+   anchor last) — same spring, same choreography, per item. */
+.cs-badge-track {
+  display: grid;
+  grid-template-columns: 0fr;
+  transition: grid-template-columns var(--_cs-dur) var(--_cs-ease);
+}
+.cs-badge-track > * {
+  min-width: 0;
+  overflow: hidden;
+}
+.cs-badge:hover .cs-badge-track,
+.cs-badge:focus-visible .cs-badge-track {
+  grid-template-columns: 1fr;
+}
+/* Revealed items are static by design: they are centred, fully-formed
+   discs the moment their flank's track unfolds — the width spring is the
+   animation, items drifting or scaling into place is lag, not motion. */
+.cs-chip {
+  transition: opacity var(--_cs-dur) var(--_cs-ease);
+}
+.cs-strip[data-open] .cs-chip {
+  /* The squish, second half: the chip yields to the opening flank. */
+  opacity: 0.4;
+}
+/* Card variant: the quiet strip is discs and nothing else — the count
+   text waits on its flank's own grid track, and the anchor compresses
+   to its index the same way. One trick, three uses: 0fr ⇄ 1fr. */
+.cs-label-track,
+.cs-card-summary {
+  display: grid;
+  grid-template-columns: 1fr;
+  min-width: 0;
+  transition: grid-template-columns var(--_cs-dur) var(--_cs-ease);
+}
+.cs-label-track > *,
+.cs-card-summary > * {
+  min-width: 0;
+  overflow: hidden;
+}
+.cs-strip[data-card="true"] .cs-card-summary {
+  grid-template-columns: 0fr;
+}
+.cs-strip[data-card="true"][data-open="past"] .cs-card-summary-past,
+.cs-strip[data-card="true"][data-open="future"] .cs-card-summary-future {
+  grid-template-columns: 1fr;
+}
+.cs-strip[data-card="true"][data-open] .cs-label-track {
+  /* Expansion on a card is not an accordion: the count arrives on the
+     flank and the anchor folds down to (n) alone. */
+  grid-template-columns: 0fr;
+}
+.cs-strip[data-animated="false"] .cs-flank,
+.cs-strip[data-animated="false"] .cs-chip,
+.cs-strip[data-animated="false"] .cs-label-track,
+.cs-strip[data-animated="false"] .cs-card-summary,
+.cs-strip[data-animated="false"] .cs-badge-track,
+.cs-strip[data-animated="false"][data-stretch="true"] {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs-strip {
+    --_cs-ease: cubic-bezier(0.4, 0, 0.2, 1);
+    --_cs-dur: 200ms;
+  }
+}
+
+/* xterm owns scrollback and measurement; ScrollArea provides its scrollbar. */
+.kit-terminal-viewport .xterm { height: 100%; }
+.kit-terminal-viewport .xterm-scrollable-element > .scrollbar {
+  display: none;
+}
+.kit-terminal-viewport .xterm-viewport {
+  background-color: transparent;
+  overflow: hidden;
+  pointer-events: none;
+  scrollbar-width: none;
+}
+.kit-terminal-viewport .xterm-viewport::-webkit-scrollbar { display: none; }
+
+/* Terminal tab states are independent from the general Tabs accent-hover
+   treatment: a tab's close control must match the surface behind it. */
+.kit-terminal-tabs {
+  --terminal-tab-active: var(--terminal-tab-text);
+  --terminal-tab-foreground: #525252;
+  --terminal-tab-hover: #171717;
+  --terminal-tab-hover-background: #f5f5f5;
+}
+.dark .kit-terminal-tabs:not(:where([data-color-scheme="light"] *)) {
+  --terminal-tab-active: var(--terminal-tab-text-dark);
+  --terminal-tab-foreground: #a3a3a3;
+  --terminal-tab-hover: #f5f5f5;
+  --terminal-tab-hover-background: #262626;
+}
+.kit-terminal-tabs [role="tablist"] { gap: 8px; }
+.kit-terminal-tabs [role="tab"] {
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--terminal-tab-foreground);
+}
+.kit-terminal-tabs [role="tab"]:hover {
+  background: var(--terminal-tab-hover-background);
+  color: var(--terminal-tab-hover);
+}
+.kit-terminal-tabs [role="tab"][aria-selected="true"] {
+  background: color-mix(in srgb, var(--terminal-tab-color) 16%, transparent);
+  color: var(--terminal-tab-active);
+}
+.kit-terminal-tabs [role="tab"]:has(+ span) { padding-right: 2rem; }
+/* The action is a sibling of the tab button so keyboard controls never nest. */
+.kit-terminal-tabs .kit-terminal-tab-close {
+  background: transparent;
+  color: var(--terminal-tab-foreground);
+}
+.kit-terminal-tabs .kit-terminal-tab-close[data-selected="true"] {
+  color: var(--terminal-tab-active);
+}
+.kit-terminal-tabs .kit-terminal-tab-close:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: var(--terminal-tab-hover);
+}
+/* Scrollbar gets a dedicated lane below the tab hit targets. The terminal
+   supplies no tab panels here, so only the tab-strip content is affected. */
+.kit-terminal-tabs [data-slot="scrollarea-content"] { padding-bottom: 12px; }
+
+/* The sticky-cell blend (.ui-table-sticky-cell and the Gantt pinned-pane
+   nudge) lives in common/table-sticky-surface.css, imported up top with the
+   other cross-kit layers. */
+
+/* Docked-panel sweep for `motion="slide"` (SidePanel, WorkflowTrackerRail).
+   A layout sweep makes every observer of the animating subtree re-run inside
+   each frame of the animation; "slide" takes the flow size in one layout and
+   counter-animates the content instead — and only with `transform` and
+   `opacity`, the two properties WebKitGTK composites on HTML elements
+   (deliberately never `scaleX`, which distorts glyphs). The missing keyframe
+   side is the element's own computed style, so one pair of keyframes serves
+   every distance and direction: the panel sets `--sp-sweep-x` / `--sp-sweep-y`
+   inline from the geometry it already owns. Reduced motion never applies the
+   animation, so these need no media guard of their own. */
+@keyframes kit-sp-sweep-x-in {
+  from {
+    transform: translateX(var(--sp-sweep-x, 0px));
+    opacity: 0;
+  }
+}
+@keyframes kit-sp-sweep-x-out {
+  to {
+    transform: translateX(var(--sp-sweep-x, 0px));
+    opacity: 0;
+  }
+}
+@keyframes kit-sp-sweep-y-in {
+  from {
+    transform: translateY(var(--sp-sweep-y, 0px));
+    opacity: 0;
+  }
+}
+@keyframes kit-sp-sweep-y-out {
+  to {
+    transform: translateY(var(--sp-sweep-y, 0px));
+    opacity: 0;
+  }
+}
+
+/* ---- StatTile drilldown rows ----
+   Rows ride in under the panel's own overlay animation, so the choreography
+   is a short rise-and-fade with an inline per-row `animation-delay` (capped
+   in the component, not here). Same 300 ms ease family as the Popover, 240 ms
+   so the list feels quicker than the box around it. Unlike the overlay, this
+   one can drop to `animation: none` outright — nothing unmounts on its
+   `animationend`. */
+@keyframes stat-drilldown-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.stat-drilldown-row {
+  animation: stat-drilldown-row-enter 240ms cubic-bezier(0.19, 1, 0.22, 1)
+    both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-drilldown-row {
+    animation: none;
+  }
 }

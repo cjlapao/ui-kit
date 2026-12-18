@@ -37,7 +37,10 @@ export const A11yTopic: React.FC<{
     <h3 className="text-base font-semibold text-neutral-800 dark:text-neutral-200">
       {title}
     </h3>
-    <div className="flex flex-col gap-3 text-sm leading-6 text-neutral-600 dark:text-neutral-400">
+    {/* `[&>p]` on purpose: the prose gets a readable measure now that the page body
+        is ~1600px wide, while the blocks sharing this column (A11yCode samples)
+        keep the full width their lines need. */}
+    <div className="flex flex-col gap-3 text-sm leading-6 text-neutral-600 dark:text-neutral-400 [&>p]:max-w-[70ch]">
       {children}
     </div>
   </div>
@@ -107,12 +110,21 @@ export interface PropDoc {
  * Prop descriptions are written as plain strings, where `&rsquo;` is just
  * nine characters — HTML entities decode only inside JSX. Most pages learned
  * that the hard way and printed `group&rsquo;s` literally, so the decoder
- * lives here, at the one place the strings are rendered.
+ * lives here, at the one place the strings are rendered — which is two
+ * columns, not one: a `default` is a plain string too, and a default that
+ * reads `the card&rsquo;s tone` deserves the same answer as its description.
+ * `type` stays verbatim; a type expression is code, and `&lt;` there means
+ * the three characters.
  */
 const DOC_ENTITIES: Record<string, string> = {
   rsquo: "\u2019",
   lsquo: "\u2018",
   ldquo: "\u201c",
+  // A prop table quotes: `value=""` and `tone ?? color ?? "blue"` are the plainest
+  // way to name an attribute's value, and a table that prints `&quot;` instead of a
+  // quote character is a table nobody trusts. Every page that needed one has been
+  // writing this entity and living with the literal since.
+  quot: '"',
   rdquo: "\u201d",
   mdash: "\u2014",
   ndash: "\u2013",
@@ -174,7 +186,7 @@ export const PropsTable: React.FC<{ props: PropDoc[]; title?: string }> = ({
               <td className="py-2 pr-4 align-top">
                 {fallback ? (
                   <code className="font-mono text-[13px] text-neutral-500 dark:text-neutral-400">
-                    {fallback}
+                    {decodeDocEntities(fallback)}
                   </code>
                 ) : (
                   <span className="text-neutral-300 dark:text-neutral-600">

@@ -63,7 +63,14 @@ export interface ToastMessageCardProps {
   expanded: boolean;
   /** The message's position in the store's append order (debug/tests). */
   orderIndex: number;
-  onMeasure: (id: number, height: number) => void;
+  /**
+   * Also report the card's natural content width, which is what a
+   * content-sized column (`ToastViewport`'s `maxWidth`) needs to know how wide
+   * to be. Off by default: it costs a second layout read per measure pass, and
+   * a fixed column has no use for the number.
+   */
+  measureContentWidth?: boolean;
+  onMeasure: (id: number, height: number, width: number) => void;
   onClose: (id: number) => void;
   onSwipeCommit: (id: number) => void;
 }
@@ -89,6 +96,7 @@ const ToastMessageCard: React.FC<ToastMessageCardProps> = ({
   visible,
   expanded,
   orderIndex,
+  measureContentWidth = false,
   onMeasure,
   onClose,
   onSwipeCommit,
@@ -155,13 +163,33 @@ const ToastMessageCard: React.FC<ToastMessageCardProps> = ({
     const content = measureRef.current;
     if (!root || !content) return;
     const report = () => {
-      const prev = root.style.height;
+      const prevHeight = root.style.height;
       root.style.height = "auto";
       const height = Math.round(root.getBoundingClientRect().height);
-      root.style.height = prev;
+      root.style.height = prevHeight;
       if (height > 0) {
         setMeasured((prev) => (prev === height ? prev : height));
-        onMeasure(message.id, height);
+      }
+
+      // The column's reading: the width the card would take if nothing wrapped
+      // its copy. Its own pass, deliberately — `max-content` re-wraps the
+      // content, so a height read inside it would be the height of a card that
+      // does not exist in this column, and that height is what the deck's
+      // offsets, its clamp and `--kt-front-height` are built from. Restored to
+      // `""`, not to a length: the column belongs to the stylesheet
+      // (`width: 100%`), never to this element.
+      let width = 0;
+      if (measureContentWidth) {
+        const prevWidth = root.style.width;
+        root.style.width = "max-content";
+        // Rounded up: a column a hair too generous is invisible, one a hair
+        // tight is a clipped word (ActionsReserve's rule).
+        width = Math.ceil(root.getBoundingClientRect().width);
+        root.style.width = prevWidth;
+      }
+
+      if (height > 0 || width > 0) {
+        onMeasure(message.id, height, width);
       }
     };
     report();
@@ -172,7 +200,7 @@ const ToastMessageCard: React.FC<ToastMessageCardProps> = ({
       observer.disconnect();
       cancelAnimationFrame(raf);
     };
-  }, [message.id, onMeasure]);
+  }, [message.id, onMeasure, measureContentWidth]);
 
   useLayoutEffect(
     () => () => {
@@ -338,7 +366,7 @@ const ToastMessageCard: React.FC<ToastMessageCardProps> = ({
         />
       )}
 
-      <div ref={measureRef} className="relative flex w-full">
+      <div ref={measureRef} className={classNames("relative flex w-full", size.gap)}>
         <div className={classNames("flex min-w-0 flex-1", size.gap)}>
           {(message.loading || resolvedIcon) && (
             <div
@@ -409,8 +437,12 @@ const ToastMessageCard: React.FC<ToastMessageCardProps> = ({
               onClose(message.id);
             }}
             className={classNames(
-              "absolute top-1 end-1 inline-flex items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
+              // `closeInset` is the corner: the card's padding would otherwise
+              // sit a full step off its own border, which reads as a control
+              // parked in the middle of the card's top-right quadrant.
+              "inline-flex shrink-0 items-center justify-center self-start rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
               size.close,
+              size.closeInset,
               tokens.dismiss,
             )}
             aria-label={t("kit.toast.closeAria")}

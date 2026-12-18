@@ -1,10 +1,19 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import classNames from "classnames";
 import { getColorPaletteNames } from "../theme";
 import { useSurfaceText } from "../contexts/SurfaceContext";
 import { useIconRenderer } from "../contexts/IconContext";
 import EmptyState from "./EmptyState";
+import ScrollArea from "./ScrollArea";
+import Button from "./Button";
 import {
   ORIENTATIONS,
   hasTextColor,
@@ -75,6 +84,20 @@ export interface MultiProgressBarProps
   hideLegend?: boolean;
   /** Show each segment's share as a percentage in the legend. @default false */
   showPercent?: boolean;
+  /**
+   * Legend rows rendered before Load more — and how many each click reveals.
+   *
+   * Off unless a positive number below `series.length`: a bar at or under the
+   * cap renders every row exactly as it always did, with no scroll area and no
+   * button. Past it the legend opens as a window the height of that first
+   * page, and Load more — which sits outside the window, never inside it —
+   * reveals the rest a page at a time without moving what is on screen.
+   */
+  maxVisibleLabels?: number;
+  /** @default "Load more" */
+  loadMoreLabel?: string;
+  /** @default "Show less" */
+  showLessLabel?: string;
 
   /** Accessible name for the meter. Falls back to `label`. */
   ariaLabel?: string;
@@ -147,6 +170,9 @@ const MultiProgressBar: React.FC<MultiProgressBarProps> = ({
   showLabels = true,
   hideLegend = false,
   showPercent = false,
+  maxVisibleLabels,
+  loadMoreLabel = "Load more",
+  showLessLabel = "Show less",
   ariaLabel,
   loading = false,
   loadingState,
@@ -162,6 +188,14 @@ const MultiProgressBar: React.FC<MultiProgressBarProps> = ({
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  // The capped legend: how many rows are open, the height the first page
+  // measured before anything capped it, and the two elements those numbers
+  // are read from and written to.
+  const [visibleCount, setVisibleCount] = useState<number>(maxVisibleLabels ?? 0);
+  const [frozenMaxPx, setFrozenMaxPx] = useState<number | null>(null);
+  const listRef = useRef<HTMLOListElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const listId = useId();
 
   const tokens = SIZE_TOKENS[size] ?? SIZE_TOKENS.md;
   const thickness = barSize ?? tokens.track;
@@ -209,6 +243,59 @@ const MultiProgressBar: React.FC<MultiProgressBarProps> = ({
     return raw.map((s) => ({ ...s, pct: s.pct * factor }));
   }, [resolvedSeries, min, range]);
 
+  /* ------------------------------------------------------- the capped legend */
+
+  const totalRows = resolvedSeries.length;
+  // Presence is the switch and the count decides: a cap the breakdown never
+  // reaches is not a cap, and the legend renders bare, as it always has.
+  const capped =
+    maxVisibleLabels != null &&
+    maxVisibleLabels > 0 &&
+    totalRows > maxVisibleLabels;
+  // The first page is owed its rows whatever `visibleCount` says. That state
+  // lags a live cap change by a frame — the effect that re-folds it runs after
+  // this render — and a legend reading that frame would be an empty list under
+  // a control, with no height to measure either.
+  const firstPage = Math.min(maxVisibleLabels ?? 0, totalRows);
+  // `capped` gates the slice, so an uncapped bar is never clipped by a stale
+  // count — a breakdown that grows from 10 series to 40 after mount shows 40.
+  const shownCount = capped
+    ? Math.min(Math.max(visibleCount, firstPage), totalRows)
+    : totalRows;
+  const hasMore = capped && shownCount < totalRows;
+
+  // Re-cap when the caller moves the number live (a playground knob, a
+  // setting): the slice snaps to the new first page and the window is measured
+  // again from it. Growing `series` never re-folds what the reader revealed —
+  // only the cap itself resets the page.
+  const capRef = useRef(maxVisibleLabels);
+  useEffect(() => {
+    if (capRef.current === maxVisibleLabels) return;
+    capRef.current = maxVisibleLabels;
+    setVisibleCount(
+      maxVisibleLabels != null && maxVisibleLabels > 0
+        ? Math.min(maxVisibleLabels, totalRows)
+        : totalRows,
+    );
+  }, [maxVisibleLabels, totalRows]);
+
+  // Freeze the window at the natural height of the first page. The reading is
+  // taken from layout, and only while the list is standing at exactly that
+  // page: a frame still holding the wider page the reader had open would
+  // freeze the window a row too tall, and a frame holding fewer rows than the
+  // page — the one a live cap change goes through before the state below
+  // catches up — would freeze it shut. Non-zero only, because an element that
+  // is not laid out has no height worth caching. Revealed rows then scroll
+  // inside that height instead of pushing the legend open, which is also why
+  // clicking Load more moves nothing on screen.
+  useLayoutEffect(() => {
+    if (!capped) return;
+    const node = listRef.current;
+    if (!node || node.children.length !== firstPage) return;
+    const height = node.offsetHeight;
+    if (height > 0) setFrozenMaxPx(height);
+  }, [capped, maxVisibleLabels, firstPage, shownCount]);
+
   const handleSegmentEnter = (key: string, e: React.MouseEvent) => {
     setHoveredKey(key);
     setTooltip({ key, x: e.clientX, y: e.clientY });
@@ -232,8 +319,15 @@ const MultiProgressBar: React.FC<MultiProgressBarProps> = ({
     .map((s) => `${s.label}: ${s.value} (${s.pct.toFixed(1)}%)`)
     .join(", ");
 
-  const legend = legendVisible && (
+  // Only the open rows reach the DOM; the rest stay unread until Load more.
+  const legendSeries = capped
+    ? resolvedSeries.slice(0, shownCount)
+    : resolvedSeries;
+
+  const list = (
     <ol
+      ref={listRef}
+      id={capped ? listId : undefined}
       aria-label="Breakdown"
       className={classNames(
         "flex gap-x-4 gap-y-1.5",
@@ -241,7 +335,7 @@ const MultiProgressBar: React.FC<MultiProgressBarProps> = ({
         labelOrientation === "vertical" ? "flex-col" : "flex-row flex-wrap",
       )}
     >
-      {resolvedSeries.map((s) => {
+      {legendSeries.map((s) => {
         const isActive = hoveredKey === s.key;
         const isDimmed = hoveredKey !== null && !isActive;
         const pct = segments.find((seg) => seg.key === s.key)?.pct ?? 0;
@@ -292,6 +386,57 @@ const MultiProgressBar: React.FC<MultiProgressBarProps> = ({
       })}
     </ol>
   );
+
+  // Capped, the list gains a window and the control that empties it. The
+  // button is a SIBLING of the scroll frame, so the frozen height stays the
+  // rows' own: a four-row window plus a button, never three rows plus a
+  // button. Uncapped, the list renders exactly as it always did — no wrapper,
+  // no scroller, nothing measured.
+  const legend =
+    legendVisible &&
+    (capped ? (
+      <div className="flex flex-col gap-1.5">
+        <ScrollArea
+          variant="hover"
+          horizontal={false}
+          viewportRef={viewportRef}
+          viewportClassName="overscroll-contain"
+          style={
+            frozenMaxPx != null ? { maxHeight: frozenMaxPx } : undefined
+          }
+        >
+          {list}
+        </ScrollArea>
+        <div className="flex">
+          <Button
+            size="xs"
+            variant="link"
+            aria-expanded={!hasMore}
+            aria-controls={listId}
+            onClick={() => {
+              if (hasMore) {
+                // No scrollTop write here on purpose: the window is already
+                // the height it will stay, so a reveal adds rows below the
+                // fold and leaves the reading position exactly where it was.
+                setVisibleCount((count) =>
+                  Math.min(count + (maxVisibleLabels ?? 0), totalRows),
+                );
+                return;
+              }
+              // Folding back: the rows below the reader no longer exist, so a
+              // stale offset would leave them staring at the tail of a page
+              // they can already see.
+              setVisibleCount(maxVisibleLabels ?? 0);
+              if (viewportRef.current) viewportRef.current.scrollTop = 0;
+            }}
+          >
+            {hasMore ? loadMoreLabel : showLessLabel}
+          </Button>
+        </div>
+      </div>
+    ) : (
+      list
+    ));
 
   const bar = (
     <div

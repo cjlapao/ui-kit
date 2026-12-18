@@ -1,4 +1,5 @@
 <script lang="ts">
+import { getSurfaceAccentColor, type SurfaceTone } from "../../theme/Theme";
 import {
   CONNECTION_FLOW_EDGE_STYLES,
   CONNECTION_FLOW_PROGRESS_TYPES,
@@ -36,7 +37,7 @@ export interface ConnectionFlowProps {
   /** Surface treatment of the frame. @default "outlined" */
   variant?: PlainSurfaceVariant;
   /** @default "neutral" */
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   /** Node box scale, on the shared control scale. @default "md" */
   size?: ControlSize;
   /** Node corner radius, on the shared container scale. */
@@ -173,7 +174,7 @@ defineOptions({ name: "ConnectionFlow", inheritAttrs: false });
 
 const props = withDefaults(defineProps<ConnectionFlowProps>(), {
   variant: "outlined",
-  tone: "neutral",
+  tone: "none",
   size: "md",
   corner: DEFAULT_SURFACE_CORNER,
   edgeStyle: "orthogonal",
@@ -199,6 +200,7 @@ const props = withDefaults(defineProps<ConnectionFlowProps>(), {
   height: 320,
   loading: false,
 });
+const accentTone = computed(() => getSurfaceAccentColor(props.tone));
 
 const emit = defineEmits<{
   nodeClick: [node: ConnectionFlowNode];
@@ -502,9 +504,9 @@ defineExpose({ zoomIn, zoomOut, fit, setZoom });
     :is="isPlain ? 'div' : Panel"
     v-bind="
       isPlain
-        ? { class: classNames('w-full', classAttr) }
+        ? { class: classNames('flex min-h-0 w-full flex-col', classAttr) }
         : {
-            class: classNames('w-full', classAttr),
+            class: classNames('flex min-h-0 w-full flex-col', classAttr),
             variant,
             tone,
             corner,
@@ -515,16 +517,17 @@ defineExpose({ zoomIn, zoomOut, fit, setZoom });
             // scrolling — Panel's body scroller would sit outside it and take
             // the gesture first.
             scrollable: false,
+            flexBody: true,
           }
     "
     v-bind:="restAttrs"
   >
-    <div class="relative w-full">
+    <div class="relative flex min-h-0 w-full flex-1 flex-col">
       <template v-if="showHeaderBlock">
         <div class="px-4 pt-4 pb-3">
           <ConnectionFlowHeader
             :variant="surfaceVariant"
-            :tone="tone"
+            :tone="accentTone"
             :eyebrow="eyebrow"
             :title="title"
             :subtitle="subtitle"
@@ -545,19 +548,19 @@ defineExpose({ zoomIn, zoomOut, fit, setZoom });
       <!-- The graph frame, or whichever loader is standing in for it. -->
       <div
         v-if="loading && loaderType !== 'skeleton'"
-        class="flex w-full items-center justify-center"
+        class="flex min-h-0 w-full flex-auto items-center justify-center"
         :style="frameStyle"
       >
         <ProgressSpinner
           v-if="loaderType === 'spinner'"
           size="xl"
-          :color="tone === 'neutral' ? 'blue' : tone"
+          :color="accentTone === 'neutral' ? 'blue' : accentTone"
           aria-label="Loading flow"
         />
         <div v-else class="w-1/2 max-w-sm">
           <Progress
             size="sm"
-            :color="tone === 'neutral' ? 'blue' : tone"
+            :color="accentTone === 'neutral' ? 'blue' : accentTone"
             indeterminate
             label="Loading flow"
           />
@@ -566,10 +569,10 @@ defineExpose({ zoomIn, zoomOut, fit, setZoom });
 
       <div
         v-else-if="loading"
-        class="w-full overflow-hidden"
+        class="min-h-0 w-full flex-auto overflow-hidden"
         :style="frameStyle"
       >
-        <ConnectionFlowSkeleton :variant="surfaceVariant" :metrics="metrics" />
+        <ConnectionFlowSkeleton :variant="surfaceVariant" :metrics="metrics" :layout="layout" />
       </div>
 
       <EmptyState
@@ -581,7 +584,7 @@ defineExpose({ zoomIn, zoomOut, fit, setZoom });
         subtitle="No steps have been reported for this flow."
       />
 
-      <div v-else class="relative w-full" :style="frameStyle">
+      <div v-else class="relative isolate min-h-0 w-full flex-auto overflow-hidden" :style="frameStyle">
       <div
         ref="viewportRef"
         class="h-full w-full select-none overflow-auto overscroll-contain [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-300 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600 hover:[&::-webkit-scrollbar-thumb]:bg-neutral-400 dark:hover:[&::-webkit-scrollbar-thumb]:bg-neutral-500 [&::-webkit-scrollbar-track]:bg-transparent"

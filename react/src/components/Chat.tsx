@@ -1,3 +1,4 @@
+import type { SurfaceTone } from "../theme/Theme";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import classNames from "classnames";
 import Button from "./Button";
@@ -28,7 +29,7 @@ import {
   type ChatStorage,
   type ChatUsage,
 } from "../chat";
-import { getTrueColorTextClass, type SurfacePadding, type TrueColor } from "../theme";
+import { getTrueColorTextClass, type SurfacePadding } from "../theme";
 
 export interface ChatProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "onChange" | "color"> {
   /**
@@ -59,9 +60,11 @@ export interface ChatProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "o
   /** @default "outlined" */
   variant?: "outlined" | "subtle" | "elevated" | "tonal" | "glass";
   /** @default "neutral" */
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   /** @default "none" */
   padding?: SurfacePadding;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 }
 
 const formatTime = (iso: string) => {
@@ -99,8 +102,9 @@ export const Chat = ({
   renderMessage,
   onEvent,
   variant = "outlined",
-  tone = "neutral",
+  tone: surfaceTone = "none",
   padding = "none",
+  raisedSurface = false,
   className = "",
   style,
   ...rest
@@ -569,8 +573,9 @@ export const Chat = ({
     <Panel
       {...rest}
       variant={variant}
-      tone={tone}
+      tone={surfaceTone}
       padding={padding}
+      raisedSurface={raisedSurface}
       className={classNames("relative overflow-hidden", className)}
       style={{ ...style, height }}
     >

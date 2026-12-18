@@ -1,11 +1,12 @@
 <script lang="ts">
+import { getSurfaceAccentColor, THIN_SCROLLBAR_FIELD } from "../theme/Theme";
 import type {
   PanelCorner,
   PanelPadding,
   PanelSpecularMode,
 } from "./Panel.vue";
 import type { GlassOpacity, GlassVibrancy } from "../theme/glass";
-import type { ControlSize, PlainSurfaceVariant, TrueColor } from "../theme/Theme";
+import type { ControlSize, PlainSurfaceVariant, SurfaceTone } from "../theme/Theme";
 
 /** Every container surface, plus `plain` for use inside a card that exists. */
 export type InfiniteScrollPanelVariant = PlainSurfaceVariant;
@@ -64,18 +65,27 @@ export interface InfiniteScrollPanelProps<T> {
   // ── States ────────────────────────────────────────────────────────────────
   /** Copy for the built-in end marker. */
   endMessage?: string;
+  /**
+   * Render the end-of-list marker at all. It only appears once the content
+   * actually overflows the scroll area — a list that fits on one page just
+   * ends; `false` switches the marker (built-in and the `endComponent` slot)
+   * off even then. @default true
+   */
+  showEndMarker?: boolean;
   /** Copy for the built-in empty state. */
   emptyMessage?: string;
 
   // ── Surface ───────────────────────────────────────────────────────────────
   /** @default "plain" — this is usually dropped into a card the app owns. */
   variant?: InfiniteScrollPanelVariant;
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   corner?: PanelCorner;
   padding?: PanelPadding;
   glassOpacity?: GlassOpacity;
   vibrancy?: GlassVibrancy;
   specularMode?: PanelSpecularMode;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
   /** Fixed height for the scroll area. Otherwise it fills its parent. */
   height?: number | string;
 }
@@ -91,9 +101,7 @@ const GAP_CLASSES: Record<ControlSize, string> = {
 /** Grid row unit for the masonry span maths. */
 const MASONRY_ROW_PX = 8;
 
-/** Thin scrollbar, the same treatment Panel's body uses. */
-const SCROLLBAR =
-  "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-300 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600 hover:[&::-webkit-scrollbar-thumb]:bg-neutral-400 dark:hover:[&::-webkit-scrollbar-thumb]:bg-neutral-500 [&::-webkit-scrollbar-track]:bg-transparent";
+
 </script>
 
 <script setup lang="ts" generic="T">
@@ -108,6 +116,8 @@ import {
 } from "vue";
 import classNames from "classnames";
 import Button from "./Button.vue";
+import { useInfiniteScroll } from "../composables/useInfiniteScroll";
+import { useScrollOverflow } from "../composables/useScrollOverflow";
 import Panel from "./Panel.vue";
 import Spinner from "./Spinner.vue";
 import {
@@ -126,12 +136,15 @@ const props = withDefaults(defineProps<InfiniteScrollPanelProps<T>>(), {
   rootMargin: 320,
   minItems: 0,
   endMessage: "You have reached the end",
+  showEndMarker: true,
   emptyMessage: "No items found",
   variant: "plain",
-  tone: "blue",
+  tone: "none",
   corner: () => DEFAULT_SURFACE_CORNER,
   padding: "none",
+  raisedSurface: false,
 });
+const accentTone = computed(() => getSurfaceAccentColor(props.tone));
 
 const emit = defineEmits<{ (event: "error", error: unknown): void }>();
 
@@ -144,20 +157,17 @@ defineSlots<{
 
 const { classAttr, restAttrs } = useClassAttrs();
 
-const isLoadingMore = ref(false);
-const error = ref<unknown>(null);
 const columnCount = ref(1);
 
 const containerRef = ref<HTMLDivElement | null>(null);
 const gridRef = ref<HTMLDivElement | null>(null);
 const sentinelRef = ref<HTMLDivElement | null>(null);
+const endRef = ref<HTMLElement | null>(null);
 let itemRefs: Array<HTMLDivElement | null> = [];
 
-let sentinelObserver: IntersectionObserver | null = null;
 let widthObserver: ResizeObserver | null = null;
 let itemObserver: ResizeObserver | null = null;
 
-const busy = computed(() => props.isLoading || isLoadingMore.value);
 const usesColumns = computed(() => props.layout !== "list");
 
 const setItemRef = (
@@ -167,70 +177,24 @@ const setItemRef = (
   itemRefs[index] = el as HTMLDivElement | null;
 };
 
-const loadMore = async () => {
-  if (isLoadingMore.value || !props.hasMore) return;
-  isLoadingMore.value = true;
-  error.value = null;
-  try {
-    await props.onLoadMore();
-  } catch (caught) {
-    // Was `console.error` and nothing else, so a failed page looked exactly
-    // like the end of the list.
-    error.value = caught ?? new Error("Failed to load more items");
-    emit("error", caught);
-  } finally {
-    isLoadingMore.value = false;
-  }
-};
+const { error, busy, loadMore } = useInfiniteScroll(containerRef, sentinelRef, () => ({
+  hasMore: props.hasMore, onLoadMore: props.onLoadMore,
+  isLoading: props.isLoading, itemCount: props.items.length,
+  minItems: props.minItems, rootMargin: props.rootMargin,
+  onError: (caught) => emit("error", caught),
+}));
+const retry = () => { void loadMore(); };
 
-const retry = () => {
-  error.value = null;
-  void loadMore();
-};
-
-// ── Sentinel ────────────────────────────────────────────────────────────────
-// An IntersectionObserver, not a debounced scroll handler comparing
-// `getBoundingClientRect`s. The old approach missed fast scrolls, fired on
-// every window resize, and could not see the sentinel inside a nested scroller
-// that had not scrolled yet.
-const teardownSentinel = () => {
-  sentinelObserver?.disconnect();
-  sentinelObserver = null;
-};
-
-const setupSentinel = async () => {
-  teardownSentinel();
-  if (!props.hasMore || error.value) return;
-  await nextTick();
-  const sentinel = sentinelRef.value;
-  const root = containerRef.value;
-  if (!sentinel || !root) return;
-
-  sentinelObserver = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((entry) => entry.isIntersecting) && !busy.value) {
-        void loadMore();
-      }
-    },
-    { root, rootMargin: `0px 0px ${props.rootMargin}px 0px`, threshold: 0 },
-  );
-  sentinelObserver.observe(sentinel);
-};
-
-watch(
-  [() => props.hasMore, error, busy, () => props.rootMargin],
-  () => void setupSentinel(),
-);
-
-// Keeps fetching while the panel is under-filled.
-watch(
-  [() => props.items.length, () => props.minItems, () => props.hasMore, busy],
-  () => {
-    if (!props.hasMore || busy.value || error.value) return;
-    if (props.items.length < props.minItems) void loadMore();
-  },
-  { immediate: true },
-);
+// The end marker answers "is there more than a page to scroll?", so a short
+// list that never scrolls simply ends. The marker's own box is excluded from
+// the measurement, so showing it cannot be what made it worth showing.
+const overflow = useScrollOverflow(containerRef, {
+  excludeRef: endRef,
+  deps: () => [
+    props.items, props.hasMore, error.value, busy.value,
+    columnCount.value, props.layout,
+  ],
+});
 
 // ── Columns ─────────────────────────────────────────────────────────────────
 const measureColumns = () => {
@@ -298,7 +262,6 @@ const setupMasonry = async () => {
 onMounted(() => {
   setupColumns();
   void setupMasonry();
-  void setupSentinel();
 });
 
 watch(
@@ -312,7 +275,6 @@ watch(
 );
 
 onBeforeUnmount(() => {
-  teardownSentinel();
   widthObserver?.disconnect();
   itemObserver?.disconnect();
 });
@@ -355,7 +317,7 @@ const containerClass = computed(() =>
     // `scrollbar-thin scrollbar-track-*` came from the tailwind-scrollbar
     // plugin, which this kit does not install — every one of those classes was
     // inert.
-    SCROLLBAR,
+    THIN_SCROLLBAR_FIELD,
   ),
 );
 
@@ -377,6 +339,7 @@ const keyFor = (item: T, index: number) =>
       glassOpacity,
       vibrancy,
       specularMode,
+      raisedSurface,
       // No inset here: the scrolling body owns it, so its scrollbar reaches
       // the card's edge.
       padding: 'none',
@@ -398,7 +361,7 @@ const keyFor = (item: T, index: number) =>
           class="flex min-h-40 items-center justify-center p-8"
         >
           <slot name="loadingComponent">
-            <Spinner :color="tone" size="lg" variant="segments" />
+            <Spinner :color="accentTone" size="lg" variant="segments" />
           </slot>
         </div>
         <slot v-else name="emptyComponent">
@@ -468,7 +431,7 @@ const keyFor = (item: T, index: number) =>
         <Button
           size="sm"
           variant="outline"
-          :color="tone"
+          :color="accentTone"
           leading-icon="Refresh"
           @click="retry"
         >
@@ -482,7 +445,7 @@ const keyFor = (item: T, index: number) =>
         <slot name="loadingComponent">
           <div class="flex flex-col items-center justify-center gap-3">
             <Spinner
-              :color="tone"
+              :color="accentTone"
               size="lg"
               variant="segments"
               thickness="thick"
@@ -493,14 +456,23 @@ const keyFor = (item: T, index: number) =>
           </div>
         </slot>
       </div>
-      <!-- The list used to just stop, with no signal that it was finished. -->
-      <slot v-else-if="items.length > 0" name="endComponent">
-        <div
-          class="flex items-center justify-center p-6 text-center text-xs text-neutral-500 dark:text-neutral-400"
-        >
-          {{ endMessage }}
-        </div>
-      </slot>
+      <!-- The list used to just stop, with no signal that it was finished —
+           but only once there was actually something to finish: a list that
+           fits on one page has no end of scrolling to announce. The wrapper
+           carries the ref the overflow measurement excludes, so the marker
+           can never trigger itself into visibility. -->
+      <div
+        v-else-if="items.length > 0 && showEndMarker && overflow"
+        ref="endRef"
+      >
+        <slot name="endComponent">
+          <div
+            class="flex items-center justify-center p-6 text-center text-xs text-neutral-500 dark:text-neutral-400"
+          >
+            {{ endMessage }}
+          </div>
+        </slot>
+      </div>
     </div>
   </component>
 </template>

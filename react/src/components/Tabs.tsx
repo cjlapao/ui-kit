@@ -27,6 +27,8 @@ import {
 import IconButton from "./IconButton";
 import ScrollArea from "./ScrollArea";
 import Badge from "./Badge";
+import { ResponsiveTabs } from "./ResponsiveTabs/ResponsiveTabs";
+import type { TabsOverflowMenuProps } from "./ResponsiveTabs/ResponsiveTabs";
 
 export type TabsVariant =
   | "underline"
@@ -58,8 +60,16 @@ export interface TabItemAction {
 }
 
 export interface TabItem {
+  /** Action beside this tab, e.g. a close button. Rendered outside the tab button. */
+  trailingAction?: ReactNode;
   id: string;
+  /** ID of an externally rendered panel, when the panel is owned by the host. */
+  controlsId?: string;
   label: ReactNode;
+  /** Plain text for overflow menus when the label is a React element. */
+  textValue?: string;
+  /** Action offered in the overflow menu when this tab is hidden. */
+  overflowAction?: { label: string; onClick: () => void };
   icon?: string | React.ReactElement;
   description?: ReactNode;
   badge?: string | number;
@@ -71,6 +81,14 @@ export interface TabItem {
 
 export interface TabsProps {
   items: TabItem[];
+  /** Use a measured overflow menu for a horizontal tab strip. @default "scroll" */
+  overflow?: "scroll" | "menu";
+  /** Label for the overflow trigger. @default "More" */
+  overflowLabel?: string;
+  /** Localize the overflow trigger's accessible name. */
+  getOverflowLabel?: (more: string, selected?: string) => string;
+  /** Appearance and placement of the menu used by overflow="menu". */
+  overflowMenuProps?: TabsOverflowMenuProps;
   value?: string;
   defaultValue?: string;
   onChange?: (id: string, item: TabItem) => void;
@@ -84,6 +102,8 @@ export interface TabsProps {
   listClassName?: string;
   allowReselect?: boolean;
   panelIdPrefix?: string;
+  /** Prefix for tab element IDs. @default "tab" */
+  tabIdPrefix?: string;
   showDividers?: boolean;
   hideUnderlineContainer?: boolean;
   /** Override the variant's container class (e.g. to customise the underline border color). Takes precedence over hideUnderlineContainer. */
@@ -358,7 +378,7 @@ const buildVariantConfig = (
   }
 };
 
-const Tabs: React.FC<TabsProps> = ({
+export const TabsBase: React.FC<TabsProps> = ({
   items,
   value,
   defaultValue,
@@ -373,6 +393,7 @@ const Tabs: React.FC<TabsProps> = ({
   listClassName,
   allowReselect = false,
   panelIdPrefix = "tab-panel",
+  tabIdPrefix = "tab",
   showDividers = false,
   hideUnderlineContainer = false,
   containerClassName,
@@ -587,7 +608,11 @@ const Tabs: React.FC<TabsProps> = ({
         sizeConfig.gap,
         focusRing(color),
         focusOffset,
-        config.base,
+        // Filled active tabs must not inherit inactive hover text/backgrounds:
+        // a tone-coloured label on the same tone fill becomes unreadable.
+        isActive && ["soft", "pill", "segmented"].includes(variant)
+          ? config.base.split(" ").filter(token => !token.startsWith("hover:") && !token.startsWith("dark:hover:" )).join(" ")
+          : config.base,
         isActive ? config.active : config.inactive,
         isDisabled && config.disabled,
         fullWidth && "flex-1 justify-center",
@@ -596,44 +621,64 @@ const Tabs: React.FC<TabsProps> = ({
       );
       const showDividerAfter = shouldShowDividers && index < items.length - 1;
 
+      const tabButton = (
+        <button
+          type="button"
+          role="tab"
+          id={`${tabIdPrefix}-${item.id}`}
+          aria-selected={isActive}
+          aria-controls={item.controlsId ?? (item.panel !== undefined ? controlsId : undefined)}
+          disabled={isDisabled}
+          className={classNames(
+            baseClassesForItem,
+            Boolean(item.trailingAction) && "pr-10",
+          )}
+          onClick={() => selectTab(item)}
+          tabIndex={isActive ? 0 : -1}
+          ref={(node) => {
+            tabRefs.current.set(item.id, node);
+          }}
+        >
+          {isGlass && glassSpecular ? (
+            <div
+              aria-hidden="true"
+              className={classNames(
+                "pointer-events-none absolute inset-0 rounded-[inherit]",
+                glassSpecular,
+              )}
+            />
+          ) : null}
+          {renderTabIcon(item.icon)}
+          <span className="flex min-w-0 flex-col text-left">
+            <span className="truncate">{item.label}</span>
+            {item.description ? (
+              <span className="mt-1 text-xs opacity-70">
+                {item.description}
+              </span>
+            ) : null}
+          </span>
+          {item.badge ? (
+            <Badge count={item.badge} tone={item.badgeColor} />
+          ) : null}
+        </button>
+      );
       return (
         <React.Fragment key={item.id}>
-          <button
-            type="button"
-            role="tab"
-            id={`tab-${item.id}`}
-            aria-selected={isActive}
-            aria-controls={item.panel !== undefined ? controlsId : undefined}
-            disabled={isDisabled}
-            className={baseClassesForItem}
-            onClick={() => selectTab(item)}
-            tabIndex={isActive ? 0 : -1}
-            ref={(node) => {
-              tabRefs.current.set(item.id, node);
-            }}
-          >
-            {isGlass && glassSpecular ? (
-              <div
-                aria-hidden="true"
-                className={classNames(
-                  "pointer-events-none absolute inset-0 rounded-[inherit]",
-                  glassSpecular,
-                )}
-              />
-            ) : null}
-            {renderTabIcon(item.icon)}
-            <span className="flex min-w-0 flex-col text-left">
-              <span className="truncate">{item.label}</span>
-              {item.description ? (
-                <span className="mt-1 text-xs opacity-70">
-                  {item.description}
-                </span>
-              ) : null}
-            </span>
-            {item.badge ? (
-              <Badge count={item.badge} tone={item.badgeColor} />
-            ) : null}
-          </button>
+          {item.trailingAction ? (
+            <div
+              className={classNames(
+                "relative inline-flex shrink-0",
+                fullWidth && "flex-1",
+              )}
+            >
+              {tabButton}
+              <span className="absolute right-1 top-1/2 -translate-y-1/2">
+                {item.trailingAction}
+              </span>
+            </div>
+          ) : (
+            tabButton
+          )}
           {showDividerAfter ? (
             <span
               aria-hidden="true"
@@ -813,7 +858,7 @@ const Tabs: React.FC<TabsProps> = ({
             key={controlsId}
             role="tabpanel"
             id={controlsId}
-            aria-labelledby={`tab-${item.id}`}
+            aria-labelledby={`${tabIdPrefix}-${item.id}`}
             hidden={!isActive}
             aria-hidden={!isActive}
             className={classNames(
@@ -844,6 +889,49 @@ const Tabs: React.FC<TabsProps> = ({
       })}
     </div>
   );
+};
+
+TabsBase.displayName = "TabsBase";
+
+function labelText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(labelText).join("");
+  if (React.isValidElement<{ children?: ReactNode }>(node)) return labelText(node.props.children);
+  return "";
+}
+
+/** The menu variant keeps selection outside the changing set of visible tabs. */
+const Tabs: React.FC<TabsProps> = (props) => {
+  const [internal, setInternal] = useState(props.defaultValue ?? props.items[0]?.id);
+  const active = props.value ?? internal;
+  useEffect(() => {
+    if (props.value === undefined && !props.items.some(item => item.id === internal)) setInternal(props.items[0]?.id);
+  }, [props.items, props.value, internal]);
+  if (props.overflow !== "menu" || props.orientation === "vertical") return <TabsBase {...props} defaultValue={internal} onChange={(id, item) => { if (props.value === undefined) setInternal(id); props.onChange?.(id, item); }} />;
+  const items = props.items.map(({ panel: _panel, actions: _actions, ...item }) => ({ ...item, label: item.textValue || labelText(item.label) || item.id, visualLabel: item.label }));
+  return <ResponsiveTabs
+    items={items}
+    value={active ?? ""}
+    moreLabel={props.overflowLabel}
+    getOverflowLabel={props.getOverflowLabel}
+    overflowMenuProps={props.overflowMenuProps}
+    onChange={(id) => {
+      const item = props.items.find(entry => entry.id === id);
+      if (!item || item.disabled || (!props.allowReselect && id === active)) return;
+      if (props.value === undefined) setInternal(id);
+      props.onChange?.(id, item);
+    }}
+    tabsProps={{ variant: props.variant, size: props.size, color: props.color, hideUnderlineContainer: props.hideUnderlineContainer, allowReselect: props.allowReselect, vibrancy: props.vibrancy, glassOpacity: props.glassOpacity, specularMode: props.specularMode, radius: props.radius }}
+    className={props.className}
+  >
+    {(props.items.find(item => item.id === active)?.actions ?? []).length > 0 && <div className="flex items-center gap-1">
+      {props.items.find(item => item.id === active)?.actions?.map((action, index) => {
+        const tone = action.color ?? (props.actionsColor === "auto" ? undefined : props.actionsColor) ?? props.color ?? "blue";
+        return action.node ? <React.Fragment key={action.id ?? index}>{action.node}</React.Fragment> : action.icon ? <IconButton key={action.id ?? index} icon={action.icon} size={props.size ?? "md"} color={tone} variant="ghost" tooltip={typeof action.label === "string" ? action.label : undefined} aria-label={typeof action.label === "string" ? action.label : `Action ${index + 1}`} aria-pressed={action.active || undefined} className={action.active ? getButtonActiveClasses("ghost", tone) : undefined} onClick={action.onClick ?? (() => undefined)} /> : null;
+      })}
+    </div>}
+    {props.items.map(item => item.panel === undefined ? null : <div key={item.id} hidden={item.id !== active} className={props.panelClassName}>{item.panel}</div>)}
+  </ResponsiveTabs>;
 };
 
 Tabs.displayName = "Tabs";

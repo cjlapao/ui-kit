@@ -1,3 +1,4 @@
+import type { DropdownWidth } from "../../../common/utils/dropdownWidth";
 import React, {
   useCallback,
   useEffect,
@@ -15,14 +16,18 @@ import { ScrollArea } from "./ScrollArea";
 import Spinner from "./Spinner";
 import { useKitT } from "../i18n";
 import { useIconRenderer } from "../contexts/IconContext";
+import { useFieldRow } from "../contexts/FieldRowContext";
 import {
   PANEL_TONE_FOR_FIELD,
+  type OptionRowTone,
+  resolveOptionRowWash,
   SURFACE_VARIANT_FOR_FIELD,
   TRUE_COLORS,
   VALIDATION_STATUSES,
   type ControlSize,
   type InputVariant,
   type SurfaceCorner,
+  type SurfaceTone,
   type SurfaceVariant,
   type TrueColor,
   type ValidationStatus,
@@ -103,6 +108,8 @@ export interface ComboboxProps extends Omit<
   // silently widen this component's own callback to a SyntheticEvent one.
   "size" | "color" | "onChange" | "onSelect" | "value" | "className"
 > {
+  /** Dropdown width relative to the field (e.g. "120%" is 20% wider). @default "100%" */
+  dropdownWidth?: DropdownWidth;
   value?: string;
   onChange: (value: string) => void;
   /** Fired only when a row is chosen, not on every keystroke. */
@@ -115,8 +122,40 @@ export interface ComboboxProps extends Omit<
   tone?: TrueColor;
   /** Alias for `tone`, matching `Input` and `Select`. */
   color?: TrueColor;
+  /**
+   * The hue the copy of the option matching the current value wears —
+   * Combobox's selected state is copy-only, so this moves the words, not a
+   * fill. The focus ring, open rim and glow stay `tone`'s either way.
+   * Default: the field's `tone`.
+   */
+  optionSelectedTone?: TrueColor;
+  /**
+   * The hue unselected rows wear under the pointer — and under the keyboard
+   * cursor, which by definition wears the same whisper as hover. Unset keeps
+   * the field-shadow default: a suggestion list is the field's shadow, so it
+   * tints like the field does. `"selected"` follows the effective selected
+   * hue (`optionSelectedTone ?? tone`).
+   * @default undefined
+   */
+  optionHoverTone?: OptionRowTone;
   /** Entry style. @default "flat" */
   variant?: ComboboxVariant;
+  /**
+   * The hue the field's *fill* wears, when it should disagree with `tone`.
+   *
+   * State colours stay with `tone` — focus border, ring, icons and the glow
+   * all follow it — while the fill follows this hue through the entry
+   * variant's own recipe: `glass` keeps its sheerness, `gradient` its blur,
+   * `flat` and `elevated` their border, and `underline` has no box to paint.
+   * `neutral` means the variant's own resting fill.
+   * It is the field's own surface: the body card is `panelTone`'s and
+   * `panelVariant`'s, and the option rows keep `tone`.
+   * In `ghost`, only the washes follow this hue — the hover rim is an
+   * affordance the pointer asks for, so it stays in `tone`. The popup is untouched —
+   * it keeps following `panelVariant` and `panelTone`.
+   * @default "none" — whatever the variant paints today
+   */
+  inputFillTone?: TrueColor;
   /** @default "none" */
   validationStatus?: ComboboxValidationStatus;
   /** @deprecated Use `validationStatus="error"`. */
@@ -140,12 +179,25 @@ export interface ComboboxProps extends Omit<
    * @default "auto"
    */
   panelVariant?: "auto" | SurfaceVariant;
+  /**
+   * The dropdown card's tone. `"auto"` keeps the field default (neutral);
+   * an explicit tone tints the card.
+   * @default "auto"
+   */
+  panelTone?: "auto" | SurfaceTone;
   /** Corner scale of the popup. @default "auto" */
   panelCorner?: SurfaceCorner;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
   /** Classes for the field box. */
   className?: string;
   /** Classes for the drop-down. */
   listClassName?: string;
+  /**
+   * Reserve N text lines of field height, forwarded to `Input` — the
+   * standalone counterpart of a `FieldRow`'s shared control band.
+   */
+  lines?: 1 | 2;
 }
 
 /**
@@ -161,13 +213,17 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
   function Combobox(
     {
       value = "",
+      dropdownWidth = "100%",
       onChange,
       onSelect,
       options = [],
       size = "md",
       tone,
       color,
+      optionSelectedTone,
+      optionHoverTone,
       variant = "flat",
+      inputFillTone,
       validationStatus = "none",
       error = false,
       placeholder,
@@ -180,9 +236,12 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
       leadingIcon,
       visibleRows = 6,
       panelVariant = "auto",
+      panelTone = "auto",
       panelCorner = "auto",
+      raisedSurface = false,
       className,
       listClassName,
+      lines,
       id,
       onKeyDown,
       onFocus,
@@ -193,6 +252,10 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
   ) {
     const t = useKitT();
     const renderIcon = useIconRenderer();
+    // In a `FieldRow` this positioning wrapper must pass the control band's
+    // height down to the `Input` inside — `h-full` on the field box alone
+    // cannot resolve through a content-sized parent.
+    const { inRow } = useFieldRow();
     const generatedId = useId();
     const fieldId = id ?? `${generatedId}-combobox`;
     const listId = `${fieldId}-listbox`;
@@ -222,6 +285,23 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
 
     const accent = tone ?? color ?? "blue";
     const toneClasses = getComboboxToneClasses(accent);
+    // The popup's row washes, resolved once (see `Picker`). The unselected
+    // cursor already defaults to the neutral `POPUP_ROW_WASH.cursor`, which
+    // is what the resolver yields with `optionHoverTone` unset — and the
+    // pointer wash keeps its field-shadow recipe unless the caller names a
+    // hue, so both props unset this is the paint of yesterday, token for
+    // token. Selected copy is Combobox's own pair, parameterised by the
+    // resolved selected hue.
+    const rowWash = resolveOptionRowWash({
+      optionHoverTone,
+      optionSelectedTone,
+      tone: accent,
+    });
+    const rowHover =
+      optionHoverTone === undefined ? toneClasses.hover : rowWash.hover;
+    const selectedCopy = getComboboxToneClasses(
+      optionSelectedTone ?? accent,
+    ).selected;
     const resolvedPanelVariant =
       panelVariant === "auto"
         ? SURFACE_VARIANT_FOR_FIELD[variant]
@@ -382,6 +462,7 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
         open,
         anchorRef: containerRef,
         popupRef,
+        dropdownWidth,
         maxHeight: visibleRows * 40,
       });
 
@@ -400,10 +481,11 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
                 field opens a glass popup instead of an opaque slab. */}
             <Panel
               variant={resolvedPanelVariant}
-              tone={PANEL_TONE_FOR_FIELD}
+              tone={panelTone === "auto" ? PANEL_TONE_FOR_FIELD : panelTone}
               corner={panelCorner}
               padding="none"
               scrollable={false}
+              raisedSurface={raisedSurface}
               className={listClassName}
             >
               {/* The kit's own ScrollArea does the scrolling - the same
@@ -422,7 +504,7 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
                   id={listId}
                   role="listbox"
                   aria-label={rest["aria-label"] ?? placeholder ?? "Options"}
-                  className="py-1"
+                  className="px-1 py-1"
                 >
                   {loading ? (
                     <li
@@ -471,11 +553,11 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
                             setActiveIndex(index);
                           }}
                           className={classNames(
-                            "flex items-center gap-2",
+                            "flex items-center gap-2 rounded-[2px]",
                             rowClass,
                             option.disabled
                               ? "cursor-not-allowed opacity-50"
-                              : classNames("cursor-pointer", toneClasses.hover),
+                              : classNames("cursor-pointer", rowHover),
                             // The cursor wash only paints when the keyboard
                             // parked it: two same-specificity fills otherwise
                             // resolve by emission order, not by intent.
@@ -486,9 +568,9 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
                                     toneClasses.wash,
                                     "ring-1 ring-inset ring-neutral-400/40 dark:ring-white/25",
                                   )
-                                : "bg-neutral-50 dark:bg-neutral-800/60"),
+                                : rowWash.cursor),
                             selected
-                              ? classNames(toneClasses.selected, "font-medium")
+                              ? classNames(selectedCopy, "font-medium")
                               : "text-neutral-900 dark:text-neutral-100",
                           )}
                         >
@@ -524,7 +606,7 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
       : null;
 
     return (
-      <div ref={containerRef} className="relative w-full">
+      <div ref={containerRef} className={classNames("relative w-full", inRow && "h-full")}>
         <Input
           {...rest}
           ref={inputRef}
@@ -532,8 +614,10 @@ export const Combobox = React.forwardRef<HTMLInputElement, ComboboxProps>(
           type="text"
           value={query}
           size={size}
+          lines={lines}
           tone={accent}
           variant={variant}
+          fillTone={inputFillTone}
           validationStatus={status}
           disabled={disabled}
           readOnly={readOnly}

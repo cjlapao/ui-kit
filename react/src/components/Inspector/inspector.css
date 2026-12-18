@@ -1,0 +1,27 @@
+/* Public two-pane Inspector: consumer body on the left, docked InspectorDock
+   on the right. The geometry mirrors network-graph.css (kept separate so the
+   hosts keep their own copy until they migrate onto a shared InspectorSplit). */
+.cj-inspector.cj-inspector { display:grid; grid-template-columns:minmax(0,1fr) 0px; gap:0; }
+/* The reveal transition sits on the single class so inspector-resize.css's
+   drag kill (.cj-inspector-resizing.cj-inspector-resizing { transition:none })
+   wins by specificity whatever the bundle order, keeping pointer resizing direct. */
+.cj-inspector { transition:grid-template-columns 240ms ease, gap 240ms ease; }
+.cj-inspector.cj-inspector--open { grid-template-columns:minmax(0,1fr) var(--cj-inspector-width, 280px); gap:16px; }
+.cj-inspector.cj-inspector--stacked { grid-template-columns:1fr; }
+.cj-inspector__main { min-width:0; }
+/* Inspector reveal: 0fr→1fr row + slide + fade, while the column itself grows
+   through the root grid-template-columns transition (the hosts' animation). */
+.cj-inspector__aside { min-width:0; min-height:0; display:grid; grid-template-rows:0fr; opacity:0; transform:translateX(-8px); overflow:hidden; pointer-events:none; transition:grid-template-rows 240ms ease, opacity 180ms ease, transform 240ms ease; }
+.cj-inspector--open .cj-inspector__aside { grid-template-rows:1fr; opacity:1; transform:translateX(0); pointer-events:auto; }
+.cj-inspector__aside-inner { min-height:0; height:100%; padding:2px; overflow:hidden; }
+.cj-inspector__aside-inner > .cj-inspector__dock { height:100%; overflow:hidden; }
+/* Full-size modes, same contract as the hosts: fullHeight fills a parent of
+   defined height, fullWidth (default true) stretches, false fits the content. */
+.cj-inspector--full-width { width:100%; }
+.cj-inspector--intrinsic-width { width:fit-content; max-width:100%; }
+.cj-inspector--full-height { height:100%; min-height:0; }
+.cj-inspector.cj-inspector--full-height { grid-template-rows:minmax(0,1fr); }
+.cj-inspector--full-height > .cj-inspector__main { height:100%; min-height:0; }
+.cj-inspector--full-height .cj-inspector__body-panel { height:100%; }
+.cj-inspector--full-height .cj-inspector__body { flex:1 1 auto; min-height:0; }
+@media (prefers-reduced-motion:reduce) { .cj-inspector, .cj-inspector__aside { transition:none; } }

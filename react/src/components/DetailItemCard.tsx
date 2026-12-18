@@ -1,3 +1,5 @@
+import { getSurfaceAccentColor, type SurfaceTone } from "../theme/Theme";
+import type { SurfaceTransparency } from "../theme/Theme";
 import React, { useId, useState, type ReactNode } from "react";
 import classNames from "classnames";
 import IconButton from "./IconButton";
@@ -46,12 +48,15 @@ export interface DetailItemCardProps
   // ── Surface ───────────────────────────────────────────────────────────────
   /** @default "plain" — this is normally a row inside a list. */
   variant?: DetailItemCardVariant;
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   corner?: PanelCorner;
   padding?: PanelPadding;
   glassOpacity?: GlassOpacity;
+  transparency?: SurfaceTransparency;
   vibrancy?: GlassVibrancy;
   specularMode?: PanelSpecularMode;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 }
 
 interface DetailBodyProps
@@ -64,6 +69,7 @@ interface DetailBodyProps
     | "glassOpacity"
     | "vibrancy"
     | "specularMode"
+    | "raisedSurface"
     | "className"
     | "defaultExpanded"
     | "expanded"
@@ -250,15 +256,18 @@ const DetailItemCard: React.FC<DetailItemCardProps> = ({
   expanded,
   onToggle,
   variant = "plain",
-  tone = "blue",
+  tone: surfaceTone = "none",
   corner = DEFAULT_SURFACE_CORNER,
   padding = "sm",
   glassOpacity,
+  transparency,
   vibrancy,
   specularMode,
+  raisedSurface = false,
   className,
   ...rest
 }) => {
+  const tone = getSurfaceAccentColor(surfaceTone);
   const [internalExpanded, setInternalExpanded] = useState(defaultExpanded);
   const isControlled = typeof expanded === "boolean";
   const isExpanded = isControlled ? expanded : internalExpanded;
@@ -285,13 +294,15 @@ const DetailItemCard: React.FC<DetailItemCardProps> = ({
   return (
     <Panel
       variant={variant}
-      tone={tone}
+      tone={surfaceTone}
       corner={corner}
       padding={padding}
       glassOpacity={glassOpacity}
+        transparency={transparency}
       vibrancy={vibrancy}
       specularMode={specularMode}
       scrollable={false}
+      raisedSurface={raisedSurface}
       className={className}
     >
       {body}

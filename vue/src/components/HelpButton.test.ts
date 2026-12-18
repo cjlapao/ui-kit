@@ -23,6 +23,19 @@ const panel = () =>
   document.querySelector('[role="dialog"]') as HTMLElement | null;
 
 describe("HelpButton (Vue)", () => {
+  it("opens and closes with the compact field-label trigger", async () => {
+    const wrapper = mount(HelpButton, { props: { content: "Field guidance", compact: true } });
+    const trigger = wrapper.get("button");
+    expect(trigger.classes()).toContain("h-6");
+    expect(trigger.classes()).toContain("w-6");
+    await trigger.trigger("click");
+    expect(trigger.attributes("aria-expanded")).toBe("true");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await nextTick();
+    expect(trigger.attributes("aria-expanded")).toBe("false");
+    wrapper.unmount();
+  });
+
   describe("tones — generated from the theme, no hand-written map", () => {
     it.each(TRUE_COLORS)("renders with tone %s", (tone) => {
       expect(
@@ -33,7 +46,7 @@ describe("HelpButton (Vue)", () => {
     it.each(TRUE_COLORS)(
       "the header carries %s's own accent (not the neutral fallback)",
       async (tone) => {
-        mount(HelpButton, { props: { content: "x", color: tone } });
+        mount(HelpButton, { props: { content: "x", color: tone, tone } });
         await nextTick();
         const html = panel()!.innerHTML;
         expect(html).toContain(`bg-${tone}-50/80`);

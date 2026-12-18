@@ -1,3 +1,4 @@
+import type { SurfaceTone } from "../../theme/Theme";
 import React, { useEffect, useRef } from "react";
 import classNames from "classnames";
 import Panel from "../Panel";
@@ -26,6 +27,8 @@ import {
 } from "../../theme/Theme";
 import DayGrid from "./DayGrid";
 import { useRovingGrid } from "./useRovingGrid";
+import type { DatePickerRung } from "./datePickerFormat";
+import { SHEET_GRABBER_CLASS, SHEET_GRABBER_ROW_CLASS } from "../thumbRung";
 
 export type CalendarView = "date" | "month" | "year";
 
@@ -33,9 +36,11 @@ export interface CalendarPanelProps {
   /** DOM id of the panel — the input's `aria-controls` target. */
   id: string;
   panelVariant: SurfaceVariant;
-  panelTone: TrueColor;
+  panelTone: SurfaceTone;
   panelCorner: SurfaceCorner;
   panelClassName?: string;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
   /** Field accent — selected cells, focus rings and the button bar. */
   tone: TrueColor;
   /**
@@ -60,6 +65,14 @@ export interface CalendarPanelProps {
   today: Date;
   disabled?: boolean;
   inline?: boolean;
+  /**
+   * The `mobile` rung's bottom sheet. Turns the anchored card into the sheet's
+   * card: square top corners off the viewport edge, full width instead of
+   * `max-content`, `aria-modal` because the scrim and the scroll lock really do
+   * make the page behind unreachable, and the grabber on top. `inline` never
+   * becomes a sheet, so this is false there whatever the rung says.
+   */
+  isSheet?: boolean;
   showButtonBar?: boolean;
   ariaLabel?: string;
   todayButtonLabel?: React.ReactNode;
@@ -76,6 +89,13 @@ export interface CalendarPanelProps {
   onToday: () => void;
   onClear: () => void;
   onEscape: () => void;
+  /**
+   * The format ladder's rung, resolved once by `DatePicker` and handed down —
+   * see `DATEPICKER_FORMATS` in ./types. Required rather than defaulted so the
+   * calendar and the field can never be reading different rungs; at `desktop`
+   * every floor in it is `undefined`, which is what keeps the card today's card.
+   */
+  rung: DatePickerRung;
 }
 
 const NavButton: React.FC<{
@@ -86,12 +106,16 @@ const NavButton: React.FC<{
   tone: TrueColor;
   /** The panel surface decides glass vs ghost — tone stays the field's. */
   panelVariant: SurfaceVariant;
-}> = ({ label, icon, onClick, disabled, tone, panelVariant }) => (
+  /** The rung's floor for this square target; `undefined` at desktop. */
+  floorClass?: string;
+}> = ({ label, icon, onClick, disabled, tone, panelVariant, floorClass }) => (
   <IconButton
     icon={icon}
     variant={isGlassSurface(panelVariant) ? "glass" : "ghost"}
     color={tone}
     size="sm"
+    // The rung floors the box; `size="sm"` still owns the glyph inside it.
+    className={floorClass}
     tooltip={label}
     aria-label={label}
     disabled={disabled}
@@ -130,6 +154,7 @@ const CalendarPanel: React.FC<CalendarPanelProps> = ({
   panelTone,
   panelCorner = DEFAULT_SURFACE_CORNER,
   panelClassName,
+  raisedSurface = false,
   tone,
   fieldVariant,
   fieldSize,
@@ -145,6 +170,7 @@ const CalendarPanel: React.FC<CalendarPanelProps> = ({
   today,
   disabled = false,
   inline = false,
+  isSheet = false,
   showButtonBar = false,
   ariaLabel,
   todayButtonLabel,
@@ -158,6 +184,7 @@ const CalendarPanel: React.FC<CalendarPanelProps> = ({
   onToday,
   onClear,
   onEscape,
+  rung,
 }) => {
   const footerButtonVariant: ButtonVariant =
     isGlassSurface(panelVariant) &&
@@ -359,6 +386,9 @@ const CalendarPanel: React.FC<CalendarPanelProps> = ({
   const viewCellClass = (selected: boolean, selectable: boolean) =>
     classNames(
       "flex h-9 items-center justify-center rounded-lg text-sm font-medium transition-colors duration-200",
+      // Month and year cells are tiles: both dimensions carry the floor, and the
+      // three-column and two-column grids leave the phone ample room for it.
+      rung.viewCellClass,
       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset",
       toneFocusRing,
       selected
@@ -385,6 +415,7 @@ const CalendarPanel: React.FC<CalendarPanelProps> = ({
           })}
           className={classNames(
             "rounded-md px-2 py-1 text-sm font-semibold transition-colors duration-200",
+            rung.titleFloorClass,
             surfaceText.heading,
             "hover:bg-neutral-100 dark:hover:bg-neutral-800",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset",
@@ -405,6 +436,7 @@ const CalendarPanel: React.FC<CalendarPanelProps> = ({
           })}
           className={classNames(
             "rounded-md px-2 py-1 text-sm font-semibold transition-colors duration-200",
+            rung.titleFloorClass,
             surfaceText.heading,
             "hover:bg-neutral-100 dark:hover:bg-neutral-800",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset",
@@ -448,6 +480,8 @@ const CalendarPanel: React.FC<CalendarPanelProps> = ({
           value={value}
           selectionMode={selectionMode}
           constraints={constraints}
+          rung={rung}
+          isSheet={isSheet}
           onPickDate={onPickDate}
           onMonthNav={onMonthNav}
           onYearNav={onYearNav}
@@ -520,19 +554,38 @@ const CalendarPanel: React.FC<CalendarPanelProps> = ({
     <Panel
       variant={panelVariant}
       tone={panelTone}
-      corner={panelCorner}
+      corner={isSheet ? "none" : panelCorner}
       padding="none"
       scrollable={false}
-      className={classNames("w-[max-content] min-w-[236px]", panelClassName)}
+      raisedSurface={raisedSurface}
+      className={classNames(
+        // The card sizes to its content; the sheet takes the width it is given,
+        // and the day grid inside is already `w-full`, so the seven columns share
+        // the phone instead of crowding a 320px card.
+        isSheet ? "w-full" : "w-[max-content] min-w-[236px]",
+        panelClassName,
+      )}
     >
       <div
         ref={panelRef}
         id={id}
         role={inline ? undefined : "dialog"}
+        // Only the sheet is modal: the anchored card leaves the page behind
+        // clickable and the field keeps its own focus, so claiming modality there
+        // would be a lie the screen reader would repeat.
+        aria-modal={isSheet ? true : undefined}
         aria-label={ariaLabel}
         onKeyDown={handlePanelKeydown}
         className="w-full"
       >
+        {isSheet && (
+          // The grabber says "this slides", and it is the sheet's only added
+          // furniture. Decoration, so `aria-hidden` — the dialog already has its
+          // name, and a second "Choose a date" read out would be noise.
+          <div aria-hidden="true" className={SHEET_GRABBER_ROW_CLASS}>
+            <span className={SHEET_GRABBER_CLASS} />
+          </div>
+        )}
         <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-1">
           <NavButton
             label={
@@ -546,6 +599,7 @@ const CalendarPanel: React.FC<CalendarPanelProps> = ({
             disabled={navDisabled}
             tone={tone}
             panelVariant={panelVariant}
+            floorClass={rung.navFloorClass}
             onClick={() =>
               view === "date"
                 ? onMonthNav(-1)
@@ -567,6 +621,7 @@ const CalendarPanel: React.FC<CalendarPanelProps> = ({
             disabled={navDisabled}
             tone={tone}
             panelVariant={panelVariant}
+            floorClass={rung.navFloorClass}
             onClick={() =>
               view === "date"
                 ? onMonthNav(1)

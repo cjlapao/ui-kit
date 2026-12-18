@@ -28,7 +28,9 @@ import axe from "axe-core";
 import type { AxeResults, RunOptions } from "axe-core";
 import {
   Accordion,
+  ActionPanel,
   Alert,
+  AvatarGroup,
   Badge,
   Breadcrumb,
   Button,
@@ -51,6 +53,7 @@ import {
   Loader,
   Modal,
   MultiProgressBar,
+  MultiSelectPanel,
   MultiSelectPills,
   MultiToggle,
   Picker,
@@ -72,6 +75,8 @@ import {
   Textarea,
   Toggle,
   Tree,
+  VariableMenu,
+  VariablePicker,
 } from "../components";
 import Panel from "../components/Panel";
 import { Table } from "../components/Table";
@@ -110,6 +115,18 @@ const noop = () => {};
 
 const FIXTURES: Fixture[] = [
   { name: "Button (primary, labeled)", render: () => <Button>Save</Button> },
+  {
+    name: "ActionPanel (warning with actions)",
+    render: () => (
+      <ActionPanel
+        role="status"
+        icon="Warning"
+        title="Review required"
+        description="Approve the pending change."
+        actions={[<Button key="review">Review</Button>]}
+      />
+    ),
+  },
   { name: "IconButton (labelled)", render: () => <IconButton icon="Host" aria-label="Open host" /> },
   { name: "Toggle (labelled, checked)", render: () => <Toggle label="Enable notifications" checked onChange={noop} /> },
   { name: "Checkbox (labelled, checked)", render: () => <Checkbox label="Subscribe" checked onChange={noop} /> },
@@ -155,6 +172,39 @@ const FIXTURES: Fixture[] = [
     ),
   },
   {
+    name: "MultiSelectPanel (options, values)",
+    render: () => (
+      <MultiSelectPanel
+        name="io"
+        label="Input and output"
+        description="What the model accepts"
+        options={[
+          { value: "text", title: "Text", subtitle: "Plain text in and out" },
+          { value: "image", title: "Image", icon: "Globe", labels: ["Beta"] },
+          { value: "audio", title: "Audio", disabled: true },
+        ]}
+        value={["text"]}
+        onChange={noop}
+      />
+    ),
+  },
+  {
+    name: "MultiSelectPanel (single choice)",
+    render: () => (
+      <MultiSelectPanel
+        name="mode"
+        label="Mode"
+        selectionMode="single"
+        options={[
+          { value: "fast", title: "Fast", subtitle: "Fewer tokens" },
+          { value: "deep", title: "Deep", labels: ["Premium"] },
+        ]}
+        defaultValue={["deep"]}
+        onChange={noop}
+      />
+    ),
+  },
+  {
     name: "MultiToggle (options, value)",
     render: () => (
       <MultiToggle
@@ -177,6 +227,7 @@ const FIXTURES: Fixture[] = [
     ),
   },
   { name: "CollapsiblePanel (title, body)", render: () => <CollapsiblePanel title="Filters"><p>Body.</p></CollapsiblePanel> },
+  { name: "CollapsiblePanel (enable switch)", render: () => <CollapsiblePanel title="Filters" enableToggle defaultEnabled><p>Body.</p></CollapsiblePanel> },
   { name: "Panel (title, body)", render: () => <Panel title="Settings"><p>Body.</p></Panel> },
   {
     name: "Modal (open, labelled, footer)",
@@ -235,6 +286,28 @@ const FIXTURES: Fixture[] = [
         items={[{ id: "a", label: "infra" }, { id: "b", label: "app" }]}
         value={["a"]}
         onChange={noop}
+      />
+    ),
+  },
+  {
+    name: "VariablePicker (field, ref value)",
+    render: () => (
+      <VariablePicker
+        groups={[
+          { id: "app", label: "App", variables: [{ key: "REGION", value: "x" }] },
+        ]}
+        value="{{ var::app::REGION }}"
+      />
+    ),
+  },
+  {
+    name: "VariableMenu (card)",
+    render: () => (
+      <VariableMenu
+        groups={[
+          { id: "app", label: "App", variables: [{ key: "REGION", value: "x" }] },
+        ]}
+        onSelect={noop}
       />
     ),
   },
@@ -312,6 +385,23 @@ const FIXTURES: Fixture[] = [
   { name: "Textarea (labelled via FormField)", render: () => <FormField label="Notes"><Textarea placeholder="notes" /></FormField> },
   { name: "InputOtp (6 digits, labelled)", render: () => <InputOtp length={6} aria-label="One-time code" /> },
   { name: "Alert (tone, title)", render: () => <Alert tone="amber" title="Degraded">Check the queue.</Alert> },
+  {
+    // Chips named by `aria-label` and carrying the popover's trigger attrs
+    // (`aria-haspopup`/`aria-expanded`) on a `role="img"` element; the +N
+    // chip beside them. The panel itself only exists while hovered, which
+    // this harness cannot reach — the attrs are the thing to guard.
+    name: "AvatarGroup (named chips, +N)",
+    render: () => (
+      <AvatarGroup
+        items={[
+          { name: "Ada Lovelace" },
+          { name: "Grace Hopper", onClick: () => {} },
+          { name: "Alan Turing" },
+        ]}
+        maxVisible={2}
+      />
+    ),
+  },
   { name: "EmptyState (title, subtitle)", render: () => <EmptyState title="No hosts" subtitle="Nothing here yet." /> },
   {
     name: "Breadcrumb (items, labelled)",
@@ -357,6 +447,12 @@ const FIXTURES: Fixture[] = [
     ),
   },
   { name: "InfoRow (label, value)", render: () => <InfoRow label="Region" value="us-east-1" /> },
+  {
+    name: "InfoRow (pill value)",
+    render: () => (
+      <InfoRow label="State" value="current" showAsPill pillTone="emerald" />
+    ),
+  },
   {
     name: "DetailItemCard (title, description)",
     render: () => <DetailItemCard title="CPU" description="42% average" />,

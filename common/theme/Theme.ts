@@ -6,12 +6,28 @@ import {
   getSurfaceGlassFillClass,
   type GlassOpacity,
 } from "./glass";
+import { getSurfaceTransparencyClasses, type SurfaceTransparency } from "./surfaceTransparency";
+export { SURFACE_TRANSPARENCIES, resolveSurfaceTransparency, getSurfaceTransparencyClasses, type SurfaceTransparency } from "./surfaceTransparency";
+export { COMPONENT_FORMATS, type ComponentFormat } from "./ComponentFormat";
 
+/**
+ * The button ladder, quietest fill last-but-one:
+ *
+ * `solid` (saturated) · `soft` (tinted, rimmed) · `outline` (rim, no fill) ·
+ * `ghost` (no fill until the pointer arrives) · `simple` (`ghost`'s wash
+ * already on at rest, no rim) · `link` / `clear` (text only) · `icon` (the
+ * square affordance) · `glass` (frosted).
+ *
+ * `ghost` and `simple` are the same ladder one rung apart: `simple`'s rest
+ * fill is `ghost`'s hover fill, which is why their hover tokens are one step
+ * apart and never a copy of each other. See `simpleFillShades` for the rungs.
+ */
 export const BUTTON_VARIANTS = [
   "solid",
   "soft",
   "outline",
   "ghost",
+  "simple",
   "link",
   "clear",
   "icon",
@@ -60,6 +76,12 @@ export const TRUE_COLORS = [
  */
 export type TrueColor = (typeof TRUE_COLORS)[number];
 
+/** Container tint is independent of control/status accent colors. */
+export type SurfaceTone = TrueColor | "none";
+export const SURFACE_TONES = ["none", ...TRUE_COLORS] as const;
+/** A non-tinted surface still needs a real color for controls and focus cues. */
+export const getSurfaceAccentColor = (tone: SurfaceTone): TrueColor => tone === "none" ? "neutral" : tone;
+
 /**
  * The fill class for a dot/swatch of each TrueColor: the 500 step in light
  * mode, the 400 step in dark. Literal per colour — never interpolated — so
@@ -95,6 +117,70 @@ export function getTrueColorDotClass(tone: TrueColor): string {
 }
 
 /**
+ * The fill class for a **sub-row** dot: one step off the parent's dot in
+ * both directions — `600` in light (darker than the row's 500), `300` in
+ * dark (lighter than the row's 400). A nested item that inherits its
+ * parent's tone still reads as one level in, because no sub-dot ever sits
+ * at the same step as the dot above it. Literal per colour, as above.
+ */
+export const TRUE_COLOR_SUB_DOT_CLASSES: Record<TrueColor, string> = {
+  red: "bg-red-600 dark:bg-red-300",
+  orange: "bg-orange-600 dark:bg-orange-300",
+  amber: "bg-amber-600 dark:bg-amber-300",
+  yellow: "bg-yellow-600 dark:bg-yellow-300",
+  lime: "bg-lime-600 dark:bg-lime-300",
+  green: "bg-green-600 dark:bg-green-300",
+  emerald: "bg-emerald-600 dark:bg-emerald-300",
+  teal: "bg-teal-600 dark:bg-teal-300",
+  cyan: "bg-cyan-600 dark:bg-cyan-300",
+  sky: "bg-sky-600 dark:bg-sky-300",
+  blue: "bg-blue-600 dark:bg-blue-300",
+  indigo: "bg-indigo-600 dark:bg-indigo-300",
+  violet: "bg-violet-600 dark:bg-violet-300",
+  purple: "bg-purple-600 dark:bg-purple-300",
+  fuchsia: "bg-fuchsia-600 dark:bg-fuchsia-300",
+  rose: "bg-rose-600 dark:bg-rose-300",
+  slate: "bg-slate-600 dark:bg-slate-300",
+  gray: "bg-gray-600 dark:bg-gray-300",
+  zinc: "bg-zinc-600 dark:bg-zinc-300",
+  neutral: "bg-neutral-600 dark:bg-neutral-300",
+  stone: "bg-stone-600 dark:bg-stone-300",
+};
+
+/** Sub-row dot fill for a TrueColor — one step off `getTrueColorDotClass`. */
+export function getTrueColorSubDotClass(tone: TrueColor): string {
+  return TRUE_COLOR_SUB_DOT_CLASSES[tone];
+}
+
+/** The hover pair a sub-row wears: its row wash and its dot lift. */
+export type SubItemHoverClasses = {
+  /** The row wash — the hue at full strength, alpha doing the loudness. */
+  wash: string;
+  /** The dot lift: resting shift steps to the full dot step on hover. */
+  dot: string;
+};
+
+/**
+ * The hover grammar for an `ActivityFeed` sub-row. The wash never leaves
+ * the veil: the sub rests on the nested panels' `black/[0.04]` (light) /
+ * `white/[0.04]` (dark) depth step, and the hover paints the tone over it
+ * with alpha (`{c}-500/15` light, `{c}-500/20` dark) — the same grammar at
+ * both ends. The plain-depth solid `{c}-100` was measured for panels at
+ * rest on white, and here it swapped a 4% veil for a full pastel: the
+ * light-mode jump read as glare while the dark side, which had stayed a
+ * veil, looked right. The dot lifts to the full-strength
+ * `getTrueColorDotClass` steps, so a hovered sub-row's dot temporarily
+ * becomes what a main-row dot always is. Template-literal classes, so all
+ * four shapes need `@source inline()` lines in
+ * `scripts/generate-safelist.mjs`; `themeSafelist.test.ts` walks this
+ * getter per tone.
+ */
+export const getSubItemHoverClasses = (tone: TrueColor): SubItemHoverClasses => ({
+  wash: `hover:bg-${tone}-500/15 dark:hover:bg-${tone}-500/20`,
+  dot: `group-hover:bg-${tone}-500 dark:group-hover:bg-${tone}-400`,
+});
+
+/**
  * The ink class for a TrueColor: the 500 step in light mode, the 400 step
  * in dark — what SVG strokes (`stroke-current`) and legends use where a
  * fill class would not apply. Literal per colour, as above.
@@ -126,6 +212,164 @@ export const TRUE_COLOR_TEXT_CLASSES: Record<TrueColor, string> = {
 /** Ink (stroke/text) class for a TrueColor. */
 export function getTrueColorTextClass(tone: TrueColor): string {
   return TRUE_COLOR_TEXT_CLASSES[tone];
+}
+
+/**
+ * Identity-chip skins for a TrueColor, as `AvatarGroup` paints them.
+ * Literal per colour, as the two maps above.
+ *
+ * `fill`/`ink` is the kit's glyph-fill rule — the pairing the Stepper
+ * documents: a saturated `-700`/`-400` disc carrying white ink in the light
+ * scheme and `-950` ink in the dark one, the recipe that keeps initials
+ * legible on yellow and lime where the dot step (500/400) is not.
+ *
+ * `wash`/`washInk` is the same tone as a solid quiet pad — the `-100` step
+ * in the light scheme, `-900` in the dark one, with the ink lifted to the
+ * pill-soft pair — for the chip behind an icon glyph or under a transparent
+ * logo, where the tone should brand the chip, not outshout the artwork.
+ * Solid, not a translucent `/10`–`/15` wash: over the overlap the alpha
+ * muddied the dark scheme and let neighbouring chips bleed through.
+ */
+export const TRUE_COLOR_CHIP_CLASSES: Record<
+  TrueColor,
+  { fill: string; ink: string; wash: string; washInk: string }
+> = {
+  red: {
+    fill: "bg-red-700 dark:bg-red-400",
+    ink: "text-white dark:text-red-950",
+    wash: "bg-red-100 dark:bg-red-900",
+    washInk: "text-red-700 dark:text-red-100",
+  },
+  orange: {
+    fill: "bg-orange-700 dark:bg-orange-400",
+    ink: "text-white dark:text-orange-950",
+    wash: "bg-orange-100 dark:bg-orange-900",
+    washInk: "text-orange-700 dark:text-orange-100",
+  },
+  amber: {
+    fill: "bg-amber-700 dark:bg-amber-400",
+    ink: "text-white dark:text-amber-950",
+    wash: "bg-amber-100 dark:bg-amber-900",
+    washInk: "text-amber-700 dark:text-amber-100",
+  },
+  yellow: {
+    fill: "bg-yellow-700 dark:bg-yellow-400",
+    ink: "text-white dark:text-yellow-950",
+    wash: "bg-yellow-100 dark:bg-yellow-900",
+    washInk: "text-yellow-700 dark:text-yellow-100",
+  },
+  lime: {
+    fill: "bg-lime-700 dark:bg-lime-400",
+    ink: "text-white dark:text-lime-950",
+    wash: "bg-lime-100 dark:bg-lime-900",
+    washInk: "text-lime-700 dark:text-lime-100",
+  },
+  green: {
+    fill: "bg-green-700 dark:bg-green-400",
+    ink: "text-white dark:text-green-950",
+    wash: "bg-green-100 dark:bg-green-900",
+    washInk: "text-green-700 dark:text-green-100",
+  },
+  emerald: {
+    fill: "bg-emerald-700 dark:bg-emerald-400",
+    ink: "text-white dark:text-emerald-950",
+    wash: "bg-emerald-100 dark:bg-emerald-900",
+    washInk: "text-emerald-700 dark:text-emerald-100",
+  },
+  teal: {
+    fill: "bg-teal-700 dark:bg-teal-400",
+    ink: "text-white dark:text-teal-950",
+    wash: "bg-teal-100 dark:bg-teal-900",
+    washInk: "text-teal-700 dark:text-teal-100",
+  },
+  cyan: {
+    fill: "bg-cyan-700 dark:bg-cyan-400",
+    ink: "text-white dark:text-cyan-950",
+    wash: "bg-cyan-100 dark:bg-cyan-900",
+    washInk: "text-cyan-700 dark:text-cyan-100",
+  },
+  sky: {
+    fill: "bg-sky-700 dark:bg-sky-400",
+    ink: "text-white dark:text-sky-950",
+    wash: "bg-sky-100 dark:bg-sky-900",
+    washInk: "text-sky-700 dark:text-sky-100",
+  },
+  blue: {
+    fill: "bg-blue-700 dark:bg-blue-400",
+    ink: "text-white dark:text-blue-950",
+    wash: "bg-blue-100 dark:bg-blue-900",
+    washInk: "text-blue-700 dark:text-blue-100",
+  },
+  indigo: {
+    fill: "bg-indigo-700 dark:bg-indigo-400",
+    ink: "text-white dark:text-indigo-950",
+    wash: "bg-indigo-100 dark:bg-indigo-900",
+    washInk: "text-indigo-700 dark:text-indigo-100",
+  },
+  violet: {
+    fill: "bg-violet-700 dark:bg-violet-400",
+    ink: "text-white dark:text-violet-950",
+    wash: "bg-violet-100 dark:bg-violet-900",
+    washInk: "text-violet-700 dark:text-violet-100",
+  },
+  purple: {
+    fill: "bg-purple-700 dark:bg-purple-400",
+    ink: "text-white dark:text-purple-950",
+    wash: "bg-purple-100 dark:bg-purple-900",
+    washInk: "text-purple-700 dark:text-purple-100",
+  },
+  fuchsia: {
+    fill: "bg-fuchsia-700 dark:bg-fuchsia-400",
+    ink: "text-white dark:text-fuchsia-950",
+    wash: "bg-fuchsia-100 dark:bg-fuchsia-900",
+    washInk: "text-fuchsia-700 dark:text-fuchsia-100",
+  },
+  rose: {
+    fill: "bg-rose-700 dark:bg-rose-400",
+    ink: "text-white dark:text-rose-950",
+    wash: "bg-rose-100 dark:bg-rose-900",
+    washInk: "text-rose-700 dark:text-rose-100",
+  },
+  slate: {
+    fill: "bg-slate-700 dark:bg-slate-400",
+    ink: "text-white dark:text-slate-950",
+    wash: "bg-slate-100 dark:bg-slate-900",
+    washInk: "text-slate-700 dark:text-slate-100",
+  },
+  gray: {
+    fill: "bg-gray-700 dark:bg-gray-400",
+    ink: "text-white dark:text-gray-950",
+    wash: "bg-gray-100 dark:bg-gray-900",
+    washInk: "text-gray-700 dark:text-gray-100",
+  },
+  zinc: {
+    fill: "bg-zinc-700 dark:bg-zinc-400",
+    ink: "text-white dark:text-zinc-950",
+    wash: "bg-zinc-100 dark:bg-zinc-900",
+    washInk: "text-zinc-700 dark:text-zinc-100",
+  },
+  neutral: {
+    fill: "bg-neutral-700 dark:bg-neutral-400",
+    ink: "text-white dark:text-neutral-950",
+    wash: "bg-neutral-100 dark:bg-neutral-900",
+    washInk: "text-neutral-700 dark:text-neutral-100",
+  },
+  stone: {
+    fill: "bg-stone-700 dark:bg-stone-400",
+    ink: "text-white dark:text-stone-950",
+    wash: "bg-stone-100 dark:bg-stone-900",
+    washInk: "text-stone-700 dark:text-stone-100",
+  },
+};
+
+/** Identity-chip skins (initials fill/ink, icon wash/washInk) for a TrueColor. */
+export function getTrueColorChipClasses(tone: TrueColor): {
+  fill: string;
+  ink: string;
+  wash: string;
+  washInk: string;
+} {
+  return TRUE_COLOR_CHIP_CLASSES[tone];
 }
 
 /**
@@ -173,7 +417,24 @@ export type Orientation = (typeof ORIENTATIONS)[number];
  * drifting independently. It lives here once; the components import it.
  */
 export type ControlSizeTokens = {
-  /** Font size and padding of a labelled control. */
+  /**
+   * Font size, line box and padding of a labelled control.
+   *
+   * The `leading-*` is not decoration and must not be dropped: it pins the
+   * label's line box to the *same row's* `icon` box. A labelled control is a
+   * flex row and its height is the tallest item plus the vertical padding —
+   * with the bare type scale's line height the glyph is the taller item
+   * (`md`: 24 vs 20), so a Button carrying a `leadingIcon` stood 4px above an
+   * identical label-only Button beside it, and every control that never
+   * carries a glyph read as the small one in the row (the FilterBar's ghost
+   * "Clear all" beside its outline "Add filter"). Equal line box and glyph
+   * box means the presence of an icon changes the control's *width* only —
+   * which is also what `box` already promises the square family.
+   *
+   * Keep the pair in step when a size's `icon` changes: leading-4/5/6/7/8
+   * is h-4/5/6/7/8, one class per rung. `Button.test.tsx` asserts Button
+   * emits every token here, so a silent drop is a red test, not a drift.
+   */
   text: string;
   /** Padding of a square (icon-only) control. */
   iconOnly: string;
@@ -191,7 +452,7 @@ export type ControlSizeTokens = {
 
 const controlSizeTokens: Record<ControlSize, ControlSizeTokens> = {
   xs: {
-    text: "px-2 py-1 text-xs",
+    text: "px-2 py-1 text-xs leading-4",
     iconOnly: "p-1.5 text-xs",
     box: "h-7 w-7 leading-none",
     gap: "gap-1.5",
@@ -200,7 +461,7 @@ const controlSizeTokens: Record<ControlSize, ControlSizeTokens> = {
     spinnerSize: "xs",
   },
   sm: {
-    text: "px-3 py-2 text-xs",
+    text: "px-3 py-2 text-xs leading-5",
     iconOnly: "p-2 text-xs",
     box: "h-8 w-8 leading-none",
     gap: "gap-1.5",
@@ -209,7 +470,7 @@ const controlSizeTokens: Record<ControlSize, ControlSizeTokens> = {
     spinnerSize: "xs",
   },
   md: {
-    text: "px-3.5 py-2.5 text-sm",
+    text: "px-3.5 py-2.5 text-sm leading-6",
     iconOnly: "p-2.5 text-sm",
     box: "h-10 w-10 leading-none",
     gap: "gap-2",
@@ -218,7 +479,7 @@ const controlSizeTokens: Record<ControlSize, ControlSizeTokens> = {
     spinnerSize: "sm",
   },
   lg: {
-    text: "px-4 py-2.5 text-base",
+    text: "px-4 py-2.5 text-base leading-7",
     iconOnly: "p-3 text-base",
     box: "h-12 w-12 leading-none",
     gap: "gap-2.5",
@@ -227,7 +488,7 @@ const controlSizeTokens: Record<ControlSize, ControlSizeTokens> = {
     spinnerSize: "md",
   },
   xl: {
-    text: "px-5 py-3 text-base",
+    text: "px-5 py-3 text-base leading-8",
     iconOnly: "p-3.5 text-base",
     box: "h-14 w-14 leading-none",
     gap: "gap-3",
@@ -288,6 +549,57 @@ export type InputVariantTokens = {
   translucent: boolean;
 };
 
+/**
+ * Extras for `getInputVariantTokens`.
+ */
+export type InputVariantOptions = {
+  /**
+   * The tone the caller *chose*, as opposed to the one the component resolved.
+   *
+   * `glass` tints its fill from this alone. Every field resolves a missing
+   * tone to `blue` (`tone ?? color ?? "blue"`), so tinting from the resolved
+   * value would repaint every bare `<Input variant="glass">` in the product
+   * pale blue — which is what `ghost` does, and why the distinction has to be
+   * carried from the call site rather than inferred here. A field nobody ever
+   * tinted keeps the white wash it has always had; a field whose caller asked
+   * for violet gets violet glass.
+   */
+  explicitTone?: TrueColor;
+  /**
+   * The hue the field's *fill* wears, when the caller wants it to disagree with
+   * the tone.
+   *
+   * `tone` is six decisions wearing one name: the focus border, the focus ring,
+   * the focused icon, the inline button's ring, the gradient's glow, and — in
+   * `ghost` and tinted `glass` only — the fill. That last one is what this
+   * option separates. Everything the pointer and the keyboard ask for keeps
+   * following `tone`, because those come out of `getFieldToneTokens` and this
+   * function never touches it; only the `bg-*` colour utilities are replaced,
+   * through `stripFillClass`, which cannot match a border, a shadow, a blur or
+   * a radius.
+   *
+   * The fill follows the *variant's own* recipe rather than one fixed tone step
+   * — `fieldFillFor` is that map — so a `glass` field asked for rose stays sheer
+   * and blurred, a `flat` one stays bordered, and a `gradient` one keeps its
+   * glow. In `ghost` it is the washes only, both schemes: the hover rim is an
+   * affordance the pointer asks for, of the family the focus border belongs to,
+   * so it stays in `tone`.
+   *
+   * The name is `fillTone`, not `backgroundColor`, because that word is already
+   * taken by the card: `Panel`, `StatCard` and `MultiSelectPanel` take
+   * `backgroundColor` for a container's fill. The difference in name *is* the
+   * distinction — a control's fill answers `fillTone`, a card's background
+   * answers `backgroundColor` — and `VariablePicker`, which is a card holding a
+   * search field, needs the two words to mean different things to be usable.
+   *
+   * `underline` has no fill to repaint, so the option is a documented no-op
+   * there. `neutral` means "the variant's own resting fill", which is how
+   * `Panel` reads it too — for `ghost` that is the achromatic rung, which is
+   * what `ghostFillShades("neutral")` already builds.
+   */
+  fillTone?: TrueColor;
+};
+
 const INPUT_TEXT_SOLID =
   "text-neutral-900 placeholder:text-neutral-400 dark:text-neutral-100 dark:placeholder:text-neutral-500";
 /** Glass needs more contrast: the fill may be composited over anything. */
@@ -312,9 +624,13 @@ const inputVariantTokens: Record<InputVariant, InputVariantTokens> = {
     icon: INPUT_ICON_SOLID,
     translucent: false,
   },
+  // Untinted fallback only: `getInputVariantTokens` replaces this whole surface
+  // with the tone's own ladder below, so what lives here is what an untinted
+  // caller would get if that branch ever stopped overriding it. Kept in step
+  // with the achromatic rung of `ghostFillShades` so the two cannot drift.
   ghost: {
     surface:
-      "rounded-lg border border-transparent bg-neutral-100/80 hover:border-neutral-300 hover:bg-white dark:bg-neutral-800/60 dark:hover:border-neutral-600 dark:hover:bg-neutral-800",
+      "rounded-lg border border-transparent bg-neutral-200 hover:border-neutral-400 hover:bg-neutral-300 dark:bg-neutral-800/60 dark:hover:border-neutral-600 dark:hover:bg-neutral-800",
     text: INPUT_TEXT_SOLID,
     icon: INPUT_ICON_SOLID,
     translucent: false,
@@ -380,6 +696,32 @@ export const stripBorderColor = (surface: string): string =>
     .join(" ");
 
 /**
+ * A background *colour* utility: `bg-white/45`, `dark:bg-blue-500/10`,
+ * `bg-transparent`. Shaped like `BORDER_COLOR_CLASS` for the same reason — it
+ * must not match the background *keywords* (`bg-cover`, `bg-center`,
+ * `bg-no-repeat`) or the gradient direction (`bg-gradient-to-r`), none of
+ * which are fills and all of which would be destroyed by a naive `bg-` prefix
+ * match.
+ */
+const FILL_CLASS =
+  /^(?:dark:)?bg-(?:[a-z]+-\d{2,3}(?:\/\d+)?|white(?:\/\d+)?|black(?:\/\d+)?|transparent|current|inherit)$/;
+
+/**
+ * A surface with its background colour removed, keeping the rest.
+ *
+ * Used where a component paints a *second* fill over the variant's own. The
+ * alternative — replacing the expected literal, `surface.replace("bg-white/45",
+ * …)` — goes silently stale the moment anyone edits the token table: the
+ * replace finds nothing, the old fill survives underneath, and the field is
+ * untinted again with nothing said about it. Stripping cannot fail that way.
+ */
+export const stripFillClass = (surface: string): string =>
+  surface
+    .split(/\s+/)
+    .filter((token) => token !== "" && !FILL_CLASS.test(token))
+    .join(" ");
+
+/**
  * Matches a text *colour* utility and deliberately not a text *size* one:
  * `text-sky-500`, `dark:text-white`, `text-black/40` yes; `text-sm`,
  * `text-base`, `text-[10px]` no. The digit run is what separates them.
@@ -407,6 +749,122 @@ export const stripTextColor = (className: string): string =>
     .join(" ");
 
 /**
+ * The achromatic TrueColors — the five that carry no hue.
+ *
+ * They need their own fill rung in `ghost`. Measured from white in CIE L*a*b*,
+ * every hue clears the visibility floor at the `-100` step (ΔE 10–28) while
+ * these five measure 3.5–4.5 there: on a white page that is not a field, it is
+ * a smudge. A rung darker puts all five at ~9 ΔE, which is the impression a
+ * coloured `-100` already makes, so a `tone="neutral"` field reads as a field
+ * exactly as a `tone="violet"` one does.
+ */
+export const ACHROMATIC_TONES: readonly TrueColor[] = [
+  "slate",
+  "gray",
+  "zinc",
+  "neutral",
+  "stone",
+];
+
+/**
+ * The ghost ladder for a hue: rest, hover fill, hover rim.
+ *
+ * The rim stays one rung under the fill's hover step either way, so the hover
+ * reads as the box deepening *and* gaining an edge — the ladder's spacing is
+ * what makes it legible at a quiet tint; the achromatic tones ride the whole
+ * ladder one rung up with their fill.
+ *
+ * Consulted twice when a caller splits the field with
+ * `InputVariantOptions.fillTone`: once for the background hue, whose
+ * `rest`/`hover` paint the box, and once for the `tone`, whose `rim` is the
+ * hover edge. Under one hue the three rungs keep their relationship; under two
+ * the rim belongs to the affordance's colour and takes its rung from there, so a
+ * `tone="gray"` field with a rose background hovers to the achromatic `-400`
+ * edge it always used while the wash moves to rose.
+ */
+const ghostFillShades = (
+  tone: TrueColor,
+): { rest: number; hover: number; rim: number } =>
+  ACHROMATIC_TONES.includes(tone)
+    ? { rest: 200, hover: 300, rim: 400 }
+    : { rest: 100, hover: 200, rim: 300 };
+
+/**
+ * The `simple` ladder for a hue: rest, hover and active fills, plus the ink
+ * the active rung wears.
+ *
+ * It is `ghostFillShades` slid down one rung — `ghost`'s hover fill becomes
+ * the resting fill and the ladder continues below it — with the same
+ * achromatic concession: the five hue-less tones ride the whole ladder one
+ * rung up, because measured from white `-100` leaves them a smudge rather than
+ * a field (`ACHROMATIC_TONES`). The boost is light-only. In dark every tone
+ * shares the `-500/10` wash over `-900`, where a hue-less tint is already
+ * visible and a deeper one only muffles the label.
+ *
+ * The ink belongs to the rung, unlike every other variant. `ghost` may put
+ * `text-{c}-700` beside a `-100` fill only because that pairing is transient —
+ * its hover token carries `hover:text-{c}-800` and the two are always seen
+ * together. A fill that stays on all the time makes the pairing permanent, and
+ * `-700` on `-100` measures 4.25:1 on green, 4.37:1 on orange. So `-800` is the
+ * resting ink, `-900` from the hover rung up, and `activeInk` (`-950` for the
+ * achromatic tones, which sit a rung deeper) at the active rung — all measured
+ * against the palette the contrast gate reads.
+ */
+const simpleFillShades = (
+  tone: TrueColor,
+): { rest: number; hover: number; active: number; activeInk: number } =>
+  ACHROMATIC_TONES.includes(tone)
+    ? { rest: 200, hover: 300, active: 400, activeInk: 950 }
+    : { rest: 100, hover: 200, active: 300, activeInk: 900 };
+
+/**
+ * The fill each variant paints at rest, per hue, when a caller asks for a
+ * background of its own through `InputVariantOptions.fillTone`.
+ *
+ * One entry per variant that has a fill at all, and the depths are the
+ * variant's own — not one tone step imposed on six different boxes:
+ *
+ * - `flat` / `elevated` take `-50`, one rung paler than `ghost`'s first step.
+ *   Those two carry a real border, so the box is already legible and the fill
+ *   only has to read as tinted; `-100` started eating the dark-copy contrast
+ *   the achromatic tones barely have left there.
+ * - `glass` repeats the recipe the `explicitTone` branch already emits, because
+ *   this option is a hue selector for the fill, not a new kind of paint.
+ * - `gradient` stays sheer: the glow behind the field is where its hue was
+ *   already coming from, and an opaque body would bury the blur.
+ * - Both dark steps are the translucent `-500/…` pair every other field fill
+ *   uses over `-900`, so a tinted field reads as tint rather than as a slab.
+ * - `neutral` is "paint it back to the default", the reading `Panel` gives the
+ *   same value; for `ghost` that is the achromatic ladder, which
+ *   `ghostFillShades("neutral")` builds by itself.
+ *
+ * `ghost` and `underline` are absent on purpose: the first builds its ladder
+ * through `ghostFillShades` so rest, hover and rim keep one rung relationship,
+ * the second paints no box.
+ */
+const fieldFillFor = (
+  variant: InputVariant,
+  hue: TrueColor,
+): string | undefined => {
+  if (hue === "neutral") {
+    return variant === "glass"
+      ? "bg-white/45 dark:bg-white/10"
+      : variant === "gradient"
+        ? "bg-white/80 dark:bg-neutral-900/70"
+        : variant === "underline"
+          ? undefined
+          : "bg-white dark:bg-neutral-900";
+  }
+  return variant === "flat" || variant === "elevated"
+    ? `bg-${hue}-50 dark:bg-${hue}-500/10`
+    : variant === "glass"
+      ? `bg-${hue}-100/45 dark:bg-${hue}-500/10`
+      : variant === "gradient"
+        ? `bg-${hue}-50/80 dark:bg-${hue}-500/15`
+        : undefined;
+};
+
+/**
  * The field surface tokens. `corner="auto"` (the default) leaves the radius
  * baked into the surface in place — `rounded-lg`, the theme's control corner
  * (`DEFAULT_CONTROL_CORNER`), one step looser than the container default so
@@ -418,6 +876,7 @@ export const getInputVariantTokens = (
   variant: InputVariant,
   tone: TrueColor = "neutral",
   corner: SurfaceCorner = "auto",
+  options?: InputVariantOptions,
 ): InputVariantTokens => {
   const tokens = inputVariantTokens[variant] ?? inputVariantTokens.elevated;
   let resolved = tokens;
@@ -425,15 +884,75 @@ export const getInputVariantTokens = (
     // Ghost's whole idea is a soft tonal fill — grey-only made it deaf to the
     // field's tone, so a `ghost` + `tone="violet"` pair looked like `ghost` +
     // nothing. Same soft fill, tinted through the tone in both schemes.
+    //
+    // The light steps are one rung darker than the tint table's first step:
+    // `-50` was measured at ΔE 1.7–2.1 off white for the achromatic tones
+    // (and 5–10 for the hues), which on a white panel left a field with no
+    // border, no edge and no visible box at all — the confirm inputs of a
+    // dialog simply disappeared. Same story `Panel`'s `tonalBg` told when it
+    // moved `-100/80` → `-200/60`. Dark mode is untouched: a translucent
+    // `-500/10` over `-900` already reads.
+    //
+    // The two sides of a ghost field answer to two different callers. The wash
+    // — rest, hover, and both dark steps — is the field's *paint*, so it wears
+    // `fillTone` when one was named. The hover rim is not paint: it is a
+    // state the pointer asks for, of the same family as the focus border and the
+    // focus ring that come out of `getFieldToneTokens`, so it keeps answering in
+    // `tone`. A caller asking for a rose background asked about the box's colour,
+    // not about the colour its affordances light up in — which is also what this
+    // option's own docstring has promised since it was written ("only the `bg-*`
+    // colour utilities are replaced"); the rim ignoring it was the bug.
+    //
+    // `ghostFillShades` is rung-relative, so each hue carries its own spacing and
+    // the achromatic tones stay one rung up on whichever side they land on. When
+    // nobody overrides, both sides read the same hue and the ladder is exactly
+    // what it has always been — the byte-identical assertion in
+    // `inputVariants.test.ts` is what keeps that true.
+    const bgHue = options?.fillTone ?? tone;
+    const shades = ghostFillShades(bgHue);
+    const rim = ghostFillShades(tone);
     resolved = {
       ...tokens,
       surface: [
         "rounded-lg border border-transparent",
-        `bg-${tone}-50`,
-        `hover:border-${tone}-200 hover:bg-${tone}-100`,
-        `dark:bg-${tone}-500/10 dark:hover:bg-${tone}-500/20`,
+        `bg-${bgHue}-${shades.rest}`,
+        `hover:border-${tone}-${rim.rim} hover:bg-${bgHue}-${shades.hover}`,
+        `dark:bg-${bgHue}-500/10 dark:hover:bg-${bgHue}-500/20`,
       ].join(" "),
     };
+  }
+  if (variant === "glass" && options?.explicitTone) {
+    // Glass was a white slab whatever the caller passed: `tone` arrived here
+    // from every field and was used by the ghost branch alone, so a
+    // `glass` + `tone="blue"` pair painted `bg-white/45` and read as
+    // `elevated` dropped on the backdrop. The rim, the blur and the shadow
+    // stay — they are what separates glass from ghost; only the fill follows
+    // the tone. Sheerer than Button's control glass on purpose: a field spans
+    // a row, which puts it nearer a container than a button. Both alpha steps
+    // are the ones `scripts/generate-safelist.mjs` already emits for every
+    // tone, so this adds no arbitrary values to the build.
+    const tint = options.explicitTone;
+    resolved = {
+      ...resolved,
+      surface: `${stripFillClass(resolved.surface)} bg-${tint}-100/45 dark:bg-${tint}-500/10`,
+    };
+  }
+  if (options?.fillTone && variant !== "ghost") {
+    // Last word on the fill, and only on the fill. It runs after the `glass`
+    // tint branch rather than before it for that reason: that branch writes the
+    // whole fill string, so an override applied first would be quietly
+    // overwritten by the tone. `stripFillClass` matches `bg-*` *colour*
+    // utilities and nothing else, which is what makes it structurally
+    // impossible for this option to move a border, a blur, a shadow or the
+    // radius — and why `underline`, which paints no box, gets an honest no-op
+    // out of `fieldFillFor`.
+    const fill = fieldFillFor(variant, options.fillTone);
+    if (fill) {
+      resolved = {
+        ...resolved,
+        surface: `${stripFillClass(resolved.surface)} ${fill}`,
+      };
+    }
   }
   if (corner === "auto") return resolved;
   return {
@@ -509,7 +1028,7 @@ export const FIELD_SIZE_STYLES: Record<ControlSize, FieldSizeTokens> = {
     underlinePy: "pt-1.5 pb-2.5",
     text: "text-xs",
     icon: "xs",
-    button: "h-5 w-5",
+    button: "h-4 w-4",
   },
   md: {
     px: "px-3",
@@ -540,6 +1059,44 @@ export const FIELD_SIZE_STYLES: Record<ControlSize, FieldSizeTokens> = {
 export const getFieldSizeTokens = (size: ControlSize): FieldSizeTokens =>
   FIELD_SIZE_STYLES[size] ?? FIELD_SIZE_STYLES.md;
 
+/** Vertical inset for a native single select's 24px value line. */
+const SELECT_BOX_PADDING: Record<ControlSize, string> = {
+  xs: "py-0",
+  sm: "py-0.5",
+  md: "py-1.5",
+  lg: "py-2.5",
+  xl: "py-3",
+};
+
+export const getSelectBoxPadding = (size: ControlSize): string =>
+  SELECT_BOX_PADDING[size] ?? SELECT_BOX_PADDING.md;
+
+/**
+ * Floor heights for a field trigger that reserves N text lines, so controls
+ * next to a two-line `Picker` (title + subtitle) share one height instead of
+ * shrinking to their own content. Derived from the same scale
+ * `FIELD_SIZE_STYLES` lays out: the size's text line (text-xs 16 / text-sm
+ * 20 / text-base 24), a reserved second line at the subtitle scale
+ * (text-xs 16), both `py` pads, and the 1px box border. Static literal
+ * classes — the Tailwind source scan covers `common/`, and the
+ * style-contract test must see every value.
+ */
+export const FIELD_LINE_MIN_HEIGHTS: Record<ControlSize, Record<1 | 2, string>> = {
+  xs: { 1: "min-h-[26px]", 2: "min-h-[42px]" },
+  sm: { 1: "min-h-[30px]", 2: "min-h-[46px]" },
+  md: { 1: "min-h-[38px]", 2: "min-h-[54px]" },
+  lg: { 1: "min-h-[46px]", 2: "min-h-[62px]" },
+  xl: { 1: "min-h-[50px]", 2: "min-h-[66px]" },
+};
+
+/** Literal min-height class reserving `lines` text lines at `size`. */
+export const getFieldMinHeightClass = (
+  size: ControlSize,
+  lines: 1 | 2,
+): string =>
+  (FIELD_LINE_MIN_HEIGHTS[size] ?? FIELD_LINE_MIN_HEIGHTS.md)[lines] ??
+  FIELD_LINE_MIN_HEIGHTS.md[lines];
+
 /**
  * Border only at rest; the ring is part of the focus state, exactly as it is
  * for the tone tokens. A status used to add a bare `ring-2 ring-inset` at rest
@@ -564,6 +1121,7 @@ export const FIELD_STATUS_CLASSES: Record<"error" | "success", string> = {
  * surfaces are defined once, not per component.
  */
 export const SURFACE_VARIANTS = [
+  "none",
   "elevated",
   "outlined",
   "subtle",
@@ -581,13 +1139,17 @@ export type SurfaceVariant = (typeof SURFACE_VARIANTS)[number];
  */
 export const SURFACE_TO_BUTTON_VARIANT: Record<SurfaceVariant, ButtonVariant> =
   {
+    none: "ghost",
     elevated: "solid",
     outlined: "outline",
     subtle: "ghost",
     tonal: "soft",
     default: "solid",
     glass: "glass",
-    simple: "link",
+    // A card that is already a soft fill needs a CTA with a body of its own:
+    // a bare link inside `simple` washed into the panel. The button rung is
+    // the surface's own — same word, same idea, no rim, quiet fill.
+    simple: "simple",
     "liquid-glass": "glass",
   };
 
@@ -694,9 +1256,248 @@ const surfaceTriggerTokens: Record<TrueColor, SurfaceTriggerTokens> =
   ) as Record<TrueColor, SurfaceTriggerTokens>;
 
 export const getSurfaceTriggerTokens = (
-  color: TrueColor,
+  color: SurfaceTone,
 ): SurfaceTriggerTokens =>
-  surfaceTriggerTokens[color] ?? surfaceTriggerTokens.blue;
+  surfaceTriggerTokens[getSurfaceAccentColor(color)] ?? surfaceTriggerTokens.neutral;
+
+/**
+ * How much paint a variant's own fill already carries — the only thing a hover
+ * wash has to be measured against.
+ *
+ * `Panel` chose its hover tint from the tone alone, which is right exactly once:
+ * on a white card. On `tonal`/`simple` the rest fill is `{c}-200/60`, so
+ * `hover:bg-{c}-50` was *lighter* than the surface it replaced and the card
+ * faded out under the pointer; in dark, that fill is `{c}-500/15` and the hover
+ * asked for `{c}-900/20` — darker than the rest state — so the wash read as a
+ * shadow falling over the card instead of a lift. One mistake at both ends: a
+ * fixed step taken from the top of the ramp, where the answer is one step taken
+ * from wherever the surface already sits.
+ */
+export const SURFACE_TINT_DEPTHS = ["plain", "sheer", "tinted"] as const;
+export type SurfaceTintDepth = (typeof SURFACE_TINT_DEPTHS)[number];
+
+/** The depth each variant's fill starts from, per `SURFACE_VARIANT_BASE`. */
+const surfaceTintDepth: Record<SurfaceVariant, SurfaceTintDepth> = {
+  // `bg-white` / `bg-neutral-900` — the hue arrives on hover, from nothing.
+  elevated: "plain",
+  outlined: "plain",
+  // The pale three, all within a few percent of the page they sit on:
+  // `palette.subtleBg` (`{c}-50/80`), `bg-white/80` over a blur, and
+  // `palette.glassBg` (`{c}-50/50`). They share one step because their rest
+  // luminances do — and because the step each one *needs* is the one that
+  // clears 1.04:1 for a pale hue, which `-100/60` did not (`glass` on yellow
+  // measured 1.027:1: a hover that exists only in the stylesheet).
+  none: "sheer",
+  subtle: "sheer",
+  default: "sheer",
+  glass: "sheer",
+  // `palette.tonalBg` (`{c}-200/60`) and the liquid fill, whose alpha is the
+  // caller's — `glassOpacity` runs 5%–95% — so it needs the deeper step to stay
+  // visible at the opaque end of that range.
+  tonal: "tinted",
+  simple: "tinted",
+  "liquid-glass": "tinted",
+};
+
+/**
+ * Rest → hover → pressed as a shade/alpha pair per depth.
+ *
+ * Light mode *deepens* the tint, dark mode *lifts* the same hue — never `-900`
+ * in dark, which is the step that made the whole affordance invisible. Measured
+ * against the surface each variant actually rests on (`surfaceHover.test.ts`
+ * computes it from the palette, over the page): 1.09–1.22:1 in light,
+ * 1.25–1.32:1 in dark, with the pressed state another 1.09–1.17:1 past hover.
+ * Enough to be seen on a panel that covers half a viewport, short of the flash a
+ * full shade jump makes.
+ *
+ * `plain` takes the alpha-free `-100`/`-200` pair — the same step Tabs and a soft
+ * Button already use on a white ground — rather than the `-50` Panel used to:
+ * `-50` measures 1.04:1 against white on a pale hue like yellow or lime, and
+ * 1.04:1 on an area that size is not a hover, it is a rumour of one. Every
+ * translucent depth keeps an alpha so the backdrop survives the hover.
+ */
+const surfaceHoverWash: Record<
+  SurfaceTintDepth,
+  { lit: string; litPressed: string; drk: string; drkPressed: string }
+> = {
+  plain: {
+    lit: "100",
+    litPressed: "200",
+    drk: "500/20",
+    drkPressed: "500/30",
+  },
+  sheer: {
+    lit: "200/70",
+    litPressed: "300/70",
+    drk: "400/20",
+    drkPressed: "400/30",
+  },
+  tinted: {
+    lit: "300/70",
+    litPressed: "400/70",
+    drk: "400/25",
+    drkPressed: "400/35",
+  },
+};
+
+/** The rim a variant wears at rest — hover ignites that property, not another. */
+export type SurfaceRimKind = "border" | "ring" | "none";
+
+const surfaceRimKind: Record<SurfaceVariant, SurfaceRimKind> = {
+  none: "none",
+  elevated: "ring",
+  outlined: "border",
+  subtle: "ring",
+  // `SURFACE_VARIANT_BASE.tonal` carries a real `border` in both kits, so the
+  // rim ignites `border-*` — igniting a ring nobody renders is the hover that
+  // exists only in the stylesheet.
+  tonal: "border",
+  default: "border",
+  glass: "border",
+  simple: "ring",
+  "liquid-glass": "border",
+};
+
+export type SurfaceHoverTokens = {
+  /** Background step under the pointer. */
+  wash: string;
+  /** One step further while the pointer is held down. */
+  pressed: string;
+  /**
+   * Rim ignition. Colour only, plus the width a `ring` rim needs to paint —
+   * and, for a ring, the inset that keeps it: see rule 4 below.
+   */
+  rim: string;
+};
+
+/**
+ * Hover, pressed and rim steps for a container surface at a tone.
+ *
+ * Four rules, each learned from a hover nobody could see:
+ *
+ * 1. The step is taken from the variant's own fill (`surfaceTintDepth`), never
+ *    from a fixed shade. This is what makes `tonal`, `simple`, `glass` and
+ *    `liquid-glass` answer a pointer at all. The rim obeys the same rule: it
+ *    steps one place past the edge the variant already wears, so a resting
+ *    hairline is never the darkest thing on the card.
+ * 2. In dark the wash always goes *lighter*. `getSurfaceTriggerTokens().hover`
+ *    gets away with `-600/15` because it sits on an unfilled row; a Panel is
+ *    already sitting on `{c}-500/15`, so the row-scale step lands under it.
+ * 3. A ring colour is inert without a ring width — see `SurfaceTriggerTokens`.
+ *    `simple` carries `ring-transparent` with no width at all, so the hover
+ *    supplies one; a ring is a shadow, so a rim appearing costs no layout.
+ * 4. And that ring is drawn *inside* the edge. A box-shadow paints outside the
+ *    border box, every Panel clips with `overflow-hidden` (Panel.tsx:1310 says
+ *    the same about the focus ring), and a content row is flush with whatever
+ *    scrolls it — an `ActivityFeed` row measured `left: 0, right: 0` against
+ *    its nearest clipping ancestor, so an outside ring lost its only pixel on
+ *    those sides and the pointer's rim appeared on two edges out of four. The
+ *    focus ring and the 2px selection rim (`outline-2 -outline-offset-2`) are
+ *    already inset for this reason; the hover rim was the odd one out.
+ *
+ * The translucent variants ignite the glass rim grammar the controls already
+ * use (`{c}-500` light / `{c}-400` dark, white when untinted) rather than a
+ * solid outline, which would fight the bevel the rim is meant to read as.
+ *
+ * `rimKind` defaults to the shared table, which describes `SURFACE_VARIANT_BASE`.
+ * The Vue kit still draws a `ring-1` where the React kit draws a `border` on
+ * three variants, so it passes its own — the rim has to ignite on the property
+ * that component actually renders, or the class is inert and we are back to a
+ * hover nobody sees.
+ *
+ * Classes are built with template literals, so every shape here needs a
+ * matching `@source inline()` line in `scripts/generate-safelist.mjs`;
+ * `themeSafelist.test.ts` walks this getter across all nine variants and all
+ * 21 tones and fails the build when one is missing from the stylesheet.
+ */
+export const getSurfaceHoverTokens = (
+  variant: SurfaceVariant,
+  tone: SurfaceTone = DEFAULT_SURFACE_TONE,
+  rimKind: SurfaceRimKind = surfaceRimKind[variant] ?? "none",
+): SurfaceHoverTokens => {
+  const depth = surfaceTintDepth[variant] ?? "plain";
+  const step = surfaceHoverWash[depth];
+  const color = getSurfaceAccentColor(tone);
+  const tinted = tone !== "none";
+
+  const rim = (() => {
+    if (rimKind === "none") return "";
+    if (rimKind === "border") {
+      if (TRANSLUCENT_SURFACE_VARIANTS.includes(variant))
+        return tinted
+          ? `hover:border-${color}-500 dark:hover:border-${color}-400`
+          : "hover:border-white/80 dark:hover:border-white/25";
+      // Same rule as the wash: a step measured from where the surface sits,
+      // not from the top of the ramp. A `tonal` card rests on a `{c}-300`
+      // edge already — `palette.tonalBorder` — so the rung that used to
+      // ignite a rimless variant would *lighten* it under the pointer.
+      // Rimless variants (`outlined`, and anything a kit hands `"border"`
+      // without a resting edge) keep the lighter rung: it is their first step.
+      if (!tinted)
+        return "hover:border-neutral-300 dark:hover:border-neutral-600";
+      return depth === "tinted"
+        ? `hover:border-${color}-400 dark:hover:border-${color}-400/50`
+        : `hover:border-${color}-300 dark:hover:border-${color}-500/50`;
+    }
+    // `hover:ring-inset` is not decoration: outside the edge, this rim is
+    // clipped away by the ancestor that scrolls the surface (rule 4).
+    return tinted
+      ? `hover:ring-1 hover:ring-inset hover:ring-${color}-300/70 dark:hover:ring-${color}-500/30`
+      : "hover:ring-1 hover:ring-inset hover:ring-black/10 dark:hover:ring-white/15";
+  })();
+
+  return {
+    wash: `hover:bg-${color}-${step.lit} dark:hover:bg-${color}-${step.drk}`,
+    pressed: `active:bg-${color}-${step.litPressed} dark:active:bg-${color}-${step.drkPressed}`,
+    rim,
+  };
+};
+
+export type SurfaceActiveTokens = {
+  /** The sustained-selection rim: 2px, drawn inside the edge. */
+  rim: string;
+};
+
+/**
+ * The selected/current rim for a container surface — `Panel active`.
+ *
+ * Drawn as an inset outline, not a border or a ring, for the reasons
+ * `Panel`'s variants make painful: a second `border-N`/`ring-N` class would
+ * fight the variant's resting width for one property (stylesheet order
+ * decides), and an overlay layer seams at small radii because an inset
+ * border radius does not shrink. Outline is its own paint layer: it follows
+ * the border radius natively, paints over the resting hairline, is not
+ * clipped by the Panel's `overflow-hidden`, and costs no layout — the same
+ * technique the Knowledge Explorer's `[data-selected]` card already uses.
+ *
+ * The colour pair is the kit's translucent-rim grammar from
+ * `getSurfaceHoverTokens` — `{c}-500` light / `{c}-400` dark — at width 2;
+ * the extra weight is what makes a selection read at a glance, so the shade
+ * does not have to step darker.
+ *
+ * The hue is resolved by the caller (`Panel` passes
+ * `borderColor ?? tone`, blue floor when untinted) — this getter only
+ * renders it. Template-literal classes, so both shapes need
+ * `@source inline()` lines in `scripts/generate-safelist.mjs`;
+ * `themeSafelist.test.ts` walks this getter per tone.
+ */
+export const getSurfaceActiveTokens = (tone: TrueColor): SurfaceActiveTokens => ({
+  rim: `outline-2 -outline-offset-2 outline-${tone}-500 dark:outline-${tone}-400`,
+});
+
+/**
+ * The untinted hover: a panel with no tone and no `hoverColor` has no hue to
+ * wash with, so it takes a neutral veil instead.
+ *
+ * Additive, and deliberately so — an untinted panel may be any variant over any
+ * backdrop, and a veil composites correctly on all of them. The pair this
+ * replaces (`black/2.5%`, `white/4%`) was a 1.10:1 step in dark: technically a
+ * change, visibly not one. These aim at the same ~1.3:1 the tinted steps do.
+ */
+export const SURFACE_NEUTRAL_HOVER = {
+  wash: "group-hover:bg-black/[0.045] dark:group-hover:bg-white/10",
+  pressed: "group-active:bg-black/[0.07] dark:group-active:bg-white/[0.16]",
+} as const;
 
 /**
  * The `CollapsibleHelpText` trigger — the shared surface-trigger tokens plus
@@ -807,6 +1608,64 @@ export const DEFAULT_SURFACE_CORNER: Exclude<SurfaceCorner, "auto"> =
  * of the card it lives in. Components whose docs say "the control corner
  * from the theme" take this.
  */
+/**
+ * Width of a collapsed side rail — the WorkflowTracker rail and a collapsed
+ * SidePanel share it, so a page with both reads as one column of rails.
+ */
+export const COLLAPSED_RAIL_WIDTH = 56;
+
+/**
+ * Timing for a panel opening, collapsing or expanding along its docked axis —
+ * SidePanel and the WorkflowTracker rail share it so they move as one family.
+ * 300ms `ease-in-out` read as a snap: ease-in-out spends its speed in the
+ * middle and arrives abruptly. This curve front-loads the motion and settles
+ * slowly, which is what reads as smooth. Applied inline (the easing would
+ * otherwise have to survive the safelist).
+ */
+export const PANEL_SLIDE_DURATION_MS = 450;
+export const PANEL_SLIDE_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
+/** `transition` value for the given properties on the shared panel curve. */
+export const panelSlideTransition = (...properties: string[]): string =>
+  properties
+    .map((property) => `${property} ${PANEL_SLIDE_DURATION_MS}ms ${PANEL_SLIDE_EASING}`)
+    .join(", ");
+
+/**
+ * How a docked panel hands over (or takes back) the space it occupies.
+ * `"layout"` (the default, and the historical behaviour) animates the flow
+ * size itself: the centre eases along with the panel. Every frame of that
+ * sweep relayouts the row, so anything observing the resized subtree — a
+ * ResizeObserver, a `min-width: fit-content` floor — runs inside the
+ * animation's frame budget on every frame.
+ * `"slide"` takes the final flow size in **one** layout and counter-animates
+ * the content with `transform` + `opacity`, which WebKitGTK composites on
+ * HTML elements. The honest trade: the centre snaps to its new width instead
+ * of easing; the panel still appears to sweep. (Never implemented with
+ * `scaleX` — it distorts glyphs.)
+ */
+export const PANEL_MOTIONS = ["layout", "slide"] as const;
+export type PanelMotion = (typeof PANEL_MOTIONS)[number];
+
+/**
+ * SSR-safe `prefers-reduced-motion` check — the same shape as the chart
+ * engine's (`chart/engine/animation.ts`). Panel motion is applied through
+ * *inline* `transition` values, which a stylesheet's
+ * `prefers-reduced-motion` block cannot override (the `Progress` lesson), so
+ * whoever applies the curve reads this flag on the render that starts the
+ * transition — a collapse toggle or an `isOpen` flip always re-renders —
+ * and applies no duration at all when it is set.
+ */
+export function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
+
 export const DEFAULT_CONTROL_CORNER: Exclude<SurfaceCorner, "auto"> =
   "rounded-lg";
 
@@ -841,7 +1700,7 @@ export const isGlassSurface = (variant: PlainSurfaceVariant): boolean =>
 
 /** The panel tone that follows a field: the field keeps its accent as the
  *  selected-day tint either way, so the fill takes the neutral default. */
-export const PANEL_TONE_FOR_FIELD: "neutral" = "neutral";
+export const PANEL_TONE_FOR_FIELD: SurfaceTone = "none";
 
 /**
  * The field surface a container implies — the reverse pairing: composite
@@ -855,6 +1714,7 @@ export const INPUT_VARIANT_FOR_SURFACE: Record<
   PlainSurfaceVariant,
   InputVariant
 > = {
+  none: "flat",
   elevated: "flat",
   outlined: "flat",
   subtle: "ghost",
@@ -871,7 +1731,7 @@ export const INPUT_VARIANT_FOR_SURFACE: Record<
  * component — `Panel` and its wrappers — resolves to this same constant, so a
  * default cannot be restated wrongly in one of them.
  */
-export const DEFAULT_SURFACE_TONE: TrueColor = "blue";
+export const DEFAULT_SURFACE_TONE: SurfaceTone = "none";
 
 /**
  * The `EmptyState` size for a pane that has its own header — a `Panel`
@@ -912,6 +1772,29 @@ export const getSurfaceCornerRem = (corner: SurfaceCorner): string =>
   surfaceCornerRem[corner === "auto" ? DEFAULT_SURFACE_CORNER : corner];
 
 /**
+ * The width of a leading-edge accent bar at each container corner. The accent
+ * is a piece of the panel's edge, so its weight follows the real radius rather
+ * than staying a fixed 4px beside every corner; the two largest container
+ * radii need enough colour to remain visible after the rounded clipping
+ * removes the top and bottom of the strip. Shared by `ActionPanel`'s accent
+ * and `Panel`'s `accentBar` so the two cannot drift.
+ *
+ * Literal classes only, never interpolated — the Tailwind scanner has to see
+ * every one of them, the same rule `TRUE_COLOR_DOT_CLASSES` obeys.
+ */
+export const SURFACE_EDGE_ACCENT_WIDTH = {
+  none: "w-0.5",
+  rounded: "w-0.5",
+  "rounded-sm": "w-[3px]",
+  "rounded-md": "w-1",
+  "rounded-lg": "w-1.5",
+  "rounded-xl": "w-2",
+} as const satisfies Record<Exclude<SurfaceCorner, "auto">, string>;
+
+export const getSurfaceEdgeAccentWidth = (corner: SurfaceCorner): string =>
+  SURFACE_EDGE_ACCENT_WIDTH[corner === "auto" ? DEFAULT_SURFACE_CORNER : corner];
+
+/**
  * Container padding, on the same scale every control uses plus a `none` step,
  * so a Panel's padding and the Button inside it are described in one language.
  */
@@ -943,16 +1826,121 @@ export const SIDE_MENU_HEADER_FILL = "bg-white dark:bg-neutral-900";
  *   popovers, inputs and bare scroll regions, where the panel-tier thumb
  *   disappears against the field.
  *
- * Scrollers that also scroll horizontally add their own
- * `[&::-webkit-scrollbar]:h-*` alongside the constant. `ScrollArea`
- * deliberately opts out — it hides the native scrollbar and paints its own
- * overlay thumb.
+ * Both axes are sized on purpose. `::-webkit-scrollbar` sizes each bar along
+ * its own extent: `width` thins the *vertical* bar, `height` the *horizontal*
+ * one — a constant carrying only `w-*` leaves a horizontal scrollbar at the
+ * browser's default ~15px, a fat grey bar under any `overflow-auto` body
+ * whose content runs wide. `h-1.5` is inert where nothing scrolls sideways,
+ * so every scroller takes the pair. `ScrollArea` deliberately opts out — it
+ * hides the native scrollbar and paints its own overlay thumb.
  */
 export const THIN_SCROLLBAR =
-  "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-200 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-700 hover:[&::-webkit-scrollbar-thumb]:bg-neutral-300 dark:hover:[&::-webkit-scrollbar-thumb]:bg-neutral-600 [&::-webkit-scrollbar-track]:bg-transparent";
+  "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-200 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-700 hover:[&::-webkit-scrollbar-thumb]:bg-neutral-300 dark:hover:[&::-webkit-scrollbar-thumb]:bg-neutral-600 [&::-webkit-scrollbar-track]:bg-transparent";
 
 export const THIN_SCROLLBAR_FIELD =
-  "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-300 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600 hover:[&::-webkit-scrollbar-thumb]:bg-neutral-400 dark:hover:[&::-webkit-scrollbar-thumb]:bg-neutral-500 [&::-webkit-scrollbar-track]:bg-transparent";
+  "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-300 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600 hover:[&::-webkit-scrollbar-thumb]:bg-neutral-400 dark:hover:[&::-webkit-scrollbar-thumb]:bg-neutral-500 [&::-webkit-scrollbar-track]:bg-transparent";
+
+/**
+ * The wash a row inside a popup wears — under the pointer, and under the keyboard
+ * cursor. One definition for the whole family (`Picker`, `TagPicker`, `Combobox`,
+ * `VariablePicker`, `DropdownMenu`, the calendar) because the arithmetic that made
+ * it a constant is identical everywhere: these rows sit on a *card*, and a card's
+ * dark background is not `neutral-900` but a blend — `--ui-surface-color` at
+ * `--ui-surface-alpha` over `--ui-surface-base`. A neutral `simple` card composites
+ * to roughly `neutral-800`, which is exactly where the old wash lived:
+ * `dark:hover:bg-neutral-800/60` landed one luminance unit from the surface it was
+ * meant to stand out of, so the pointer crossed an untinted list with nothing to
+ * show for it. A solid step can collide with the card by construction; a blend
+ * cannot, because there is no base it does not lighten. The same two classes read
+ * on a white popover, on `neutral-900` and on a tinted card alike.
+ *
+ * Deliberately neutral, not the tone: a row wash that took the popup's hue read as
+ * selection two rows down from the one that is selected — which is why
+ * `VariablePicker`'s per-group colours ride the badge and the tab, never the row.
+ * A caller who wants toned rows on purpose asks for them through `optionHoverTone`;
+ * the toned twins of this constant live in `getOptionRowWashClasses`, and the
+ * family resolves through `resolveOptionRowWash`, never by hand.
+ */
+export const POPUP_ROW_WASH = {
+  /** Pointer feedback. Lightens in dark, darkens in light — never a step. */
+  hover: "hover:bg-neutral-900/5 dark:hover:bg-neutral-100/10",
+  /** Where the keyboard is, never a claim of selection: the same whisper as hover. */
+  cursor: "bg-neutral-900/5 dark:bg-neutral-100/10",
+} as const;
+
+/**
+ * The hue a popup row wash may wear: a kit tone, or `"selected"` — the
+ * effective selected hue (`optionSelectedTone ?? tone`), so a caller can say
+ * "hover wears what the selection wears" without naming the colour twice.
+ */
+export type OptionRowTone = TrueColor | "selected";
+
+/**
+ * The toned twin of `POPUP_ROW_WASH` — a blend, never a step. The alphas ride
+ * the same ladder `getSubItemHoverClasses` uses (`-500/15` light, `-500/20`
+ * dark), so the wash lightens in dark and darkens in light against any card
+ * the way the neutral constant does; only the hue is the caller's. The cursor
+ * class is the hover class minus the `hover:` prefix — one whisper, kept so by
+ * construction, not by two hand-matched literals.
+ *
+ * Callers never reach for this directly: the popup family resolves through
+ * `resolveOptionRowWash`, which owns the precedence.
+ */
+export const getOptionRowWashClasses = (tone: TrueColor): {
+  hover: string;
+  cursor: string;
+} => ({
+  hover: `hover:bg-${tone}-500/15 dark:hover:bg-${tone}-500/20`,
+  cursor: `bg-${tone}-500/15 dark:bg-${tone}-500/20`,
+});
+
+/**
+ * The toned selected-option triple, lifted out of the five popup components'
+ * private `toneTokens` maps — the fill, the copy, and the checkmark/radio ink
+ * that must ride with them (a rose row with a blue tick reads broken). Same
+ * recipe the components always emitted: `bg-{c}-50` / `dark:bg-{c}-900/20`,
+ * `text-{c}-700` / `dark:text-{c}-300`, `text-{c}-500` / `dark:text-{c}-400`.
+ */
+export const getOptionSelectedClasses = (tone: TrueColor): {
+  bg: string;
+  text: string;
+  icon: string;
+} => ({
+  bg: `bg-${tone}-50 dark:bg-${tone}-900/20`,
+  text: `text-${tone}-700 dark:text-${tone}-300`,
+  icon: `text-${tone}-500 dark:text-${tone}-400`,
+});
+
+/**
+ * The one precedence rule for the popup family's row washes: the selected hue
+ * is `optionSelectedTone ?? tone`; the wash is the neutral constant unless
+ * `optionHoverTone` names a hue or asks for `"selected"`, in which case it is
+ * `getOptionRowWashClasses` of the effective selected hue. Components spread
+ * the result into their row classNames — none re-derives the rule.
+ */
+export const resolveOptionRowWash = (opts: {
+  optionHoverTone?: OptionRowTone;
+  optionSelectedTone?: TrueColor;
+  /** The field's effective tone (the `color` alias already folded). */
+  tone: TrueColor;
+}): {
+  hover: string;
+  cursor: string;
+  selected: { bg: string; text: string; icon: string };
+} => {
+  const selectedTone = opts.optionSelectedTone ?? opts.tone;
+  const selected = getOptionSelectedClasses(selectedTone);
+  if (opts.optionHoverTone === undefined)
+    return {
+      selected,
+      hover: POPUP_ROW_WASH.hover,
+      cursor: POPUP_ROW_WASH.cursor,
+    };
+  const wash = getOptionRowWashClasses(
+    opts.optionHoverTone === "selected" ? selectedTone : opts.optionHoverTone,
+  );
+  return { selected, hover: wash.hover, cursor: wash.cursor };
+};
 
 const surfacePaddingClasses: Record<SurfacePadding, string> = {
   none: "p-0",
@@ -970,9 +1958,51 @@ export const getSurfacePaddingClass = (padding: SurfacePadding): string =>
   surfacePaddingClasses[padding] ??
   surfacePaddingClasses[DEFAULT_SURFACE_PADDING];
 
+/**
+ * The base (pre-`sm:`) pixel inset behind each `surfacePaddingClasses` token.
+ * For the rare caller that has to animate an inset inline — a class cannot
+ * transition, and a `transition` value has to name one property — and for
+ * `calc()` floors that must add the padding to a measured width. Inline px
+ * gives up the responsive `sm:` bump (at most 8px on the widest token, from
+ * 640px up); the classes keep it everywhere else.
+ */
+const SURFACE_PADDING_PX: Record<SurfacePadding, number> = {
+  none: 0,
+  xs: 8,
+  sm: 16,
+  md: 24,
+  lg: 32,
+  xl: 40,
+};
+
+export const getSurfacePaddingPx = (padding: SurfacePadding): number =>
+  SURFACE_PADDING_PX[padding] ?? SURFACE_PADDING_PX[DEFAULT_SURFACE_PADDING];
+
 /** Every padding token but `none`, for the callers that require a real inset. */
 export const getSurfacePaddingClasses = (): Record<SurfacePadding, string> => ({
   ...surfacePaddingClasses,
+});
+
+/** Compact controls keep the shared token names at half the container inset.
+ * Opt in for small surfaces such as DotStepper; Panel's scale stays unchanged. */
+const compactSurfacePaddingClasses: Record<SurfacePadding, string> = {
+  none: "p-0",
+  xs: "p-1 sm:p-1.5",
+  sm: "p-2 sm:p-2.5",
+  md: "p-3 sm:p-4",
+  lg: "p-4 sm:p-5",
+  xl: "p-5 sm:p-6",
+};
+
+export const DEFAULT_COMPACT_SURFACE_PADDING: SurfacePadding = "xs";
+
+/** Shared smaller-component inset scale, independent of the component's size. */
+export const getCompactSurfacePaddingClass = (
+  padding: SurfacePadding = DEFAULT_COMPACT_SURFACE_PADDING,
+): string => compactSurfacePaddingClasses[padding] ?? compactSurfacePaddingClasses[DEFAULT_COMPACT_SURFACE_PADDING];
+
+export const getCompactSurfacePaddingClasses = (): Record<SurfacePadding, string> => ({
+  ...compactSurfacePaddingClasses,
 });
 
 /**
@@ -1257,6 +2287,116 @@ sideMenuItemTokens.neutral = {
 export const getSideMenuItemTokens = (color: TrueColor): SideMenuItemTokens =>
   sideMenuItemTokens[color] ?? sideMenuItemTokens.blue;
 
+export interface SelectedRowTokens {
+  /** Resting wash of the selected row. */
+  bg: string;
+  /** Copy (and `bg-current` dot) of the selected row. */
+  text: string;
+}
+
+/**
+ * The faded-tone wash for a menu's selected radio row — the row the gutter
+ * dot marks. A checked `type: "radio"` row otherwise wears no fill at all:
+ * the whole selection lives in a 6px dot. This is the kit's faded-tone
+ * grammar (`Picker.optionSelectedBg`'s exact pair) — paler than the panel in
+ * light (`{c}-50`), sunk deeper than it in dark (`{c}-900/20`) — so the row
+ * answers with its tone before the dot is even noticed.
+ *
+ * `neutral` steps up to the SideMenu active-row pair: a `{c}-900/20` wash on
+ * a neutral-900 menu panel is the same paint on the same paint — invisible.
+ *
+ * Generated from `TRUE_COLORS` for the reason every generated table in this
+ * file exists: the last hand-written 21-tone literal (Picker's) spelled
+ * `red` as rose and `green` as emerald, and the misspelled classes were never
+ * emitted at all. Template-literal classes, so every shape needs a matching
+ * `@source inline()` line in `scripts/generate-safelist.mjs` — all four
+ * already ship (`bg-{COLOR}-50`, `text-{COLOR}-700`, `dark:text-{COLOR}-300`,
+ * `dark:bg-{COLOR}-900/20`); `themeSafelist.test.ts` walks this getter.
+ */
+const selectedRowTokens: Record<TrueColor, SelectedRowTokens> =
+  Object.fromEntries(
+    TRUE_COLORS.map((color) => [
+      color,
+      {
+        bg: `bg-${color}-50 dark:bg-${color}-900/20`,
+        text: `text-${color}-700 dark:text-${color}-300`,
+      },
+    ]),
+  ) as Record<TrueColor, SelectedRowTokens>;
+
+selectedRowTokens.neutral = {
+  bg: "bg-neutral-100 dark:bg-neutral-800/60",
+  text: "text-neutral-900 dark:text-neutral-100",
+};
+
+export const getSelectedRowTokens = (color: TrueColor): SelectedRowTokens =>
+  selectedRowTokens[color] ?? selectedRowTokens.blue;
+
+/**
+ * How a `Tree`/`FileTree` row wears its tone.
+ *
+ * `soft` is the kit's faded wash — the pairing `Tree` shipped from its first
+ * row; `solid` is the active-row look, a full tone fill carrying the
+ * glyph-fill ink (`{c}-700`/`{c}-400` disc, white ink light, `{c}-950` ink
+ * dark), the recipe that keeps copy legible on yellow and lime where the dot
+ * step (500/400) is not.
+ */
+export type TreeRowVariant = "soft" | "solid";
+
+export interface TreeRowTokens {
+  /** Classes for the chosen row — they replace the hover classes entirely. */
+  selected: string;
+  /** Classes for an unselected row at hover. */
+  hover: string;
+}
+
+/**
+ * The row ladder per tone and variant. Hover follows tone: an unselected row
+ * warms to the panel's colour before it is ever chosen — a pale `{c}-100/70`
+ * wash under `soft`, a half-filled `{c}-500/25` preview under `solid` that
+ * previews what a click will confirm.
+ *
+ * Template-literal classes, generated from `TRUE_COLORS` for the reason every
+ * table here is generated: shapes must be declared in
+ * `scripts/generate-safelist.mjs` (`bg-{COLOR}-50/80`, `bg-{COLOR}-700`,
+ * `text-white`, `dark:bg-{COLOR}-400`, `dark:text-{COLOR}-950`, the two
+ * `hover:bg-{COLOR}` families with their `dark:` twins) and
+ * `themeSafelist.test.ts` walks this table to keep the declaration honest.
+ */
+const treeRowTokens: Record<TreeRowVariant, Record<TrueColor, TreeRowTokens>> =
+  {
+    soft: Object.fromEntries(
+      TRUE_COLORS.map((color) => [
+        color,
+        {
+          selected: `bg-${color}-50/80 text-${color}-800 dark:bg-${color}-500/10 dark:text-${color}-300`,
+          hover: `hover:bg-${color}-100/70 dark:hover:bg-${color}-500/15`,
+        },
+      ]),
+    ) as Record<TrueColor, TreeRowTokens>,
+    solid: Object.fromEntries(
+      TRUE_COLORS.map((color) => [
+        color,
+        {
+          selected: `bg-${color}-700 text-white dark:bg-${color}-400 dark:text-${color}-950`,
+          hover: `hover:bg-${color}-500/25 dark:hover:bg-${color}-400/25`,
+        },
+      ]),
+    ) as Record<TrueColor, TreeRowTokens>,
+  };
+
+// A neutral panel must stay the browser-neutral panel: today's rows hover on
+// `neutral-100/70` and the generated hue step would tint what nobody tinted.
+treeRowTokens.soft.neutral = {
+  ...treeRowTokens.soft.neutral,
+  hover: "hover:bg-neutral-100/70 dark:hover:bg-neutral-800/50",
+};
+
+export const getTreeRowTokens = (
+  tone: TrueColor,
+  variant: TreeRowVariant,
+): TreeRowTokens => treeRowTokens[variant][tone] ?? treeRowTokens[variant].blue;
+
 /**
  * Resting copy for an idle `SideMenu` row, per surface context.
  *
@@ -1358,7 +2498,7 @@ const sidebarSurfaceTokens: Record<
   floating: {
     fill: "bg-white dark:bg-neutral-900",
     solidFill: "bg-white dark:bg-neutral-900",
-    border: "border-neutral-200/80 dark:border-neutral-700/80",
+    border: "border-neutral-200/60 dark:border-neutral-700/80",
     borderSides: "all",
     shadow: "shadow-xl",
     shadowRight: "shadow-xl",
@@ -1571,6 +2711,19 @@ type PanelToneConfig = {
   badge: string;
   subtleBg: string;
   tonalBg: string;
+  /**
+   * The edge the `tonal` fill needs, which neither existing hairline is.
+   * Measured against the tonal fill itself, each hairline fitted in only one
+   * mode: `border`'s light rung reads (1.18:1) while its dark `{c}-500/50`
+   * measures 1.59:1 — a frame, not an edge; `outlineBorder`'s dark rung reads
+   * (1.13:1) while its light `{c}-200` measures 1.06:1 on the `{c}-200/60`
+   * fill, the same one-step-off-the-fill mistake as a divider that sinks into
+   * the tinted card it belongs to. So this is `border`'s light half plus
+   * `outlineBorder`'s dark half: the hue the fill already wears, stepped one
+   * place further along the direction that fill travelled — deeper than the
+   * page in light, brighter than `neutral-900` in dark.
+   */
+  tonalBorder: string;
   glassBg: string;
   glassBorder: string;
   liquidBg: string;
@@ -1659,6 +2812,20 @@ interface ThemeDefinition {
   buttonSelector: ButtonSelectorTheme;
 }
 
+/**
+ * The dark-mode solid fill step per tone: the lightest of -500/-600/-700
+ * that keeps a white label at WCAG AA's 4.5:1 against Tailwind v4's palette
+ * (measured; react/src/theme/contrast.test.ts re-asserts every rendered
+ * pair, so a stale entry here fails the gate by tone). Hover sits exactly
+ * one step deeper — always more contrast under white ink, never less.
+ */
+const DARK_SOLID_FILL_STEP: Record<TrueColor, 500 | 600 | 700> = {
+  red: 600, orange: 700, amber: 700, yellow: 700, lime: 700, green: 700,
+  emerald: 700, teal: 700, cyan: 700, sky: 700, blue: 600, indigo: 500,
+  violet: 600, purple: 600, fuchsia: 600, rose: 600, slate: 500, gray: 500,
+  zinc: 500, neutral: 500, stone: 500,
+};
+
 const createTheme = (): ThemeDefinition => {
   const empty = () => ({}) as Record<TrueColor, string>;
   const theme: ThemeDefinition = {
@@ -1667,6 +2834,7 @@ const createTheme = (): ThemeDefinition => {
       soft: empty(),
       outline: empty(),
       ghost: empty(),
+      simple: empty(),
       link: empty(),
       clear: empty(),
       icon: empty(),
@@ -1677,6 +2845,7 @@ const createTheme = (): ThemeDefinition => {
       soft: empty(),
       outline: empty(),
       ghost: empty(),
+      simple: empty(),
       link: empty(),
       clear: empty(),
       icon: empty(),
@@ -1687,6 +2856,7 @@ const createTheme = (): ThemeDefinition => {
       soft: empty(),
       outline: empty(),
       ghost: empty(),
+      simple: empty(),
       link: empty(),
       clear: empty(),
       icon: empty(),
@@ -1697,6 +2867,7 @@ const createTheme = (): ThemeDefinition => {
       soft: empty(),
       outline: empty(),
       ghost: empty(),
+      simple: empty(),
       link: empty(),
       clear: empty(),
       icon: empty(),
@@ -1731,12 +2902,26 @@ const createTheme = (): ThemeDefinition => {
     //   old text variants {c}-600 on white  2.94 (yellow) – 5.9+ (indigo) — 9/21 under 4.5:1
     //
     //   new solid light  white on {c}-700   min 4.93 (yellow)
-    //   new solid dark   {c}-950 on {c}-400 min 5.12 (indigo)
+    //   new solid dark   white on {c}-{500|600|700} per tone, min 4.51 (rose)
     //   new text variants {c}-700 on white  min 4.93 (yellow)
     //
+    // The dark solid mirrors the light one — deep saturated fill + white
+    // ink, the dark-UI primary idiom. The vibrant {c}-400 fill was the
+    // outlier, not the ink: under {c}-950 it measured min 5.14 (a duotone
+    // wash), under neutral black min 6.73 — both AA, both still read as a
+    // chip pasted onto dark chrome at button size on a dark page. So the
+    // fill steps down, not the ink: each tone keeps white copy and drops
+    // to the lightest step of -500/-600/-700 that clears AA (see
+    // DARK_SOLID_FILL_STEP) — the most vibrant white tolerates per hue.
+    // Cool tones ride high (indigo -500 at 4.58, violet/purple/blue -600
+    // at 5.3–5.9, red/fuchsia/rose -600 at 4.5–4.8), warm and mid tones
+    // sit at -700 (4.92–5.85), neutrals at -500. Hover steps one deeper
+    // (min 6.06). The persistent active state stays the light tile
+    // ({c}-300 + black, min 10.45): selection is a tile, not a hint.
+    //
     // Hover follows the same rule in the direction that *improves* contrast
-    // (dark fills darken, light tints stay one step in), so no transient
-    // state regresses below 4.5:1 either.
+    // (dark fills darken under the white label), so no transient state
+    // regresses below 4.5:1 either.
     //
     // Light-mode text on a *tinted* fill: -700 clears WCAG AA for 20 of the
     // 21 tones, but green-700 on the green-100 hover/active tint measures
@@ -1747,13 +2932,20 @@ const createTheme = (): ThemeDefinition => {
     // are deliberately left at -700.
     const lightText = color === "green" ? "green-800" : `${color}-700`;
     theme.button.solid[color] =
-      `bg-${color}-700 text-white shadow-sm hover:bg-${color}-800 focus-visible:ring-2 focus-visible:ring-${color}-500 focus-visible:ring-offset-2 dark:bg-${color}-400 dark:text-${color}-950 dark:hover:bg-${color}-300`;
+      `bg-${color}-700 text-white shadow-sm hover:bg-${color}-800 focus-visible:ring-2 focus-visible:ring-${color}-500 focus-visible:ring-offset-2 dark:bg-${color}-${DARK_SOLID_FILL_STEP[color]} dark:hover:bg-${color}-${DARK_SOLID_FILL_STEP[color] + 100}`;
     theme.button.soft[color] =
       `bg-${color}-50 text-${lightText} ring-1 ring-inset ring-${color}-200 hover:bg-${color}-100 focus-visible:ring-2 focus-visible:ring-${color}-400 focus-visible:ring-offset-2 dark:bg-${color}-500/10 dark:text-${color}-200 dark:ring-${color}-500/40 dark:hover:bg-${color}-500/20`;
     theme.button.outline[color] =
       `border border-${color}-200 text-${lightText} hover:bg-${color}-100 focus-visible:ring-2 focus-visible:ring-${color}-400 focus-visible:ring-offset-2 dark:border-${color}-500/50 dark:text-${color}-200 dark:hover:bg-${color}-500/10`;
     theme.button.ghost[color] =
       `text-${lightText} hover:bg-${color}-100 focus-visible:ring-2 focus-visible:ring-${color}-400 focus-visible:ring-offset-2 dark:text-${color}-200 dark:hover:bg-${color}-500/10`;
+    // The ghost that keeps its wash on: no border and no rim of its own, so
+    // the only thing separating its four rungs is the depth of the fill and
+    // the weight of the ink on it (`simpleFillShades`). `lightText`'s green
+    // exception is moot here — this variant wears -800 and deeper everywhere.
+    const simpleStep = simpleFillShades(color);
+    theme.button.simple[color] =
+      `bg-${color}-${simpleStep.rest} text-${color}-800 hover:bg-${color}-${simpleStep.hover} hover:text-${color}-900 focus-visible:ring-2 focus-visible:ring-${color}-400 focus-visible:ring-offset-2 dark:bg-${color}-500/10 dark:text-${color}-200 dark:hover:bg-${color}-500/20 dark:hover:text-${color}-100`;
     theme.button.link[color] =
       `text-${color}-700 hover:text-${color}-800 hover:underline dark:text-${color}-200 dark:hover:text-${color}-300`;
     theme.button.clear[color] =
@@ -1763,13 +2955,15 @@ const createTheme = (): ThemeDefinition => {
 
     // Button hover classes (accent override — matches the hover portion of each button variant above)
     theme.buttonHover.solid[color] =
-      `hover:bg-${color}-800 dark:hover:bg-${color}-300`;
+      `hover:bg-${color}-800 dark:hover:bg-${color}-${DARK_SOLID_FILL_STEP[color] + 100}`;
     theme.buttonHover.soft[color] =
       `hover:bg-${color}-100 dark:hover:bg-${color}-500/20`;
     theme.buttonHover.outline[color] =
       `hover:bg-${color}-100 dark:hover:bg-${color}-500/10`;
     theme.buttonHover.ghost[color] =
       `hover:bg-${color}-100 dark:hover:bg-${color}-500/10`;
+    theme.buttonHover.simple[color] =
+      `hover:bg-${color}-${simpleStep.hover} hover:text-${color}-900 dark:hover:bg-${color}-500/20 dark:hover:text-${color}-100`;
     theme.buttonHover.link[color] =
       `hover:text-${color}-800 hover:underline dark:hover:text-${color}-300`;
     theme.buttonHover.clear[color] =
@@ -1777,40 +2971,60 @@ const createTheme = (): ThemeDefinition => {
     theme.buttonHover.icon[color] =
       `hover:bg-${color}-100 dark:hover:bg-${color}-500/20`;
 
-    // Button active classes (persistent "on" state — lighter shade, no hover)
+    // Button active classes (persistent "on" state — lighter shade, no hover).
+    // `icon` is the deliberate exception: an icon button is the selection
+    // paint of IconToggleGroup, where a 15–20% alpha wash on a tone-tinted
+    // track vanished entirely. Its on-state is the solid button's own gated
+    // fill (`{c}-700` + white, `{c}-{500|600|700}` + white in dark per
+    // DARK_SOLID_FILL_STEP) — the MultiToggle
+    // indicator's grammar: the selection is a tile, not a hint. `ghost`
+    // deliberately keeps the lighter wash: Tabs paints its active actions
+    // through the ghost slot and must not gain a saturated tile.
     theme.buttonActive.solid[color] =
-      `bg-${color}-200 text-${color}-900 shadow-sm dark:bg-${color}-300 dark:text-${color}-900`;
+      `bg-${color}-200 text-${color}-900 shadow-sm dark:bg-${color}-300 dark:text-black`;
     theme.buttonActive.soft[color] =
       `bg-${color}-100 text-${lightText} ring-1 ring-inset ring-${color}-300 dark:bg-${color}-500/20 dark:text-${color}-100 dark:ring-${color}-400/50`;
     theme.buttonActive.outline[color] =
       `border border-${color}-300 bg-${color}-50 text-${lightText} dark:border-${color}-400/60 dark:bg-${color}-500/15 dark:text-${color}-100`;
     theme.buttonActive.ghost[color] =
       `bg-${color}-100 text-${lightText} dark:bg-${color}-500/15 dark:text-${color}-100`;
+    // A rung under `ghost`'s, which is the most `ghost` may offer without
+    // turning a tab's active action into a saturated tile. The self-contained
+    // pair the contrast gate reads on its own: fill and ink in both schemes.
+    theme.buttonActive.simple[color] =
+      `bg-${color}-${simpleStep.active} text-${color}-${simpleStep.activeInk} dark:bg-${color}-400/25 dark:text-${color}-100`;
     theme.buttonActive.link[color] =
       `text-${color}-800 underline dark:text-${color}-300`;
     theme.buttonActive.clear[color] =
       `text-${color}-800 dark:text-${color}-300`;
     theme.buttonActive.icon[color] =
-      `bg-${color}-100 text-${lightText} dark:bg-${color}-500/20 dark:text-${color}-200`;
+      `bg-${color}-700 text-white shadow-sm dark:bg-${color}-${DARK_SOLID_FILL_STEP[color]}`;
 
     // Button active-hover classes (hover within the active state).
     // Light-mode soft/ghost/icon step the *text* out to -800 because their
     // fill steps to -200 and {c}-700 on {c}-200 only reaches 3.84 on orange;
-    // -800 clears 4.5:1 on all 21.
+    // -800 clears 4.5:1 on all 21. Explicit dark hover text prevents the
+    // light hover color from overriding the active dark text.
     theme.buttonActiveHover.solid[color] =
       `hover:bg-${color}-300 dark:hover:bg-${color}-200`;
     theme.buttonActiveHover.soft[color] =
-      `hover:bg-${color}-200 hover:text-${color}-800 dark:hover:bg-${color}-500/30`;
+      `hover:bg-${color}-200 hover:text-${color}-800 dark:hover:bg-${color}-500/30 dark:hover:text-${color}-100`;
     theme.buttonActiveHover.outline[color] =
       `hover:bg-${color}-100 dark:hover:bg-${color}-500/25`;
     theme.buttonActiveHover.ghost[color] =
-      `hover:bg-${color}-200 hover:text-${color}-800 dark:hover:bg-${color}-500/25`;
+      `hover:bg-${color}-200 hover:text-${color}-800 dark:hover:bg-${color}-500/25 dark:hover:text-${color}-100`;
+    // Light holds the fill — a fourth rung deeper fails AA (`-400` under
+    // `-900` is 3.48:1 on rose) — and steps the ink instead, the same move
+    // `solid` light makes above. Dark steps the fill, and steps it *lighter*
+    // (`-500/20` → `-400/30`), so the on-state reads as a tone up.
+    theme.buttonActiveHover.simple[color] =
+      `hover:bg-${color}-${simpleStep.active} hover:text-${color}-950 dark:hover:bg-${color}-400/30 dark:hover:text-${color}-50`;
     theme.buttonActiveHover.link[color] =
       `hover:text-${color}-900 dark:hover:text-${color}-200`;
     theme.buttonActiveHover.clear[color] =
       `hover:text-${color}-900 dark:hover:text-${color}-200`;
     theme.buttonActiveHover.icon[color] =
-      `hover:bg-${color}-200 hover:text-${color}-800 dark:hover:bg-${color}-500/30`;
+      `hover:bg-${color}-800 dark:hover:bg-${color}-${DARK_SOLID_FILL_STEP[color] + 100}`;
 
     // Toggle
     theme.toggle[color] =
@@ -1873,7 +3087,9 @@ const createTheme = (): ThemeDefinition => {
       muted: `text-${color}-600/90 dark:text-${color}-200/85`,
       badge: `bg-${color}-100 text-${color}-700 dark:bg-${color}-500/20 dark:text-${color}-100`,
       subtleBg: `bg-${color}-50/80 dark:bg-${color}-500/10`,
-      tonalBg: `bg-${color}-100/80 dark:bg-${color}-500/15`,
+      tonalBg: `bg-${color}-200/60 dark:bg-${color}-500/15`,
+      // The fill's own edge — see `PanelToneConfig.tonalBorder`.
+      tonalBorder: `border-${color}-300 dark:border-${color}-500/25`,
       glassBg: `bg-${color}-50/50 dark:bg-${color}-500/15`,
       glassBorder: `border-${color}-500 dark:border-${color}-400`,
       liquidBg: `bg-${color}-50/30 dark:bg-${color}-500/10`,
@@ -2103,6 +3319,34 @@ export const getButtonBaseClasses = (
 };
 
 /**
+ * The paint a control keeps on while the surface it owns is open — the ghost
+ * trigger of a `Menu` whose fill has to survive the pointer moving into the
+ * popup, so the trigger reads as held rather than cold again.
+ *
+ * It is the variant's own hover token with `hover:` rewritten to
+ * `aria-expanded:`, never a second table: the open state *is* the affordance
+ * the pointer was already answering, held. Deriving it is what keeps ghost,
+ * soft, outline, solid, link and icon in step whenever a hover recipe moves —
+ * a hand-written twin drifts the first time someone retunes one side.
+ *
+ * `aria-expanded` rather than a kit-private attribute because `Menu` already
+ * publishes it on whatever it is handed as a trigger, so every disclosure
+ * reads pressed with no prop for the caller to remember. Tailwind compiles
+ * `aria-expanded:` to `[aria-expanded="true"]`, so the closed trigger paints
+ * nothing; only the whole-token rewrite runs, which is what leaves a
+ * hypothetical `group-hover:` alone.
+ */
+export const getButtonOpenClasses = (
+  variant: ButtonVariant,
+  color: TrueColor,
+): string =>
+  // Whole-token rewrite: `hover:` at the head of a class or after a variant
+  // separator (`dark:hover:` → `dark:aria-expanded:`), which is what leaves a
+  // hypothetical `group-hover:`/`peer-hover:` alone — those are preceded by a
+  // hyphen, not by nothing or a colon.
+  getButtonHoverClasses(variant, color).replace(/(^|\s|:)hover:/g, "$1aria-expanded:");
+
+/**
  * The `ButtonVariant`s that read as a slider.
  *
  * `link` and `clear` are text treatments — a slider has no text to treat —
@@ -2191,6 +3435,7 @@ export const TOGGLE_VARIANTS = [
   "soft",
   "outline",
   "ghost",
+  "simple",
   "glass",
 ] as const;
 export type ToggleVariant = (typeof TOGGLE_VARIANTS)[number];
@@ -2264,6 +3509,18 @@ export const getToggleVariantTokens = (
       track: `peer-checked:bg-${color}-500/20 dark:peer-checked:bg-${color}-400/25`,
       ring: `peer-focus-visible:ring-${color}-400`,
       translucent: true,
+    };
+  }
+
+  if (variant === "simple") {
+    // The button's *active* rung, not its resting one: a track is painted only
+    // when the switch is on, so the rung that means "on" is the one to borrow.
+    // The button's rest rung would have landed it on `soft` (`-200` /
+    // `500/40`) — and `ghost` already owns `500/20` / `400/25`.
+    return {
+      track: `peer-checked:bg-${color}-300 dark:peer-checked:bg-${color}-400/25`,
+      ring: `peer-focus-visible:ring-${color}-400`,
+      translucent: false,
     };
   }
 
@@ -2352,10 +3609,15 @@ const checkboxVariantTokens: Record<InputVariant, CheckboxVariantTokens> = {
     hover: "peer-hover:border-neutral-400 dark:peer-hover:border-neutral-500",
     translucent: false,
   },
+  // The same quiet step the fields rest on — `bg-neutral-100/80` measured
+  // ΔE 2.8 off white, and on a 16px box a wash that faint reads as nothing at
+  // all: a ghost checkbox next to a ghost field looked like a hole in the page
+  // rather than a control. Solid `-200` is what `ghostFillShades` puts the
+  // achromatic tones on, and a small area needs the full step, not less.
   ghost: {
-    fill: "bg-neutral-100/80 dark:bg-neutral-800/60",
+    fill: "bg-neutral-200 dark:bg-neutral-800/60",
     border: "border-transparent",
-    hover: "peer-hover:border-neutral-300 dark:peer-hover:border-neutral-600",
+    hover: "peer-hover:border-neutral-400 dark:peer-hover:border-neutral-600",
     translucent: false,
   },
   underline: {
@@ -2414,6 +3676,105 @@ export const getCheckboxControlTokens = (
   ring: `peer-focus-visible:ring-${color}-500 dark:peer-focus-visible:ring-${color}-400`,
   glyph: `text-white dark:text-${color}-950`,
 });
+
+/**
+ * The resting chrome of a radio circle: the same six surfaces as the checkbox
+ * box and the fields beside it, aliased rather than copied so a change to the
+ * shared scale reaches both controls at once. Radius is deliberately absent
+ * from these tokens — a circle takes `rounded-full` from the *size* scale, and
+ * a radius here would be a same-specificity fight with it.
+ */
+export const getRadioVariantTokens = getCheckboxVariantTokens;
+
+export interface RadioControlTokens {
+  /** Border colour of the ring once checked. */
+  checked: string;
+  /** Fill of the centre dot once checked. */
+  dot: string;
+  /** Focus ring, driven off the sibling input's focus. */
+  ring: string;
+}
+
+/**
+ * The checked family — border, dot and focus ring — in one hue. These are
+ * the *state*, so they move together when `activeColor` pins them somewhere
+ * other than the accent. Checked steps match Checkbox's: `-700` light /
+ * `-400` dark. The dot is a filled graphic that carries meaning, and a
+ * mid-tone disc on a white circle measures under the 3:1 WCAG asks of one —
+ * the same arithmetic that moved `getCheckboxControlTokens` off the native
+ * `-600` accent.
+ */
+export const getRadioControlTokens = (color: TrueColor): RadioControlTokens => ({
+  checked: [
+    `peer-checked:border-${color}-700`,
+    `dark:peer-checked:border-${color}-400`,
+  ].join(" "),
+  dot: [`peer-checked:bg-${color}-700`, `dark:peer-checked:bg-${color}-400`].join(
+    " ",
+  ),
+  ring: `peer-focus-visible:ring-${color}-500 dark:peer-focus-visible:ring-${color}-400`,
+});
+
+/**
+ * The hover rim, its own getter since `hoverColor` may name a different hue
+ * than the checked state — it is the pointer's rung, not the selection's.
+ *
+ * The step is the kit's standing hover-rim pair (`-500` light / `-400` dark
+ * — ActivityFeed's sub-row dot lift and the Panel trigger's rim both hover to
+ * it), and it is guarded with `:not(:checked):not(:disabled)` rather than
+ * written as a plain `peer-hover:` for a measured reason: in the built
+ * stylesheet `peer-hover` rules emit *after* `peer-checked` (offsets 663880 vs
+ * 615892 in a v4.3.3 build) at equal specificity, so a plain `peer-hover`
+ * border would lighten a checked circle's `-700` ring to `-500` the moment
+ * the cursor crossed it, and `peer-disabled` would be fighting it too. The
+ * guard makes both fights impossible instead of winning them by ordering.
+ */
+export const getRadioHoverTokens = (color: TrueColor): string =>
+  [
+    `peer-[:not(:checked):not(:disabled):hover]:border-${color}-500`,
+    `dark:peer-[:not(:checked):not(:disabled):hover]:border-${color}-400`,
+  ].join(" ");
+
+/**
+ * The rest wash for `glass` and `ghost`: the two quiet surfaces take the
+ * accent into their *fill* while unselected, the way `fieldFillFor` lets a
+ * glass field asked for rose stay sheer rose. The wash replaces the variant
+ * fill wholesale — the frost machinery (blur, saturate, shadow) rides along,
+ * because only the `bg-*` pair was untinted.
+ *
+ * Light `ghost` takes the solid `-200` (a small area needs the full step, the
+ * lesson recorded on the ghost checkbox token); dark takes a translucent
+ * `-500/15`, the fields' dark wash idiom. `neutral` stays achromatic — a
+ * neutral tone asked for a grey radio, not a grey-washed one — and the other
+ * variants return `""`: an opaque rest tint would compete with the checked
+ * fill, which is exactly why the opaque rest is white.
+ *
+ * No checked/disabled guard is needed: the wash is a plain `bg-*` at
+ * specificity (0,1,0) and every state fill is a `peer-*` rule at (0,2,0)+,
+ * so the states win structurally, not by emission order.
+ */
+export const getRadioRestTintTokens = (
+  variant: InputVariant,
+  color: TrueColor,
+): string => {
+  if (color === "neutral") return "";
+  return variant === "glass"
+    ? `bg-${color}-100/45 backdrop-blur-md backdrop-saturate-[1.2] shadow-sm dark:bg-${color}-500/10`
+    : variant === "ghost"
+      ? `bg-${color}-200 dark:bg-${color}-500/15`
+      : "";
+};
+
+/**
+ * The dot for the `glass` variant, on Toggle's glass on-state step: the full
+ * `-500` / `-400` tone, opaque, so the selected mark survives being seen
+ * *through*. The frost border stays as-is — unlike the opaque variants, glass
+ * keeps its chrome edge in the on-state and lets the dot alone carry the tone.
+ */
+export const getRadioGlassDotTokens = (color: TrueColor): string =>
+  [`peer-checked:bg-${color}-500`, `dark:peer-checked:bg-${color}-400`].join(
+    " ",
+  );
 
 export const getSpinnerColorTokens = (
   color: TrueColor,
@@ -2549,13 +3910,19 @@ export const getTabsColorTokens = (color: TrueColor): TabsColorTokens =>
  * belongs to the same family and has to read identically beside a `Panel`.
  */
 export const SURFACE_VARIANT_BASE: Record<SurfaceVariant, string> = {
+  none: "",
   elevated:
     "bg-white shadow-xl ring-1 ring-black/5 dark:bg-neutral-900 dark:ring-white/10",
   // A real 1px border, not a ring. `ring-1` with no ring colour resolves to
   // currentColor, which painted a near-black rule in light mode.
   outlined: "border bg-white/90 dark:bg-neutral-900/80",
   subtle: "shadow-sm ring-1 ring-transparent dark:ring-white/5",
-  tonal: "shadow-sm ring-1 ring-transparent dark:ring-white/5",
+  // A real 1px border, like `outlined` — the colour comes from the tone
+  // (`palette.tonalBorder`) and the width never leaves this line. A ring
+  // colour on the vestigial `ring-1` is the currentColor trap this kit keeps
+  // falling into, and the `dark:ring-white/5` haze this used to carry was an
+  // achromatic film over a hue: it read as two opinions about one edge.
+  tonal: "border shadow-sm ring-1 ring-transparent",
   default:
     "border bg-white/80 backdrop-blur-xl shadow-2xl dark:bg-neutral-900/70",
   glass:
@@ -2579,6 +3946,8 @@ export const TRANSLUCENT_SURFACE_VARIANTS: readonly SurfaceVariant[] = [
 ];
 
 export interface SurfaceVariantOverrides {
+  /** Defaults to opaque except glass, liquid-glass and subtle. High keeps the existing alpha. */
+  transparency?: SurfaceTransparency;
   /** Replaces the variant's own fill, keeping its shadow and ring. */
   bgClass?: string;
   /** Replaces the variant's own rim colour. */
@@ -2591,16 +3960,18 @@ export interface SurfaceVariantOverrides {
  * The full class set for a surface variant at a tone — the same combination
  * `Panel` renders, so a control using this sits flush beside one.
  */
-export const getSurfaceVariantClasses = (
+const getRawSurfaceVariantClasses = (
   variant: SurfaceVariant,
-  tone: TrueColor,
+  tone: SurfaceTone,
   overrides: SurfaceVariantOverrides = {},
 ): string => {
-  const palette = currentTheme.panel[tone] ?? currentTheme.panel.neutral;
+  const palette = getPanelToneStyles(tone);
   const { bgClass, borderClass, liquidExtras } = overrides;
   const base = SURFACE_VARIANT_BASE[variant] ?? SURFACE_VARIANT_BASE.elevated;
 
   switch (variant) {
+    case "none":
+      return tone === "none" ? "" : (bgClass ?? palette.subtleBg);
     case "outlined":
       return [base, borderClass ?? palette.outlineBorder].join(" ");
     case "subtle":
@@ -2610,7 +3981,11 @@ export const getSurfaceVariantClasses = (
         bgClass ?? palette.subtleBg,
       ].join(" ");
     case "tonal":
-      return [base, bgClass ?? palette.tonalBg, borderClass ?? ""].join(" ");
+      return [
+        base,
+        bgClass ?? palette.tonalBg,
+        borderClass ?? palette.tonalBorder,
+      ].join(" ");
     case "default":
       return [base, borderClass ?? SURFACE_GLASS_RIM].join(" ");
     case "glass":
@@ -2634,8 +4009,26 @@ export const getSurfaceVariantClasses = (
   }
 };
 
-export const getPanelToneStyles = (tone: TrueColor): PanelToneConfig =>
-  currentTheme.panel[tone] ?? currentTheme.panel.neutral;
+export const getPanelToneStyles = (tone: SurfaceTone = DEFAULT_SURFACE_TONE): PanelToneConfig =>
+  tone === "none" ? {
+    ...currentTheme.panel.neutral,
+    subtleBg: "bg-white dark:bg-neutral-900",
+    tonalBg: "bg-white dark:bg-neutral-900",
+    // An untinted card gets the neutral hairline, at the weight `elevated`'s
+    // ring carries on the same ground (1.26:1 / 1.32:1 against the page).
+    tonalBorder: "border-neutral-200 dark:border-white/10",
+    glassBg: "bg-white/40 dark:bg-neutral-900/20",
+    liquidBg: "bg-white/45 dark:bg-neutral-900/15",
+    decorationShape: "",
+    decorationGradient: "",
+  } : currentTheme.panel[tone] ?? currentTheme.panel.neutral;
+
+/** Shared surface paint, including the four-level background transparency scale. */
+export const getSurfaceVariantClasses = (
+  variant: SurfaceVariant,
+  tone: SurfaceTone,
+  overrides: SurfaceVariantOverrides = {},
+): string => getSurfaceTransparencyClasses(getRawSurfaceVariantClasses(variant, tone, overrides), variant, overrides.transparency);
 
 export const getStepperTonePalette = (tone: TrueColor): StepperToneConfig =>
   currentTheme.stepper[tone] ?? currentTheme.stepper.blue;
@@ -2661,10 +4054,16 @@ export const getAlertColorClasses = (color: TrueColor): AlertTheme[TrueColor] =>
  * Alert treatments. `glass` and `liquid-glass` are the same pair `Panel` and
  * `Pill` offer, so a callout dropped on a glass card no longer has to be the
  * one opaque slab in the layout.
+ *
+ * `tonal` is `Panel`'s tinted surface, consumed through `getPanelToneStyles`
+ * rather than re-declared: the fill and its rim are one definition for the
+ * whole kit, so a callout and a panel in the same tone cannot drift apart.
+ * It sits between `subtle` and `solid` — real chroma, without the slab.
  */
 export const ALERT_VARIANTS = [
   "subtle",
   "solid",
+  "tonal",
   "outline",
   "glass",
   "liquid-glass",
@@ -2788,10 +4187,24 @@ export interface ToastSizeTokens {
    * centres on the title's cap height at any size (Alert's calibration).
    */
   iconBox: string;
-  /** The close button's square box. */
+  /**
+   * The close button's square box — deliberately one rung narrower than the
+   * copy row it hangs beside, so the affordance reads as a corner of the card
+   * rather than a second column of content. From `sm` up it never goes below
+   * `h-6 w-6`: 24px is WCAG 2.5.8's minimum target, and a target is not
+   * decoration to shrink for taste. `xs` is the one rung below, on a card
+   * whose whole content row is 20px tall.
+   */
   close: string;
   /** The close glyph's size. */
   closeIcon: ControlSize;
+  /**
+   * Pulls the close button into the card's corner. The card's own `py`/`px`
+   * is what put it a full padding-step off the border; this hands half of it
+   * back, so the × sits on the corner while the copy keeps its padding, its
+   * `gap` from the glyph and the button's `gap` from the text.
+   */
+  closeInset: string;
   /** The progress bar's height, on the shared scale. */
   progress: ControlSize;
   /** The action buttons' size (trigger family). */
@@ -2810,6 +4223,7 @@ const toastSizeTokens: Record<ControlSize, ToastSizeTokens> = {
     iconBox: "h-4",
     close: "h-5 w-5",
     closeIcon: "xs",
+    closeInset: "-mt-1 -mr-1",
     progress: "xs",
     action: "xs",
     actions: "pt-1.5",
@@ -2823,6 +4237,7 @@ const toastSizeTokens: Record<ControlSize, ToastSizeTokens> = {
     iconBox: "h-4",
     close: "h-6 w-6",
     closeIcon: "xs",
+    closeInset: "-mt-1 -mr-1",
     progress: "sm",
     action: "xs",
     actions: "pt-2",
@@ -2834,8 +4249,9 @@ const toastSizeTokens: Record<ControlSize, ToastSizeTokens> = {
     detail: "text-sm",
     icon: "md",
     iconBox: "h-5",
-    close: "h-7 w-7",
+    close: "h-6 w-6",
     closeIcon: "sm",
+    closeInset: "-mt-1.5 -mr-1.5",
     progress: "sm",
     action: "sm",
     actions: "pt-2",
@@ -2847,8 +4263,9 @@ const toastSizeTokens: Record<ControlSize, ToastSizeTokens> = {
     detail: "text-sm",
     icon: "md",
     iconBox: "h-6",
-    close: "h-8 w-8",
+    close: "h-7 w-7",
     closeIcon: "sm",
+    closeInset: "-mt-1.5 -mr-1.5",
     progress: "md",
     action: "sm",
     actions: "pt-2.5",
@@ -2860,8 +4277,9 @@ const toastSizeTokens: Record<ControlSize, ToastSizeTokens> = {
     detail: "text-sm",
     icon: "lg",
     iconBox: "h-7",
-    close: "h-9 w-9",
+    close: "h-8 w-8",
     closeIcon: "md",
+    closeInset: "-mt-2 -mr-2",
     progress: "md",
     action: "md",
     actions: "pt-3",
@@ -2979,6 +4397,15 @@ export interface AlertVariantTokens {
 }
 
 /**
+ * The dismiss button for the tinted and outlined variants. Named rather than
+ * repeated, because `tonal` and `subtle`/`outline` want the identical button
+ * and two copies of a hover ladder is how one of them stops matching the
+ * surface it sits on.
+ */
+const alertDismissTokens = (color: TrueColor): string =>
+  `text-${color}-600 hover:bg-${color}-100 hover:text-${color}-800 dark:text-${color}-300 dark:hover:bg-${color}-500/20 dark:hover:text-${color}-100 focus-visible:ring-${color}-400`;
+
+/**
  * Replaces the old flat `getAlertColorClasses` bag, which handed the *same*
  * `icon`, `text` and `dismiss` classes to every variant. On `solid` — a
  * `{color}-600` fill — that painted the description `{color}-700` and the icon
@@ -2999,13 +4426,56 @@ export const getAlertVariantTokens = (
     // the neutrals): the fill itself sits in the middle of the range where
     // neither end has contrast. Stepping the fill one shade out at each end
     // clears 4.5:1 for every tone in both themes — the worst case is yellow at
-    // 4.93 light and indigo at 5.12 dark.
+    // 4.93 light and indigo at 5.12 dark. The detail line carries /95 of that
+    // copy rather than /90: at /90 the alpha does the damage the shade was
+    // picked to avoid, and yellow, lime and green land at 4.32–4.36:1. A
+    // secondary line is still copy, so `alertRim.test.ts` holds it to the same
+    // 4.5:1 as the title, and the fill pays for it in alpha rather than shade.
+    // The rim was `border-transparent` for the whole life of this table, which
+    // measures 1.000:1 against its own fill and 1.000:1 against the page: not
+    // a weak edge, no edge. One card survives that on the fill's own
+    // luminance; a stacked deck does not — five identical `{c}-400` fills agree
+    // with each other, and the deck reads as one shape with stepped
+    // protrusions. The rim is therefore the fill's neighbour on the ramp, one
+    // step *toward the page* at each end: `-{c}-600` light, `-{c}-500` dark.
+    // Page → rim → fill in both modes, so the edge reads as the card's own and
+    // not as a frame dropped over it: 1.239:1 (worst violet) and 1.216:1
+    // (worst orange) against the fill it frames, 2.931 and 3.704 against the
+    // page. Rejected, with the numbers: `-700` light is the fill itself
+    // (1.000:1), `-900` dark lands back on the page (1.000:1 on the neutrals),
+    // and the pair this table first shipped with — `-800` / `-600` — cleared
+    // both bars (1.250 / 1.510) but put a 6.875:1 dark outline round a
+    // light-mode card, which is a frame, not an edge.
+    // `react/src/theme/alertRim.test.ts` re-runs all of it against the palette
+    // Tailwind will compile.
     return {
       surface: `bg-${color}-700 text-white dark:bg-${color}-400 dark:text-${color}-950`,
-      border: "border-transparent",
+      border: `border-${color}-600 dark:border-${color}-500`,
       icon: `text-white dark:text-${color}-950`,
-      text: `text-white/90 dark:text-${color}-950/90`,
+      text: `text-white/95 dark:text-${color}-950/95`,
       dismiss: `text-white/80 hover:bg-white/20 hover:text-white focus-visible:ring-white dark:text-${color}-950/80 dark:hover:bg-black/15 dark:hover:text-${color}-950`,
+    };
+  }
+
+  if (variant === "tonal") {
+    // A callout's `tonal` is not `Panel`'s `tonal`, and the difference is the
+    // distance it has to travel. A panel sits *inside* content, so its tint is
+    // a whisper (`bg-{c}-200/60`, `dark:bg-{c}-500/15`) — measured over a dark
+    // page that is 1.525:1 of nothing, a card made of air. A toast arrives in
+    // the corner of someone's work and has to be an object before it is a
+    // message, so this fill is opaque and one rung deeper at each end:
+    // `{c}-200` light, `{c}-800` dark. It carries `{c}-950` / `{c}-50` copy
+    // (worst 10.35 and 6.64 against its own fill) and a `-{c}-400` /
+    // `-{c}-600` rim, which clears the resting-edge bars at 1.316 / 1.557
+    // against the fill and 1.535 / 2.296 against the page. `tonalRim.test.ts`
+    // still governs the Panel card; `alertRim.test.ts` governs this one, and
+    // asserts the two have diverged on purpose rather than by drift.
+    return {
+      surface: `bg-${color}-200 text-${color}-950 dark:bg-${color}-800 dark:text-${color}-50`,
+      border: `border-${color}-400 dark:border-${color}-600`,
+      icon: `text-${color}-800 dark:text-${color}-300`,
+      text: `text-${color}-900 dark:text-${color}-200`,
+      dismiss: alertDismissTokens(color),
     };
   }
 
@@ -3040,7 +4510,7 @@ export const getAlertVariantTokens = (
         : `border-${color}-200 dark:border-${color}-500/40`,
     icon: `text-${color}-600 dark:text-${color}-300`,
     text: `text-${color}-800 dark:text-${color}-200`,
-    dismiss: `text-${color}-600 hover:bg-${color}-100 hover:text-${color}-800 dark:text-${color}-300 dark:hover:bg-${color}-500/20 dark:hover:text-${color}-100 focus-visible:ring-${color}-400`,
+    dismiss: alertDismissTokens(color),
   };
 };
 

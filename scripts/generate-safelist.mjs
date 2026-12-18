@@ -147,7 +147,8 @@ src(`@source inline("dark:fill-{COLOR}-950/40");`);
 src(`@source inline("fill-{COLOR}-50/80");`);
 src(`@source inline("fill-{COLOR}-50/50");`);
 src(`@source inline("fill-{COLOR}-50/30");`);
-src(`@source inline("fill-{COLOR}-100/80");`);
+src(`@source inline("fill-{COLOR}-200/60");`);
+src(`@source inline("bg-{COLOR}-200/60");`);
 src(`@source inline("dark:fill-{COLOR}-500/10");`);
 src(`@source inline("dark:fill-{COLOR}-500/15");`);
 src(`@source inline("stroke-{COLOR}-300/50");`);
@@ -163,6 +164,18 @@ src(`@source inline("hover:bg-{COLOR}-400");`);
 // carries the right class and paints nothing.
 src(`@source inline("hover:bg-{COLOR}-50");`);
 src(`@source inline("dark:hover:bg-{COLOR}-500/15");`);
+// The Tree/FileTree row hover follows the row's tone: the pale wash of the
+// `soft` variant and the `solid` variant's half-filled preview. Their dark
+// twins already ship — `-500/15` above, `-400/25` below the solid fills.
+src(`@source inline("hover:bg-{COLOR}-100/70");`);
+src(`@source inline("hover:bg-{COLOR}-500/25");`);
+// The `soft` chosen-row dark fill. The rest of the row ladder shares shapes
+// other sections already declare (`bg-{COLOR}-50/80` with InputGroup's box,
+// the solid `-700`/`-400` disc with checkboxes and chips); this one never
+// did — Tree built it inline outside every getter and dark mode picked its
+// rows on CSS emitted only by accident. The getTreeRowTokens walk now owns
+// it.
+src(`@source inline("dark:bg-{COLOR}-500/10");`);
 L("");
 
 // hover:text-{color}-{shade}
@@ -175,6 +188,25 @@ L("");
 src(`@source inline("hover:border-{COLOR}-200");`);
 // Glass hover rim: the edge ignites in the control's own tone on hover.
 src(`@source inline("hover:border-{COLOR}-500");`);
+L("");
+
+// ── Button open state — getButtonOpenClasses() in common/theme/Theme.ts ──
+// The trigger of an open popup keeps its hover paint: every variant's hover
+// token with `hover:` rewritten to `aria-expanded:`, so the shades here are
+// the hover shades one-for-one. `themeSafelist.test.ts` walks the getter
+// across every variant and 21 hues and fails the build on a shape that is not
+// here — which is the point: the rewrite is derived, so a retuned hover rung
+// lands in this list automatically or the test says so.
+// `underline` carries no tone, but it is produced by the same rewrite, so
+// Tailwind's scanner cannot see it either.
+// `-200`/`-300` are `simple`'s hover rung — the achromatic tones ride the
+// ladder one rung up, so an open `simple` trigger needs both — together with
+// the ink that rung wears (`-900`, and `-100` in dark).
+src(`@source inline("aria-expanded:bg-{COLOR}-{100,200,300,800}");`);
+src(`@source inline("dark:aria-expanded:bg-{COLOR}-{300,500/10,500/20}");`);
+src(`@source inline("aria-expanded:text-{COLOR}-{800,900}");`);
+src(`@source inline("dark:aria-expanded:text-{COLOR}-{100,300}");`);
+src(`@source inline("aria-expanded:underline");`);
 L("");
 
 // dark:bg-{color}-{shade}
@@ -203,6 +235,8 @@ L("");
 // @layer utilities block below would drop the `dark:` variant selector and
 // leak dark styling into light mode.
 src(`@source inline("bg-{COLOR}-50/{20,30,45,50,70}");`);
+// Untinted surface glass supports preset and numeric opacity values.
+src(`@source inline("bg-white/{0..100} dark:bg-neutral-900/{0..30}");`);
 src(`@source inline("dark:bg-{COLOR}-500/{5,10,15,25}");`);
 src(`@source inline("border-{COLOR}-300/50");`);
 src(`@source inline("dark:border-{COLOR}-500/25");`);
@@ -334,6 +368,9 @@ src(`@source inline("peer-checked:border-{COLOR}-400");`);
 src(`@source inline("dark:peer-checked:border-{COLOR}-400");`);
 src(`@source inline("peer-checked:bg-{COLOR}-500/20");`);
 src(`@source inline("dark:peer-checked:bg-{COLOR}-400/25");`);
+// The `simple` toggle track borrows the button's *active* rung (`-300`) in
+// light; its dark half is the `-400/25` above, which `ghost` already paid for.
+src(`@source inline("peer-checked:bg-{COLOR}-300");`);
 // The glass variant's on-state: a translucent full-chroma tint (and its dark
 // twin) only while checked, plus the backdrop blur that composes it. The
 // light step is the 500 at /40 (clear: /20) — the big-surface `100` pastel
@@ -419,6 +456,17 @@ src(`@source inline("group-hover:text-{COLOR}-700");`);
 src(`@source inline("dark:group-hover:text-{COLOR}-300");`);
 L("");
 
+// ActivityFeed sub-row hover (getSubItemHoverClasses). The dot lifts under
+// its row's `group` to the full dot step. The wash stays a veil at both ends
+// — tone at full strength, alpha doing the loudness (`-500/15` light,
+// `-500/20` dark) — so it no longer borrows the solid `hover:bg-{COLOR}-100`
+// the panels use on white; the light `/15` needs its own line (the dark
+// `-500/20` is shared with the surface hovers above).
+src(`@source inline("hover:bg-{COLOR}-500/15");`);
+src(`@source inline("group-hover:bg-{COLOR}-500");`);
+src(`@source inline("dark:group-hover:bg-{COLOR}-400");`);
+L("");
+
 // Alert. These were coming from the legacy hand-written safelist-classes.css,
 // which predates TRUE_COLORS and is missing `gray`, `zinc` and `stone` — so a
 // `subtle` alert in those three tones had no copy colour at all in light mode,
@@ -436,7 +484,25 @@ src(`@source inline("dark:bg-{COLOR}-900/40");`);
 // Alert `solid`. The fill steps one shade further out than the other variants
 // (see getAlertVariantTokens) so white/`-950` copy reaches WCAG AA on it.
 src(`@source inline("dark:text-{COLOR}-950");`);
-src(`@source inline("dark:text-{COLOR}-950/{80,90}");`);
+src(`@source inline("dark:text-{COLOR}-950/{80,90,95}");`);
+// `solid`'s dismiss lifts to full-strength ink on hover. The walk in
+// `themeSafelist.test.ts` found this one missing — the button had been
+// hovering to its rest colour, which is the quietest bug a hover can have.
+src(`@source inline("dark:hover:text-{COLOR}-950");`);
+// Alert `tonal`: an opaque tinted fill with copy at the far end of the ramp.
+// It is deliberately *not* `Panel`'s `tonal` (a translucent whisper meant to
+// sit inside content) — see the arm in `getAlertVariantTokens`.
+src(`@source inline("text-{COLOR}-950");`);
+// The two resting rims, measured in `react/src/theme/alertRim.test.ts`: a 1px
+// border is the whole contour of the card, and `solid` shipped with
+// `border-transparent`, which measures 1.000:1 against both its fill and the
+// page. `solid` takes its rim one step toward the page from the fill
+// (`-600` light / `-500` dark), `tonal` two steps out from its own pale fill
+// (`-400` / `-600`). The plain `-400` and the dark `-500` come from the lists
+// above; the three below were emitted nowhere at all — the plain `border-`
+// list stopped at `-500`, and `dark:border-` had no `-600`.
+src(`@source inline("border-{COLOR}-600");`);
+src(`@source inline("dark:border-{COLOR}-600");`);
 L("");
 
 // EmptyState's dashed rule. Drawn as an outline so it does not have to be
@@ -460,6 +526,17 @@ src(`@source inline("dark:peer-focus-visible:ring-{COLOR}-400");`);
 // a translucent alpha (600/35 in dark), for checked *and* indeterminate.
 src(`@source inline("peer-indeterminate:bg-{COLOR}-500/{20,40}");`);
 src(`@source inline("dark:peer-indeterminate:bg-{COLOR}-600/{15,35}");`);
+// Radio's tone-following hover rim. Guarded with `:not(:checked):not(:disabled)`
+// so it can never out-sort `peer-checked` (which it does unguarded: peer-hover
+// emits after peer-checked at equal specificity) or fight `peer-disabled`.
+// See getRadioControlTokens in common/theme/Theme.ts.
+src(`@source inline("peer-[:not(:checked):not(:disabled):hover]:border-{COLOR}-500");`);
+src(`@source inline("dark:peer-[:not(:checked):not(:disabled):hover]:border-{COLOR}-400");`);
+// Radio's rest wash on glass — the fieldFillFor glass step; the ghost step
+// (`bg-{COLOR}-200`, `dark:bg-{COLOR}-500/15`) and the dark glass wash
+// (`dark:bg-{COLOR}-500/10`) are already emitted by the field recipes above.
+// See getRadioRestTintTokens in common/theme/Theme.ts.
+src(`@source inline("bg-{COLOR}-100/45");`);
 // The glyph colour `dark:text-{COLOR}-950` is already emitted above, for
 // Alert's solid variant.
 L("");
@@ -523,6 +600,12 @@ src(`@source inline("dark:border-{COLOR}-400/60");`);
 src(`@source inline("dark:bg-{COLOR}-500/20");`);
 src(`@source inline("dark:hover:bg-{COLOR}-200");`);
 src(`@source inline("dark:hover:bg-{COLOR}-500/{5,10,25,30}");`);
+// `simple`'s deepest rung. Its active-hover is the one step in the kit that
+// goes the *other* way in dark — the wash lightens (`-500/20` → `-400/30`)
+// and the ink lifts to `-50` — because an on-state that cannot get any louder
+// has to get brighter instead.
+src(`@source inline("dark:hover:bg-{COLOR}-400/30");`);
+src(`@source inline("dark:hover:text-{COLOR}-50");`);
 L("");
 
 // Table. The tone header band, the group/sticky indicator dots, the
@@ -558,6 +641,12 @@ src(`@source inline("bg-{COLOR}-50/55");`);
 src(`@source inline("group-hover:bg-{COLOR}-100/{55,80}");`);
 src(`@source inline("dark:bg-{COLOR}-500/{8,20}");`);
 src(`@source inline("dark:group-hover:bg-{COLOR}-500/{13,17}");`);
+// Named table row groups prevent ancestor panels from activating every row.
+src(`@source inline("dark:group-hover/table-row:bg-neutral-800/{25,30} dark:group-hover/table-row:bg-neutral-700/60");`);
+src(`@source inline("group-hover/table-row:bg-{COLOR}-100/{55,80}");`);
+src(`@source inline("dark:group-hover/table-row:bg-{COLOR}-500/{13,17}");`);
+src(`@source inline("group-hover/table-row:bg-{COLOR}-300");`);
+src(`@source inline("dark:group-hover/table-row:bg-{COLOR}-500/35");`);
 src(`@source inline("dark:hover:bg-{COLOR}-500/35");`);
 // Cell-level group hover for pseudo group rows (AccessMatrix) — the same bold
 // fill the group-header tr paints, so all cells of the row shift together.
@@ -565,6 +654,14 @@ src(`@source inline("group-hover:bg-{COLOR}-300");`);
 src(`@source inline("dark:group-hover:bg-{COLOR}-500/35");`);
 src(`@source inline("border-{COLOR}-100");`);
 src(`@source inline("dark:border-{COLOR}-500/20");`);
+// Shades for the pinned cell's twin of the group-header tr rule (AccessMatrix
+// pseudo group rows): the row's own bottom border is painted at the row's
+// layer and dies under the sticky cell's opaque base, so the cell carries the
+// rule's shades as custom properties (`getGroupHeaderStickyRuleClass`) and
+// its ::before paints them — a `dark:` variant on the pseudo's subject would
+// never match, hence the property form on the cell itself.
+src(`@source inline("[--ui-table-sticky-rule:var(--color-{COLOR}-100)]");`);
+src(`@source inline("dark:[--ui-table-sticky-rule:color-mix(in_srgb,var(--color-{COLOR}-500)_20%,transparent)]");`);
 L("");
 
 // Gantt. The bar/lane/column/link tokens in common/gantt/tokens.ts emit
@@ -573,7 +670,7 @@ L("");
 // the dark lane band (`dark:bg-{c}-950/40`), the bar rim
 // (`border-{c}-600/40`), the dark lane accent
 // (`dark:border-{c}-500/50`) and the selection ring
-// (`ring-{c}-400/50`) existed for 0 of the 21 tones.
+// (`ring-{c}-400/70`) existed for 0 of the 21 tones.
 src(`@source inline("bg-{COLOR}-700/70");`);
 src(`@source inline("bg-{COLOR}-300/70");`);
 src(`@source inline("dark:bg-{COLOR}-400/35");`);
@@ -583,8 +680,124 @@ src(`@source inline("dark:bg-{COLOR}-950");`);
 src(`@source inline("dark:bg-{COLOR}-950/40");`);
 src(`@source inline("border-{COLOR}-600/40");`);
 src(`@source inline("dark:border-{COLOR}-500/50");`);
-src(`@source inline("ring-{COLOR}-400/50");`);
+src(`@source inline("ring-{COLOR}-400/70");`);
 L("");
+
+// TaskBoard. common/taskboard/tokens.ts emits these per TrueColor: the
+// column top edge, the full-WIP readout, priority/tag chips, the peer ring /
+// ghost / name tag of the collaboration layer, and the selection + drop line.
+src(`@source inline("border-t-{COLOR}-500");`);
+src(`@source inline("text-{COLOR}-600");`);
+src(`@source inline("dark:text-{COLOR}-400");`);
+src(`@source inline("bg-{COLOR}-100");`);
+src(`@source inline("text-{COLOR}-700");`);
+src(`@source inline("dark:bg-{COLOR}-500/20");`);
+src(`@source inline("dark:text-{COLOR}-300");`);
+src(`@source inline("ring-{COLOR}-500");`);
+src(`@source inline("border-{COLOR}-500");`);
+src(`@source inline("bg-{COLOR}-500/10");`);
+src(`@source inline("bg-{COLOR}-500");`);
+src(`@source inline("ring-{COLOR}-400/50");`);
+src(`@source inline("ring-{COLOR}-500/50");`);
+// Card tones (getTaskBoardCardToneTokens): solid + glass tints.
+src(`@source inline("bg-{COLOR}-50");`);
+src(`@source inline("ring-{COLOR}-200");`);
+src(`@source inline("dark:bg-{COLOR}-950");`);
+src(`@source inline("dark:ring-{COLOR}-500/30");`);
+src(`@source inline("bg-{COLOR}-100/60");`);
+src(`@source inline("ring-{COLOR}-300/50");`);
+src(`@source inline("dark:bg-{COLOR}-500/15");`);
+src(`@source inline("dark:ring-{COLOR}-400/30");`);
+// Board tone (getTaskBoardBoardToneTokens): the lifted card rung reuses the
+// rings above — `bg-{COLOR}-50`, `dark:bg-{COLOR}-900`, `bg-{COLOR}-100/50`
+// and `dark:bg-{COLOR}-500/10` are already emitted elsewhere — but the deep
+// chrome fills of the lanes grid need their own steps.
+src(`@source inline("bg-{COLOR}-200/70");`);
+src(`@source inline("bg-{COLOR}-200/40");`);
+src(`@source inline("dark:bg-{COLOR}-950/70");`);
+L("");
+
+// ── Container surface hover — getSurfaceHoverTokens() in Theme.ts ─
+// A clickable card's whole affordance is one background step, and for two
+// releases the dark half of it painted nothing: the component wrote the class
+// into the DOM, this file never declared the shape, and Tailwind had no rule to
+// give it. Every shade/alpha pair the getter can emit is listed here — three tint
+// depths (plain, sheer, tinted) x hover and pressed x light and dark, plus
+// the rim ignition for both rim kinds. themeSafelist.test.ts walks the getter and
+// fails the build when this list and that table drift.
+src(`@source inline("hover:bg-{COLOR}-200/70");`);
+src(`@source inline("hover:bg-{COLOR}-300/70");`);
+src(`@source inline("dark:hover:bg-{COLOR}-500/20");`);
+src(`@source inline("dark:hover:bg-{COLOR}-400/20");`);
+src(`@source inline("dark:hover:bg-{COLOR}-400/25");`);
+src(`@source inline("active:bg-{COLOR}-200");`);
+src(`@source inline("active:bg-{COLOR}-300/70");`);
+src(`@source inline("active:bg-{COLOR}-400/70");`);
+src(`@source inline("dark:active:bg-{COLOR}-500/30");`);
+src(`@source inline("dark:active:bg-{COLOR}-400/30");`);
+src(`@source inline("dark:active:bg-{COLOR}-400/35");`);
+// Rim ignition. `hover:border-{c}-500` already lives above (the glass controls),
+// `ring-1` is a core utility, and the neutral / white / black pairs are literals
+// in Theme.ts, so the scanner picks those up without help from this file.
+src(`@source inline("hover:border-{COLOR}-300");`);
+// The ghost field's hover rim, built at runtime by `ghostFillShades` in
+// Theme.ts: the achromatic tones sit a rung darker than the hues, and their
+// rim has to stay a rung under the `-300` hover fill or the box deepens with
+// no edge to show it. `-400` was nowhere else in this file — a missing step
+// here paints nothing, and the hover looks broken for five tones only.
+src(`@source inline("hover:border-{COLOR}-400");`);
+src(`@source inline("hover:ring-{COLOR}-300/70");`);
+// The ring rim is drawn inside the edge — rule 4 of `getSurfaceHoverTokens`:
+// outside, the ancestor that scrolls a surface clips the rim's only pixel (an
+// `ActivityFeed` row sits flush at `left: 0, right: 0`). The class is static,
+// so the scanner finds it in `Theme.ts` when this repo builds, but the kit
+// ships this file to consumers and their scan never sees our template literals.
+src(`@source inline("hover:ring-inset");`);
+src(`@source inline("dark:hover:border-{COLOR}-400");`);
+src(`@source inline("dark:hover:border-{COLOR}-500/50");`);
+// The tinted-depth rim ignition (`Panel variant="tonal"`): a card resting on a
+// `{c}-300` edge has to ignite a step *past* that edge, and in dark the step
+// one place further along is the brighter `{c}-400` at half alpha — `{c}-500/50`
+// over a `{c}-500/15` fill measures 1.59:1, which is a frame, not a rim.
+src(`@source inline("dark:hover:border-{COLOR}-400/50");`);
+src(`@source inline("dark:hover:ring-{COLOR}-500/30");`);
+L("");
+
+// ── Field background override — fieldFillFor() in Theme.ts ────────
+// `InputVariantOptions.fillTone` repaints a field's fill in a hue of the
+// caller's choosing, per variant: `-50` on flat/elevated, `-100/45` on glass,
+// `-50/80` on gradient, the translucent `-500/10` and `-500/15` dark steps, and
+// the `ghost` ladder through `ghostFillShades` as before.
+//
+// Every one of those shapes is already declared above, which is worth saying
+// out loud because the obvious next edit is to "add the missing lines" here and
+// duplicate a shape. `bg-{COLOR}-50` and `bg-{COLOR}-100/{20,45,50}` came in
+// with the chips and badges, `dark:bg-{COLOR}-500/{5,10,15,25}` with the Panel
+// glass, `bg-{COLOR}-50/80` with `InputGroup`'s box, and the ghost hover rung
+// with the hover block just above. What is new is not a shape but a producer:
+// `themeSafelist.test.ts` now walks this getter across all six variants and 21
+// hues, so a fifth recipe added in Theme.ts has to show up here or the build
+// says so — which is the failure mode that has bitten this file repeatedly.
+L("");
+
+// ── Panel active state — getSurfaceActiveTokens() in Theme.ts ────
+// The selected card's 2px inset rim. `outline-2` and `-outline-offset-2` are
+// core utilities; only the two colour shapes are tone-interpolated. They ride
+// with the width, never alone — a colour-only outline utility paints nothing.
+src(`@source inline("outline-{COLOR}-500");`);
+src(`@source inline("dark:outline-{COLOR}-400");`);
+L("");
+
+// Surface transparency uses variables instead of opacity on the whole panel.
+// The colour and alpha utilities must exist even when consumers choose a tone
+// or numeric glass preset that the demo never renders. `active:` joins the prefix
+// list because `getSurfaceTransparencyClasses` rewrites the pressed step into
+// these variables too — a plain `active:bg-*` sitting alongside `ui-surface-fill`
+// fights it for `background-color` instead of feeding it a colour.
+src(`@source inline("{,dark:,hover:,dark:hover:,active:,dark:active:}[--ui-surface-color:var(--color-{COLOR}-{50,{100..900..100},950})]");`);
+src(`@source inline("{,dark:,hover:,dark:hover:,active:,dark:active:}[--ui-surface-color:var(--color-{white,black})]");`);
+src(`@source inline("{,dark:,hover:,dark:hover:,active:,dark:active:}[--ui-surface-alpha:{0..100}%]");`);
+src(`@source inline("[--ui-surface-base:var(--color-white)] dark:[--ui-surface-base:var(--color-neutral-900)]");`);
 
 // ── Write output ──────────────────────────────────────────────────
 import { readFileSync, writeFileSync } from "node:fs";

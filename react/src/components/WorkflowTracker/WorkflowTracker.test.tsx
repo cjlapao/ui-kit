@@ -10,9 +10,16 @@ import {
   getAttentionSteps,
   getSkippedSteps,
   resolveActiveStep,
+  getProgressTone,
+  PROGRESS_COMPLETE_TONE,
 } from "./derive";
 import { normalizeStatus } from "./statusTokens";
-import { isTranslucentVariant } from "./surfaces";
+import {
+  getActiveTitleTint,
+  getRowHover,
+  isTranslucentVariant,
+  resolveRowHue,
+} from "./surfaces";
 import {
   DEFAULT_SURFACE_CORNER,
   SURFACE_CORNERS,
@@ -24,11 +31,89 @@ import type { WorkflowData, WorkflowStep } from "./types";
 
 const steps = sampleWorkflow.steps;
 
+/** Every step `done` — the only state the completion readout turns green in. */
+const finishedData: WorkflowData = {
+  title: "Finished",
+  steps: [
+    { id: "a", label: "Alpha", status: "done" },
+    { id: "b", label: "Beta", status: "done" },
+  ],
+};
+
+/** The filled part of the rail's `Progress` — the track carries the hue. */
+const barFill = (container: HTMLElement): HTMLElement =>
+  container.querySelector<HTMLElement>('[role="progressbar"] > div')!;
+
+/**
+ * A step's expanded row element — the `<button>` when the list selects, the
+ * plain `<div>` when it only describes. `items-start` is the row's own and the
+ * wash's host; the collapsed rows centre instead.
+ */
+const rowOf = (container: HTMLElement, label: string): HTMLElement => {
+  const row = Array.from(container.querySelectorAll<HTMLElement>("li [class*='items-start']")).find(
+    (node) => (node.textContent ?? "").includes(label),
+  );
+  if (!row) throw new Error(`no expanded row for ${label}`);
+  return row;
+};
+
+/**
+ * The title element of a step's expanded row — the span the active tint rides
+ * on. Matched on its own text, because the status node and the badge are spans
+ * too.
+ */
+const titleOf = (container: HTMLElement, label: string): HTMLElement => {
+  const title = Array.from(rowOf(container, label).querySelectorAll("span")).find(
+    (node) => (node.textContent ?? "").trim() === label,
+  );
+  if (!title) throw new Error(`no title for ${label}`);
+  return title;
+};
+
+/** Three steps, the middle one the data names active — every wash in one list. */
+const washData: WorkflowData = {
+  title: "Wash",
+  activeStepId: "b",
+  steps: [
+    { id: "a", label: "Alpha", status: "done" },
+    { id: "b", label: "Beta", status: "in_progress" },
+    { id: "c", label: "Gamma", status: "not_started" },
+  ],
+};
+
 describe("WorkflowTracker — derivations", () => {
   it("computes progress from the done count", () => {
     // 4 of 12 steps are done in the fixture.
     expect(computeProgress(steps)).toBe(33);
     expect(computeProgress([])).toBe(0);
+  });
+
+  it("greens the completion readout only once every step is done", () => {
+    expect(getProgressTone(100, "blue")).toBe(PROGRESS_COMPLETE_TONE); // on by default
+    expect(getProgressTone(100, "blue", true)).toBe("emerald");
+    expect(getProgressTone(99, "blue", true)).toBe("blue");
+    expect(getProgressTone(0, "blue", true)).toBe("blue");
+    expect(getProgressTone(100, "blue", false)).toBe("blue");
+  });
+
+  it("resolves the row's hover rung and the active title's tint", () => {
+    expect(resolveRowHue("auto", "teal")).toBe("teal");
+    expect(resolveRowHue("violet", "teal")).toBe("violet");
+
+    expect(getRowHover("blue", false)).toBe(
+      "hover:bg-blue-50 dark:hover:bg-blue-500/15",
+    );
+    // Glass carries alpha, so the backdrop still reads through the wash.
+    expect(getRowHover("blue", true)).toBe(
+      "hover:bg-blue-100/70 dark:hover:bg-blue-500/15",
+    );
+    // A neutral hue is not a tint — it is the tile the kit has always used.
+    expect(getRowHover("neutral", false)).toBe(
+      "hover:bg-neutral-100 dark:hover:bg-white/5",
+    );
+    // Tree's selected copy: hue-bearing words that stay legible on the pale wash.
+    expect(getActiveTitleTint("blue")).toBe("text-blue-800 dark:text-blue-300");
+    expect(getActiveTitleTint("neutral")).toBe("text-neutral-900 dark:text-white");
   });
 
   it("folds attention and blocked into a single flagged tally", () => {
@@ -96,6 +181,154 @@ describe("WorkflowTracker — rendering", () => {
     expect(
       screen.getByText("3 accepted · 1 skipped · 2 open"),
     ).toBeInTheDocument();
+  });
+
+  it("greens the completion bar once every step is done", () => {
+    const { container } = render(<WorkflowTracker data={finishedData} />);
+
+    expect(barFill(container)).toHaveClass("bg-emerald-500");
+    expect(barFill(container).className).not.toContain("bg-blue-500");
+  });
+
+  it("keeps the bar on the accent while any step is outstanding", () => {
+    const { container } = render(<WorkflowTracker />);
+
+    expect(barFill(container)).toHaveClass("bg-blue-500");
+    expect(barFill(container).className).not.toContain("emerald");
+  });
+
+  it("keeps the bar on the accent at 100% with autoProgressTone off", () => {
+    const { container } = render(
+      <WorkflowTracker data={finishedData} autoProgressTone={false} />,
+    );
+
+    expect(barFill(container)).toHaveClass("bg-blue-500");
+    expect(barFill(container).className).not.toContain("emerald");
+  });
+
+  it("greens only the readout — the finished nodes keep wearing the accent", () => {
+    const { container } = render(<WorkflowTracker data={finishedData} />);
+
+    expect(barFill(container)).toHaveClass("bg-emerald-500");
+    // `done` nodes are a solid accent disc; the green must not reach them.
+    expect(container.querySelector(".bg-blue-500")).toBeInTheDocument();
+  });
+
+  /* ------------------------------------ the row's wash and the title's tint */
+
+  it("washes the row under the pointer in the accent", () => {
+    const { container } = render(
+      <WorkflowTracker data={washData} onStepSelect={vi.fn()} />,
+    );
+
+    const row = rowOf(container, "Gamma");
+    expect(row.className).toContain("hover:bg-blue-50");
+    expect(row.className).toContain("dark:hover:bg-blue-500/15");
+  });
+
+  it("lets stepHoverColor name the hue under the pointer", () => {
+    const { container } = render(
+      <WorkflowTracker
+        data={washData}
+        onStepSelect={vi.fn()}
+        stepHoverColor="violet"
+      />,
+    );
+
+    const row = rowOf(container, "Gamma");
+    expect(row.className).toContain("hover:bg-violet-50");
+    expect(row.className).not.toContain("blue");
+  });
+
+  it("tints the active step's title and leaves the row to the pointer", () => {
+    const { container } = render(
+      <WorkflowTracker data={washData} onStepSelect={vi.fn()} />,
+    );
+
+    const title = titleOf(container, "Beta");
+    expect(title.className).toContain("font-semibold");
+    expect(title.className).toContain("text-blue-800");
+    expect(title.className).toContain("dark:text-blue-300");
+    // Selection rides the word that names the step, so the row answers the
+    // pointer exactly as an unselected one does — and carries no fill of its own.
+    const row = rowOf(container, "Beta");
+    expect(row.className).toContain("hover:bg-blue-50");
+    expect(row.className).not.toContain("bg-blue-100");
+  });
+
+  it("lets stepActiveColor name the hue of the title", () => {
+    const { container } = render(
+      <WorkflowTracker
+        data={washData}
+        onStepSelect={vi.fn()}
+        stepActiveColor="violet"
+      />,
+    );
+
+    const title = titleOf(container, "Beta");
+    expect(title.className).toContain("text-violet-800");
+    expect(title.className).not.toContain("blue");
+  });
+
+  it("keeps an unselected title out of the tint", () => {
+    const { container } = render(
+      <WorkflowTracker data={washData} onStepSelect={vi.fn()} />,
+    );
+
+    const title = titleOf(container, "Alpha");
+    expect(title.className).toContain("text-neutral-700");
+    expect(title.className).not.toContain("text-blue-800");
+  });
+
+  it("does not invite the pointer on a row that selects nothing", () => {
+    const { container } = render(<WorkflowTracker data={washData} />);
+
+    // No `onStepSelect`: the row describes the pipeline, it does not answer clicks.
+    expect(rowOf(container, "Gamma").className).not.toContain("hover:");
+    // The title's hue is a state of the data, not an affordance, so it stays.
+    expect(titleOf(container, "Beta").className).toContain("text-blue-800");
+  });
+
+  it("leaves a locked row out of the hover rung", () => {
+    const data: WorkflowData = {
+      title: "Locked",
+      activeStepId: "b",
+      steps: [
+        { id: "a", label: "Alpha", status: "not_started" },
+        { id: "b", label: "Beta", status: "in_progress" },
+      ],
+    };
+    const { container } = render(
+      <WorkflowTracker data={data} onStepSelect={vi.fn()} disableFutureSteps />,
+    );
+
+    expect(rowOf(container, "Alpha").className).not.toContain("hover:");
+    // Locked or not, the step the data names is the one the page is on.
+    expect(titleOf(container, "Beta").className).toContain("text-blue-800");
+  });
+
+  it("marks the active step with bold alone when the accent is neutral", () => {
+    const { container } = render(
+      <WorkflowTracker data={washData} onStepSelect={vi.fn()} accentColor="neutral" />,
+    );
+
+    expect(rowOf(container, "Gamma").className).toContain("hover:bg-neutral-100");
+    // A neutral hue is not a tint, so the title keeps its resting copy and only
+    // the weight says which step the page is on.
+    const title = titleOf(container, "Beta");
+    expect(title.className).toContain("font-semibold");
+    expect(title.className).toContain("text-neutral-900");
+    expect(title.className).not.toContain("text-neutral-800");
+  });
+
+  it("paints the hover wash with alpha over a glass card", () => {
+    const { container } = render(
+      <WorkflowTracker data={washData} onStepSelect={vi.fn()} variant="glass" />,
+    );
+
+    expect(rowOf(container, "Gamma").className).toContain("hover:bg-blue-100/70");
+    // The title does not change with the card: it is ink, not fill.
+    expect(titleOf(container, "Beta").className).toContain("text-blue-800");
   });
 
   it("renders an em dash for sub-steps with no duration", () => {

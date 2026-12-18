@@ -1,3 +1,6 @@
+import { getSurfaceAccentColor } from "@cjlapao/ui-kit";
+import { SurfaceToneControl } from "../../shared/SurfaceToneControl";
+import type { SurfaceTone } from "@cjlapao/ui-kit";
 import React, { useState } from "react";
 import {
   Button,
@@ -9,7 +12,6 @@ import {
   type SurfaceCorner,
   type SurfacePadding,
   type SurfaceVariant,
-  type TrueColor,
 } from "@cjlapao/ui-kit";
 import {
   Control,
@@ -27,7 +29,6 @@ import {
   panelSpecularOptions,
   popoverPlacementOptions,
   surfaceVariantOptions,
-  trueColorOptions,
 } from "../../shared/options";
 
 const Caption: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -56,6 +57,14 @@ const MAX_WIDTHS = [
   { label: "480px", value: "480" },
 ];
 
+const MIN_WIDTHS = [
+  { label: "Content", value: "none" },
+  { label: "240px", value: "240" },
+  { label: "320px", value: "320" },
+  { label: "400px", value: "400" },
+  { label: "480px", value: "480" },
+];
+
 const ARROW_OPTIONS = [
   { label: "Arrow (speech-bubble)", value: "arrow" },
   { label: "Bubble (detached dot)", value: "bubble" },
@@ -69,11 +78,13 @@ const ARROW_OPTIONS = [
  */
 export const PopoverPlayground: React.FC = () => {
   const [variant, setVariant] = useState<SurfaceVariant>("elevated");
-  const [tone, setTone] = useState<TrueColor>("blue");
+  const [tone, setTone] = useState<SurfaceTone>("none");
   const [corner, setCorner] = useState<SurfaceCorner>("rounded-md");
   const [padding, setPadding] = useState<SurfacePadding>("sm");
+  const [raisedSurface, setRaisedSurface] = useState(false);
   const [placement, setPlacement] = useState<PopoverPlacement>("auto");
   const [maxWidth, setMaxWidth] = useState("320");
+  const [minWidth, setMinWidth] = useState("none");
   const [arrow, setArrow] = useState<boolean | "bubble">(true);
   const [dismissable, setDismissable] = useState(true);
   const [closeOnEscape, setCloseOnEscape] = useState(true);
@@ -104,12 +115,7 @@ export const PopoverPlayground: React.FC = () => {
                       value={variant}
                       onChange={(v) => setVariant(v as SurfaceVariant)}
                     />
-                    <SelectControl
-                      label="Tone"
-                      options={trueColorOptions}
-                      value={tone}
-                      onChange={(v) => setTone(v as TrueColor)}
-                    />
+                    <SurfaceToneControl label="Tone" value={tone} onChange={setTone} />
                     <SelectControl
                       label="Corner"
                       options={panelCornerOptions}
@@ -121,6 +127,12 @@ export const PopoverPlayground: React.FC = () => {
                       options={panelPaddingOptions}
                       value={padding}
                       onChange={(v) => setPadding(v as SurfacePadding)}
+                    />
+                    {/* The bubble takes the first depth step when its tint matches the page. */}
+                    <ToggleRow
+                      label="Raised surface"
+                      checked={raisedSurface}
+                      onChange={setRaisedSurface}
                     />
                   </>
                 ),
@@ -141,6 +153,12 @@ export const PopoverPlayground: React.FC = () => {
                       options={MAX_WIDTHS}
                       value={maxWidth}
                       onChange={setMaxWidth}
+                    />
+                    <SelectControl
+                      label="Min width"
+                      options={MIN_WIDTHS}
+                      value={minWidth}
+                      onChange={setMinWidth}
                     />
                     <SelectControl
                       label="Indicator"
@@ -240,13 +258,15 @@ export const PopoverPlayground: React.FC = () => {
         <div className="flex w-full flex-col items-center gap-4">
           <div className="rounded-2xl bg-gradient-to-br from-neutral-100 to-neutral-200 p-10 dark:from-neutral-800 dark:to-neutral-900">
             <Popover
-              trigger={<Button color={tone} size="sm">Toggle</Button>}
+              trigger={<Button color={getSurfaceAccentColor(tone)} size="sm">Toggle</Button>}
               variant={variant}
               tone={tone}
               corner={corner}
               padding={padding}
+              raisedSurface={raisedSurface}
               placement={placement}
               maxWidth={Number(maxWidth)}
+              minWidth={minWidth === "none" ? undefined : Number(minWidth)}
               arrow={arrow}
               dismissable={dismissable}
               closeOnEscape={closeOnEscape}
@@ -275,7 +295,8 @@ export const PopoverPlayground: React.FC = () => {
               <Caption>Current settings</Caption>
               <p className="text-xs text-neutral-600 dark:text-neutral-300">
                 {variant} · {tone} · {corner} · {padding} · {placement} ·{" "}
-                {maxWidth}px
+                {minWidth === "none" ? "" : `${minWidth}px min · `}
+                {maxWidth}px max
                 {arrow === "bubble"
                   ? " · bubble"
                   : arrow

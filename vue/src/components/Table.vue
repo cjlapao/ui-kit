@@ -1,4 +1,5 @@
 <script lang="ts">
+import { getSurfaceAccentColor } from "../theme/Theme";
 import type { CSSProperties, VNodeChild } from "vue";
 import type { TrueColor } from "../theme";
 import {
@@ -22,6 +23,9 @@ import {
   type TableStorageAdapter,
 } from "../utils/tableStorage";
 import type { TableSettings } from "../types/TableSettings";
+
+import type { TableInfiniteScrollState } from "../../../common/types/InfiniteScroll";
+export type { TableInfiniteScrollState } from "../../../common/types/InfiniteScroll";
 
 type SortDirection = "asc" | "desc";
 
@@ -141,6 +145,8 @@ export interface TableProps<T> {
    * focus rings) independently of `tone`. Defaults to `tone`.
    */
   color?: TrueColor;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
   striped?: boolean;
   noBorders?: boolean;
   hoverable?: boolean;
@@ -166,6 +172,8 @@ export interface TableProps<T> {
   headerActions?: VNodeChild;
   footer?: VNodeChild;
   pagination?: TablePaginationState;
+  /** Append pages in the existing viewport; takes precedence over pagination. */
+  infiniteScroll?: TableInfiniteScrollState;
   maxHeight?: string | number;
   rowClassName?: (row: T, index: number) => string;
   /** When provided and returns true for a row, that row is rendered with an intense accent background and a pulsing left-border indicator to signal new/updated content. */
@@ -542,6 +550,8 @@ import {
 } from "vue";
 import classNames from "classnames";
 import Loader from "./Loader.vue";
+import TableInfiniteScroll from "./TableInfiniteScroll.vue";
+import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import IconButton from "./IconButton.vue";
 import Button from "./Button.vue";
 import Select from "./Select.vue";
@@ -556,7 +566,7 @@ const props = withDefaults(defineProps<TableProps<T>>(), {
   variant: "outlined",
   density: "default",
   bordered: false,
-  tone: "neutral",
+  tone: "none",
   striped: false,
   noBorders: false,
   hoverable: true,
@@ -564,6 +574,7 @@ const props = withDefaults(defineProps<TableProps<T>>(), {
   stickyActions: false,
   loading: false,
   loaderType: "spinner",
+  raisedSurface: false,
   manualSorting: false,
   showColumnSelector: false,
   resizableColumns: false,
@@ -637,6 +648,7 @@ const getDefaultColumnVisibility = (column: TableColumn<T>) => {
 const storageAdapter = computed<TableStorageAdapter>(
   () => props.storage ?? createSafeLocalStorage(),
 );
+const resolvedAccentTone = computed(() => getSurfaceAccentColor(props.tone ?? "none"));
 const fullStorageKey = computed<string | null>(() =>
   props.storageKey
     ? buildTableStorageKey(
@@ -667,7 +679,7 @@ const emitSettingsChange = (settings: TableSettings) => {
 
 // The tone tints the interior controls too, unless the caller overrides
 // just those with `color` (e.g. an emerald table with blue actions).
-const controlColor = computed(() => props.color ?? props.tone);
+const controlColor = computed(() => props.color ?? resolvedAccentTone.value);
 
 const focusRingClass = computed(
   () =>
@@ -770,6 +782,20 @@ watch(
 // refs: one per <th> for DOM measurement, plus transient resize state
 const thRefs: Record<string, HTMLTableCellElement | null> = {};
 const scrollContainerRef = ref<HTMLDivElement | null>(null);
+const panelScrollRef = ref<HTMLDivElement | null>(null);
+const infiniteSentinelRef = ref<HTMLDivElement | null>(null);
+const infiniteRootRef = computed(() => activeView.value === "table" ? scrollContainerRef.value : panelScrollRef.value);
+const { busy: infiniteBusy, error: infiniteError, loadMore: loadMoreRows } = useInfiniteScroll(
+  infiniteRootRef, infiniteSentinelRef,
+  () => ({
+    ...props.infiniteScroll,
+    hasMore: props.infiniteScroll?.hasMore ?? false,
+    onLoadMore: props.infiniteScroll?.onLoadMore ?? (async () => {}),
+    itemCount: props.data.length,
+    isLoading: props.loading,
+  }),
+);
+const pagination = computed(() => props.infiniteScroll ? undefined : props.pagination);
 let resizing: { colId: string; startX: number; startWidth: number } | null =
   null;
 let widthsDuringResize: Record<string, number> = {};
@@ -1317,13 +1343,17 @@ const gridLineClass =
 // `-50` is a paper-white that would still mask the backdrop).
 const headerToneClasses = computed(() =>
   surfaceText.value.translucent
-    ? NEUTRAL_TONES.includes(props.tone)
+    ? NEUTRAL_TONES.includes(resolvedAccentTone.value)
       ? "bg-white/20 text-neutral-700 border-neutral-200/60 dark:bg-white/5 dark:text-neutral-100 dark:border-white/10"
-      : `bg-${props.tone}-50/50 text-${props.tone}-700 border-${props.tone}-200/60 dark:bg-${props.tone}-500/15 dark:text-${props.tone}-100 dark:border-${props.tone}-500/30`
-    : getToneHeaderClasses(props.tone),
+      : `bg-${resolvedAccentTone.value}-50/50 text-${resolvedAccentTone.value}-700 border-${resolvedAccentTone.value}-200/60 dark:bg-${resolvedAccentTone.value}-500/15 dark:text-${resolvedAccentTone.value}-100 dark:border-${resolvedAccentTone.value}-500/30`
+    : getToneHeaderClasses(resolvedAccentTone.value),
 );
-const headerBaseClasses =
-  "text-xs font-semibold uppercase tracking-wide text-left";
+// No `text-left` here: the column's own `getCellAlignment` is the single
+// source of the horizontal alignment class (it returns `text-left` when a
+// column sets no `align`). Two `text-*` utilities on one `th` would leave
+// the winner to Tailwind's emission order, which silently left-aligned
+// centered columns' header labels while their marks stayed centered.
+const headerBaseClasses = "text-xs font-semibold uppercase tracking-wide";
 
 const tbodyClasses = computed(() =>
   classNames(
@@ -1448,7 +1478,7 @@ const scrollContainerClass = computed(() =>
 const panelOuterClass = computed(() =>
   classNames(
     "relative",
-    props.fullHeight ? "flex-1 min-h-0 overflow-auto" : undefined,
+    props.fullHeight ? "flex-1 min-h-0 overflow-auto" : props.maxHeight ? "overflow-auto" : undefined,
   ),
 );
 
@@ -1913,26 +1943,26 @@ const hasFooterBar = computed(
   () =>
     !!slots.footer ||
     !!props.footer ||
-    !!(props.pagination && props.pagination.total > 0),
+    !!(pagination.value && pagination.value.total > 0),
 );
 
 // Presets plus the active page size, so a non-preset size still renders
 // a matching option instead of a blank select.
 const pageSizeOptions = computed<number[]>(() => {
-  const active = props.pagination?.pageSize;
+  const active = pagination.value?.pageSize;
   const set = new Set<number>([20, 50, 100, ...(active ? [active] : [])]);
   return Array.from(set).sort((a, b) => a - b);
 });
 const handlePageSizeChange = (value: unknown) => {
-  props.pagination?.onPageSizeChange(Number(value));
+  pagination.value?.onPageSizeChange(Number(value));
 };
 const handlePrevPage = () => {
-  const p = props.pagination;
+  const p = pagination.value;
   if (!p) return;
   p.onPageChange(Math.max(1, p.page - 1));
 };
 const handleNextPage = () => {
-  const p = props.pagination;
+  const p = pagination.value;
   if (!p) return;
   p.onPageChange(Math.min(Math.ceil(p.total / p.pageSize), p.page + 1));
 };
@@ -1941,9 +1971,10 @@ const handleNextPage = () => {
 <template>
   <Panel
     :variant="variant"
-    :tone="tone"
+    :tone="props.tone ?? 'none'"
     padding="none"
     :corner="corner"
+    :raised-surface="raisedSurface"
     :scrollable="false"
     :flex-body="fullHeight"
     :class="wrapperClasses"
@@ -2469,6 +2500,16 @@ const handleNextPage = () => {
               </tr>
             </tbody>
           </table>
+          <TableInfiniteScroll
+            v-if="infiniteScroll"
+            :config="infiniteScroll"
+            :item-count="data.length"
+            :busy="infiniteBusy"
+            :error="infiniteError"
+            :load-more="loadMoreRows"
+            :scroll-element="scrollContainerRef"
+            @sentinel="(element) => infiniteSentinelRef = element"
+          />
           <!-- Full-height column-resize guide, spanning the whole table. -->
           <div
             v-if="resizeGuide"
@@ -2496,6 +2537,7 @@ const handleNextPage = () => {
       <!-- ── Panel view ────────────────────────────────────────────────────── -->
       <div
         v-if="activeView === 'panel' && hasPanelRenderer"
+        ref="panelScrollRef"
         :class="panelOuterClass"
         :style="!fullHeight ? scrollContainerStyle : undefined"
       >
@@ -2532,6 +2574,16 @@ const handleNextPage = () => {
             <VNodeRenderer :nodes="emptyState ?? 'No data to display'" />
           </slot>
         </div>
+        <TableInfiniteScroll
+          v-if="infiniteScroll"
+          :config="infiniteScroll"
+          :item-count="data.length"
+          :busy="infiniteBusy"
+          :error="infiniteError"
+          :load-more="loadMoreRows"
+          :scroll-element="panelScrollRef"
+          @sentinel="(element) => infiniteSentinelRef = element"
+        />
       </div>
 
       <!-- ── Footer / pagination ───────────────────────────────────────────── -->

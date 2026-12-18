@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { type SurfaceTone } from "../theme/Theme";
 import { computed } from "vue";
 import classNames from "classnames";
 import {
@@ -9,7 +10,7 @@ import {
   type SurfaceCorner,
   type SurfacePadding,
   type SurfaceVariant,
-  type TrueColor,
+
 } from "../theme/Theme";
 import {
   getGlassVibrancyClass,
@@ -43,7 +44,7 @@ interface ToolbarProps {
    */
   variant?: SurfaceVariant;
   /** Accent for the tinted and translucent variants. @default "neutral" */
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   /**
    * Inset around the regions, on the shared container scale. A bar wants it
    * small; `none` lets a toolbar bleed flush into the content it serves.
@@ -60,7 +61,7 @@ interface ToolbarProps {
 
 const props = withDefaults(defineProps<ToolbarProps>(), {
   variant: "outlined",
-  tone: "neutral",
+  tone: "none",
   padding: "xs",
   corner: DEFAULT_SURFACE_CORNER,
   vibrancy: "medium",
@@ -73,11 +74,14 @@ const { classAttr, restAttrs } = useClassAttrs();
 // map (vue/CONVENTIONS.md), minus the text tokens Panel layers separately —
 // a bar paints no text of its own.
 const variantBaseStyles: Record<SurfaceVariant, string> = {
+  none: "",
   elevated:
     "bg-white shadow-xl ring-1 ring-black/5 dark:bg-neutral-900 dark:ring-white/10",
   outlined: "border bg-white/90 dark:bg-neutral-900/80",
   subtle: "shadow-sm ring-1 ring-transparent dark:ring-white/5",
-  tonal: "shadow-sm ring-1 ring-transparent dark:ring-white/5",
+  // A real 1px border, like Panel's map — the tone supplies the colour
+  // (`palette.tonalBorder` below), this line supplies the width.
+  tonal: "border shadow-sm ring-1 ring-transparent",
   default:
     "border bg-white/80 backdrop-blur-xl shadow-2xl dark:bg-neutral-900/70",
   glass:
@@ -93,6 +97,7 @@ const GLASS_RIM = "border-white/50 dark:border-white/10";
 const variantClasses = computed(() => {
   const palette = getPanelToneStyles(props.tone);
   switch (props.variant) {
+    case "none": return props.tone === "none" ? "" : palette.subtleBg;
     case "outlined":
       return classNames(variantBaseStyles.outlined, palette.outlineBorder);
     case "subtle":
@@ -102,7 +107,13 @@ const variantClasses = computed(() => {
         palette.subtleBg,
       );
     case "tonal":
-      return classNames(variantBaseStyles.tonal, palette.tonalBg);
+      // The edge travels with the fill: `variantBaseStyles.tonal` carries the
+      // `border` width, this carries the tone's own hairline colour.
+      return classNames(
+        variantBaseStyles.tonal,
+        palette.tonalBg,
+        palette.tonalBorder,
+      );
     case "default":
       return classNames(variantBaseStyles.default, GLASS_RIM);
     case "glass":

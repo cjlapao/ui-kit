@@ -1,99 +1,38 @@
 import React from "react";
-import {
-  A11ySection,
-  A11yTopic,
-  C,
-  PropsTable,
-} from "../../shared/A11ySections";
+import { PropsTable } from "../../shared/A11ySections";
 import { PageHeader } from "../../shared/PageHeader";
+import { ExampleCard } from "../../shared/ExampleCard";
 import { VariablePickerPlayground } from "./VariablePickerPlayground";
+import Basics from "./examples/Basics";
+import basicsCode from "./examples/Basics.tsx?raw";
+import SecretsAndMissing from "./examples/SecretsAndMissing";
+import secretsCode from "./examples/SecretsAndMissing.tsx?raw";
+import Docked from "./examples/Docked";
+import dockedCode from "./examples/Docked.tsx?raw";
 
 export const VariablePickerPage: React.FC = () => (
-  <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-8 sm:px-8">
-    <PageHeader
-      name="Variable Picker"
-      description="The panel SmartInput and MarkdownEditor open to insert a token: one tab per group, a live search, and each row showing its token badge and resolved value. It renders a Panel and reads its copy colours from the surface, so it sits correctly on glass."
-    />
+  <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
+    <PageHeader name="Variable Picker" description="An editable field for a literal value or a variable reference, with a searchable dropdown of variables." />
     <VariablePickerPlayground />
-    <PropsTable
-      props={[
-        {
-          name: "groups / onSelect",
-          type: "SmartVariableGroup[] / (variable) => void",
-          description:
-            "One tab per group; selecting reports the full SmartVariable (fullToken included). A group can carry its own tone - the badge, tab and focus ring take it.",
-        },
-        {
-          name: "onClose",
-          type: "() => void",
-          description:
-            "Shows the header close button and arms the Escape ladder: Escape inside a non-empty search box belongs to the search's clear; the next one closes.",
-        },
-        {
-          name: "resolve",
-          type: "SmartVariableResolver",
-          description:
-            "Prints each variable's live value beside it - masked to dots for secrets, rose when missing.",
-        },
-        {
-          name: "variant",
-          type: "SurfaceVariant",
-          default: '"elevated"',
-          description:
-            "The card's own surface - this picker IS the card, so unlike Picker and TagPicker it takes the winner directly rather than an &ldquo;auto&rdquo;. Composites like SmartInput resolve their panelVariant through SURFACE_VARIANT_FOR_FIELD and hand over the result; a glass card pairs a glass search box, per the field-in-glass rule.",
-        },
-        {
-          name: "corner",
-          type: "SurfaceCorner",
-          default: '"auto"',
-          description:
-            "Resolved through the theme's corner scale via Panel - the same container corner as every other card.",
-        },
-        {
-          name: "tone / size",
-          type: "TrueColor / ControlSize",
-          default: '"blue" / "md"',
-          description:
-            "size is on the shared control scale, matched to whatever opened the picker (it was a component-local sm | md | lg); tone accents the tabs and rings where a group has none.",
-        },
-        {
-          name: "initialSearch / title",
-          type: "string",
-          description:
-            'Pre-fills the search - used when the picker is opened by typing - and replaces the header title, which defaults to the localized "Insert variable".',
-        },
-      ]}
-    />
-    <A11ySection>
-      <A11yTopic title="Screen reader">
-        <p>
-          The card carries an <C>h3</C> title; groups are a proper{" "}
-          <C>tablist</C> and each variable is a real <C>button</C> whose name
-          assembles from the label, the resolved value and the token badge - so{" "}
-          <code>{"{{ var::app::REGION }}"}</code> travels with its row instead
-          of living as decoration.
-        </p>
-      </A11yTopic>
-      <A11yTopic title="Keyboard support">
-        <p>
-          Tabs move with the arrow keys, rows are plain tab stops (they are
-          buttons, not a listbox cursor - there is nothing to &ldquo;miss&rdquo;
-          between them), and <C>Escape</C> closes once the search box is empty.
-          Inside SmartInput the host owns Escape entirely and this card stays
-          inert.
-        </p>
-      </A11yTopic>
-      <A11yTopic title="Internationalization">
-        <p>
-          Title, search placeholder, both empty messages, the no-groups line and
-          the close label come from the kit catalog - a German page gets{" "}
-          <C>Variable einfügen</C> and{" "}
-          <C>Nichts entspricht &bdquo;key&ldquo;.</C> with the searched term
-          interpolated.
-        </p>
-      </A11yTopic>
-    </A11ySection>
+    <PropsTable props={[
+      { name: "groups", type: "SmartVariableGroup[]", description: "Variables offered in the dropdown, grouped into tabs." },
+      { name: "value / onChange", type: "string / (value: string) => void", description: "The committed literal or variable token and its change callback." },
+      { name: "onPlainValueChange", type: "(value: string) => void", description: "Reports the committed value without token delimiters; literals are unchanged." },
+      { name: "onSelectVariable", type: "(variable: SmartVariable) => void", description: "Called when a variable reference is committed." },
+      { name: "variant / corner / size", type: "InputVariant / SurfaceCorner / ControlSize", description: "Style the editable field. The default variant is flat." },
+      { name: "panelVariant / panelCorner / panelTone", type: "SurfaceVariant | auto / SurfaceCorner / SurfaceTone | auto", description: "Style the dropdown independently. Auto panel variant follows the field." },
+      { name: "format", type: "ComponentFormat", default: '"desktop"', description: "The theme engine&rsquo;s shared ladder. `desktop` docks the 26rem card beside the caret as always; `tablet` keeps that card and tightens its search row; `mobile` docks the same card to the bottom edge as a sheet — full-bleed, capped at 72% of the viewport, a grabber above the header and thumb-height rows, with the page dimmed behind it. Nothing is dropped on any rung, and `Done` is not among them: the tap that chose a variable already committed it." },
+      { name: "tone / inputFillTone / optionHoverTone", type: "TrueColor / TrueColor / OptionRowTone", description: "Set the accent, input fill and menu row hover colours." },
+      { name: "resolve", type: "SmartVariableResolver", description: "Provides resolved values; secrets are masked." },
+      { name: "loading / disabled", type: "boolean", description: "Show loading state or disable the field." },
+      { name: "placeholder / title", type: "string", description: "Override the field placeholder or dropdown title." },
+    ]} />
+    <section className="flex flex-col gap-5">
+      <h2 className="text-xs font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">Examples</h2>
+      <ExampleCard title="Basic field" description="Enter a literal value or choose a variable." code={basicsCode} filename="Basics.tsx"><Basics /></ExampleCard>
+      <ExampleCard title="Independent surfaces" description="Style the field and dropdown independently." code={dockedCode} filename="Docked.tsx"><Docked /></ExampleCard>
+      <ExampleCard title="Resolved values" description="Show resolved values, with secrets masked and missing values marked." code={secretsCode} filename="SecretsAndMissing.tsx"><SecretsAndMissing /></ExampleCard>
+    </section>
   </div>
 );
-
 export default VariablePickerPage;

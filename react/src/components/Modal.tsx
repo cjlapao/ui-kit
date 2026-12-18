@@ -1,3 +1,5 @@
+import type { SurfaceTone } from "../theme/Theme";
+import type { SurfaceTransparency } from "../theme/Theme";
 import classNames from "classnames";
 import { devWarnA11yOnce } from "../../../common/a11y/warn";
 import React, {
@@ -24,7 +26,6 @@ import {
 import Panel from "./Panel";
 import { type Size as ModalSize } from "../theme";
 import { DEFAULT_SURFACE_CORNER, getSurfaceTextTokens, THIN_SCROLLBAR } from "../theme/Theme";
-import type { TrueColor } from "../theme/Theme";
 import type { PanelCorner, PanelSpecularMode, PanelVariant } from "./Panel";
 import type { GlassOpacity, GlassVibrancy } from "../theme/glass";
 import { type IconName } from "../icons/registry";
@@ -224,10 +225,13 @@ export interface ModalProps
   corner?: PanelCorner;
   /** Surface treatment, shared with `Panel`. @default "elevated" */
   variant?: PanelVariant;
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   glassOpacity?: GlassOpacity;
+  transparency?: SurfaceTransparency;
   vibrancy?: GlassVibrancy;
   specularMode?: PanelSpecularMode;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
   /** Icon for the maximise toggle. @default "Scale" */
   maximizeIcon?: IconName;
 }
@@ -283,10 +287,12 @@ const Modal: React.FC<ModalProps> = ({
   container,
   corner = DEFAULT_SURFACE_CORNER,
   variant = "elevated",
-  tone = "neutral",
+  tone = "none",
   glassOpacity,
+  transparency,
   vibrancy,
   specularMode,
+  raisedSurface = false,
   maximizeIcon = "Scale",
   onMouseDown,
   onClick,
@@ -800,6 +806,13 @@ const Modal: React.FC<ModalProps> = ({
         corner={isFullScreen && isNarrow ? "none" : corner}
         padding="none"
         scrollable={false}
+        // The dialog forwards `onClick`/`onMouseDown` for backdrop handling,
+        // and the Panel reads an `onClick` as "this card is an action" — hover
+        // wash, rim ignition, pressed step, pointer cursor. A dialog is a
+        // surface, not a card: the surface props above are all the Panel is
+        // here for, so both switches are switched off by hand.
+        hoverable={false}
+        clickable={false}
         // The dialog's own header / body / footer are a flex column, so the
         // Panel's children wrapper has to be one too — otherwise the body's
         // `flex-1` has no flex parent and a maximised dialog leaves the space
@@ -807,8 +820,10 @@ const Modal: React.FC<ModalProps> = ({
         flexBody
         bodyClassName="!space-y-0 !gap-0"
         glassOpacity={glassOpacity}
+        transparency={transparency}
         vibrancy={vibrancy}
         specularMode={specularMode}
+        raisedSurface={raisedSurface}
         className={contentClasses}
         style={contentStyle}
         role={role}

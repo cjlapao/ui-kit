@@ -3,6 +3,7 @@ import React, { type ReactNode, useId } from "react";
 import { VALIDATION_STATUSES, type ValidationStatus } from "../theme/Theme";
 import type { ControlSize } from "../theme/Theme";
 import { useSurfaceText } from "../contexts/SurfaceContext";
+import { useFieldRow } from "../contexts/FieldRowContext";
 
 export type FormFieldLayout = "stacked" | "inline";
 /** The shared field-status scale. Was a bare union with no runtime list, so
@@ -50,6 +51,13 @@ const sizeTokens: Record<ControlSize, { label: string; note: string }> = {
   xl: { label: "text-lg", note: "text-base" },
 };
 
+/**
+ * The note half of the scale, exported so field-level notes that live outside
+ * `FormField` (a `SlugInput` slug line, say) sit on the same type scale and
+ * the two cannot drift apart one edit at a time.
+ */
+export const FORM_FIELD_NOTE_TOKENS = sizeTokens;
+
 type ChildElementProps = {
   id?: string;
   "aria-describedby"?: string;
@@ -77,6 +85,10 @@ const FormField: React.FC<FormFieldProps> = ({
   const fieldId = useId();
   const sizeToken = sizeTokens[size] ?? sizeTokens.md;
   const surface = useSurfaceText();
+  // Inside a FieldRow the three blocks (label, control, notes) are placed
+  // directly on the row's shared bands; the flex-era spacer that faked this
+  // alignment is dead weight there — the 1fr control band owns the slack.
+  const { inRow } = useFieldRow();
 
   const childElement = React.isValidElement(children)
     ? (children as React.ReactElement<ChildElementProps>)
@@ -125,7 +137,12 @@ const FormField: React.FC<FormFieldProps> = ({
   const layoutClasses =
     layout === "inline"
       ? "sm:grid sm:grid-cols-3 sm:items-start sm:gap-6"
-      : "flex flex-col gap-2 justify-start h-full";
+      : inRow
+        // The FieldRow item and the subgrid in one element: the label,
+        // control and notes children below auto-place onto the row's
+        // shared `auto 1fr auto` bands.
+        ? "grid [grid-row:span_3] [grid-template-rows:subgrid]"
+        : "flex flex-col gap-2 justify-start h-full";
 
   const widthClasses = width === "full" ? "w-full" : "w-auto";
 
@@ -133,10 +150,10 @@ const FormField: React.FC<FormFieldProps> = ({
   // which laid the label, the description and the action out as a *row* — so a
   // field with a description showed it beside the label instead of under it.
   const labelWrapperClasses =
-    layout === "inline" ? "sm:col-span-1 flex flex-col" : "flex flex-col";
+    layout === "inline" ? "sm:col-span-1 flex min-w-0 flex-col" : "flex min-w-0 flex-col";
 
   const controlWrapperClasses =
-    layout === "inline" ? "sm:col-span-2 mt-2 sm:mt-0" : "flex flex-col gap-2";
+    layout === "inline" ? "sm:col-span-2 mt-2 min-w-0 sm:mt-0" : "flex min-w-0 flex-col gap-2";
 
   // Stacked grows a spacer between the label block and the control. In a
   // multi-column FormLayout row every field stretches to the row's height, so
@@ -144,7 +161,8 @@ const FormField: React.FC<FormFieldProps> = ({
   // and its control still starts exactly where its row neighbour's does — the
   // Role-beside-Email misalignment was a content-height bug, not an
   // alignment-prop bug.
-  const spacerClasses = layout === "inline" ? undefined : "grow min-h-0";
+  const spacerClasses =
+    layout === "inline" || inRow ? undefined : "grow min-h-0";
 
   const hintTone =
     status === "error"
@@ -154,16 +172,16 @@ const FormField: React.FC<FormFieldProps> = ({
         : surface.muted;
 
   return (
-    <div className={classNames(layoutClasses, widthClasses, className)}>
+    <div className={classNames("min-w-0", layoutClasses, widthClasses, className)}>
       <div className={labelWrapperClasses}>
         {(label || optionalLabel || (labelAction && layout === "stacked")) && (
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               {label && (
                 <label
                   htmlFor={controlId}
                   className={classNames(
-                    "font-medium",
+                    "min-w-0 break-words font-medium",
                     surface.heading,
                     sizeToken.label,
                   )}
@@ -203,14 +221,16 @@ const FormField: React.FC<FormFieldProps> = ({
         )}
       </div>
 
-      {layout === "stacked" && <div aria-hidden className={spacerClasses} />}
+      {layout === "stacked" && !inRow && (
+        <div aria-hidden className={spacerClasses} />
+      )}
       <div
         className={classNames(
           layout === "inline" && "h-full",
           controlWrapperClasses,
         )}
       >
-        <div className="flex h-full grow flex-col gap-2">{child}</div>
+        <div className="flex h-full min-w-0 grow flex-col gap-2">{child}</div>
       </div>
       {(helpText || error || hint) && (
         <div className="flex flex-col gap-1">
@@ -236,5 +256,10 @@ const FormField: React.FC<FormFieldProps> = ({
     </div>
   );
 };
+
+// FieldRow identifies its field children by this to place them on the
+// shared bands (a wrapper div in the consumer's JSX is a bare control-band
+// child, which would misalign the whole field).
+FormField.displayName = "FormField";
 
 export default FormField;

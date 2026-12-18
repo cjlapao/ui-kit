@@ -5,7 +5,10 @@ import type { LoaderProps } from "./Loader.vue";
 import type {
   SurfaceCorner,
   SurfacePadding,
+  SurfaceRimKind,
   SurfaceVariant,
+  SurfaceTone,
+  SurfaceTransparency,
   TrueColor,
 } from "../theme/Theme";
 
@@ -15,7 +18,7 @@ import type {
  * one had no `rounded-xl` and its `pill` duplicated `rounded-lg`.
  */
 export type PanelVariant = SurfaceVariant;
-export type PanelTone = TrueColor;
+export type PanelTone = SurfaceTone;
 export type PanelDecoration = "none" | "gradient" | "shapes" | "both";
 export type PanelMediaPlacement = "top" | "start" | "end" | "overlay";
 export type PanelPadding = SurfacePadding;
@@ -56,7 +59,8 @@ export interface PanelProps {
   actions?: PanelAction[];
   actionLayout?: PanelActionLayout;
   variant?: PanelVariant;
-  tone?: TrueColor;
+  transparency?: SurfaceTransparency;
+  tone?: SurfaceTone;
   padding?: PanelPadding;
   corner?: PanelCorner;
   fullWidth?: boolean;
@@ -75,16 +79,50 @@ export interface PanelProps {
   hoverShadow?: boolean;
   decoration?: PanelDecoration;
   /**
-   * Adds a subtle background tint on hover and lightens any decoration elements.
-   * Defaults to `true` when an `onClick` handler is present, otherwise `false`.
+   * Answers the pointer: the surface takes one background step, the rim
+   * ignites, and any decoration fades. The step is measured against the
+   * variant's own fill — deeper in light, lifted in dark — so a `tonal` card
+   * darkens from its tint instead of flashing pale over it.
+   *
+   * Defaults to `true` when an `onClick` handler is present, otherwise `false`
+   * — an `@click` is enough on its own, and the only way to switch the answer
+   * off is to pass `hoverable="false"` by hand. The card keeps its pointer
+   * cursor either way while it has a click handler; that follows the click, not
+   * this prop.
    */
   hoverable?: boolean;
   color?: TrueColor;
   /**
-   * Override the default hover color.
-   * If not provided, it defaults to the `color` prop if available, or a neutral tint.
+   * Hue the hover, pressed and rim steps take. Defaults to the Panel's own
+   * `tone`; with neither, a neutral veil is used instead.
+   *
+   * Only the hue is yours to pick — the depth of the step stays the theme's,
+   * because it is measured against the variant's fill.
    */
   hoverColor?: TrueColor;
+  /**
+   * The sustained selected/current state: a 2px inset rim in the active hue
+   * and a light tone-tinted fill, on the variant's own fill scale. This is
+   * selection, not the pointer — the `hoverable` wash and the pressed step
+   * keep layering over it, and it stays visible under the `disabled` veil.
+   * The hue is `borderColor ?? tone`, with the kit's blue as floor when
+   * untinted; an explicit `backgroundColor` wins over the active fill while
+   * the rim still ignites. `data-active` is exposed for caller CSS.
+   * @default false
+   */
+  active?: boolean;
+  /**
+   * The attention call: a glow that swells INWARD from the card's own rim
+   * in the accent hue, clipped to the border-box and following the corner
+   * radius, so it never spills into the layout. On while set, off while
+   * `disabled` — a dimmed card may not demand attention, unlike the
+   * selection rim, which is information. The hue is the rim's
+   * `borderColor ?? tone` with the blue floor, so a card that is both
+   * `active` and pulsing always agrees. Reduced-motion users get a static
+   * inner glow instead of the swell.
+   * @default false
+   */
+  pulse?: boolean;
   /**
    * Override the default border color.
    * If not provided, it defaults to the `tone` or `color` prop depending on variant.
@@ -94,6 +132,44 @@ export interface PanelProps {
    * Override the default background color.
    */
   backgroundColor?: TrueColor;
+  /**
+   * Paint a true-colour bar across the card's left edge, full height and
+   * clipped by the corner — the card wears the hue as a piece of its edge.
+   *
+   * The value is one of the 21 true colours, and the bar is independent of
+   * `tone`: a card whose bar matches its own tint writes `accentBar={tone}`.
+   * Presence is the switch, so there is no "on with no colour" state. The
+   * fill is the kit's canonical tone paint (500 light, 400 dark) and the
+   * weight follows `corner` exactly as `ActionPanel`'s accent does, through
+   * the shared `getSurfaceEdgeAccentWidth`.
+   *
+   * The bar is an overlay: it shifts no layout, and every `padding` step
+   * above `none` leaves clear room beside it. At `padding="none"` content
+   * can reach it — supply your own inset there.
+   * @default undefined — no bar
+   */
+  accentBar?: TrueColor;
+  /** Set false to keep the normal fill inside a matching parent panel. */
+  nestedSurface?: boolean;
+  /**
+   * Force at least the first nested-panels depth step, even outside a
+   * matching parent panel — the fix for a tinted card on a neutral page
+   * background, where the fill, rim and page all agree in neutral and the
+   * card disappears.
+   *
+   * The card takes the same wash the nesting ladder paints (`bg-black/4%`
+   * light, `dark:bg-white/4%`), so both themes are covered by construction.
+   * It is a floor, never an override: a card physically nested two levels
+   * deep keeps its deeper step. Unlike the auto ladder, the forced step is
+   * not cancelled by `backgroundColor` or `nestedSurface={false}` — the
+   * toggle is the caller explicitly asking for the step, and
+   * `backgroundColor="neutral"` paints exactly the invisibility being fixed.
+   * A documented no-op outside the ladder's tinted variants
+   * (`simple`/`tonal`/`subtle`/`glass`/`liquid-glass`): `elevated` and
+   * `outlined` separate from the page with fill, rim and shadow instead.
+   * @default false
+   */
+  raisedSurface?: boolean;
   /**
    * controls if the panel body should be scrollable
    * @default true
@@ -126,14 +202,20 @@ export interface PanelProps {
    }
 
 const variantBaseStyles: Record<PanelVariant, string> = {
+  none: "",
   elevated:
     "bg-white shadow-xl ring-1 ring-black/5 dark:bg-neutral-900 dark:ring-white/10 text-neutral-900 dark:text-neutral-100",
   outlined:
     "bg-white/90 text-neutral-900 ring-1 dark:bg-neutral-900/80 dark:text-neutral-100 dark:ring-white/10",
   subtle:
     "text-neutral-900 shadow-sm ring-1 ring-transparent dark:text-neutral-100 dark:ring-white/5",
+  // A real 1px border, like React's map — the colour comes from the tone
+  // (`palette.tonalBorder` at the render site), the width from here. Not a
+  // `ring-1`: this kit has already learned twice that a rim colour on a
+  // property with no width paints nothing, and the `dark:ring-white/5` haze
+  // this used to carry was an achromatic film over a hue.
   tonal:
-    "text-neutral-900 shadow-sm ring-1 ring-transparent dark:text-neutral-100 dark:ring-white/5",
+    "text-neutral-900 border shadow-sm ring-1 ring-transparent dark:text-neutral-100",
   default:
     "bg-white/80 backdrop-blur-xl text-neutral-900 shadow-2xl ring-1 ring-transparent dark:text-neutral-100 dark:ring-white/5",
   glass:
@@ -169,19 +251,30 @@ const defaultActionColor: TrueColor = "blue";
 </script>
 
 <script setup lang="ts">
-import { computed, useSlots } from "vue";
+import { computed, inject, provide, useSlots } from "vue";
 import classNames from "classnames";
 import Button from "./Button.vue";
 import {
   getPanelToneStyles,
+  getSurfaceActiveTokens,
   getSurfaceCornerClass,
+  DEFAULT_SURFACE_CORNER,
+  DEFAULT_SURFACE_PADDING,
+  getSurfaceHoverTokens,
   getSurfacePaddingClass,
   getSurfacePaddingClasses,
+  getSurfaceTransparencyClasses,
+  getSurfaceEdgeAccentWidth,
+  SURFACE_NEUTRAL_HOVER,
+  TRUE_COLOR_DOT_CLASSES,
+  THIN_SCROLLBAR,
 } from "../theme/Theme";
 import Loader from "./Loader.vue";
 
 import { useClassAttrs } from "../utils/attrsUtils";
 import VNodeRenderer from "./internal/VNodeRenderer";
+import { NestedPanelKey } from "../contexts/NestedPanelContext";
+import { nestedPanelSurface, NESTED_PANEL_WASH } from "../../../common/theme/nestedPanel";
 
 defineOptions({ name: "Panel", inheritAttrs: false });
 
@@ -189,14 +282,27 @@ const props = withDefaults(defineProps<PanelProps>(), {
   mediaPlacement: "top",
   actionLayout: "auto",
   variant: "elevated",
-  tone: "neutral",
-  padding: "md",
-  corner: "rounded-sm",
+  nestedSurface: true,
+  raisedSurface: false,
+
+  padding: DEFAULT_SURFACE_PADDING,
+  corner: DEFAULT_SURFACE_CORNER,
   loading: false,
   disabled: false,
   flexBody: false,
   loaderType: "spinner",
   hoverShadow: false,
+  /**
+   * `undefined` is load-bearing, so it has to be written down. A `boolean` prop
+   * the parent omits is *cast to `false`* by Vue unless the option carries a
+   * `default` key at all — and `hoverable` is read as `props.hoverable ??
+   * Boolean(onClick)`, so an absent prop that arrived as `false` meant the
+   * auto-from-`@click` branch could never run. No clickable Panel in this kit
+   * had ever answered a pointer.
+   */
+  hoverable: undefined,
+  active: false,
+  pulse: false,
   decoration: "none",
   scrollable: true,
   vibrancy: "medium",
@@ -208,22 +314,93 @@ const props = withDefaults(defineProps<PanelProps>(), {
 const slots = useSlots();
 const { classAttr, restAttrs } = useClassAttrs();
 
-const palette = computed(() => getPanelToneStyles(props.tone));
-const colorPalette = computed(() =>
-  props.color ? getPanelToneStyles(props.color) : palette.value,
-);
+const resolvedTone = computed(() => props.tone ?? props.color ?? "none");
+const parentPanel = inject(NestedPanelKey, null);
+const nestedPanel = computed(() => nestedPanelSurface(parentPanel?.value ?? null, props.variant, resolvedTone.value, props.nestedSurface && !props.backgroundColor, props.raisedSurface));
+provide(NestedPanelKey, nestedPanel);
+const palette = computed(() => getPanelToneStyles(resolvedTone.value));
+const colorPalette = palette;
 const isHoverable = computed(
   () => props.hoverable ?? Boolean(restAttrs.value.onClick),
 );
 
-const effectiveHoverColor = computed(
-  () =>
-    props.hoverColor ??
-    (props.color && props.color !== "neutral" ? props.color : undefined),
+/**
+ * The hue the hover wears: an explicit `hoverColor`, else the Panel's own tone.
+ * `undefined` means no hue at all, and the neutral veil takes the wash. `neutral`
+ * counts as a hue here — the depth-aware step is measured against the variant's
+ * fill, which the veil never was.
+ */
+const hoverHue = computed(
+  () => props.hoverColor ?? (resolvedTone.value === "none" ? undefined : resolvedTone.value),
 );
-const hoverColorName = computed(() =>
-  effectiveHoverColor.value,
+/**
+ * The rim each variant actually draws here. The shared table in the theme
+ * describes React's `SURFACE_VARIANT_BASE`; this file's `variantBaseStyles`
+ * still puts a `ring-1` on `outlined`, `default` and `liquid-glass` where React
+ * puts a `border`, so the ignition has to follow the property that exists in
+ * this kit — a rim colour on a property with no width paints nothing, which is
+ * the whole class of bug this file keeps re-learning.
+ */
+const panelRimKind: Record<PanelVariant, SurfaceRimKind> = {
+  none: "none",
+  elevated: "ring",
+  outlined: "ring",
+  subtle: "ring",
+  // `variantBaseStyles.tonal` carries a real `border` in this kit too, so the
+  // ignition follows the property that exists here — a ring colour on a
+  // borderless base would be the invisible hover all over again.
+  tonal: "border",
+  default: "ring",
+  // The `glass` case below adds an explicit `border`, so it ignites a border.
+  glass: "border",
+  simple: "ring",
+  "liquid-glass": "ring",
+};
+
+const hoverTokens = computed(() =>
+  getSurfaceHoverTokens(
+    props.variant,
+    hoverHue.value ?? "none",
+    panelRimKind[props.variant],
+  ),
 );
+const isTintedHover = computed(() => hoverHue.value !== undefined);
+/** The Vue Panel has no `clickable` prop; an `onClick` in the attrs is its card action. */
+const isCardAction = computed(() => Boolean(restAttrs.value.onClick));
+
+/**
+ * The hue the active state wears: the caller's border hue, else the tone,
+ * else the kit's blue floor — an untinted card still activates in colour,
+ * never gray. `pulse` takes the same hue, so a card that is both selected
+ * and calling for attention always has its glow and its rim agree.
+ */
+const activeHue = computed<TrueColor>(
+  () => props.borderColor ?? (resolvedTone.value === "none" ? "blue" : resolvedTone.value),
+);
+const activePalette = computed(() => getPanelToneStyles(activeHue.value));
+// The active fill follows the variant's own fill slot — a tonal card
+// deepens tonally, a glass card stays glass, nothing flattens onto one
+// wash. An explicit `backgroundColor` beats it: caller's paint wins over
+// component state, while the rim still ignites.
+const activeFill = computed(() =>
+  props.active && !props.backgroundColor
+    ? props.variant === "tonal" || props.variant === "simple"
+      ? activePalette.value.tonalBg
+      : props.variant === "glass" || props.variant === "default"
+        ? activePalette.value.glassBg
+        : props.variant === "liquid-glass"
+          ? activePalette.value.liquidBg
+          : activePalette.value.subtleBg
+    : undefined,
+);
+// The 2px inset selection rim: an outline, not a border or a ring, so it
+// never fights the variant's resting width classes for one property.
+const activeRim = computed(() =>
+  props.active ? getSurfaceActiveTokens(activeHue.value).rim : undefined,
+);
+// `disabled` wins the pulse — the Pill's rule: the rim is information that
+// stays under the veil, the pulse is a demand a dimmed card may not make.
+const pulsing = computed(() => props.pulse && !props.disabled);
 
 const borderPalette = computed(() =>
   props.borderColor ? getPanelToneStyles(props.borderColor) : undefined,
@@ -276,6 +453,14 @@ const resolvedStyle = computed<CSSProperties>(() => {
         ? `${props.minHeight}px`
         : props.minHeight;
   }
+  if (pulsing.value) {
+    // The pulse's hue rides in the `--panel-glow` pair the `.panel-pulse`
+    // keyframes read; the alpha lives in their `color-mix`, so there are no
+    // per-tone class shapes to safelist — the Select accent precedent the
+    // pill follows. Dark prefers `--panel-glow-dark`.
+    (styles as Record<string, string>)["--panel-glow"] = `var(--color-${activeHue.value}-500)`;
+    (styles as Record<string, string>)["--panel-glow-dark"] = `var(--color-${activeHue.value}-300)`;
+  }
   return styles;
 });
 
@@ -306,45 +491,58 @@ const glassFillClass = computed(() => {
     if (glassOpacity === "clear") return 5;
     return 15;
   })();
-  return `bg-${props.tone}-50/${litOpacity} dark:bg-${props.tone}-500/${drkOpacity}`;
+  return resolvedTone.value === "none"
+    ? `bg-white/${litOpacity} dark:bg-neutral-900/${drkOpacity}`
+    : `bg-${resolvedTone.value}-50/${litOpacity} dark:bg-${resolvedTone.value}-500/${drkOpacity}`;
 });
 
-const variantClasses = computed(() => {
+const variantClasses = computed(() => getSurfaceTransparencyClasses(classNames((() => {
   switch (props.variant) {
+    case "none":
+      return activeFill.value ?? (resolvedTone.value === "none" ? "" : palette.value.subtleBg);
     case "outlined":
       return classNames(
-        variantBaseStyles.outlined,
+        // Active swaps the base's white fill for the active tint; the
+        // hairline keeps its width and colour, and the 2px outline paints
+        // over it, so no double rim shows.
+        activeFill.value ? "border" : variantBaseStyles.outlined,
         effectiveBorderClass.value ?? palette.value.border,
+        activeFill.value,
       );
     case "subtle":
       return classNames(
         variantBaseStyles.subtle,
         effectiveBorderClass.value ?? palette.value.border,
-        effectiveBgClass.value ?? palette.value.subtleBg,
+        effectiveBgClass.value ?? activeFill.value ?? palette.value.subtleBg,
       );
     case "tonal":
       return classNames(
+        // `border` (width) is in the base, `tonalBorder` (colour) is the
+        // tone's own edge — one step past the fill, not the fill's own shade.
+        // `borderColor` replaces the colour and keeps the width.
         variantBaseStyles.tonal,
-        effectiveBgClass.value ?? palette.value.tonalBg,
-        effectiveBorderClass.value,
+        effectiveBgClass.value ?? activeFill.value ?? palette.value.tonalBg,
+        effectiveBorderClass.value ?? palette.value.tonalBorder,
       );
     case "default":
       return classNames(
-        variantBaseStyles.default,
+        // Same fill-swap shape as `outlined`: keep the chrome, swap the fill.
+        activeFill.value ? "border backdrop-blur-xl shadow-2xl" : variantBaseStyles.default,
         effectiveBorderClass.value ?? "border border-white/40",
+        activeFill.value,
       );
     case "glass":
       return classNames(
         variantBaseStyles.glass,
         "border",
         effectiveBorderClass.value ?? colorPalette.value.glassBorder,
-        effectiveBgClass.value ?? palette.value.glassBg,
+        effectiveBgClass.value ?? activeFill.value ?? palette.value.glassBg,
       );
     case "liquid-glass":
       return classNames(
         "backdrop-blur-2xl ring-1 ring-transparent dark:ring-white/5",
         vibrancyClass.value,
-        glassFillClass.value,
+        activeFill.value ?? glassFillClass.value,
         effectiveBorderClass.value ?? palette.value.liquidBorder,
         palette.value.liquidShadow,
         palette.value.liquidHeading,
@@ -352,27 +550,36 @@ const variantClasses = computed(() => {
     case "simple":
       return classNames(
         variantBaseStyles.simple,
-        effectiveBgClass.value ?? palette.value.tonalBg,
+        effectiveBgClass.value ?? activeFill.value ?? palette.value.tonalBg,
         effectiveBorderClass.value,
       );
     case "elevated":
+    default: {
+      // A caller-supplied background replaces the variant's own white fill
+      // but keeps its shadow and ring; the active fill does the same on the
+      // active hue, and the caller's paint still beats it.
+      const elevatedFill = effectiveBgClass.value ?? activeFill.value;
       return classNames(
-        !effectiveBgClass.value && variantBaseStyles.elevated,
-        effectiveBgClass.value &&
-          "text-neutral-900 shadow-xl ring-1 ring-black/5 dark:text-neutral-100 dark:ring-white/10",
+        elevatedFill
+          ? "text-neutral-900 shadow-xl ring-1 ring-black/5 dark:text-neutral-100 dark:ring-white/10"
+          : variantBaseStyles.elevated,
         effectiveBorderClass.value,
-        effectiveBgClass.value,
+        elevatedFill,
       );
-    default:
-      return classNames(
-        !effectiveBgClass.value && variantBaseStyles.elevated,
-        effectiveBgClass.value &&
-          "text-neutral-900 shadow-xl ring-1 ring-black/5 dark:text-neutral-100 dark:ring-white/10",
-        effectiveBorderClass.value,
-        effectiveBgClass.value,
-      );
+    }
   }
-});
+})(),
+  // Both states go through the transparency rewrite together: a panel that
+  // precomposes its alpha turns every background step into the
+  // `--ui-surface-color` / `--ui-surface-alpha` pair `ui-surface-fill` reads, and
+  // a plain `active:bg-*` left outside that call competes with it for
+  // `background-color`, with stylesheet order as the referee.
+  isHoverable.value && !props.disabled && isTintedHover.value && hoverTokens.value.wash,
+  isCardAction.value &&
+    isHoverable.value &&
+    !props.disabled &&
+    isTintedHover.value &&
+    hoverTokens.value.pressed), props.variant, props.transparency));
 
 const overlayClasses = computed(() =>
   isOverlay.value
@@ -431,9 +638,7 @@ const bodySectionClass = computed(() =>
   classNames(
     props.flexBody ? "flex-1 flex flex-col w-full" : "",
     "min-h-0 flex-1",
-    props.scrollable
-      ? "overflow-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-neutral-200 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-700 hover:[&::-webkit-scrollbar-thumb]:bg-neutral-300 dark:hover:[&::-webkit-scrollbar-thumb]:bg-neutral-600 [&::-webkit-scrollbar-track]:bg-transparent"
-      : "",
+    props.scrollable ? `overflow-auto ${THIN_SCROLLBAR}` : "",
     props.padding === "none" ? "" : "pr-1",
   ),
 );
@@ -466,12 +671,36 @@ const sectionClass = computed(() =>
     getSurfaceCornerClass(props.corner),
     props.fullWidth ? "w-full" : undefined,
     isOverlay.value ? overlayClasses.value : undefined,
-    props.hoverShadow &&
-      "transition-shadow duration-200 hover:shadow-xl hover:-translate-y-[1px]",
-    isHoverable.value && "group cursor-pointer",
-    isHoverable.value &&
-      hoverColorName.value &&
-      `hover:bg-${hoverColorName.value}-50 dark:hover:bg-${hoverColorName.value}-900/20`,
+    props.hoverShadow && "hover:shadow-xl hover:-translate-y-[1px]",
+    // One transition list, never two: `transition-shadow` and `transition-colors`
+    // on the same element leave the winner to the stylesheet's order, and the one
+    // that loses snaps. A panel that lifts and tints eases both, plus the
+    // transform the lift uses.
+    (props.hoverShadow || isHoverable.value) &&
+      classNames(
+        "duration-200",
+        props.hoverShadow && isHoverable.value
+          ? "transition-[background-color,box-shadow,transform]"
+          : props.hoverShadow
+            ? "transition-shadow"
+            : "transition-colors",
+      ),
+    isHoverable.value && "group",
+    // The pointer cursor follows an `@click`, as it always has in this kit — it
+    // is not a second copy of `hoverable`. Tying it there meant a card that
+    // opted out of the tint (`:hoverable="false"`) silently lost its cursor
+    // too, which React's Panel never did. A disabled card says so with the
+    // cursor instead.
+    (isHoverable.value || isCardAction.value) &&
+      (props.disabled ? "cursor-not-allowed" : "cursor-pointer"),
+    isHoverable.value && !props.disabled && hoverTokens.value.rim,
+    // The selection rim is not a hover answer — a selected card wears it
+    // disabled or not, and the outline layer ignores the variants' resting
+    // border/ring widths entirely.
+    activeRim.value,
+    // The attention glow is the stylesheet's inset box-shadow — its own
+    // paint layer, so hover wash, selection rim and pulse all read at once.
+    pulsing.value && "panel-pulse",
     classAttr.value,
   ),
 );
@@ -485,13 +714,27 @@ const resolvedSpecularMode = computed<PanelSpecularMode>(() => {
 
 <template>
   <section
-    :class="sectionClass"
+    :data-tone="resolvedTone"
     :data-variant="variant"
-    :data-tone="tone"
+    :data-active="active || undefined"
+    :class="sectionClass"
     :aria-busy="loading"
     v-bind="restAttrs"
     :style="resolvedStyle"
   >
+    <span
+      v-if="accentBar"
+      aria-hidden="true"
+      data-accent-bar=""
+      :class="
+        classNames(
+          'pointer-events-none absolute inset-y-0 left-0 z-10 rounded-l-[inherit]',
+          getSurfaceEdgeAccentWidth(corner),
+          TRUE_COLOR_DOT_CLASSES[accentBar],
+        )
+      "
+    />
+    <div v-if="nestedPanel.depth > 0 && !isOverlay" aria-hidden="true" data-nested-panel-wash="" :class="classNames('pointer-events-none absolute inset-0', NESTED_PANEL_WASH[nestedPanel.depth])" />
     <template v-if="isOverlay">
       <div class="absolute inset-0 overflow-hidden">
         <div class="h-full w-full"><slot name="media" /></div>
@@ -552,9 +795,19 @@ const resolvedSpecularMode = computed<PanelSpecularMode>(() => {
         aria-hidden="true"
       />
     </template>
+    <!-- The untinted hover. A tinted panel takes a real background step on the
+         section instead (`hoverTokens.wash`), which is what lets the transparency
+         path precompose it; this is the fallback for a card with no hue to wash
+         with, and it composites over whatever is under it. -->
     <div
-      v-if="isHoverable && !hoverColorName"
-      class="pointer-events-none absolute inset-0 rounded-[inherit] bg-transparent transition-colors duration-200 group-hover:bg-black/[0.025] dark:group-hover:bg-white/[0.04]"
+      v-if="isHoverable && !isTintedHover && !disabled"
+      :class="
+        classNames(
+          'pointer-events-none absolute inset-0 rounded-[inherit] bg-transparent transition-colors duration-200',
+          SURFACE_NEUTRAL_HOVER.wash,
+          SURFACE_NEUTRAL_HOVER.pressed,
+        )
+      "
       aria-hidden="true"
     />
     <template v-if="variant === 'liquid-glass' && resolvedSpecularMode !== 'none'">

@@ -24,11 +24,26 @@ const field = (wrapper: ReturnType<typeof mountSelect>) =>
 const copy = (wrapper: ReturnType<typeof mountSelect>) =>
   wrapper.find("select").classes().join(" ");
 
+describe("Select shared heights", () => {
+  it.each([
+    ["xs", "py-0"], ["sm", "py-0.5"], ["md", "py-1.5"],
+    ["lg", "py-2.5"], ["xl", "py-3"],
+  ])("keeps the native value line and adjusted padding at %s", (size, padding) => {
+    const wrapper = mountSelect({ size });
+    expect(field(wrapper).split(/\s+/)).toContain(padding);
+    expect(copy(wrapper)).toContain("leading-6");
+  });
+});
+
 describe("Select", () => {
   describe("variant tokens", () => {
     it.each(INPUT_VARIANTS)("applies the %s surface and copy", (variant) => {
       const wrapper = mountSelect({ variant });
-      const tokens = getInputVariantTokens(variant);
+      // The field resolves an absent tone to `blue`, so the expectation has to
+      // resolve it the same way. Comparing against the token's own `neutral`
+      // default made this pass vacuously: the component ignored the tone and so
+      // did the expectation, and they agreed while both were wrong.
+      const tokens = getInputVariantTokens(variant, "blue");
       for (const expected of tokens.surface.split(/\s+/)) {
         expect(field(wrapper)).toContain(expected);
       }

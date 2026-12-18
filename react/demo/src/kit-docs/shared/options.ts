@@ -11,6 +11,9 @@ import {
   CHECKBOX_DESCRIPTION_PLACEMENTS,
   CHECKBOX_VALIDATION_STATUSES,
   ECG_STATE_COLORS,
+  EXPAND_TRIGGERS,
+  EXPANDABLE_BUTTON_SPRINGS,
+  EXPANDABLE_BUTTON_ICON_MOTIONS,
   COLLAPSIBLE_HELP_VARIANTS,
   CONTROL_SIZES,
   DATEPICKER_SELECTION_MODES,
@@ -18,6 +21,7 @@ import {
   INPUT_VALIDATION_STATUSES,
   INPUT_VARIANTS,
   METERGROUP_ORIENTATIONS,
+  MULTI_SELECT_PANEL_LABEL_ALIGNS,
   LOADER_GLASS_BLURS,
   LOADER_VARIANTS,
   PROGRESS_CORNERS,
@@ -40,6 +44,13 @@ import {
   SPINNER_THICKNESSES,
   SPINNER_VARIANTS,
   SURFACE_VARIANTS,
+  PLAIN_SURFACE_VARIANTS,
+  TASKBOARD_LAYOUTS,
+  TASKBOARD_CARD_LAYOUTS,
+  GRADIENT_BACKDROP_TEMPLATE_IDS,
+  GRADIENT_BACKDROP_TEMPLATES,
+  GRADIENT_BACKDROP_SCHEMES,
+  GRID_BACKGROUND_PATTERNS,
   TABLE_DENSITIES,
   TOGGLE_VARIANTS,
   CONNECTION_FLOW_EDGE_STYLES,
@@ -78,9 +89,15 @@ const titleCase = (value: string): string =>
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
 
+/*
+ * Both members required, unlike `MultiToggleOption`'s optional ones: a
+ * playground option has to be able to say what it sets, so the schema can use
+ * these lists directly. Still assignable wherever a `MultiToggleOption[]` is
+ * wanted.
+ */
 const toOptions = <T extends string>(
   values: readonly T[],
-): MultiToggleOption[] =>
+): { label: string; value: T }[] =>
   values.map((value) => ({ label: titleCase(value), value }));
 
 // All derived from the kit's own runtime lists so a new variant/size/colour
@@ -102,6 +119,10 @@ export const glowIntensityOptions = toOptions(GLOW_INTENSITIES);
 export const otpVariantOptions = toOptions(OTP_VARIANTS);
 export const carouselOrientationOptions = toOptions(CAROUSEL_ORIENTATIONS);
 export const meterGroupOrientationOptions = toOptions(METERGROUP_ORIENTATIONS);
+/** Which end of the card's title row its label pills sit on. */
+export const multiSelectPanelLabelAlignOptions = toOptions(
+  MULTI_SELECT_PANEL_LABEL_ALIGNS,
+);
 export const ratingOrientationOptions = toOptions(RATING_ORIENTATIONS);
 export const sliderOrientationOptions = toOptions(SLIDER_ORIENTATIONS);
 export const sliderVariantOptions = toOptions(SLIDER_VARIANTS);
@@ -129,6 +150,14 @@ export const checkboxValidationOptions: MultiToggleOption[] = toOptions(
 );
 /** Panel surfaces — the full set a FormSection offers. */
 export const surfaceVariantOptions = toOptions(SURFACE_VARIANTS);
+export const plainSurfaceVariantOptions = toOptions(PLAIN_SURFACE_VARIANTS);
+export const taskBoardLayoutOptions = toOptions(TASKBOARD_LAYOUTS);
+export const taskBoardCardLayoutOptions = toOptions(TASKBOARD_CARD_LAYOUTS);
+export const gradientBackdropTemplateOptions: MultiToggleOption[] = GRADIENT_BACKDROP_TEMPLATE_IDS.map((id) => ({
+  label: GRADIENT_BACKDROP_TEMPLATES[id].label ?? id,
+  value: id,
+}));
+export const gradientBackdropSchemeOptions = toOptions(GRADIENT_BACKDROP_SCHEMES);
 /** Pill surfaces: the three opaque treatments plus the two glass ones. */
 export const pillVariantOptions = toOptions(PILL_VARIANTS);
 /** Pill corner scale — deliberately not the card corner scale. */
@@ -166,6 +195,21 @@ export const panelLoaderTypeOptions = toOptions([
   ...LOADER_VARIANTS,
   "skeleton",
 ]);
+
+/**
+ * `clickable` is three-state: `auto` leaves it undefined so it follows
+ * `onClick`, and `on`/`off` pin it. Only worth showing as three because the
+ * difference between `off` and `auto` is whether the card is a button at all.
+ */
+export const panelClickableOptions = toOptions(["auto", "on", "off"]);
+
+/**
+ * `hoverable` is three-state for the same reason, and `auto` is the case worth
+ * seeing: it is where an `onClick` alone answers the pointer. `off` proves the
+ * opt-out — no wash, no rim, no veil, while the card keeps its pointer cursor
+ * and its activation.
+ */
+export const panelHoverableOptions = toOptions(["auto", "on", "off"]);
 
 export const panelMediaPlacementOptions: {
   label: string;
@@ -298,6 +342,12 @@ export const sidebarLoaderTypeOptions: MultiToggleOption[] = [
   { label: "Skeleton", value: "skeleton" },
   { label: "Spinner", value: "spinner" },
   { label: "Progress", value: "progress" },
+];
+// Labels, not the kit's literals: `all` / `top` read as nothing next to each
+// other, and what the control is choosing is the depth the query may reach.
+export const sideMenuSearchScopeOptions: MultiToggleOption[] = [
+  { label: "All depths", value: "all" },
+  { label: "Top level only", value: "top" },
 ];
 
 // ── Tree ───────────────────────────────────────────────────────────────────
@@ -1105,12 +1155,44 @@ export const chartLegendPositionOptions: MultiToggleOption[] = [
 
 // ── Icon Button ──────────────────────────────────────────────────────────────
 
-export const iconButtonRoundedOptions: MultiToggleOption[] = [
+// No `MultiToggleOption[]` annotation on purpose: that type makes both members
+// optional, and an optional `label` cannot satisfy the `PlaygroundOption` a
+// playground field needs. Inferred from the literals, this still satisfies
+// `MultiToggleOption[]` wherever a control wants one.
+export const iconButtonRoundedOptions = [
   { label: "Md", value: "md" },
   { label: "Lg", value: "lg" },
   { label: "Xl", value: "xl" },
   { label: "Full", value: "full" },
 ];
+
+// ── Expandable Button ────────────────────────────────────────────────────────
+//
+// Untyped on purpose, like every other list here: `toOptions`' shape has both
+// members required, which is what the playground schema wants and is still
+// assignable to a `MultiToggleOption[]`.
+
+/** What reveals the label. Five — a dropdown. */
+export const expandableButtonExpandOnOptions = EXPAND_TRIGGERS.map((value) => ({
+  label: value === "hover+focus" ? "Hover + focus" : titleCase(value),
+  value,
+}));
+
+/** The four spring presets, in overshoot order. Four — the ChoiceControl
+    segment cap is `length < 4`, so this lands as a dropdown. */
+export const expandableButtonSpringOptions = toOptions(
+  EXPANDABLE_BUTTON_SPRINGS,
+);
+
+/** What the glyph does while the label slides out. Five — a dropdown. */
+export const expandableButtonIconMotionOptions = toOptions(
+  EXPANDABLE_BUTTON_ICON_MOTIONS,
+);
+
+/** Which side of the glyph the label sits on. Two — a segmented row. */
+export const expandableButtonLabelPlacementOptions = toOptions(
+  ["after", "before"] as const,
+);
 
 // ── App Divider ──────────────────────────────────────────────────────────────
 
@@ -1140,7 +1222,7 @@ export const infiniteScrollLayoutOptions = toOptions([
 
 // ── Tabs ─────────────────────────────────────────────────────────────────────
 
-export const tabsVariantOptions: MultiToggleOption[] = [
+export const tabsVariantOptions = [
   { label: "Underline", value: "underline" },
   { label: "Soft", value: "soft" },
   { label: "Pill", value: "pill" },
@@ -1150,15 +1232,17 @@ export const tabsVariantOptions: MultiToggleOption[] = [
   { label: "Liquid glass", value: "liquid-glass" },
 ];
 
-// Tabs take the whole control scale — the same five steps as Button.
-export const tabsSizeOptions: MultiToggleOption[] = [...controlSizeOptions];
+// Tabs take the whole control scale — the same five steps as Button. Untyped on
+// purpose, like every other list here: the playground schema wants both members
+// required, and an inferred `{ label; value }[]` still satisfies MultiToggle.
+export const tabsSizeOptions = controlSizeOptions;
 
-export const tabsOrientationOptions: MultiToggleOption[] = [
+export const tabsOrientationOptions = [
   { label: "Horizontal", value: "horizontal" },
   { label: "Vertical", value: "vertical" },
 ];
 
-export const tabsJustifyOptions: MultiToggleOption[] = [
+export const tabsJustifyOptions = [
   { label: "Start", value: "start" },
   { label: "Center", value: "center" },
   { label: "End", value: "end" },
@@ -1166,7 +1250,7 @@ export const tabsJustifyOptions: MultiToggleOption[] = [
 ];
 
 /** Corner radius for the glass / liquid-glass tab pills (the kit only exports the type). */
-export const tabsRadiusOptions: MultiToggleOption[] = [
+export const tabsRadiusOptions = [
   { label: "None", value: "none" },
   { label: "Xs", value: "xs" },
   { label: "Sm", value: "sm" },
@@ -1174,6 +1258,30 @@ export const tabsRadiusOptions: MultiToggleOption[] = [
   { label: "Lg", value: "lg" },
   { label: "Xl", value: "xl" },
   { label: "Full", value: "full" },
+];
+
+// ── AI Orb ─────────────────────────────────────────────────────────────────
+
+/** The three preset palettes (the kit exports the preset map, not a list). */
+export const aiOrbPresetOptions: MultiToggleOption[] = [
+  { label: "Solar", value: "solar" },
+  { label: "Ion", value: "ion" },
+  { label: "Ember", value: "ember" },
+];
+
+/** Conversation states the orb renders. */
+export const aiOrbStateOptions: MultiToggleOption[] = [
+  { label: "Idle", value: "idle" },
+  { label: "Listening", value: "listening" },
+  { label: "Thinking", value: "thinking" },
+  { label: "Speaking", value: "speaking" },
+];
+
+/** Render tiers — 24/30/60 FPS and 1/1.5/2 maximum DPR. */
+export const aiOrbQualityOptions: MultiToggleOption[] = [
+  { label: "Low", value: "low" },
+  { label: "Balanced", value: "balanced" },
+  { label: "High", value: "high" },
 ];
 
 // ── Scroll Area ────────────────────────────────────────────────────────────
@@ -1185,6 +1293,20 @@ export const scrollAreaVariantOptions = toOptions([
   "scroll",
   "always",
   "hidden",
+] as const);
+
+// ── Grid Background ──────────────────────────────────────────────────────────
+
+/** The two lattices, straight off the component's own list. */
+export const gridBackgroundPatternOptions: MultiToggleOption[] = toOptions(
+  GRID_BACKGROUND_PATTERNS,
+);
+
+/** Edge treatments — the square lattice and the dots share them. */
+export const gridBackgroundFadeOptions: MultiToggleOption[] = toOptions([
+  "none",
+  "radial",
+  "vertical",
 ] as const);
 
 export { TRUE_COLORS };

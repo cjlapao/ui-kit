@@ -32,6 +32,16 @@ export interface ConnectionFlowNodeBodyProps {
   /** Nodes whose item list is expanded. */
   expanded: ReadonlySet<string>;
   onToggleExpanded: (id: string) => void;
+  /**
+   * Replaces the header glyph (the node icon or its status fallback) with
+   * host-rendered content in the same metrics.glyph-sized slot — DiagramFlow's
+   * base64 `imgIcon` and `emoji`, which sit in the icon's place and take
+   * precedence over it. Rendered only beside a title or subtitle, as the icon is.
+   */
+  headerGlyph?: React.ReactNode;
+  /** Optional labels for embedding the body in a localized host. */
+  moreLabel?: (count: number) => string;
+  lessLabel?: string;
 }
 
 /** One row of a card. */
@@ -129,6 +139,9 @@ const ConnectionFlowNodeBody: React.FC<ConnectionFlowNodeBodyProps> = ({
   scrollable = false,
   expanded,
   onToggleExpanded,
+  headerGlyph,
+  moreLabel,
+  lessLabel,
 }) => {
   const tone = getToneClasses(node.tone);
   const glyph = nodeIcon(node.node);
@@ -154,13 +167,13 @@ const ConnectionFlowNodeBody: React.FC<ConnectionFlowNodeBodyProps> = ({
           className="flex min-w-0 items-center"
           style={{ gap: metrics.gap }}
         >
-          {glyph && (
+          {headerGlyph ?? (glyph && (
             <CustomIcon
               icon={glyph as IconName}
               customSize={metrics.glyph}
               className={classNames("shrink-0", tone.body)}
             />
-          )}
+          ))}
           <div className="min-w-0 flex-1">
             {node.node.title && (
               <div
@@ -217,7 +230,7 @@ const ConnectionFlowNodeBody: React.FC<ConnectionFlowNodeBodyProps> = ({
                 onToggleExpanded(node.id);
               }}
             >
-              {shown.hidden > 0 ? `Show ${shown.hidden} more` : "Show less"}
+              {shown.hidden > 0 ? (moreLabel?.(shown.hidden) ?? `Show ${shown.hidden} more`) : (lessLabel ?? "Show less")}
             </button>
           )}
         </div>

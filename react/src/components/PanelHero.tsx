@@ -1,3 +1,5 @@
+import { getSurfaceAccentColor, type SurfaceTone } from "../theme/Theme";
+import type { SurfaceTransparency } from "../theme/Theme";
 import React from "react";
 import classNames from "classnames";
 
@@ -69,7 +71,7 @@ export interface PanelHeroProps extends Omit<
   /** Registry icon name, or a node. Omit it and the slot is not drawn. */
   icon?: IconName | React.ReactElement;
   /** @default "blue" */
-  tone?: TrueColor;
+  tone?: SurfaceTone;
   /** Alias for `tone`, matching the rest of the kit. */
   color?: TrueColor;
   /** @default "gradient" */
@@ -97,10 +99,13 @@ export interface PanelHeroProps extends Omit<
   glowIntensity?: GlowIntensity;
   /** Glass fill transparency, for the see-through variants. */
   glassOpacity?: GlassOpacity;
+  transparency?: SurfaceTransparency;
   /** Backdrop vibrancy, for the see-through variants. */
   vibrancy?: GlassVibrancy;
   /** Specular highlight, for the see-through variants. */
   specularMode?: SpecularMode;
+  /** Forwarded to the body Panel — forces at least the first nested-panels depth step so a tinted card stays visible on a matching background. See Panel's `raisedSurface`. @default false */
+  raisedSurface?: boolean;
 }
 
 const TITLE_SIZES: Record<ControlSize, string> = {
@@ -244,13 +249,15 @@ const PanelHero: React.FC<PanelHeroProps> = ({
   gradientTo,
   glowIntensity = "soft",
   glassOpacity,
+  transparency,
   vibrancy,
   specularMode,
+  raisedSurface = false,
   className,
   children,
   ...rest
 }) => {
-  const accent = tone ?? color ?? "blue";
+  const accent = getSurfaceAccentColor(tone ?? color ?? "none");
   const effectiveCorner: SurfaceCorner =
     corner ?? (rounded ? DEFAULT_SURFACE_CORNER : "none");
 
@@ -278,13 +285,15 @@ const PanelHero: React.FC<PanelHeroProps> = ({
       <Panel
         className={classNames("w-full", className)}
         variant={variant}
-        tone={accent}
+        tone={tone ?? "none"}
         corner={effectiveCorner}
         padding={padding}
         decoration={decoration}
         glassOpacity={glassOpacity}
+        transparency={transparency}
         vibrancy={vibrancy}
         specularMode={specularMode}
+        raisedSurface={raisedSurface}
         scrollable={false}
         {...rest}
       >
@@ -330,7 +339,7 @@ const PanelHero: React.FC<PanelHeroProps> = ({
           backgroundImage: `linear-gradient(to bottom right, ${stopFrom}, ${stopTo})`,
         }}
         data-variant="gradient"
-        data-tone={accent}
+        data-tone={tone ?? "none"}
         {...rest}
       >
         {showShapes && (
