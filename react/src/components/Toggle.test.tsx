@@ -32,12 +32,13 @@ const thumbOf = (container: HTMLElement): HTMLElement =>
   container.querySelector("span.pointer-events-none.absolute.transform")!;
 
 describe("Toggle — variants", () => {
-  it("TOGGLE_VARIANTS lists the five Button-vocabulary treatments", () => {
+  it("TOGGLE_VARIANTS lists the six Button-vocabulary treatments", () => {
     expect([...TOGGLE_VARIANTS]).toEqual([
       "solid",
       "soft",
       "outline",
       "ghost",
+      "simple",
       "glass",
     ]);
   });
@@ -81,6 +82,19 @@ describe("Toggle — variants", () => {
     const track = trackOf(container).className;
     expect(track).toContain("peer-checked:bg-blue-500/20");
     expect(track).toContain("dark:peer-checked:bg-blue-400/25");
+  });
+
+  it("simple borrows the button's active rung, not its resting wash", () => {
+    const { container } = render(
+      <Toggle label="Test" variant="simple" color="emerald" />,
+    );
+
+    const track = trackOf(container).className;
+    // A track is painted only while the switch is on, so the rung `simple`
+    // lends it is the button's *active* one — the rung that already means "on".
+    // Its resting `-200` / `500/40` would have been `soft` wearing another name.
+    expect(track).toContain("peer-checked:bg-emerald-300");
+    expect(track).toContain("dark:peer-checked:bg-emerald-400/25");
   });
 
   it("glass frosts the track only while checked", () => {

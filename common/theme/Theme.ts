@@ -10,11 +10,24 @@ import { getSurfaceTransparencyClasses, type SurfaceTransparency } from "./surfa
 export { SURFACE_TRANSPARENCIES, resolveSurfaceTransparency, getSurfaceTransparencyClasses, type SurfaceTransparency } from "./surfaceTransparency";
 export { COMPONENT_FORMATS, type ComponentFormat } from "./ComponentFormat";
 
+/**
+ * The button ladder, quietest fill last-but-one:
+ *
+ * `solid` (saturated) · `soft` (tinted, rimmed) · `outline` (rim, no fill) ·
+ * `ghost` (no fill until the pointer arrives) · `simple` (`ghost`'s wash
+ * already on at rest, no rim) · `link` / `clear` (text only) · `icon` (the
+ * square affordance) · `glass` (frosted).
+ *
+ * `ghost` and `simple` are the same ladder one rung apart: `simple`'s rest
+ * fill is `ghost`'s hover fill, which is why their hover tokens are one step
+ * apart and never a copy of each other. See `simpleFillShades` for the rungs.
+ */
 export const BUTTON_VARIANTS = [
   "solid",
   "soft",
   "outline",
   "ghost",
+  "simple",
   "link",
   "clear",
   "icon",
@@ -777,6 +790,34 @@ const ghostFillShades = (
     : { rest: 100, hover: 200, rim: 300 };
 
 /**
+ * The `simple` ladder for a hue: rest, hover and active fills, plus the ink
+ * the active rung wears.
+ *
+ * It is `ghostFillShades` slid down one rung — `ghost`'s hover fill becomes
+ * the resting fill and the ladder continues below it — with the same
+ * achromatic concession: the five hue-less tones ride the whole ladder one
+ * rung up, because measured from white `-100` leaves them a smudge rather than
+ * a field (`ACHROMATIC_TONES`). The boost is light-only. In dark every tone
+ * shares the `-500/10` wash over `-900`, where a hue-less tint is already
+ * visible and a deeper one only muffles the label.
+ *
+ * The ink belongs to the rung, unlike every other variant. `ghost` may put
+ * `text-{c}-700` beside a `-100` fill only because that pairing is transient —
+ * its hover token carries `hover:text-{c}-800` and the two are always seen
+ * together. A fill that stays on all the time makes the pairing permanent, and
+ * `-700` on `-100` measures 4.25:1 on green, 4.37:1 on orange. So `-800` is the
+ * resting ink, `-900` from the hover rung up, and `activeInk` (`-950` for the
+ * achromatic tones, which sit a rung deeper) at the active rung — all measured
+ * against the palette the contrast gate reads.
+ */
+const simpleFillShades = (
+  tone: TrueColor,
+): { rest: number; hover: number; active: number; activeInk: number } =>
+  ACHROMATIC_TONES.includes(tone)
+    ? { rest: 200, hover: 300, active: 400, activeInk: 950 }
+    : { rest: 100, hover: 200, active: 300, activeInk: 900 };
+
+/**
  * The fill each variant paints at rest, per hue, when a caller asks for a
  * background of its own through `InputVariantOptions.fillTone`.
  *
@@ -1105,7 +1146,10 @@ export const SURFACE_TO_BUTTON_VARIANT: Record<SurfaceVariant, ButtonVariant> =
     tonal: "soft",
     default: "solid",
     glass: "glass",
-    simple: "link",
+    // A card that is already a soft fill needs a CTA with a body of its own:
+    // a bare link inside `simple` washed into the panel. The button rung is
+    // the surface's own — same word, same idea, no rim, quiet fill.
+    simple: "simple",
     "liquid-glass": "glass",
   };
 
@@ -2790,6 +2834,7 @@ const createTheme = (): ThemeDefinition => {
       soft: empty(),
       outline: empty(),
       ghost: empty(),
+      simple: empty(),
       link: empty(),
       clear: empty(),
       icon: empty(),
@@ -2800,6 +2845,7 @@ const createTheme = (): ThemeDefinition => {
       soft: empty(),
       outline: empty(),
       ghost: empty(),
+      simple: empty(),
       link: empty(),
       clear: empty(),
       icon: empty(),
@@ -2810,6 +2856,7 @@ const createTheme = (): ThemeDefinition => {
       soft: empty(),
       outline: empty(),
       ghost: empty(),
+      simple: empty(),
       link: empty(),
       clear: empty(),
       icon: empty(),
@@ -2820,6 +2867,7 @@ const createTheme = (): ThemeDefinition => {
       soft: empty(),
       outline: empty(),
       ghost: empty(),
+      simple: empty(),
       link: empty(),
       clear: empty(),
       icon: empty(),
@@ -2891,6 +2939,13 @@ const createTheme = (): ThemeDefinition => {
       `border border-${color}-200 text-${lightText} hover:bg-${color}-100 focus-visible:ring-2 focus-visible:ring-${color}-400 focus-visible:ring-offset-2 dark:border-${color}-500/50 dark:text-${color}-200 dark:hover:bg-${color}-500/10`;
     theme.button.ghost[color] =
       `text-${lightText} hover:bg-${color}-100 focus-visible:ring-2 focus-visible:ring-${color}-400 focus-visible:ring-offset-2 dark:text-${color}-200 dark:hover:bg-${color}-500/10`;
+    // The ghost that keeps its wash on: no border and no rim of its own, so
+    // the only thing separating its four rungs is the depth of the fill and
+    // the weight of the ink on it (`simpleFillShades`). `lightText`'s green
+    // exception is moot here — this variant wears -800 and deeper everywhere.
+    const simpleStep = simpleFillShades(color);
+    theme.button.simple[color] =
+      `bg-${color}-${simpleStep.rest} text-${color}-800 hover:bg-${color}-${simpleStep.hover} hover:text-${color}-900 focus-visible:ring-2 focus-visible:ring-${color}-400 focus-visible:ring-offset-2 dark:bg-${color}-500/10 dark:text-${color}-200 dark:hover:bg-${color}-500/20 dark:hover:text-${color}-100`;
     theme.button.link[color] =
       `text-${color}-700 hover:text-${color}-800 hover:underline dark:text-${color}-200 dark:hover:text-${color}-300`;
     theme.button.clear[color] =
@@ -2907,6 +2962,8 @@ const createTheme = (): ThemeDefinition => {
       `hover:bg-${color}-100 dark:hover:bg-${color}-500/10`;
     theme.buttonHover.ghost[color] =
       `hover:bg-${color}-100 dark:hover:bg-${color}-500/10`;
+    theme.buttonHover.simple[color] =
+      `hover:bg-${color}-${simpleStep.hover} hover:text-${color}-900 dark:hover:bg-${color}-500/20 dark:hover:text-${color}-100`;
     theme.buttonHover.link[color] =
       `hover:text-${color}-800 hover:underline dark:hover:text-${color}-300`;
     theme.buttonHover.clear[color] =
@@ -2931,6 +2988,11 @@ const createTheme = (): ThemeDefinition => {
       `border border-${color}-300 bg-${color}-50 text-${lightText} dark:border-${color}-400/60 dark:bg-${color}-500/15 dark:text-${color}-100`;
     theme.buttonActive.ghost[color] =
       `bg-${color}-100 text-${lightText} dark:bg-${color}-500/15 dark:text-${color}-100`;
+    // A rung under `ghost`'s, which is the most `ghost` may offer without
+    // turning a tab's active action into a saturated tile. The self-contained
+    // pair the contrast gate reads on its own: fill and ink in both schemes.
+    theme.buttonActive.simple[color] =
+      `bg-${color}-${simpleStep.active} text-${color}-${simpleStep.activeInk} dark:bg-${color}-400/25 dark:text-${color}-100`;
     theme.buttonActive.link[color] =
       `text-${color}-800 underline dark:text-${color}-300`;
     theme.buttonActive.clear[color] =
@@ -2951,6 +3013,12 @@ const createTheme = (): ThemeDefinition => {
       `hover:bg-${color}-100 dark:hover:bg-${color}-500/25`;
     theme.buttonActiveHover.ghost[color] =
       `hover:bg-${color}-200 hover:text-${color}-800 dark:hover:bg-${color}-500/25 dark:hover:text-${color}-100`;
+    // Light holds the fill — a fourth rung deeper fails AA (`-400` under
+    // `-900` is 3.48:1 on rose) — and steps the ink instead, the same move
+    // `solid` light makes above. Dark steps the fill, and steps it *lighter*
+    // (`-500/20` → `-400/30`), so the on-state reads as a tone up.
+    theme.buttonActiveHover.simple[color] =
+      `hover:bg-${color}-${simpleStep.active} hover:text-${color}-950 dark:hover:bg-${color}-400/30 dark:hover:text-${color}-50`;
     theme.buttonActiveHover.link[color] =
       `hover:text-${color}-900 dark:hover:text-${color}-200`;
     theme.buttonActiveHover.clear[color] =
@@ -3367,6 +3435,7 @@ export const TOGGLE_VARIANTS = [
   "soft",
   "outline",
   "ghost",
+  "simple",
   "glass",
 ] as const;
 export type ToggleVariant = (typeof TOGGLE_VARIANTS)[number];
@@ -3440,6 +3509,18 @@ export const getToggleVariantTokens = (
       track: `peer-checked:bg-${color}-500/20 dark:peer-checked:bg-${color}-400/25`,
       ring: `peer-focus-visible:ring-${color}-400`,
       translucent: true,
+    };
+  }
+
+  if (variant === "simple") {
+    // The button's *active* rung, not its resting one: a track is painted only
+    // when the switch is on, so the rung that means "on" is the one to borrow.
+    // The button's rest rung would have landed it on `soft` (`-200` /
+    // `500/40`) — and `ghost` already owns `500/20` / `400/25`.
+    return {
+      track: `peer-checked:bg-${color}-300 dark:peer-checked:bg-${color}-400/25`,
+      ring: `peer-focus-visible:ring-${color}-400`,
+      translucent: false,
     };
   }
 

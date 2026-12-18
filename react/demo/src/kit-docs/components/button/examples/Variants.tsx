@@ -15,6 +15,9 @@ export default function Variants() {
       <Button variant="ghost" color="blue">
         Ghost
       </Button>
+      <Button variant="simple" color="blue">
+        Simple
+      </Button>
       <Button variant="link" color="blue">
         Link
       </Button>

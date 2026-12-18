@@ -274,6 +274,14 @@ describe("CollapsiblePanel enable switch", () => {
     rerender(<CollapsiblePanel title="Rules" enableToggle enabled disabled>Content</CollapsiblePanel>);
     expect(screen.getByRole("switch", { name: "Rules" })).toBeDisabled();
   });
+  it("hands a simple panel the toggle rung of the same name", () => {
+    // The map used to fold `simple` to `ghost` because the toggle vocabulary
+    // had no rung to hand it. It has one now, so the switch of a panel that is
+    // already a soft fill rides the same ladder as the button of that name.
+    render(<CollapsiblePanel title="Rules" enableToggle defaultEnabled variant="simple">Content</CollapsiblePanel>);
+    const toggle = screen.getByRole("switch", { name: "Rules" });
+    expect(toggle.closest('[data-variant="simple"]')).not.toBeNull();
+  });
 });
 
 describe("expandOnEnable", () => {

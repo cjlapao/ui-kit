@@ -37,10 +37,13 @@ export const BUTTON_PROPS: PropDoc[] = [
     default: '"solid"',
     description: (
       <>
-        solid · soft · outline · ghost · link · clear · icon · glass, from the
-        runtime list (Theme:12-21). <C>icon</C> is not a colour treatment: it is
-        icon mode (:150), and <C>glass</C> auto-enables <C>glass</C> (:189) and
-        discards the variant&rsquo;s own colour classes with it (:193-200).
+        solid · soft · outline · ghost · simple · link · clear · icon · glass,
+        from the runtime list (Theme:25-35). <C>simple</C> is <C>ghost</C>‘s
+        hover wash worn at rest and deepened from there — the rungs, and the ink
+        each one wears, are <C>simpleFillShades</C> (Theme:813). <C>icon</C> is
+        not a colour treatment: it is icon mode (:150), and <C>glass</C>
+        auto-enables <C>glass</C> (:189) and discards the variant&rsquo;s own
+        colour classes with it (:193-200).
       </>
     ),
   },
