@@ -1043,8 +1043,8 @@ export {
   type CodeBlockFormat,
 } from "./CodeBlock";
 
-export { FilterBar } from "./FilterBar";
-export type { FilterBarProps, FilterBarFilter, FilterBarOptionFilter, FilterBarTextFilter, FilterBarSingleFilter, FilterBarOption, FilterBarValue, FilterBarLoaderType } from "./FilterBar";
+export { FilterBar, FILTER_BAR_FORMATS } from "./FilterBar";
+export type { FilterBarProps, FilterBarFormat, FilterBarFilter, FilterBarOptionFilter, FilterBarTextFilter, FilterBarSingleFilter, FilterBarOption, FilterBarValue, FilterBarLoaderType } from "./FilterBar";
 
 export * from "./AiRobot";
 export * from "./AgentMap";
@@ -1056,3 +1056,4 @@ export * from "./DiagramFlow";
 export { ResponsiveTabs, type ResponsiveTabItem, type ResponsiveTabsProps, type TabsOverflowMenuProps } from "./ResponsiveTabs";
 
 export * from "./BacklogTable";
+export { default as ContentHeader, type ContentHeaderProps } from "./ContentHeader";

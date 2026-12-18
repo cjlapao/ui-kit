@@ -18,6 +18,7 @@ import { GANTT_FORMATS } from "../components/Gantt";
 import { MULTI_TOGGLE_FORMATS } from "../components/MultiToggle";
 import { CODE_BLOCK_FORMATS } from "../components/CodeBlock";
 import { SPEED_DIAL_FORMATS } from "../components/SpeedDial";
+import { FILTER_BAR_FORMATS } from "../components/FilterBar";
 
 describe("component formats", () => {
   it("is the three-rung ladder, roomy to minimal", () => {
@@ -44,5 +45,11 @@ describe("component formats", () => {
 
   it("is the array SpeedDial exports — identity, not a copy", () => {
     expect(SPEED_DIAL_FORMATS).toBe(COMPONENT_FORMATS);
+  });
+
+  // The bar in the app chrome joined the ladder on 2026-12-18, so a host can lift
+  // one `format` state to the header, the board and the filter strip together.
+  it("is the array FilterBar exports — identity, not a copy", () => {
+    expect(FILTER_BAR_FORMATS).toBe(COMPONENT_FORMATS);
   });
 });

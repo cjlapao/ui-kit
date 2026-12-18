@@ -144,6 +144,23 @@ export const LOADER_OPTIONS: { value: FilterBarLoaderType; label: string }[] = [
   { value: "progress", label: "progress over the live bar" },
 ];
 
+/**
+ * The theme engine's ladder, spelled out. Not a FilterBar-private list — the same
+ * three rungs every component with views answers to — and each label says what
+ * the rung does to *this* strip instead of restating the word.
+ */
+export const FORMAT_OPTIONS: { value: string; label: string }[] = [
+  { value: "desktop", label: "Desktop — the full strip, sm controls" },
+  { value: "tablet", label: "Tablet — the same strip, drawn identically" },
+  { value: "mobile", label: "Mobile — xs controls, the summary left out" },
+];
+
+/* What a rung hands the bar when the caller has no opinion. The kit keeps
+   `FILTER_BAR_RUNGS` private to the component; the page quotes the table, the
+   way the picker page quotes its per-rung pill cap. */
+const RUNG_SIZE: Record<string, ControlSize> = { desktop: "sm", tablet: "sm", mobile: "xs" };
+const RUNG_SUMMARY: Record<string, boolean> = { desktop: true, tablet: true, mobile: false };
+
 /* ------------------------------- readers ---------------------------------- */
 
 const textOf = (state: PlaygroundState, id: string): string => {
@@ -207,9 +224,6 @@ export const showEmptyStateOf = (state: PlaygroundState): boolean =>
 export const showClearAllOf = (state: PlaygroundState): boolean =>
   state.showClearAll !== false;
 
-export const showResultCountOf = (state: PlaygroundState): boolean =>
-  state.showResultCount !== false;
-
 export const showMenuCountsOf = (state: PlaygroundState): boolean =>
   state.showMenuCounts !== false;
 
@@ -226,8 +240,41 @@ export const isSingleArm = (state: PlaygroundState): boolean =>
 export const isMenuTextFilter = (state: PlaygroundState): boolean =>
   choiceOf(state, "textDisplay", "inline") === "menu";
 
-export const sizeOf = (state: PlaygroundState): ControlSize =>
-  choiceOf(state, "size", "md") as ControlSize;
+/** The rung being drawn — the ladder's own word for it, so nothing here has to
+ *  guess which view the strip is wearing. */
+export const formatOf = (state: PlaygroundState): string =>
+  choiceOf(state, "format", "desktop");
+
+/**
+ * The reader's `size`, or *nothing*: `Auto` is the prop being absent rather than
+ * a size, and an absent size is the only thing that lets the rung speak. A
+ * control that had to answer with `"md"` here would silently outrank the ladder.
+ */
+export const sizeOf = (state: PlaygroundState): ControlSize | undefined => {
+  const value = state.size;
+  return typeof value === "string" && value !== "" ? (value as ControlSize) : undefined;
+};
+
+/** The scale the controls actually wear: the pin first, then the rung. */
+export const effectiveSizeOf = (state: PlaygroundState): ControlSize =>
+  sizeOf(state) ?? RUNG_SIZE[formatOf(state)] ?? "sm";
+
+/**
+ * The reader's answer about the summary, or nothing when they have not given
+ * one. A toggle cannot hold that third state — it has two positions and the rung
+ * needs a listener — so the control is a three-way choice and this is the reader
+ * behind it: `shown`/`hidden` are the prop, `auto` is the prop absent.
+ */
+export const showResultCountOf = (state: PlaygroundState): boolean | undefined => {
+  const value = state.showResultCount;
+  if (value === true || value === "shown") return true;
+  if (value === false || value === "hidden") return false;
+  return undefined;
+};
+
+/** Whether the summary is on screen: the caller's answer, then the rung's. */
+export const resultCountShownOf = (state: PlaygroundState): boolean =>
+  showResultCountOf(state) ?? RUNG_SUMMARY[formatOf(state)] ?? true;
 
 export const colorOf = (state: PlaygroundState): TrueColor | undefined =>
   hueOf(state, "color");

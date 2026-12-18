@@ -225,6 +225,10 @@ const BUTTON_VARIANTS = [
   "soft",
   "outline",
   "ghost",
+  // Every rung of the resting-wash ladder is gated, not just the resting one:
+  // `simple`'s ink sits on its own fill permanently, which is the pairing the
+  // other variants only ever see transiently.
+  "simple",
   "link",
   "clear",
   "icon",

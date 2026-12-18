@@ -704,6 +704,8 @@ export const SURFACE_TO_BUTTON: Record<string, string> = {
   tonal: "soft",
   default: "solid",
   glass: "glass",
-  simple: "link",
+  // A `simple` card is already a soft fill: a bare link inside it washed into
+  // the panel. The CTA takes the button rung of the same name.
+  simple: "simple",
   "liquid-glass": "glass",
 };

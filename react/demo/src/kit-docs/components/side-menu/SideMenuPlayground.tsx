@@ -3,12 +3,15 @@ import {
   ColorSwatches,
   CustomIcon,
   SideMenu,
+  SideMenuLayout,
   SideMenuIconButton,
+  type ComponentFormat,
   type SideMenuCta,
   type SideMenuDetailItem,
   type SideMenuItem,
   type SideMenuDropdownItem,
   type SideMenuSelectPicker,
+  type SideMenuProps,
   type TrueColor,
 } from "@cjlapao/ui-kit";
 import {
@@ -130,6 +133,7 @@ export const SIDE_MENU: PlaygroundConfig = {
   groups: [
     { id: "surface", title: "Surface", defaultOpen: true },
     { id: "collapse", title: "Collapse & size" },
+    { id: "responsive", title: "Responsive shell" },
     { id: "search", title: "Search" },
     { id: "loading", title: "Loading" },
     { id: "details", title: "Detail footer" },
@@ -153,6 +157,9 @@ export const SIDE_MENU: PlaygroundConfig = {
       control: "segments",
       options: sidebarSideOptions as PlaygroundOption[],
       default: "left",
+      // A pinned shell pins its primary to the left edge; the control would
+      // promise an edge it no longer honours.
+      when: (s) => !s.format || s.format === "auto",
     },
     {
       id: "color",
@@ -236,6 +243,8 @@ export const SIDE_MENU: PlaygroundConfig = {
       label: "Responsive",
       kind: "toggle",
       default: true,
+      // The ladder outranks the breakpoint — while pinned, this decides nothing.
+      when: (s) => !s.format || s.format === "auto",
     },
     {
       // Opens true so the menu fills this fixed-height stage; the component's
@@ -247,6 +256,78 @@ export const SIDE_MENU: PlaygroundConfig = {
       kind: "toggle",
       default: true,
       docDefault: false,
+    },
+    {
+      id: "forceCollapsed",
+      group: "collapse",
+      label: "Force collapsed",
+      kind: "toggle",
+      default: false,
+      prop: null,
+      // `collapsed` is only honoured beside a handler — the documented
+      // controlled pair is `collapsed / onToggleCollapse`, so the snippet
+      // prints the pair too. openOnHover owns the desktop state itself.
+      emit: (v) => (v ? "collapsed={true}\nonToggleCollapse={() => {}}" : null),
+      when: (s) => s.collapsible !== "none" && !on(s.openOnHover),
+    },
+    {
+      id: "format",
+      group: "responsive",
+      label: "View ladder",
+      kind: "choice",
+      control: "segments",
+      options: [
+        { label: "Auto", value: "auto" },
+        { label: "Desktop", value: "desktop" },
+        { label: "Tablet", value: "tablet" },
+        { label: "Mobile", value: "mobile" },
+      ],
+      default: "auto",
+      // `auto` is not a rung of the ladder but the viewport's say — there is
+      // no prop for it, so the snippet only speaks when the ladder is pinned.
+      emit: (v) => (v === "auto" ? null : `format=${JSON.stringify(String(v))}`),
+    },
+    {
+      id: "barAlign",
+      group: "responsive",
+      label: "Bar buttons",
+      kind: "choice",
+      control: "segments",
+      options: [
+        { label: "Left", value: "left" },
+        { label: "Right", value: "right" },
+      ],
+      default: "right",
+      prop: "mobileToggleAlign",
+      // Only the mobile rung draws the bar the buttons sit in.
+      when: (s) => s.format === "mobile",
+    },
+    {
+      id: "barPosition",
+      group: "responsive",
+      label: "Bar edge",
+      kind: "choice",
+      control: "segments",
+      options: [
+        { label: "Top", value: "top" },
+        { label: "Bottom", value: "bottom" },
+      ],
+      default: "top",
+      prop: "mobileTogglePosition",
+      when: (s) => s.format === "mobile",
+    },
+    {
+      id: "barGap",
+      group: "responsive",
+      label: "Icon gap (px)",
+      kind: "number",
+      min: 0,
+      max: 32,
+      step: 2,
+      default: 8,
+      prop: "mobileToggleGap",
+      // The gap lives between the icons, and only the mobile rung has them.
+      when: (s) => s.format === "mobile",
     },
     {
       id: "search",
@@ -493,6 +574,9 @@ export const SIDE_MENU: PlaygroundConfig = {
       kind: "toggle",
       prop: null,
       default: false,
+      // The pinned shell owns its own toggle bar; this hand-rolled trigger
+      // only applies while the viewport (unpinned) decides the drawer.
+      when: (s) => !s.format || s.format === "auto",
     },
   ],
   data: [
@@ -572,6 +656,51 @@ export const sideMenuCode = ({ state, h }: PlaygroundCodeContext): string => {
       );
     }
 
+    // A pinned ladder makes the shell the thing under discussion: the menu's
+    // props become `sideMenuProps` and the rung is an attribute of the layout.
+    const shell = str(state.format, "auto");
+    if (shell !== "auto") {
+      // The ladder fields belong to the layout, not the object; the forced
+      // rail is its own pair of object entries.
+      const shellOwned = ["format", "barAlign", "barPosition", "barGap", "forceCollapsed"];
+      const entries = h.payload({
+        fields: SIDE_MENU.fields.filter((f) => !shellOwned.includes(f.id)),
+      });
+      if (on(state.forceCollapsed)) {
+        entries.push("collapsed: true", "onToggleCollapse: () => {}");
+      }
+      entries.push("items: ITEMS");
+      if (on(state.ctaCards)) entries.push("ctas: CTAS");
+      if (on(state.showDetails)) entries.push("footerDetails: DETAILS");
+      if (on(state.topItem)) entries.push("topItem: TOP_ITEM");
+      if (on(state.footerItem)) entries.push("footerItem: FOOTER_ITEM");
+      const attrs = [`sideMenuProps={${h.object(entries)}}`];
+      attrs.push(`format=${JSON.stringify(shell)}`);
+      if (shell === "mobile") {
+        // The docked rungs have no bar, so nothing of it to say.
+        if (str(state.barAlign, "right") !== "right") {
+          attrs.push(`mobileToggleAlign=${JSON.stringify(String(state.barAlign))}`);
+        }
+        if (str(state.barPosition, "top") !== "top") {
+          attrs.push(
+            `mobileTogglePosition=${JSON.stringify(String(state.barPosition))}`,
+          );
+        }
+        const gap = Number(state.barGap ?? 8);
+        if (gap !== 8) attrs.push(`mobileToggleGap={${gap}}`);
+      }
+      return h.snippet({
+        imports: ["SideMenuLayout"],
+        decls,
+        body: h.element(
+          "SideMenuLayout",
+          attrs,
+          0,
+          '<div className="space-y-3 p-6">\n  <div className="h-20 rounded-lg bg-neutral-200" />\n  <div className="h-14 rounded-lg bg-neutral-200" />\n  <div className="h-14 rounded-lg bg-neutral-200" />\n</div>',
+        ),
+      });
+    }
+
     const props = h.props();
     props.push("items={ITEMS}");
     if (on(state.ctaCards)) props.push("ctas={CTAS}");
@@ -614,38 +743,79 @@ function Preview({ state, data }: { state: PlaygroundState; data: Record<string,
     );
   const drawer = on(state.mobilePreview);
   const side = str(state.side, "left");
+  const pinned = !!state.format && state.format !== "auto";
+  // Honour the field's visibility, so a stale value cannot pin a rail the
+  // controls no longer offer.
+  const rail =
+    on(state.forceCollapsed) &&
+    str(state.collapsible, "none") !== "none" &&
+    !on(state.openOnHover);
+
+  // One object, two mounts: the raw menu below and the pinned shell's
+  // `sideMenuProps` — what the preview mounts and what the Code view prints.
+  const menuProps: SideMenuProps = {
+    variant: str(state.variant, "sidebar") as never,
+    side: side as never,
+    color: str(state.color, "blue") as TrueColor,
+    collapsible: str(state.collapsible, "none") as never,
+    flush: state.flush !== false,
+    openOnHover: on(state.openOnHover),
+    hoverTransitionMs: Number(state.hoverTransitionMs ?? 250),
+    responsive: state.responsive !== false,
+    fullHeight: on(state.fullHeight),
+    noise: on(state.noise),
+    noiseScale: state.noiseScale === "auto" ? undefined : Number(state.noiseScale),
+    search: on(state.search),
+    searchScope: str(state.searchScope, "all") as never,
+    loading: on(state.loading),
+    loaderType: str(state.loaderType, "skeleton") as never,
+    skeletonLines: Number(state.skeletonLines ?? 4),
+    footerDetailsVariant:
+      state.footerDetailsVariant === "none"
+        ? undefined
+        : (str(state.footerDetailsVariant, "outlined") as never),
+    footerDetailsTone: str(state.footerDetailsTone, "none") as never,
+    raisedSurface: on(state.raisedSurface),
+    items,
+    ctas: on(state.ctaCards) ? ctas : undefined,
+    footerDetails: on(state.showDetails) ? (data.footerDetails as SideMenuDetailItem[]) : undefined,
+    topItem: on(state.topItem) ? TOP_FIXTURE : undefined,
+    footerItem: on(state.footerItem) ? FOOTER_FIXTURE : undefined,
+  };
+  const footer = <SideMenuIconButton label="Settings">⚙</SideMenuIconButton>;
+
+  if (pinned) {
+    // The shell under test is SideMenuLayout's: the drawer opens from the
+    // real toggle bar (the layout owns its open state when the app does not),
+    // and the docked rungs show the shell with no bar at all.
+    return (
+      <div className="h-[30rem] w-full overflow-hidden bg-gradient-to-br from-indigo-100 via-neutral-50 to-rose-100 dark:from-slate-900 dark:via-neutral-950 dark:to-indigo-950">
+        <SideMenuLayout
+          format={str(state.format, "desktop") as ComponentFormat}
+          mobileToggleAlign={str(state.barAlign, "right") as "left" | "right"}
+          mobileTogglePosition={str(state.barPosition, "top") as "top" | "bottom"}
+          mobileToggleGap={Number(state.barGap ?? 8)}
+          sideMenuProps={{
+            ...menuProps,
+            footer,
+            collapsed: rail ? true : undefined,
+            onToggleCollapse: rail ? () => {} : undefined,
+          }}
+        >
+          <div className="space-y-3 p-6">
+            <div className="h-20 rounded-lg bg-white/60 dark:bg-neutral-800/60" />
+            <div className="h-14 rounded-lg bg-white/40 dark:bg-neutral-800/40" />
+            <div className="h-14 rounded-lg bg-white/40 dark:bg-neutral-800/40" />
+          </div>
+        </SideMenuLayout>
+      </div>
+    );
+  }
 
   const menu = (
     <SideMenu
-      variant={str(state.variant, "sidebar") as never}
-      side={side as never}
-      color={str(state.color, "blue") as TrueColor}
-      collapsible={str(state.collapsible, "none") as never}
-      flush={state.flush !== false}
-      openOnHover={on(state.openOnHover)}
-      hoverTransitionMs={Number(state.hoverTransitionMs ?? 250)}
-      responsive={state.responsive !== false}
-      fullHeight={on(state.fullHeight)}
-      noise={on(state.noise)}
-      noiseScale={state.noiseScale === "auto" ? undefined : Number(state.noiseScale)}
-      search={on(state.search)}
-      searchScope={str(state.searchScope, "all") as never}
-      loading={on(state.loading)}
-      loaderType={str(state.loaderType, "skeleton") as never}
-      skeletonLines={Number(state.skeletonLines ?? 4)}
-      footerDetailsVariant={
-        state.footerDetailsVariant === "none"
-          ? undefined
-          : (str(state.footerDetailsVariant, "outlined") as never)
-      }
-      footerDetailsTone={str(state.footerDetailsTone, "none") as never}
-      raisedSurface={on(state.raisedSurface)}
-      items={items}
-      ctas={on(state.ctaCards) ? ctas : undefined}
-      footerDetails={on(state.showDetails) ? (data.footerDetails as SideMenuDetailItem[]) : undefined}
-      topItem={on(state.topItem) ? TOP_FIXTURE : undefined}
-      footerItem={on(state.footerItem) ? FOOTER_FIXTURE : undefined}
-      footer={<SideMenuIconButton label="Settings">⚙</SideMenuIconButton>}
+      {...menuProps}
+      footer={footer}
       mobileOpen={drawer ? mobileOpen : undefined}
       onCloseMobile={drawer ? () => setMobileOpen(false) : undefined}
     />
@@ -697,10 +867,19 @@ export function SideMenuPlayground() {
           Every control is a real prop; the content toggles change the{" "}
           <code>items</code>/<code>ctas</code> the Code view prints. Three things the
           component deliberately does <em>not</em> give you: a drawer trigger (
-          <code>mobileOpen</code> is the app’s state, so the preview renders its own
-          “Open menu” button), persistence for dismissed cards, and a collapse button
-          unless <code>collapsible</code> is <code>"icon"</code> or{" "}
-          <code>"offcanvas"</code>. The <code>footer</code> slot is mounted here to show
+          <code>mobileOpen</code> is the app’s state, so in <em>Auto</em> the preview
+          renders its own “Open menu” button — pin the ladder and the shell’s real
+          toggle bar takes over), persistence for dismissed cards, and a collapse
+          button unless <code>collapsible</code> is <code>"icon"</code> or{" "}
+          <code>"offcanvas"</code> — <em>Force collapsed</em> mounts the documented
+          controlled pair to pin the rail. The <code>format</code> ladder pins the
+          responsive rung: <em>Desktop</em>/<em>Tablet</em> mount{" "}
+          <code>SideMenuLayout</code>’s docked shell (tablet wears the same
+          composition), <em>Mobile</em> mounts its drawers and the toggle bar, which
+          then takes knobs for its buttons’ end and edge — and carries, centred, the
+          icons of the rows tagged <code>toggleBar</code> in the tree (<em>Jobs</em>,
+          with its badge, among them); <em>Auto</em> leaves the choice to the
+          viewport. The <code>footer</code> slot is mounted here to show
           it; it is not a knob. Search, hover-reveal of paged children and the embedded
           select all work — the open state is seeded at mount, so changing{" "}
           <code>defaultOpen</code> in the tree needs a remount.

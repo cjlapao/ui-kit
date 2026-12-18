@@ -7,7 +7,12 @@ import {
   getAlertVariantTokens,
   getBadgeColorClasses,
   getBreadcrumbToneTokens,
+  getButtonActiveClasses,
+  getButtonActiveHoverClasses,
+  getButtonColorClasses,
+  getButtonHoverClasses,
   getButtonOpenClasses,
+  getToggleVariantTokens,
   getAppDividerToneTokens,
   getInputVariantTokens,
   getCheckboxControlTokens,
@@ -36,6 +41,7 @@ import {
   getSurfaceVariantClasses,
   INPUT_VARIANTS,
   BUTTON_VARIANTS,
+  TOGGLE_VARIANTS,
   SURFACE_VARIANTS,
   SURFACE_TRANSPARENCIES,
   getTabsColorTokens,
@@ -173,6 +179,21 @@ const generatedClasses = (): Set<string> => {
     // paints nothing.
     for (const variant of BUTTON_VARIANTS) {
       collect(getButtonOpenClasses(variant, tone), out);
+    }
+    // `simple`'s four rungs walked in their own right, not only through their
+    // open-state twin above: it is the variant whose fill *is* the affordance,
+    // and the only one wearing four different shades of its tone at once, so a
+    // shape missing from the generator would leave a state painting nothing
+    // where nothing else carries the meaning either.
+    collect(getButtonColorClasses("simple", tone), out);
+    collect(getButtonHoverClasses("simple", tone), out);
+    collect(getButtonActiveClasses("simple", tone), out);
+    collect(getButtonActiveHoverClasses("simple", tone), out);
+    // The toggle tracks, all six rungs: `getToggleVariantTokens` builds the
+    // on-state fill from the tone the same way, and `simple`'s is the button's
+    // active rung — a shade no other toggle was using before.
+    for (const variant of TOGGLE_VARIANTS) {
+      collect(getToggleVariantTokens(tone, variant), out);
     }
     for (const variant of ["solid", "soft", "outline"] as const) {
       collect(getPillColorClasses(tone, variant), out);

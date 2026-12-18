@@ -290,3 +290,57 @@ describe("the guard", () => {
     expect(code).toContain("multi: true");
   });
 });
+
+describe("the pinned shell", () => {
+  it("prints the layout, the rung, and the menu props as an object", () => {
+    const code = snippet({ format: "mobile" });
+    expect(code).toContain('import { SideMenuLayout } from "@cjlapao/ui-kit";');
+    expect(code).toContain("<SideMenuLayout");
+    expect(code).toContain('format="mobile"');
+    expect(code).toContain("sideMenuProps={");
+    expect(code).toContain("items: ITEMS");
+    // The bar is there, but nothing has asked it to move.
+    expect(code).not.toContain("mobileToggleAlign");
+    expect(code).not.toContain("mobileTogglePosition");
+    expect(code).not.toContain("mobileToggleGap");
+  });
+
+  it("gives the bar tiles room when asked", () => {
+    const code = snippet({ format: "mobile", barGap: 16 });
+    expect(code).toContain("mobileToggleGap={16}");
+  });
+
+  it("says where the bar buttons sit, but only on the mobile rung", () => {
+    const moved = snippet({
+      format: "mobile",
+      barAlign: "left",
+      barPosition: "bottom",
+    });
+    expect(moved).toContain('mobileToggleAlign="left"');
+    expect(moved).toContain('mobileTogglePosition="bottom"');
+    const docked = snippet({
+      format: "desktop",
+      barAlign: "left",
+      barPosition: "bottom",
+    });
+    expect(docked).toContain('format="desktop"');
+    // Docked rungs have no bar to move.
+    expect(docked).not.toContain("mobileToggleAlign");
+    expect(docked).not.toContain("mobileTogglePosition");
+  });
+
+  it("keeps viewport knobs out of a pinned snippet", () => {
+    const code = snippet({ format: "tablet", side: "right", responsive: false });
+    expect(code).not.toContain("side=");
+    expect(code).not.toContain("side:");
+    expect(code).not.toContain("responsive");
+  });
+
+  it("prints a forced rail as the documented controlled pair", () => {
+    const code = snippet({ collapsible: "icon", forceCollapsed: true });
+    expect(code).toContain("collapsed={true}");
+    expect(code).toContain("onToggleCollapse={() => {}}");
+    // Off, it says neither half of the pair.
+    expect(snippet({ collapsible: "icon" })).not.toContain("collapsed");
+  });
+});

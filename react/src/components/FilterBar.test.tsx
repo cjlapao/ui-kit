@@ -148,8 +148,9 @@ describe("FilterBar", () => {
     const { container: outlined } = setup({ searchButtonVariant: "outline" });
     const trigger = outlined.querySelector(".fb-search-trigger")!;
     expect(trigger).toHaveAttribute("data-variant", "outline");
-    // sizeConfig.iconOnly for md — the treatment changes, the compact footprint does not.
-    expect(trigger).toHaveClass("p-2.5");
+    // sizeConfig.iconOnly for the rung's `sm` (2026-12-18) — the treatment changes,
+    // the compact footprint does not.
+    expect(trigger).toHaveClass("p-2");
   });
   it("stages multiple checkbox selections and commits once on Done", () => {
     const { onChange } = setup(); openStatus();
@@ -312,6 +313,128 @@ describe("FilterBar", () => {
     expect(screen.getByRole("menu", { name: "Filter by" })).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("menuitem", { name: "Status" }), { key: "Escape" });
     expect(screen.getByRole("button", { name: "Add filter" })).toHaveFocus();
+  });
+
+  /* The format ladder (spec 2026-12-18): three rungs, and a rung moves a
+     *default* — it never drops a part. So what is asserted here is the token the
+     theme hands that control rung, read off the live DOM, and the two things the
+     rung was given an opinion about: how big the bar's controls are, and whether
+     the summary is painted. */
+  describe("format", () => {
+    /* The labelled-control tokens, taken as a set: a rung that emits the padding
+       but drops `leading-*` would put a glyph-bearing control taller than its
+       neighbour, which is the very fault the theme's note on these tokens warns
+       about (Theme.ts, ControlSizeTokens.text). */
+    const SM = ["px-3", "py-2", "text-xs", "leading-5"];
+    const XS = ["px-2", "py-1", "text-xs", "leading-4"];
+    const MD = ["px-3.5", "py-2.5", "text-sm", "leading-6"];
+    const LG = ["px-4", "py-2.5", "text-base", "leading-7"];
+    /* Menu rowSizes — the popup's own scale, which the rung deliberately does not
+       reach. md and the bar's sm share `px-3 py-2`, so the type step is what tells
+       a roomy popup from a condensed bar. */
+    const ROW_MD = ["px-3", "py-2", "text-sm"];
+    const ROW_LG = ["px-4", "py-2.5", "text-base"];
+
+    const addButton = () => screen.getByRole("button", { name: "Add filter" });
+    const summary = () => screen.queryByText("3 of 11 devices");
+    /** The chip's Badge root — the piece of the row the bar's scale paints. */
+    const chipBadge = (container: HTMLElement) => container.querySelector<HTMLElement>(".fb-chip > span");
+
+    it("is the desktop rung by default, at sm, summary painted", () => {
+      const { container } = setup({ defaultValue: { status: ["online"] } });
+      expect(container.firstElementChild).toHaveAttribute("data-fb-format", "desktop");
+      expect(addButton()).toHaveClass(...SM);
+      // The collapsed magnifier is an icon-only control, so its rung is the
+      // padding — and it reads the same scale as its labelled neighbour beside it.
+      expect(container.querySelector(".fb-search-trigger")).toHaveClass("p-2");
+      // Badge's own scale: sm is `px-1.5`/`text-[10px]`, xs is `px-1`/`text-[9px]`.
+      expect(chipBadge(container)).toHaveClass("px-1.5", "text-[10px]");
+      expect(summary()).toBeInTheDocument();
+    });
+
+    it("draws tablet exactly what desktop draws", () => {
+      /* "The same composition, dressed for tighter widths" is a claim the rung
+         makes, and the only honest way to test it is against the other rung:
+         byte-identical markup, so a tablet that quietly dropped the summary or
+         re-scaled a control is a red test rather than a footnote. */
+      const props = { defaultValue: { status: ["online"] }, filteredCount: 3, totalCount: 11, itemLabel: "devices" };
+      const roomy = setup({ ...props, format: "desktop" });
+      const tighter = setup({ ...props, format: "tablet" });
+      // The two renders really did come from different rungs.
+      expect(roomy.container.firstElementChild).toHaveAttribute("data-fb-format", "desktop");
+      expect(tighter.container.firstElementChild).toHaveAttribute("data-fb-format", "tablet");
+      expect(tighter.container.firstElementChild?.className).toBe(roomy.container.firstElementChild?.className);
+      /* Two facts must differ between the renders — the rung's own attribute, and
+         the ids React minted for the search field in each — so they are normalised
+         out and everything else is compared whole. */
+      const shape = (html: string) => html
+        .replace(/ data-fb-format="[^"]*"/g, "")
+        .replace(/_r_[0-9a-z]+/g, "_r_");
+      expect(shape(tighter.container.innerHTML)).toBe(shape(roomy.container.innerHTML));
+      // Both halves of the claim, read off the tablet render itself: sm controls,
+      // summary painted.
+      const view = within(tighter.container);
+      expect(view.getByRole("button", { name: "Add filter" })).toHaveClass(...SM);
+      expect(view.getByText("3 of 11 devices")).toBeInTheDocument();
+    });
+
+    it("wears xs on mobile and leaves the total summary out", () => {
+      const { container } = setup({ format: "mobile", defaultValue: { status: ["online"] } });
+      expect(container.firstElementChild).toHaveAttribute("data-fb-format", "mobile");
+      expect(addButton()).toHaveClass(...XS);
+      expect(container.querySelector(".fb-search-trigger")).toHaveClass("p-1.5");
+      expect(chipBadge(container)).toHaveClass("px-1", "text-[9px]");
+      // Gone, not hidden: the rung spends the line's width on the chips.
+      expect(summary()).toBeNull();
+    });
+
+    it("buys the summary back on mobile with showResultCount", () => {
+      setup({ format: "mobile", showResultCount: true });
+      expect(summary()).toBeInTheDocument();
+    });
+
+    it("leaves the Add-filter popup at the roomy scale the bar goes xs", () => {
+      /* The popup is not a bar control: a thumb tapping checkboxes is reading a
+         menu, not wearing a strip. The rung stops at the bar's edge. */
+      setup({ format: "mobile" });
+      fireEvent.click(addButton());
+      expect(screen.getByRole("menuitem", { name: "Status" })).toHaveClass(...ROW_MD);
+    });
+
+    it("lets a pinned size outrank the rung, in the bar and in the popup", () => {
+      const { container } = setup({ format: "mobile", size: "lg", defaultValue: { status: ["online"] } });
+      expect(addButton()).toHaveClass(...LG);
+      // The chips follow the pinned scale too (`min-h-6` is Badge's lg box):
+      // `size` is the bar's one knob, and a caller who turns it turns everything
+      // the bar owns.
+      expect(chipBadge(container)).toHaveClass("min-h-6", "px-2");
+      // And the popup follows a *pinned* scale — it is the rung that cannot shrink it.
+      fireEvent.click(addButton());
+      expect(screen.getByRole("menuitem", { name: "Status" })).toHaveClass(...ROW_LG);
+    });
+
+    it("lets buttonSize move the actions alone", () => {
+      const { container } = setup({ format: "mobile", buttonSize: "md", defaultValue: { status: ["online"] } });
+      expect(addButton()).toHaveClass(...MD);
+      // The chips stay at the rung's xs: buttonSize speaks for the actions.
+      expect(chipBadge(container)).toHaveClass("px-1", "text-[9px]");
+    });
+
+    it("skeletons at the rung's own height, so nothing jumps when results land", () => {
+      const roomy = setup({ loading: true, loaderType: "skeleton" });
+      const tall = roomy.container.querySelector(".animate-pulse[aria-hidden='true']");
+      expect(tall?.querySelector(".block")).toHaveClass("h-7");
+      // Seven bars on a rung that paints a summary.
+      expect(tall?.querySelectorAll(".block")).toHaveLength(7);
+
+      const { container } = setup({ loading: true, loaderType: "skeleton", format: "mobile" });
+      const low = container.querySelector(".animate-pulse[aria-hidden='true']");
+      // 24px controls, so a 28px placeholder would make the strip taller while
+      // loading than it is once loaded — and the summary bar has no real
+      // counterpart on this rung to grow into.
+      expect(low?.querySelector(".block")).toHaveClass("h-6");
+      expect(low?.querySelectorAll(".block")).toHaveLength(6);
+    });
   });
 
   describe("loading", () => {

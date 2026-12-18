@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen, act } from "@testing-library/react";
+import { fireEvent, render, screen, within, act } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import SideMenuLayout, {
   type SideMenuLayoutProps,
@@ -261,5 +261,156 @@ describe("SideMenuLayout", () => {
     // The right drawer (last aside) is the one that opened
     expect(asides[1]).not.toHaveAttribute("inert");
     expect(asides[0]).toHaveAttribute("inert");
+  });
+
+  it("mobile: the toggle bar parks its buttons right by default; left on request", () => {
+    setViewportMobile(true);
+    const { unmount } = renderLayout();
+    // The buttons' flex parent is the bar itself (buttons are its direct children).
+    expect(screen.getByLabelText("Open menu").parentElement).toHaveClass("justify-end");
+    unmount();
+
+    renderLayout({ mobileToggleAlign: "left" });
+    expect(screen.getByLabelText("Open menu").parentElement).toHaveClass("justify-start");
+    expect(screen.getByLabelText("Open menu").parentElement).not.toHaveClass("justify-end");
+  });
+
+  it("mobile: the toggle bar sits at the top seam by default and drops below the body on request", () => {
+    setViewportMobile(true);
+    const { unmount } = renderLayout();
+    const bar = screen.getByLabelText("Open menu").parentElement!;
+    expect(bar).toHaveClass("border-b");
+    expect(bar).not.toHaveClass("order-last");
+    unmount();
+
+    renderLayout({ mobileTogglePosition: "bottom" });
+    const dropped = screen.getByLabelText("Open menu").parentElement!;
+    expect(dropped).toHaveClass("order-last", "border-t");
+    expect(dropped).not.toHaveClass("border-b");
+  });
+
+  it("format=mobile pins the shell on a desktop viewport: bar and drawer without a narrow window", () => {
+    renderLayout({ format: "mobile" });
+    const open = screen.getByLabelText("Open menu");
+    expect(open).toBeInTheDocument();
+    const drawer = document.querySelector("aside")!;
+    expect(drawer).toHaveAttribute("inert");
+    fireEvent.click(open);
+    expect(drawer).not.toHaveAttribute("inert");
+  });
+
+  it.each(["desktop", "tablet"] as const)(
+    "format=%s docks the shell and drops the bar on a mobile viewport",
+    (format) => {
+      // The docked rungs of the ladder share one composition, so both assert
+      // the same thing: no bar, a docked (never inert) aside.
+      setViewportMobile(true);
+      renderLayout({ format });
+      expect(screen.queryByLabelText("Open menu")).not.toBeInTheDocument();
+      expect(document.querySelector("aside")).not.toHaveAttribute("inert");
+    },
+  );
+});
+
+describe("toggle bar icons", () => {
+  it("carries tagged rows to the bar, badge and all", () => {
+    setViewportMobile(true);
+    renderLayout({
+      sideMenuProps: {
+        items: [
+          { slug: "dash", label: "Dashboard", path: "/dashboard", icon: "Dashboard" },
+          {
+            slug: "jobs",
+            label: "Jobs",
+            path: "/jobs",
+            icon: "Jobs",
+            badge: 7,
+            toggleBar: true,
+          },
+          {
+            slug: "ghost",
+            label: "Ghost",
+            path: "/ghost",
+            icon: "Info",
+            toggleBar: true,
+            hidden: true,
+          },
+          {
+            slug: "secret",
+            label: "Secret",
+            path: "/secret",
+            icon: "Info",
+            toggleBar: true,
+            guards: [{ type: "claim", claim: "nope" }],
+          },
+        ],
+        guardEvaluator: () => false,
+      },
+    });
+    // Scope to the bar: the drawer's rows wear the same labels.
+    const bar = document.querySelector("[data-toggle-bar]") as HTMLElement;
+    const tile = within(bar).getByRole("link", { name: "Jobs" });
+    expect(tile).toHaveAttribute("href", "/jobs");
+    expect(within(tile).getByText("7")).toBeInTheDocument();
+    // Hidden and guarded rows stay out of the bar, untagged rows never join.
+    expect(within(bar).queryByRole("link", { name: "Ghost" })).toBeNull();
+    expect(within(bar).queryByRole("link", { name: "Secret" })).toBeNull();
+    expect(within(bar).queryByRole("link", { name: "Dashboard" })).toBeNull();
+  });
+
+  it("marks the tile of the route you are on", () => {
+    setViewportMobile(true);
+    render(
+      <MemoryRouter initialEntries={["/jobs"]}>
+        <SideMenuLayout
+          sideMenuProps={{
+            items: [
+              { slug: "jobs", label: "Jobs", path: "/jobs", icon: "Jobs", toggleBar: true },
+            ],
+          }}
+        >
+          <p>Body</p>
+        </SideMenuLayout>
+      </MemoryRouter>,
+    );
+    const bar = document.querySelector("[data-toggle-bar]") as HTMLElement;
+    expect(within(bar).getByRole("link", { name: "Jobs" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("says nothing when no row asks", () => {
+    setViewportMobile(true);
+    renderLayout();
+    // The centred group only mounts for tagged rows.
+    expect(document.querySelector("[data-toggle-bar]")).toBeNull();
+  });
+
+  it("spaces the tiles by mobileToggleGap", () => {
+    setViewportMobile(true);
+    renderLayout({
+      sideMenuProps: {
+        items: [
+          { slug: "a", label: "A", path: "/a", icon: "Info", toggleBar: true },
+          { slug: "b", label: "B", path: "/b", icon: "Info", toggleBar: true },
+        ],
+      },
+      mobileToggleGap: 16,
+    });
+    expect(document.querySelector("[data-toggle-bar]")).toHaveStyle({ gap: "16px" });
+  });
+
+  it("defaults the tiles to eight pixels apart", () => {
+    setViewportMobile(true);
+    renderLayout({
+      sideMenuProps: {
+        items: [
+          { slug: "a", label: "A", path: "/a", icon: "Info", toggleBar: true },
+          { slug: "b", label: "B", path: "/b", icon: "Info", toggleBar: true },
+        ],
+      },
+    });
+    expect(document.querySelector("[data-toggle-bar]")).toHaveStyle({ gap: "8px" });
   });
 });

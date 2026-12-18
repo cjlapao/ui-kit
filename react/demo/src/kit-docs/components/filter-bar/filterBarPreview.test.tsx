@@ -207,6 +207,11 @@ const SHOW_EMPTY = "The empty-selection message";
 const SHOW_CLEAR_ALL = "Clear all, once a chip exists";
 const SHOW_SUMMARY = "The filtered/total summary";
 const SHOW_MENU_COUNTS = "Counts beside categories and options";
+const FORMAT = "format — which view the strip draws";
+const DESKTOP_VIEW = "Desktop — the full strip, sm controls";
+const TABLET_VIEW = "Tablet — the same strip, drawn identically";
+const MOBILE_VIEW = "Mobile — xs controls, the summary left out";
+const SIZE = "size — the shared control scale, or the view's own";
 const SHOW_LEADING = "A dropdown of the page's own at the head";
 const SHOW_TRAILING = "A toggle of the page's own at the tail";
 const ENROLLMENT_ARM = "Enrollment — how its valueset behaves";
@@ -562,7 +567,7 @@ describe("Filter Bar preview — the strip on the stage", () => {
 
   it("leaves the actions at the end of the strip when the summary is switched off", () => {
     const view = open();
-    flip(view, SHOW_SUMMARY);
+    choose(view, SHOW_SUMMARY, "Hidden — even on the desktop view");
     expect(summary(view)).toBe(null);
     expect(bar(view).textContent).toContain("Add filter");
   });
@@ -573,6 +578,74 @@ describe("Filter Bar preview — the strip on the stage", () => {
     expect(bar(view).textContent).not.toContain("Clear all");
     choose(view, SEED, "Nothing applied");
     expect(bar(view).textContent).not.toContain("Clear all");
+  });
+
+  /* The ladder, played from the controls. A rung the reader cannot select and
+     the stage never asserts does not exist, so each of the three is chosen here
+     and read off what the bar actually painted — the class list the theme hands
+     that control scale, and whether the summary is on the strip at all. */
+  it("draws the desktop view at the sm scale, summary and all", () => {
+    const view = open();
+    choose(view, FORMAT, DESKTOP_VIEW);
+    expect(bar(view).getAttribute("data-fb-format")).toBe("desktop");
+    const action = addButton(view).className;
+    expect(action).toContain("px-3");
+    expect(action).toContain("leading-5");
+    expect(summary(view)).not.toBeNull();
+  });
+
+  it("goes xs on the mobile view and spends the freed width on the chips", () => {
+    const view = open();
+    choose(view, FORMAT, MOBILE_VIEW);
+    expect(bar(view).getAttribute("data-fb-format")).toBe("mobile");
+    const action = addButton(view).className;
+    expect(action).toContain("px-2");
+    expect(action).toContain("leading-4");
+    // Gone rather than hidden — and the caption owns up to which half of the
+    // state made that happen.
+    expect(summary(view)).toBe(null);
+    expect(caption(view)).toContain("The view leaves the result summary out");
+  });
+
+  it("draws the tablet view exactly as it draws the desktop one", () => {
+    const roomy = open();
+    const tight = open();
+    choose(tight, FORMAT, TABLET_VIEW);
+    expect(bar(tight).getAttribute("data-fb-format")).toBe("tablet");
+    expect(bar(tight).className).toBe(bar(roomy).className);
+    expect(addButton(tight).className).toBe(addButton(roomy).className);
+    expect(summary(tight)).not.toBeNull();
+  });
+
+  it("keeps the Add filter popup roomy while the strip itself goes xs", () => {
+    const view = open();
+    choose(view, FORMAT, MOBILE_VIEW);
+    fireEvent.click(addButton(view));
+    const row = Array.from(popup()!.querySelectorAll('[role="menuitem"]')).find((node) =>
+      (node.textContent ?? "").includes("Status"),
+    ) as HTMLElement | undefined;
+    if (!row) throw new Error("the popup drew no category row");
+    // The md row scale: `text-sm`, not the `text-xs` the bar's own controls wear.
+    expect(row.className).toContain("text-sm");
+    expect(row.className).not.toContain("text-xs");
+  });
+
+  it("lets a pinned size outrank the view, and says which of the two it is", () => {
+    const view = open();
+    choose(view, FORMAT, MOBILE_VIEW);
+    expect(caption(view)).toContain("take the “xs” scale that view hands them");
+    choose(view, SIZE, "lg");
+    expect(addButton(view).className).toContain("px-4");
+    expect(caption(view)).toContain("pinned to the “lg” scale by size");
+  });
+
+  it("buys the summary back on the thumb view", () => {
+    const view = open();
+    choose(view, FORMAT, MOBILE_VIEW);
+    expect(summary(view)).toBe(null);
+    choose(view, SHOW_SUMMARY, "Shown — even on the mobile view");
+    expect(summary(view)).not.toBeNull();
+    expect(caption(view)).toContain("3 of 5 devices");
   });
 
   it("marks the row with a glyph, and gives it the word only on request", () => {
@@ -677,7 +750,7 @@ describe("Filter Bar preview — the caption says what the stage shows", () => {
 
   it("owns up to every part it switched off", () => {
     const summary = open();
-    flip(summary, SHOW_SUMMARY);
+    choose(summary, SHOW_SUMMARY, "Hidden — even on the desktop view");
     expect(caption(summary)).toContain("result summary is switched off");
 
     const badges = open();

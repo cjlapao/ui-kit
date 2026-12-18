@@ -6,7 +6,7 @@ import Input, { type InputProps } from "./Input";
 import Badge, { type BadgeVariant } from "./Badge";
 import Menu, { type MenuItem } from "./Menu";
 import CustomIcon from "./CustomIcon";
-import type { ControlSize, TrueColor } from "../theme/Theme";
+import { COMPONENT_FORMATS, type ComponentFormat, type ControlSize, type TrueColor } from "../theme/Theme";
 import { SkeletonBar, type PanelProps } from "./Panel";
 import Loader from "./Loader";
 import ScrollArea, { SCROLLAREA_MASK_FADE_PX } from "./ScrollArea";
@@ -118,7 +118,13 @@ export interface FilterBarProps {
   showEmptyState?: boolean;
   /** Show the Clear all action when filters are applied. @default true */
   showClearAll?: boolean;
-  /** Show the trailing filtered/total result summary and its divider. @default true */
+  /**
+   * The trailing filtered/total result summary and its divider. Left unset, the
+   * `format` rung decides: shown on `desktop` and `tablet`, left out on
+   * `mobile` — a phone spends its width on the chips. Passing it wins on every
+   * rung.
+   * @default true on desktop and tablet, false on mobile
+   */
   showResultCount?: boolean;
   /** Show counts beside categories and options in the filter menu. @default true */
   showMenuCounts?: boolean;
@@ -146,6 +152,27 @@ export interface FilterBarProps {
    * @default true
    */
   fullWidth?: boolean;
+  /**
+   * The view the bar draws — the theme engine's ladder, not a bar-private list.
+   *
+   * `desktop` and `tablet` are one composition: search, chips, inline fields and
+   * every action at the `sm` control rung, the filtered/total summary shown.
+   * `mobile` keeps every one of those parts at `xs` and leaves the summary out.
+   *
+   * The Add-filter popup is not a bar control and is where the rung stops: its
+   * rows stay at the roomy `md` scale, so a thumb tapping checkboxes is not
+   * reading 24px rows. Pin `size` and the popup follows it, as it always did —
+   * and an explicit `size`, `buttonSize` or `showResultCount` wins on every rung.
+   * @default "desktop"
+   */
+  format?: FilterBarFormat;
+  /**
+   * The shared control scale for the bar's own pieces — search, chips, inline
+   * fields, actions. Left unset, the `format` rung decides it (`sm` on desktop
+   * and tablet, `xs` on mobile); passing it wins on every rung, and moves the
+   * filter popup with it, as it does today.
+   * @default "sm" on desktop and tablet, "xs" on mobile
+   */
   size?: ControlSize;
   /** Search and chip accent; also the fallback for buttonTone. @default "blue" */
   color?: TrueColor;
@@ -174,7 +201,10 @@ export interface FilterBarProps {
   searchButtonVariant?: ButtonProps["variant"];
   /** Tone of action buttons, search trigger and chip remove buttons. Defaults to color. */
   buttonTone?: TrueColor;
-  /** Action button size. Defaults to size; chip remove buttons retain their compact size. */
+  /**
+   * Action button size. Defaults to `size`, which the `format` rung owns; chip
+   * remove buttons retain their compact size.
+   */
   buttonSize?: ControlSize;
   /** Explicit shared corner override for buttons; omitted preserves each button's shape. */
   buttonCorner?: PanelProps["corner"];
@@ -219,6 +249,37 @@ export interface FilterBarProps {
   "aria-label"?: string;
 }
 
+/**
+ * The format ladder as `FilterBar` wears it. Every rung moves a **default** and
+ * drops nothing: the bar is the same composition at every rung, wearing one
+ * control scale or another.
+ *
+ * `desktop` and `tablet` are the same view — the whole claim `tablet` makes is
+ * that it draws what `desktop` draws, and its test reads the two renders against
+ * each other rather than trusting the table. `mobile` is the same parts one rung
+ * tighter: `xs` controls, and the filtered/total summary left out, because on a
+ * phone that line is width the chips were promised.
+ *
+ * What no rung reaches is the Add-filter popup: its rows keep the roomy `md`
+ * scale, because a thumb tapping a checkbox list is not a bar control.
+ */
+export const FILTER_BAR_FORMATS = COMPONENT_FORMATS;
+export type FilterBarFormat = ComponentFormat;
+
+/** What each rung moves. A rung never drops a part — it wears it smaller. */
+const FILTER_BAR_RUNGS: Record<ComponentFormat, {
+  /** The bar's own controls: search, chips, inline fields, actions. */
+  size: ControlSize;
+  /** The trailing filtered/total summary. */
+  resultCount: boolean;
+  /** Height utility for the skeleton's control-shaped bars, in step with the strip. */
+  skeletonBar: string;
+}> = {
+  desktop: { size: "sm", resultCount: true, skeletonBar: "h-7" },
+  tablet: { size: "sm", resultCount: true, skeletonBar: "h-7" },
+  mobile: { size: "xs", resultCount: false, skeletonBar: "h-6" },
+};
+
 function normalize(filters: FilterBarFilter[], value: FilterBarValue): FilterBarValue {
   return Object.assign(Object.create(null) as FilterBarValue, Object.fromEntries(filters.flatMap(filter => {
     const selected = new Set(Object.prototype.hasOwnProperty.call(value, filter.id) ? value[filter.id] : []);
@@ -241,25 +302,39 @@ function normalize(filters: FilterBarFilter[], value: FilterBarValue): FilterBar
 /** Caller-owned filtering with staged menu selections and the existing search API. */
 export function FilterBar({
   searchProps, filters, leading, trailing, value, defaultValue = {}, onChange,
-  filteredCount, totalCount, itemLabel, size = "md", color = "blue",
+  filteredCount, totalCount, itemLabel, color = "blue",
   showSearch = true, showFilterLabel = false, showAddFilter = true, showEmptyState = true,
-  showClearAll = true, showResultCount = true, showMenuCounts = true,
+  showClearAll = true, showResultCount, showMenuCounts = true,
   filtersOverflow = "wrap",
   fullWidth = true,
+  format = "desktop",
+  size,
   variant = "outlined", tone = "neutral", corner = "rounded-sm", padding = "xs",
   transparency, glassOpacity = "frosted", vibrancy = "medium",
   buttonVariant = "outline", secondaryButtonVariant = "ghost", applyButtonVariant = "solid",
   searchButtonVariant = "icon",
-  buttonTone = color, buttonSize = size, buttonCorner, buttonWeight = "normal", buttonDashed = true,
+  buttonTone = color, buttonSize, buttonCorner, buttonWeight = "normal", buttonDashed = true,
   menuVariant = "outlined", menuTone = "none", menuCorner, menuPadding,
   chipVariant = "soft", chipTone = color, spring = "snappy",
   loading = false, loaderType = "skeleton", loaderProgress, loadingMessage,
   disabled = false, className, "aria-label": ariaLabel,
 }: FilterBarProps) {
   const t = useKitT();
+  /* The rung moves *defaults*, never parts — so what it owns is resolved here and
+     nowhere else. Destructuring `size = "md"` would make "the caller said md" and
+     "nobody said anything" the same value by the time the render runs, and the rung
+     could never tell them apart. */
+  const rung = FILTER_BAR_RUNGS[format];
+  const controlSize = size ?? rung.size;
+  const actionSize = buttonSize ?? controlSize;
+  /* The popup is not a bar control: the rung stops at the bar's edge, so its rows
+     keep the roomy scale a thumb can hit. A caller who pins `size` still moves it,
+     exactly as they always did — the rung alone cannot shrink it. */
+  const menuSize = size ?? "md";
+  const resultCount = showResultCount ?? rung.resultCount;
   const buttonStyle: React.CSSProperties | undefined = buttonCorner === undefined
     ? undefined : { borderRadius: getSurfaceCornerRem(buttonCorner) };
-  const actionStyle = { color: buttonTone, size: buttonSize, weight: buttonWeight, style: buttonStyle };
+  const actionStyle = { color: buttonTone, size: actionSize, weight: buttonWeight, style: buttonStyle };
   const surfaceClasses = getSurfaceVariantClasses(variant, tone, {
     transparency,
     liquidExtras: classNames(getGlassVibrancyClass(vibrancy), getSurfaceGlassFillClass(tone, glassOpacity)),
@@ -450,7 +525,7 @@ export function FilterBar({
      children of the region; one-row mode puts it under the scroller, leaving the
      divider and the heading outside so a scrolled row never loses its caption. */
   const chipRowContent = <>
-    <FilterChips chips={chips} color={chipTone} variant={chipVariant} size={size} buttonTone={buttonTone}
+    <FilterChips chips={chips} color={chipTone} variant={chipVariant} size={controlSize} buttonTone={buttonTone}
       buttonStyle={buttonStyle} removeLabel={label => t("kit.filterbar.remove", { label })} motion={motion}
       scroller={filtersOverflow === "scroll" ? filtersScroller : undefined} />
     {/* `sr-only` rather than absent: the message is the reader's notice that the
@@ -462,7 +537,7 @@ export function FilterBar({
     <div className="fb-text-fields">
       {inlineTextFilters.map(filter => <FilterTextField
         key={filter.id} filter={filter} value={applied[filter.id]?.[0]}
-        size={size} color={color} disabled={disabled}
+        size={controlSize} color={color} disabled={disabled}
         registerRef={registerTextField} onCommit={term => commitText(filter, term)} />)}
     </div>
   </>;
@@ -470,6 +545,7 @@ export function FilterBar({
   return <div role="group" aria-label={ariaLabel ?? t("kit.filterbar.filters")}
     aria-busy={loading || undefined}
     data-fb-overflow={filtersOverflow}
+    data-fb-format={format}
     data-fb-width={fullWidth ? undefined : "fit"}
     className={classNames("kit-filter-bar flex min-w-0 flex-wrap items-center gap-2 text-sm", surfaceClasses, getSurfaceCornerClass(corner), getSurfacePaddingClass(padding), loading && "relative", className)} style={style}
     onBlurCapture={event => {
@@ -505,10 +581,10 @@ export function FilterBar({
         disabled={searchDisabled} className="fb-search-trigger" hidden={expanded}
         onClick={() => setExpanded(true)} />
       <div id={searchId} className="fb-search-input" inert={!expanded} aria-hidden={!expanded}>
-        <SearchBar size={size} color={color} {...searchProps} disabled={searchDisabled} />
+        <SearchBar size={controlSize} color={color} {...searchProps} disabled={searchDisabled} />
       </div>
     </div>
-    {showSkeleton && <FilterBarSkeleton />}
+    {showSkeleton && <FilterBarSkeleton bar={rung.skeletonBar} summary={resultCount} />}
     {/* The filters region and the action group stay mounted (hidden + inert)
         under the skeleton too — the search region's contract, widened:
         uncommitted typing in a text field and consumer state inside the
@@ -538,12 +614,12 @@ export function FilterBar({
       {/* `self-center` opts out of the group's stretch (FilterBar.css): the
           divider is a rule between the actions and the count, not a control,
           and pulling it to the group's full height would outshout them. */}
-      {showResultCount && <span className="self-center border-l border-neutral-200 pl-2 text-neutral-400 dark:border-neutral-700" role="status">
+      {resultCount && <span className="self-center border-l border-neutral-200 pl-2 text-neutral-400 dark:border-neutral-700" role="status">
         {t("kit.filterbar.summary", { filtered: filteredCount, total: totalCount, items: itemLabel ?? t("kit.filterbar.items") })}
       </span>}
     </div>
     <Menu key={category ?? "categories"} popup anchorRef={anchor} open={open && !disabled && showAddFilter}
-      onOpenChange={next => { if (!next) close(); }} items={items} width={320} size={size}
+      onOpenChange={next => { if (!next) close(); }} items={items} width={320} size={menuSize}
       variant={menuVariant} tone={menuTone} corner={menuCorner} padding={menuPadding}
       className="fb-menu" style={style} aria-label={active?.label ?? t("kit.filterbar.filterBy")}
       renderItem={active && active.type !== "text" ? item => <>
@@ -558,7 +634,7 @@ export function FilterBar({
         ? <div className="flex flex-col gap-2">
           <Button {...actionStyle} variant={secondaryButtonVariant} leadingIcon="ChevronLeft" onClick={() => { setCategory(null); setDraft([]); setDraftText(""); }} aria-label={t("kit.filterbar.back")}><span className="uppercase tracking-wide">{active.label}</span></Button>
           <FilterMenuInput filter={active} draft={draftText} onChangeDraft={setDraftText}
-            size={size} color={color} disabled={disabled} onCommit={() => { commit({ ...applied, [active.id]: [draftText] }); close(true); }} />
+            size={menuSize} color={color} disabled={disabled} onCommit={() => { commit({ ...applied, [active.id]: [draftText] }); close(true); }} />
         </div>
         : <Button {...actionStyle} variant={secondaryButtonVariant} leadingIcon="ChevronLeft" onClick={() => { setCategory(null); setDraft([]); }} aria-label={t("kit.filterbar.back")}><span className="uppercase tracking-wide">{active.label}</span></Button>
         : <span className="px-3 text-xs uppercase tracking-wide text-neutral-400">{t("kit.filterbar.filterBy")}</span>}
@@ -592,20 +668,23 @@ export function FilterBar({
 /**
  * Placeholder drawn by `loaderType="skeleton"`: the bar's own pieces in
  * placeholder ink — search capsule, divider, "Filters" label bar, two chip
- * pills, the add-button ring and the summary bar — on fixed heights that sit
- * in the live strip's range at `size="md"`. One shape, no ladder; the row's
- * line box holds the strip height steady while results are in flight.
+ * pills, the add-button ring and the summary bar. The control-shaped bars take
+ * their height from the rung, and the summary bar is painted only on a rung that
+ * will paint the real one: the promise is that the shape does not change when
+ * results land, and a bar standing in for a 24px `xs` strip at 28px — or holding
+ * the room where no summary is ever going to be — breaks it. The row's own line
+ * box holds the strip height steady while results are in flight.
  */
-const FilterBarSkeleton: React.FC = () => (
+const FilterBarSkeleton: React.FC<{ bar: string; summary: boolean }> = ({ bar, summary }) => (
   <div aria-hidden="true" className="flex min-w-0 flex-1 flex-wrap items-center gap-2 animate-pulse motion-reduce:animate-none">
-    <SkeletonBar width="2.5rem" height="h-7" />
+    <SkeletonBar width="2.5rem" height={bar} />
     <SkeletonBar width="1px" height="h-5" />
     <SkeletonBar width="4rem" />
-    <SkeletonBar width="5rem" height="h-7" />
-    <SkeletonBar width="6rem" height="h-7" />
+    <SkeletonBar width="5rem" height={bar} />
+    <SkeletonBar width="6rem" height={bar} />
     <span className="flex-1" />
-    <SkeletonBar width="6rem" height="h-7" />
-    <SkeletonBar width="5rem" />
+    <SkeletonBar width="6rem" height={bar} />
+    {summary && <SkeletonBar width="5rem" />}
   </div>
 );
 
