@@ -18,7 +18,7 @@ export const demoBadge = (value: string) => (
 
 /** The playground's sample navigation — groups, nesting, badges and search copy. */
 export const DEMO_ITEMS: SideMenuItem[] = [
-  { slug: "overview", label: "Overview", path: "/overview", icon: "Dashboard" },
+  { slug: "overview", label: "Overview", path: "/overview", icon: "Dashboard", toggleBar: true },
   {
     slug: "jobs",
     label: "Jobs",
@@ -26,6 +26,7 @@ export const DEMO_ITEMS: SideMenuItem[] = [
     icon: "Jobs",
     badge: demoBadge("4"),
     description: "running and queued jobs",
+    toggleBar: true,
   },
   {
     slug: "infra",
@@ -59,6 +60,7 @@ export const DEMO_ITEMS: SideMenuItem[] = [
     path: "/settings",
     icon: "Settings",
     description: "preferences and API keys",
+    toggleBar: true,
   },
 ];
 

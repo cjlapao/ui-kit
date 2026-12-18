@@ -1056,3 +1056,4 @@ export * from "./DiagramFlow";
 export { ResponsiveTabs, type ResponsiveTabItem, type ResponsiveTabsProps, type TabsOverflowMenuProps } from "./ResponsiveTabs";
 
 export * from "./BacklogTable";
+export { default as ContentHeader, type ContentHeaderProps } from "./ContentHeader";

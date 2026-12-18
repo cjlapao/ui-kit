@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { VNodeChild } from "vue";
 import { type IconName } from "../icons/registry";
-import type { TrueColor } from "../theme";
+import type { ComponentFormat, TrueColor } from "../theme";
 
 export type SideMenuItemType = "link" | "group" | "divider";
 
@@ -72,6 +72,11 @@ export interface SideMenuItemLink extends SideMenuItemBase {
    *  A plain number renders as a kit `Badge`, capped at 99 ("99+"). In the
    *  icon rail it rides the tile's corner. */
   badge?: VNodeChild;
+  /** The row's icon also rides the SideMenuLayout mobile toggle bar, centred
+   *  among the drawer buttons — a tile that navigates to `path` and wears
+   *  this row's badge on its corner. Rows without an icon cannot join;
+   *  hidden and guards keep a row out of the bar as out of the menu. */
+  toggleBar?: boolean;
 }
 
 export interface SideMenuItemGroup extends SideMenuItemBase {
@@ -123,6 +128,14 @@ export interface SideMenuProps {
    * Defaults to [] (no view filtering on any module).
    */
   moduleViewOptions?: readonly string[];
+  /**
+   * Pins the view ladder's rung instead of letting the viewport pick it:
+   * `desktop` and `tablet` keep the docked panel (tablet wears the same
+   * docked composition, the shell has no tighter look of its own); `mobile`
+   * draws the offcanvas drawer — backdrop and close button included — at any
+   * width. Omitted, the CSS media queries decide, exactly as before.
+   */
+  format?: ComponentFormat;
 }
 
 const getSideMenuColorTokens = (color: TrueColor): SideMenuColorTokens => {
@@ -460,10 +473,20 @@ const renderEntries = computed<SideMenuRenderEntry[]>(() =>
   }),
 );
 
+// A pinned format swaps the CSS viewport gate: `mobile` always draws the
+// drawer aside (and its backdrop), the docked rungs never do; omitted keeps
+// the `md:` queries deciding.
+const drawerGate = computed(() =>
+  props.format === "mobile" ? "" : props.format ? "hidden" : "md:hidden",
+);
+const dockedGate = computed(() =>
+  props.format === "mobile" ? "hidden" : props.format ? "flex" : "hidden md:flex",
+);
+
 // Mobile Overlay Classes
 const mobileClasses = computed(
   () => `
-    fixed inset-y-0 left-0 z-[60] w-64 bg-white/90 dark:bg-neutral-900/95 backdrop-blur-xl transition-transform duration-300 ease-in-out md:hidden
+    fixed inset-y-0 left-0 z-[60] w-64 bg-white/90 dark:bg-neutral-900/95 backdrop-blur-xl transition-transform duration-300 ease-in-out ${drawerGate.value}
     ${props.mobileOpen ? "translate-x-0" : "-translate-x-full"}
   `,
 );
@@ -474,7 +497,7 @@ const mobileClasses = computed(
 // The blur + background are applied via an inner absolute layer instead.
 const desktopClasses = computed(
   () => `
-    hidden md:flex flex-col flex-shrink-0 relative ${props.fullHeight ? "h-full" : "sticky top-16 h-[calc(100vh-64px)]"}
+    ${dockedGate.value} flex-col flex-shrink-0 relative ${props.fullHeight ? "h-full" : "sticky top-16 h-[calc(100vh-64px)]"}
     transition-all duration-300
     shadow-[10px_0_30px_-10px_rgba(0,0,0,0.1)] dark:shadow-[10px_0_30px_-10px_rgba(0,0,0,0.4)] overflow-hidden
     ${isCollapsed.value ? "w-[68px]" : "w-64"}
@@ -495,7 +518,7 @@ const handleLinkClick = () => {
   <!-- Mobile Backdrop -->
   <div
     v-if="mobileOpen"
-    class="fixed inset-0 z-50 bg-black/20 backdrop-blur-sm md:hidden"
+    :class="`fixed inset-0 z-50 bg-black/20 backdrop-blur-sm ${drawerGate}`"
     @click="onCloseMobile?.()"
   />
 
@@ -549,7 +572,7 @@ const handleLinkClick = () => {
         <!-- Mobile Close Button -->
         <button
           v-if="isMobile"
-          class="p-1 rounded-lg hover:bg-white/50 dark:hover:bg-neutral-700/50 text-gray-400 dark:text-neutral-500 hover:text-gray-700 dark:hover:text-neutral-200 transition-colors ml-auto"
+          class="flex items-center justify-center p-1 rounded-lg hover:bg-white/50 dark:hover:bg-neutral-700/50 text-gray-400 dark:text-neutral-500 hover:text-gray-700 dark:hover:text-neutral-200 transition-colors ml-auto"
           @click="onCloseMobile?.()"
         >
           <CustomIcon icon="Close" class="w-5 h-5" />

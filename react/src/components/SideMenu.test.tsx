@@ -1037,6 +1037,34 @@ describe("SideMenu — responsive", () => {
     renderMenu({ mobileOpen: false });
     expect(document.querySelector("aside")).toHaveAttribute("inert");
   });
+
+  it("format=mobile draws the drawer on a desktop viewport", () => {
+    // The pinned rung outranks the breakpoint: same drawer, same wiring, no
+    // narrow window required.
+    setViewportMobile(false);
+    const onCloseMobile = vi.fn();
+    renderMenu({ format: "mobile", mobileOpen: true, onCloseMobile });
+    expect(screen.getByText("Dashboard")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Close menu" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onCloseMobile).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["desktop", "tablet"] as const)(
+    "format=%s keeps the panel docked on a mobile viewport",
+    (format) => {
+      // Tablet wears the same docked composition as desktop — the shell has
+      // no tighter look of its own, so the assertion is identical.
+      setViewportMobile(true);
+      renderMenu({ format, mobileOpen: false });
+      expect(
+        screen.queryByRole("button", { name: "Close menu" }),
+      ).not.toBeInTheDocument();
+      expect(document.querySelector("aside")).not.toHaveAttribute("inert");
+    },
+  );
 });
 
 // ── Dither noise ────────────────────────────────────────────────────────────

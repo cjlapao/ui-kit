@@ -233,6 +233,14 @@ export const DOC_COMPONENTS: DocComponent[] = [
     Page: lazy(() => import("./components/content-actions/ContentActionsPage")),
   },
   {
+    slug: "content-header",
+    name: "Content Header",
+    description: "A responsive content title with help, actions and a full-width description.",
+    icon: "ViewGrid",
+    category: "Layout",
+    Page: lazy(() => import("./components/content-header/ContentHeaderPage")),
+  },
+  {
     slug: "header-group",
     name: "Header Group",
     description:

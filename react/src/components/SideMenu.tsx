@@ -1,4 +1,4 @@
-import type { SurfaceTone, SurfaceVariant } from "../theme/Theme";
+import type { ComponentFormat, SurfaceTone, SurfaceVariant } from "../theme/Theme";
 import { Link, useLocation } from "react-router-dom";
 import React, {
   useCallback,
@@ -153,6 +153,14 @@ export interface SideMenuItemLink extends SideMenuItemBase {
    * In the icon rail it rides the tile's corner.
    */
   badge?: React.ReactNode;
+  /**
+   * The row's icon also rides the {@link SideMenuLayout} mobile toggle bar,
+   * centred among the drawer buttons — a tile that navigates to `path` and
+   * wears this row's `badge` on its corner, as the icon rail does. Rows
+   * without a `path` or without an `icon` cannot join; `hidden` and guards
+   * keep a row out of the bar exactly as they keep it out of the menu.
+   */
+  toggleBar?: boolean;
   /**
    * Trailing metadata — a time ("38min"), a size, a status word. Muted at the
    * row end when expanded; hidden in the icon rail, where it is not a badge
@@ -451,6 +459,15 @@ export interface SideMenuProps {
    * above that, `collapsible` applies. @default true
    */
   responsive?: boolean;
+  /**
+   * Pins the view ladder's rung instead of letting `responsive` read the
+   * viewport: `desktop` and `tablet` draw the docked panel — tablet wears the
+   * same docked composition, the shell has no tighter look of its own — and
+   * `mobile` draws the offcanvas drawer exactly as it renders below the
+   * breakpoint, close button, Escape and backdrop included. An explicit
+   * `format` wins over `responsive`'s auto-detection.
+   */
+  format?: ComponentFormat;
   /** A row above the navigation with its own dropdown menu (workspace, user…). */
   topItem?: SideMenuDropdownItem;
   /** A row pinned above the collapse control with its own dropdown menu. */
@@ -1096,6 +1113,7 @@ export const SideMenu = ({
   openOnHover = false,
   hoverTransitionMs = 250,
   responsive = true,
+  format,
   topItem,
   footerItem,
   footer,
@@ -1122,7 +1140,11 @@ export const SideMenu = ({
   const t = useKitT();
   const location = useLocation();
   const panelId = useId();
-  const isMobile = useSidebarIsMobile(responsive);
+  const viewportMobile = useSidebarIsMobile(responsive);
+  // The ladder overrides the viewport: `mobile` draws the drawer anywhere, the
+  // docked rungs never do; with no format the breakpoint decides, exactly as
+  // before.
+  const isMobile = format === undefined ? viewportMobile : format === "mobile";
 
   const [internalCollapsed, setInternalCollapsed] = useState(false);
   const [internalSearch, setInternalSearch] = useState("");
@@ -2023,7 +2045,7 @@ export const SideMenu = ({
           {isMobileView && (
             <button
               onClick={onCloseMobile}
-              className={`p-1 rounded-lg transition-colors ml-auto ${surface.muted} ${toneTokens.hoverBg} ${toneTokens.hoverText}`}
+              className={`flex items-center justify-center p-1 rounded-lg transition-colors ml-auto ${surface.muted} ${toneTokens.hoverBg} ${toneTokens.hoverText}`}
               aria-label={t("kit.sidemenu.closeAria")}
             >
               <CustomIcon icon="Close" className="w-5 h-5" />

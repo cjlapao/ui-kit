@@ -1,12 +1,19 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import classNames from "classnames";
+import { Link, useLocation } from "react-router-dom";
 import SideMenu, {
   useSidebarIsMobile,
+  type SideMenuItemLink,
   type SideMenuProps,
 } from "./SideMenu";
 import CustomIcon from "./CustomIcon";
+import { renderSideMenuBadge } from "./SideMenuIconButton";
 import { useKitT } from "../i18n";
-import { getSidebarSurfaceTokens } from "../theme/Theme";
+import {
+  getSidebarSurfaceTokens,
+  type ComponentFormat,
+  type SidebarSide,
+} from "../theme/Theme";
 import { SideMenuActionsProvider } from "../contexts/SideMenuActionsContext";
 
 export interface SideMenuLayoutProps {
@@ -33,6 +40,29 @@ export interface SideMenuLayoutProps {
    * combines the secondary and body in one responsive shell, even without secondary props.
    * @default "hover" */
   multiMenuMode?: "hover" | "joined";
+  /** Which end of the mobile toggle bar the drawer buttons sit at. The kit's
+   * shared edge vocabulary — the same `SidebarSide` the menu docks with.
+   * @default "right" */
+  mobileToggleAlign?: SidebarSide;
+  /** Which edge of the main column the mobile toggle bar sticks to — the seam
+   * hairline flips with it. The bar stays first in the DOM (tab order
+   * unchanged); `order-last` drops it visually below the body.
+   * @default "top" */
+  mobileTogglePosition?: "top" | "bottom";
+  /** Breathing room, in px, between the `toggleBar` tiles in the bar's
+   * centred group.
+   * @default 8 */
+  mobileToggleGap?: number;
+  /**
+   * Pins the view ladder's rung instead of reading the viewport: `desktop`
+   * and `tablet` dock every menu and drop the toggle bar (tablet wears the
+   * same docked composition, the shell has no tighter look of its own);
+   * `mobile` draws the offcanvas drawers and the toggle bar at any width —
+   * its buttons follow `mobileToggleAlign` and `mobileTogglePosition`.
+   * Forwarded to the unjoined menus; the joined rail keeps the layout-wide
+   * drawer. Omitted, the viewport decides, exactly as before.
+   */
+  format?: ComponentFormat;
   /** Content rendered in the fixed header bar at the top of the main area */
   header?: React.ReactNode;
   /** Main scrollable body content */
@@ -55,6 +85,46 @@ export interface SideMenuLayoutProps {
   sidePanelActions?: React.ReactNode;
 }
 
+/** A link row tagged for the mobile toggle bar — it navigates to `path` and
+ * the icon is the tile, so both must be there; the filter guarantees it. */
+type ToggleBarItem = SideMenuItemLink & {
+  icon: NonNullable<SideMenuItemLink["icon"]>;
+  path: string;
+};
+
+/**
+ * A `toggleBar` row's tile in the mobile toggle bar: the row's icon riding a
+ * centred group of its own, navigating to `path` — `badge` on the tile's
+ * corner, as in the icon rail. Its own component so the router hooks mount
+ * only when the bar actually carries icons: a layout without tagged rows
+ * never asks for a router.
+ */
+const ToggleBarIcon = ({ item }: { item: ToggleBarItem }) => {
+  const location = useLocation();
+  const active = location.pathname === item.path;
+  return (
+    <Link
+      to={item.path}
+      aria-label={item.label}
+      aria-current={active ? "page" : undefined}
+      title={item.label}
+      className={classNames(
+        "relative flex items-center justify-center p-1.5 rounded-lg",
+        active
+          ? "text-neutral-900 dark:text-white"
+          : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200",
+      )}
+    >
+      <CustomIcon icon={item.icon} className="w-5 h-5" />
+      {item.badge && (
+        <span className="absolute -top-1 -right-1">
+          {renderSideMenuBadge(item.badge)}
+        </span>
+      )}
+    </Link>
+  );
+};
+
 export const SideMenuLayout = ({
   sideMenuProps,
   rightSideMenuProps,
@@ -63,6 +133,10 @@ export const SideMenuLayout = ({
   defaultSecondaryOpen = true,
   onSecondaryOpenChange,
   multiMenuMode = "hover",
+  mobileToggleAlign = "right",
+  mobileTogglePosition = "top",
+  mobileToggleGap = 8,
+  format,
   header,
   children,
   className,
@@ -72,9 +146,28 @@ export const SideMenuLayout = ({
   sidePanelActions,
 }: SideMenuLayoutProps) => {
   const t = useKitT();
-  const isMobile = useSidebarIsMobile(sideMenuProps.responsive ?? true);
+  const viewportMobile = useSidebarIsMobile(sideMenuProps.responsive ?? true);
+  // A pinned format pins the shell's rung: `mobile` draws the drawers and the
+  // toggle bar at any width, the docked rungs never do.
+  const isMobile = format === undefined ? viewportMobile : format === "mobile";
   const isMulti = !!secondarySideMenuProps;
   const isJoined = multiMenuMode === "joined";
+  // Rows may lend their icon to the mobile toggle bar. The menu's own
+  // contract decides: only link rows with a path and an icon join, and a
+  // row the menu hides — by `hidden` or by guards — never shows in the bar.
+  const toggleBarItems = sideMenuProps.items.filter(
+    (item): item is ToggleBarItem =>
+      item.type !== "group" &&
+      item.type !== "divider" &&
+      item.type !== "select" &&
+      item.toggleBar === true &&
+      typeof item.path === "string" &&
+      !!item.icon &&
+      !item.hidden &&
+      (!sideMenuProps.guardEvaluator ||
+        !item.guards ||
+        sideMenuProps.guardEvaluator(item.guards)),
+  );
   const [internalSecondaryOpen, setInternalSecondaryOpen] = useState(defaultSecondaryOpen);
   const secondaryVisible = Boolean(secondarySideMenuProps) && (secondaryOpen ?? internalSecondaryOpen);
   // Preserve outgoing content while its width closes, including when a section
@@ -186,6 +279,9 @@ export const SideMenuLayout = ({
             collapsed: isCollapsed,
             onToggleCollapse: handleToggleCollapse,
           }),
+    // The pinned rung reaches the menus that dock themselves; the joined rail
+    // is desktop by construction — its drawer is the layout's whole-shell one.
+    ...(format === undefined || isJoined ? {} : { format }),
   };
 
   const rightProps: SideMenuProps = {
@@ -196,6 +292,7 @@ export const SideMenuLayout = ({
     mobileOpen: isRightMobileOpen,
     onCloseMobile: handleRightCloseMobile,
     fullHeight: true,
+    ...(format === undefined ? {} : { format }),
   };
 
   const secondaryProps: SideMenuProps = {
@@ -204,6 +301,7 @@ export const SideMenuLayout = ({
     collapsed: isSecondaryCollapsed,
     onToggleCollapse: handleSecondaryToggleCollapse,
     fullHeight: true,
+    ...(format === undefined || isJoined ? {} : { format }),
     ...(isJoined ? {
       joinedRole: "panel" as const,
       responsive: false,
@@ -265,7 +363,7 @@ export const SideMenuLayout = ({
               {isMobile && (
                 <div className="flex shrink-0 justify-end px-3 pt-2">
                   <button type="button" onClick={handleCloseMobile} aria-label={t("kit.sidemenu.closeAria")}
-                    className="rounded-lg p-2 text-neutral-600 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-800">
+                    className="flex items-center justify-center p-1.5 rounded-lg text-neutral-600 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-800">
                     <CustomIcon icon="Close" className="h-5 w-5" />
                   </button>
                 </div>
@@ -314,10 +412,32 @@ export const SideMenuLayout = ({
         )}>
           {/* Mobile menu toggle — same breakpoint as the menu's offcanvas mode */}
           {isMobile && (
-            <div className="flex items-center gap-1 border-b border-neutral-200 bg-white px-4 py-2 dark:border-neutral-800 dark:bg-neutral-900">
+            <div
+              className={classNames(
+                "relative flex items-center gap-1 bg-white px-3 py-0.5 dark:bg-neutral-900",
+                mobileTogglePosition === "bottom"
+                  ? "order-last border-t border-neutral-200 dark:border-neutral-800"
+                  : "border-b border-neutral-200 dark:border-neutral-800",
+                mobileToggleAlign === "left" ? "justify-start" : "justify-end",
+              )}
+            >
+              {toggleBarItems.length > 0 && (
+                // Centred no matter which end the buttons sit at — the
+                // bar's own flex keeps them at their edge, the icons hold
+                // the middle.
+                <div
+                  data-toggle-bar
+                  style={{ gap: mobileToggleGap }}
+                  className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center"
+                >
+                  {toggleBarItems.map((item) => (
+                    <ToggleBarIcon key={item.slug} item={item} />
+                  ))}
+                </div>
+              )}
               <button
                 onClick={() => setMobileOpen(true)}
-                className="p-2 rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                className="flex items-center justify-center p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
                 aria-label="Open menu"
               >
                 <CustomIcon icon="ViewRows" className="w-5 h-5" />
@@ -325,7 +445,7 @@ export const SideMenuLayout = ({
               {rightSideMenuProps && (
                 <button
                   onClick={() => setRightMobileOpen(true)}
-                  className="p-2 rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                  className="flex items-center justify-center p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
                   aria-label="Open right menu"
                 >
                   <CustomIcon icon="ViewRows" className="w-5 h-5 rotate-180" />
