@@ -7,6 +7,7 @@ import {
   type ButtonVariant,
 } from "./Button";
 import { type IconName } from "../icons/registry";
+import { useCanHover } from "./internal/useCanHover";
 import {
   type GlassOpacity,
   type GlassVibrancy,
@@ -126,33 +127,6 @@ function raiseItemSize(rung: SpeedDialFormat, size: ButtonSize): ButtonSize {
     rung === "mobile" ? "lg" : rung === "tablet" ? "md" : undefined;
   if (!floor) return size;
   return SIZE_ORDER.indexOf(size) < SIZE_ORDER.indexOf(floor) ? floor : size;
-}
-
-/**
- * Can anything on this device hover?
- *
- * A `circle` fan hides each item's label behind `group-hover`, which is a
- * affordance a thumb cannot perform — so on a device that answers `(hover:
- * none)` the label has to ride the open state instead. `ExpandableButton` asks
- * the same question for the same reason.
- *
- * It starts `true` and is corrected in an effect: the first paint keeps the
- * desktop class list (which is what the byte-identical tests pin, and what
- * server markup renders), and a `change` listener covers the mouse that gets
- * unplugged. A missing `matchMedia` — jsdom, an old WebView — leaves it `true`,
- * which is why the rung, not the media query, is the dependable half.
- */
-function useCanHover(): boolean {
-  const [canHover, setCanHover] = useState(true);
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return undefined;
-    const query = window.matchMedia("(hover: none)");
-    const report = () => setCanHover(!query.matches);
-    report();
-    query.addEventListener?.("change", report);
-    return () => query.removeEventListener?.("change", report);
-  }, []);
-  return canHover;
 }
 
 const VALID_DIRECTIONS: Record<SpeedDialType, SpeedDialDirection[]> = {

@@ -279,7 +279,7 @@ describe("SidePanel snippet", () => {
   });
 
   it("keeps the bounds with the handle that obeys them", () => {
-    // At rest the two bounds are the component's own numbers (280 / 900, :459-460)
+    // At rest the two bounds are the component's own numbers (280 / 900, :483-484)
     // and the snippet stays silent about them; moved, they travel with the handle.
     expect(openingTag(snippet({ resizable: true }))).not.toContain("minWidth=");
     expect(openingTag(snippet({ resizable: true }))).not.toContain("maxWidth=");

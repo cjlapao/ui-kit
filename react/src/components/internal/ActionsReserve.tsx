@@ -170,6 +170,7 @@ export function useActionsReserve(
   api: ActionsReserveApi | null;
   style: CSSProperties | undefined;
   rowRef: RefObject<HTMLElement | null>;
+  reservedWidth: number;
 } {
   const [deltas, setDeltas] = useState<Deltas>(NO_DELTAS);
   const [holder, setHolder] = useState<string | null>(null);
@@ -238,7 +239,7 @@ export function useActionsReserve(
     return () => observer?.disconnect();
   }, [enabled, deltas]);
 
-  if (!enabled) return { api: null, style: undefined, rowRef };
+  if (!enabled) return { api: null, style: undefined, rowRef, reservedWidth: 0 };
 
   // A percentage the caller cannot have meant — `NaN` from an unparsed field, an
   // Infinity from a division somewhere upstream — is no margin at all, not a room
@@ -257,6 +258,7 @@ export function useActionsReserve(
 
   return {
     api,
+    reservedWidth: base + pool,
     style: {
       "--ca-base": `${base}px`,
       "--ca-pool": `${pool}px`,

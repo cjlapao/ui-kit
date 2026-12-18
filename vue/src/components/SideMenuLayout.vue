@@ -28,6 +28,10 @@ export interface SideMenuLayoutProps {
    * centred group.
    * @default 8 */
   mobileToggleGap?: number;
+  /** Height, in px, of the mobile toggle bar. The drawer button and the
+   * `toggleBar` tiles float centred inside it.
+   * @default 44 */
+  mobileToggleHeight?: number;
   /** Additional class name for the header section */
   headerClassName?: string;
   /** Additional class name for the scrollable body */
@@ -145,7 +149,7 @@ const toggleBarClass = computed(() =>
       : props.format
         ? "hidden"
         : "md:hidden flex",
-    "relative items-center bg-white px-3 py-0.5",
+    "relative items-center bg-white px-3",
     props.mobileTogglePosition === "bottom"
       ? "order-last border-t border-gray-200"
       : "border-b border-gray-200",
@@ -166,7 +170,10 @@ const toggleBarClass = computed(() =>
       <!-- Main Content Area -->
       <div class="flex flex-1 flex-col min-w-0 h-full">
         <!-- Mobile menu toggle -->
-        <div :class="toggleBarClass">
+        <div
+          :class="toggleBarClass"
+          :style="{ height: `${props.mobileToggleHeight ?? 44}px` }"
+        >
           <!-- Tagged rows ride the centre, no matter which end the buttons
                sit at — the bar's flex keeps them at their edge. -->
           <div

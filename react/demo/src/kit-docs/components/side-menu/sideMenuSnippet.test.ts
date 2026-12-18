@@ -303,11 +303,17 @@ describe("the pinned shell", () => {
     expect(code).not.toContain("mobileToggleAlign");
     expect(code).not.toContain("mobileTogglePosition");
     expect(code).not.toContain("mobileToggleGap");
+    expect(code).not.toContain("mobileToggleHeight");
   });
 
   it("gives the bar tiles room when asked", () => {
     const code = snippet({ format: "mobile", barGap: 16 });
     expect(code).toContain("mobileToggleGap={16}");
+  });
+
+  it("gives the bar a height when asked", () => {
+    const code = snippet({ format: "mobile", barHeight: 64 });
+    expect(code).toContain("mobileToggleHeight={64}");
   });
 
   it("says where the bar buttons sit, but only on the mobile rung", () => {

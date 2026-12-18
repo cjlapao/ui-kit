@@ -413,4 +413,31 @@ describe("toggle bar icons", () => {
     });
     expect(document.querySelector("[data-toggle-bar]")).toHaveStyle({ gap: "8px" });
   });
+
+  it("floats the bar at mobileToggleHeight", () => {
+    setViewportMobile(true);
+    renderLayout({
+      sideMenuProps: {
+        items: [
+          { slug: "a", label: "A", path: "/a", icon: "Info", toggleBar: true },
+        ],
+      },
+      mobileToggleHeight: 64,
+    });
+    const group = document.querySelector("[data-toggle-bar]") as HTMLElement;
+    expect(group.parentElement).toHaveStyle({ height: "64px" });
+  });
+
+  it("defaults the bar to forty-four pixels tall", () => {
+    setViewportMobile(true);
+    renderLayout({
+      sideMenuProps: {
+        items: [
+          { slug: "a", label: "A", path: "/a", icon: "Info", toggleBar: true },
+        ],
+      },
+    });
+    const group = document.querySelector("[data-toggle-bar]") as HTMLElement;
+    expect(group.parentElement).toHaveStyle({ height: "44px" });
+  });
 });

@@ -17,6 +17,7 @@ import Panel, {
   variantBaseStyles,
 } from "./Panel";
 import { CollapseToggleButton } from "./CollapseToggleButton";
+import { useCanHover } from "./internal/useCanHover";
 import { IconSize } from "../types";
 import { useKitT } from "../i18n";
 import {
@@ -112,6 +113,29 @@ const BAR_INSET: Record<Exclude<SurfaceCorner, "auto">, { x: string; y: string }
   "rounded-md": { x: "inset-x-4", y: "inset-y-4" },
   "rounded-lg": { x: "inset-x-6", y: "inset-y-6" },
   "rounded-xl": { x: "inset-x-8", y: "inset-y-8" },
+};
+
+/**
+ * The resize strip's *depth* — the one dimension a pointer has to land in,
+ * since the strip already spans the whole edge along its other axis. Desktop's
+ * 12px is a cursor's problem; on a device that cannot hover it is a thumb's,
+ * and 24px is the WCAG 2.5.8 floor for a target.
+ *
+ * Not the kit's 44px control floor: `min-h-11` is what a discrete control a
+ * user aims at must reach, whereas aiming along this edge is free. A 44px band
+ * would lie over the content gutter beside the panel — deeper than the roomiest
+ * `inset` gap (`INSET_GAP.lg`) — stealing taps from that content to serve a
+ * drag that already works at 24.
+ *
+ * The strip grows *outward*, away from the panel edge it is anchored to, so the
+ * bar and the grip pill stay exactly where they are.
+ */
+const HANDLE_STRIP: Record<
+  "hoverable" | "touch",
+  { horizontal: string; vertical: string }
+> = {
+  hoverable: { horizontal: "w-3", vertical: "h-3" },
+  touch: { horizontal: "w-6", vertical: "h-6" },
 };
 
 const INNER_CORNER: Record<
@@ -275,7 +299,14 @@ export interface SidePanelProps {
   children?: React.ReactNode;
   className?: string;
   closeIconSize?: IconSize;
-  /** Allow the user to drag the left edge to resize the panel. @default false */
+  /**
+   * Renders the handle on the panel's content-facing edge so the user can drag
+   * it to resize — a finger, a pen or a mouse, all on one pointer path. On a
+   * device that cannot hover the strip deepens from 12px to the 24px floor and
+   * the edge paints its own hover rung at rest. The separator is also a tab
+   * stop that answers the arrows, Home and End.
+   * @default false
+   */
   resizable?: boolean;
   /** Minimum width in px when resizable. @default 280 */
   minWidth?: number;
@@ -627,7 +658,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   const [currentHeight, setCurrentHeight] = useState(height);
   const isDraggingRef = useRef(false);
   /**
-   * Mirrors `isDraggingRef` for rendering. The ref is what the mouse handlers
+   * Mirrors `isDraggingRef` for rendering. The ref is what the pointer handlers
    * and the width-sync effect read (they run outside React's cycle and need
    * the current value), but a ref change re-renders nothing — so the grip's
    * pressed styling never appeared until an unrelated update flushed it.
@@ -635,6 +666,15 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const startXRef = useRef(0);
   const startWidthRef = useRef(0);
+  /** The single pointer owning the drag; every other contact is ignored. */
+  const dragPointerIdRef = useRef<number | null>(null);
+  /** Tears an in-flight drag down from anywhere — up, cancel, or unmount. */
+  const stopDragRef = useRef<(() => void) | null>(null);
+  // On a device that cannot hover, the strip deepens to thumb size and the edge
+  // paints its own hover rung at rest — `group-hover` is not an affordance a
+  // thumb can perform. `true` at first paint, so what renders there — and on
+  // the server, and in every byte-identical twin test — is today's desktop tree.
+  const canHover = useCanHover();
 
   // Keep currentWidth in sync if the width prop changes while not dragging
   useEffect(() => {
@@ -644,16 +684,33 @@ export const SidePanel: React.FC<SidePanelProps> = ({
     if (!isDraggingRef.current) setCurrentHeight(height);
   }, [height]);
 
-  const onMouseDown = useCallback(
-    (e: React.MouseEvent) => {
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent) => {
       if (!resizable) return;
+      // One pointer at a time: a phone drags with a finger while a thumb rests
+      // on the screen, and that second contact must not restart the delta from
+      // its own coordinates. A right-drag never resized anything on purpose.
+      if (isDraggingRef.current || e.button !== 0) return;
       e.preventDefault();
       isDraggingRef.current = true;
       setIsDragging(true);
+      dragPointerIdRef.current = e.pointerId;
       startXRef.current = vertical ? e.clientY : e.clientX;
       startWidthRef.current = vertical ? currentHeight : currentWidth;
+      // Capture so the release arrives wherever it happens. A touch pointer is
+      // implicitly captured to the handle already, so its moves reach the
+      // window either way — but capture also fixes a desktop strand: releasing
+      // the mouse outside the window fires no `mouseup`, which left the drag
+      // running and the body cursor painted `col-resize` for good. The call can
+      // throw (the pointer may already be gone) and may be absent (jsdom).
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        /* nothing to capture — the window listeners still carry the drag */
+      }
 
-      const onMouseMove = (ev: MouseEvent) => {
+      const onPointerMove = (ev: PointerEvent) => {
+        if (ev.pointerId !== dragPointerIdRef.current) return;
         // A bottom panel grows as the pointer moves up, a top one as it moves down.
         if (vertical) {
           const delta =
@@ -680,19 +737,34 @@ export const SidePanel: React.FC<SidePanelProps> = ({
       };
       document.body.style.userSelect = "none";
       document.body.style.cursor = vertical ? "row-resize" : "col-resize";
-      const onMouseUp = () => {
+      // One teardown for both endings, because `pointercancel` is what a
+      // *finger* drag actually gets when the browser takes the gesture over — an
+      // iOS edge swipe, a system back-gesture. With no listener for it,
+      // `isDragging` stayed latched: the panel stopped animating (the transition
+      // is suppressed while dragging) and the body kept `user-select: none`.
+      const stop = () => {
+        dragPointerIdRef.current = null;
+        stopDragRef.current = null;
         isDraggingRef.current = false;
         setIsDragging(false);
         document.body.style.userSelect = "";
         document.body.style.cursor = "";
-        window.removeEventListener("mousemove", onMouseMove);
-        window.removeEventListener("mouseup", onMouseUp);
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", stop);
+        window.removeEventListener("pointercancel", stop);
       };
-      window.addEventListener("mousemove", onMouseMove);
-      window.addEventListener("mouseup", onMouseUp);
+      stopDragRef.current = stop;
+      window.addEventListener("pointermove", onPointerMove);
+      window.addEventListener("pointerup", stop);
+      window.addEventListener("pointercancel", stop);
     },
     [resizable, vertical, currentWidth, currentHeight, minWidth, maxWidth, minHeight, maxHeight, side],
   );
+
+  // The host can close the panel while a finger is still down. Without this the
+  // body kept `user-select: none` and a resize cursor permanently, and the
+  // window kept a listener calling setState on a component that had unmounted.
+  useEffect(() => () => stopDragRef.current?.(), []);
 
   const resolvedWidth = resizable ? currentWidth : width;
   const resolvedHeight = resizable ? currentHeight : height;
@@ -847,19 +919,33 @@ export const SidePanel: React.FC<SidePanelProps> = ({
     slide || reduced || entered ? (vertical ? shellHeight : shellWidth) : 0;
   // The resize bar and the grip's active layer share one paint: hover reveals
   // it, dragging deepens the tone as well as the opacity, so "grabbed" reads
-  // differently from "pointer happens to be here".
+  // differently from "pointer happens to be here". With no hover to perform,
+  // the hover rung *is* the resting rung — the line and the grip paint what a
+  // desktop panel paints under the cursor, so the whole edge reads as grabbable
+  // and a drag still deepens under the finger. The two rungs stay legible on a
+  // phone, where "the pointer happens to be here" cannot be shown at all.
   const barTone = isDragging
     ? `opacity-100 bg-${effectiveTone}-500`
-    : `bg-${effectiveTone}-400 opacity-0 group-hover:opacity-70 group-active:opacity-100`;
+    : canHover
+      ? `bg-${effectiveTone}-400 opacity-0 group-hover:opacity-70 group-active:opacity-100`
+      : `bg-${effectiveTone}-400 opacity-70`;
   // The grip is solid in every state: same paint as the bar, at full strength.
   const gripTone = isDragging
     ? `opacity-100 bg-${effectiveTone}-500`
-    : `bg-${effectiveTone}-400 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100`;
+    : canHover
+      ? `bg-${effectiveTone}-400 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100`
+      : `bg-${effectiveTone}-400 opacity-100`;
   // The handle sits on the panel's inner edge: offset from the docked edge by
   // the panel's own size, so the CSS property is simply the side.
   const edgeProperty = side;
   const handleStyle: React.CSSProperties = {
     [edgeProperty]: edgeOffset,
+    // Without this the browser claims a finger drag as a page scroll and the
+    // panel never sees a second move event. Inline rather than a `touch-none`
+    // class, the way `InspectorResize`'s handle does it: it is a behaviour
+    // switch on one element, not chrome. The handle is a sibling of the panel,
+    // never inside a scroller, so no ancestor's `touch-action` intersects.
+    touchAction: "none",
     ...(isDragging
       ? null
       : reduced
@@ -1199,7 +1285,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
         // order — see `handleParked`.
         <div
           data-sp-handle
-          onMouseDown={handleParked ? undefined : onMouseDown}
+          onPointerDown={handleParked ? undefined : onPointerDown}
           onKeyDown={handleParked ? undefined : onSeparatorKeyDown}
           role={handleParked ? undefined : "separator"}
           aria-hidden={handleParked || undefined}
@@ -1211,7 +1297,10 @@ export const SidePanel: React.FC<SidePanelProps> = ({
           tabIndex={handleParked ? -1 : 0}
           className={classNames(
             "group absolute z-40 bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 dark:focus-visible:ring-blue-500",
-            vertical ? "h-3 cursor-row-resize" : "w-3 cursor-col-resize",
+            HANDLE_STRIP[canHover ? "hoverable" : "touch"][
+              vertical ? "vertical" : "horizontal"
+            ],
+            vertical ? "cursor-row-resize" : "cursor-col-resize",
             vertical
               ? insetGap ? insetGap.x : "inset-x-0"
               : insetGap ? insetGap.y : "inset-y-0",
@@ -1264,7 +1353,11 @@ export const SidePanel: React.FC<SidePanelProps> = ({
               data-sp-grip-rest
               className={classNames(
                 "absolute inset-0 rounded-full bg-neutral-300 transition-opacity duration-150 dark:bg-neutral-600",
-                isDragging ? "opacity-0" : "opacity-100 group-hover:opacity-0 group-focus-visible:opacity-0",
+                // The neutral layer hands over to the tone layer, which is what
+                // hover does — with no hover to wait for, it hands over at rest.
+                isDragging || !canHover
+                  ? "opacity-0"
+                  : "opacity-100 group-hover:opacity-0 group-focus-visible:opacity-0",
               )}
             />
             <span

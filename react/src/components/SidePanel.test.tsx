@@ -366,9 +366,10 @@ describe("SidePanel — the resize handle", () => {
   // ── Resizing ───────────────────────────────────────────────────────────
   const startResize = (container: HTMLElement, from: number, to: number) => {
     const handle = container.querySelector('[role="separator"]')!;
-    fireEvent.mouseDown(handle, { clientX: from });
-    fireEvent.mouseMove(window, { clientX: to });
-    fireEvent.mouseUp(window);
+    // Pointer events, because a finger drives the same path a mouse does now.
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: from });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: to });
+    fireEvent.pointerUp(window, { pointerId: 1 });
     // The handle is a sibling of the panel, not a child — read the panel.
     return (container.firstChild as HTMLElement).style.width;
   };
@@ -408,6 +409,70 @@ describe("SidePanel — the resize handle", () => {
       <SidePanel isOpen resizable side="left" width={320} title="D" />,
     );
     expect(startResize(container, 500, 100)).toBe("280px");
+  });
+
+  // ── The pointer contract: finger, pen, mouse ─────────────────────────────
+  //
+  // The handle bound `mousedown`, and a finger emits no `mousemove` stream, so
+  // on a phone the panel was fixed at whatever width the host passed. One
+  // pointer path serves all three now; these are the edges of it.
+
+  it("ends the drag and hands the page back when the browser takes the gesture", () => {
+    const { container } = render(
+      <SidePanel isOpen resizable side="left" width={320} title="D" />,
+    );
+    const handle = container.querySelector('[role="separator"]')!;
+    const width = () => (container.firstChild as HTMLElement).style.width;
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 400 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 450 });
+    expect(width()).toBe("370px");
+    expect(document.body.style.cursor).toBe("col-resize");
+    expect(document.body.style.userSelect).toBe("none");
+    // A drag that runs into a system edge-swipe gets taken from the page: the
+    // browser fires `pointercancel`, never `pointerup`. With no listener for it
+    // the drag stayed latched and the body kept `user-select: none`.
+    fireEvent.pointerCancel(window, { pointerId: 1 });
+    expect(document.body.style.cursor).toBe("");
+    expect(document.body.style.userSelect).toBe("");
+    // …and a later drag works, so nothing stayed latched in `isDragging`.
+    fireEvent.pointerDown(handle, { pointerId: 2, button: 0, clientX: 450 });
+    fireEvent.pointerMove(window, { pointerId: 2, clientX: 400 });
+    fireEvent.pointerUp(window, { pointerId: 2 });
+    expect(width()).toBe("320px");
+  });
+
+  it("follows the finger that grabbed the edge, not the thumb resting on the screen", () => {
+    const { container } = render(
+      <SidePanel isOpen resizable width={320} title="D" />,
+    );
+    const handle = container.querySelector('[role="separator"]')!;
+    const width = () => (container.firstChild as HTMLElement).style.width;
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500 });
+    // A second contact mid-drag must not restart the delta from its own
+    // coordinates — the panel would jump to wherever the thumb landed.
+    fireEvent.pointerDown(handle, { pointerId: 2, button: 0, clientX: 100 });
+    fireEvent.pointerMove(window, { pointerId: 2, clientX: 90 });
+    expect(width()).toBe("320px");
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 450 });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    expect(width()).toBe("370px");
+    // A right-drag never resized anything on purpose.
+    fireEvent.pointerDown(handle, { pointerId: 3, button: 2, clientX: 500 });
+    fireEvent.pointerMove(window, { pointerId: 3, clientX: 100 });
+    expect(width()).toBe("370px");
+    expect(document.body.style.cursor).toBe("");
+  });
+
+  it("hands the page back when the host closes the panel mid-drag", () => {
+    const { unmount } = render(
+      <SidePanel isOpen resizable width={320} title="D" />,
+    );
+    const handle = screen.getByRole("separator", { name: "Resize panel" });
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500 });
+    expect(document.body.style.cursor).toBe("col-resize");
+    unmount();
+    expect(document.body.style.cursor).toBe("");
+    expect(document.body.style.userSelect).toBe("");
   });
 
   // ── Open / close animation ─────────────────────────────────────────────
@@ -536,11 +601,11 @@ describe("SidePanel — the resize handle", () => {
 
     // Dragging state lived only in a ref, so this styling never applied —
     // a ref change re-renders nothing.
-    fireEvent.mouseDown(handle, { clientX: 500 });
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500 });
     expect(pill().className).toContain("bg-blue-500");
     expect(pill().className).toContain("opacity-100");
 
-    fireEvent.mouseUp(window);
+    fireEvent.pointerUp(window, { pointerId: 1 });
     expect(pill().className).toContain("bg-blue-400");
   });
 
@@ -678,13 +743,82 @@ describe("SidePanel resize grip", () => {
 
   it("while dragging the grip deepens with the bar", () => {
     const { container } = render(<SidePanel isOpen resizable tone="blue" title="D" />);
-    fireEvent.mouseDown(container.querySelector('[role="separator"]')!, { clientX: 100 });
+    fireEvent.pointerDown(container.querySelector('[role="separator"]')!, {
+      pointerId: 1,
+      button: 0,
+      clientX: 100,
+    });
     const { bar, rest, active } = parts(container);
     expect(bar.className).toContain("bg-blue-500");
     expect(active.className).toContain("bg-blue-500");
     expect(active.className).toContain("opacity-100");
     expect(rest.className).toContain("opacity-0");
-    fireEvent.mouseUp(window);
+    fireEvent.pointerUp(window, { pointerId: 1 });
+  });
+
+  // The other half of the handle's contract lives in JS, not in a media query:
+  // jsdom cannot reproduce a phone, so the one question the component asks is
+  // stubbed. That is also why the *drag* is not gated on it — a device that
+  // cannot answer still drags, and only the chrome depends on the answer.
+  const asTouchDevice = () =>
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === "(hover: none)",
+          media: query,
+          onchange: null,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as unknown as MediaQueryList,
+    );
+
+  it("on a device with no hover, the edge paints its own hover rung at rest", () => {
+    const media = asTouchDevice();
+    const { container } = render(
+      <SidePanel isOpen resizable tone="violet" title="V" />,
+    );
+    const handle = container.querySelector("[data-sp-handle]") as HTMLElement;
+    // 12px is a cursor's problem; a thumb needs the 24px floor. The strip grows
+    // outward, so the bar and the pill stay on the panel's edge line.
+    expect(handle).toHaveClass("w-6");
+    expect(handle).not.toHaveClass("w-3");
+    const { bar, rest, active } = parts(container);
+    // Exactly what a desktop panel paints under the cursor — so the whole edge
+    // reads as grabbable, and a drag still deepens to `-500` under the finger.
+    expect(bar.className).toContain("bg-violet-400");
+    expect(bar.className).toContain("opacity-70");
+    expect(rest.className).toContain("opacity-0");
+    expect(active.className).toContain("opacity-100");
+    media.mockRestore();
+  });
+
+  it("widens a top panel's strip too, along its own axis", () => {
+    const media = asTouchDevice();
+    const { container } = render(
+      <SidePanel isOpen resizable side="top" title="V" />,
+    );
+    expect(container.querySelector("[data-sp-handle]")).toHaveClass("h-6");
+    media.mockRestore();
+  });
+
+  it("keeps today's desktop class list for anything that can hover", () => {
+    // The twin: no stub — jsdom's `matchMedia` answers that nothing matches —
+    // so the tree is the one the tests above pin, byte for byte.
+    const { container } = render(
+      <SidePanel isOpen resizable tone="violet" title="V" />,
+    );
+    const handle = container.querySelector("[data-sp-handle]") as HTMLElement;
+    expect(handle).toHaveClass("w-3");
+    expect(handle).not.toHaveClass("w-6");
+    expect(handle.style.touchAction).toBe("none");
+    const { bar, rest, active } = parts(container);
+    expect(bar.className).toContain("opacity-0");
+    expect(bar.className).toContain("group-hover:opacity-70");
+    expect(rest.className).toContain("opacity-100");
+    expect(active.className).toContain("opacity-0");
   });
 
   it("a fixed-width panel has no grip", () => {
@@ -857,9 +991,9 @@ it("resizes a docked panel with its own handle, on the edge facing the content",
   expect(handle.style.right).toBe("300px");
   fireEvent.keyDown(handle, { key: "ArrowLeft" });
   expect(handle).toHaveAttribute("aria-valuenow", "320");
-  fireEvent.mouseDown(handle, { clientX: 500 });
-  fireEvent.mouseMove(window, { clientX: 460 });
-  fireEvent.mouseUp(window);
+  fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 500 });
+  fireEvent.pointerMove(window, { pointerId: 1, clientX: 460 });
+  fireEvent.pointerUp(window, { pointerId: 1 });
   expect(handle).toHaveAttribute("aria-valuenow", "360");
   expect(document.body.style.cursor).toBe("");
 });
@@ -874,9 +1008,9 @@ it("resizes a docked bottom panel upward by its top edge", () => {
   expect(handle.style.bottom).toBe("200px");
   fireEvent.keyDown(handle, { key: "ArrowUp" });
   expect(shell.style.height).toBe("220px");
-  fireEvent.mouseDown(handle, { clientY: 400 });
-  fireEvent.mouseMove(window, { clientY: 300 });
-  fireEvent.mouseUp(window);
+  fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientY: 400 });
+  fireEvent.pointerMove(window, { pointerId: 1, clientY: 300 });
+  fireEvent.pointerUp(window, { pointerId: 1 });
   expect(handle).toHaveAttribute("aria-valuenow", "300");
   fireEvent.keyDown(handle, { key: "Home" });
   expect(shell.style.height).toBe("120px");
@@ -942,9 +1076,9 @@ describe("SidePanel — top and bottom", () => {
     expect(handle.style.top).toBe("200px");
     fireEvent.keyDown(handle, { key: "ArrowDown" });
     expect(handle).toHaveAttribute("aria-valuenow", "220");
-    fireEvent.mouseDown(handle, { clientY: 300 });
-    fireEvent.mouseMove(window, { clientY: 340 });
-    fireEvent.mouseUp(window);
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientY: 300 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientY: 340 });
+    fireEvent.pointerUp(window, { pointerId: 1 });
     expect(handle).toHaveAttribute("aria-valuenow", "260");
     const toggle = screen.getByRole("button", { name: "Collapse panel" });
     expect(toggle.querySelector("[data-collapse-chevron]")).toHaveClass("-rotate-90");

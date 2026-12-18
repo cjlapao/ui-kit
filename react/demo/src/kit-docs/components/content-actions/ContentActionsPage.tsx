@@ -279,8 +279,7 @@ export const ContentActionsPage: React.FC = () => (
 );
 
 /**
- * The API as declared at :13-16 and in `ContentActionsLayoutProps` — two props of
- * its own plus the six from the shared layout type, with the pass-through and the
+ * The API as declared at :13-16 and in `ContentActionsLayoutProps` — its own props plus the six from the shared layout type, with the pass-through and the
  * absences named rather than glossed.
  */
 export const CONTENTACTIONS_PROPS: PropDoc[] = [
@@ -312,6 +311,12 @@ export const CONTENTACTIONS_PROPS: PropDoc[] = [
         those reveals needs instead, paid for once whatever anyone hovers.
       </>
     ),
+  },
+  {
+    name: "onReservedWidthChange",
+    type: "(width: number) => void",
+    default: "—",
+    description: "Receives the measured stable action width in pixels, including reveal headroom, or zero when stable reservation is disabled.",
   },
   {
     name: "gap",

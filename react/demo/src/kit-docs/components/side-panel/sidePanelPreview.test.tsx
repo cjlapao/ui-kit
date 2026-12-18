@@ -80,10 +80,10 @@ const shell = (view: ReturnType<typeof render>): HTMLElement | null =>
 const content = (view: ReturnType<typeof render>): HTMLElement | null =>
   stage(view).querySelector("[data-sp-content]");
 
-/** The scrim, found by the classes the component writes (:1166). */
+/** The scrim, found by the classes the component writes (:1245). */
 /**
  * The kit unmounts a closing panel when the width transition reports back
- * (:613-623,:944) — a browser fires that event, jsdom does not, so the test has
+ * (:637-647,:1023) — a browser fires that event, jsdom does not, so the test has
  * to say it out loud. Omitting it is also a fact worth asserting: without the
  * report the panel keeps its (zero-width) shell mounted.
  */
@@ -120,7 +120,7 @@ describe("SidePanelPlayground preview", () => {
     const view = render(<SidePanelPlayground />);
     const root = stage(view);
     // The honest claim of the Screen-reader topic: it is a group of divs, not a
-    // dialog — nothing in the component asks to be treated as one (:892,:1010).
+    // dialog — nothing in the component asks to be treated as one (:971,:1089).
     expect(root.querySelector('[role="dialog"]')).toBeNull();
     expect(root.querySelector('[aria-modal]')).toBeNull();
     expect(root.querySelector('[role="complementary"]')).toBeNull();
@@ -135,13 +135,13 @@ describe("SidePanelPlayground preview", () => {
     if (!node) throw new Error("no panel to close");
     fireEvent.click(within(stage(view)).getByRole("button", { name: "Close panel" }));
     // Collapsed to nothing, still mounted: unmount waits for the width transition
-    // to report (:613-623,:938-944), which a browser always does and jsdom never will.
+    // to report (:637-647,:1017-1023), which a browser always does and jsdom never will.
     expect(node.style.width).toBe("0px");
-    // A bubbling transition from a child is not the signal (:618-621).
+    // A bubbling transition from a child is not the signal (:642-645).
     fireEvent.transitionEnd(node, { propertyName: "opacity" });
     expect(shell(view)).toBeTruthy();
     reportClose(view);
-    // Gone, not hidden: `!mounted` returns null (:839).
+    // Gone, not hidden: `!mounted` returns null (:904).
     expect(shell(view)).toBeNull();
     expect(content(view)).toBeNull();
     expect(stage(view).textContent).not.toContain("Build details");
@@ -153,13 +153,13 @@ describe("SidePanelPlayground preview", () => {
     const view = render(<SidePanelPlayground />);
     flip(view, /Collapsible/);
     const board = within(stage(view));
-    // `onClose && !collapsible` — the chevron takes the close button's place (:1080).
+    // `onClose && !collapsible` — the chevron takes the close button's place (:1159).
     expect(board.queryByRole("button", { name: "Close panel" })).toBeNull();
     const chevron = board.getByRole("button", { name: "Collapse panel" });
     fireEvent.click(chevron);
     const body = content(view);
     if (!body) throw new Error("the panel unmounted instead of collapsing");
-    // The full panel stays mounted, pushed out of reach (:1014-1015).
+    // The full panel stays mounted, pushed out of reach (:1093-1094).
     expect(body.hasAttribute("inert")).toBe(true);
     expect(body.getAttribute("aria-hidden")).toBe("true");
     expect(stage(view).textContent).toContain("Build details");
@@ -173,7 +173,7 @@ describe("SidePanelPlayground preview", () => {
     fireEvent.click(
       within(stage(view)).getByRole("button", { name: "Collapse panel" }),
     );
-    // The scrim steps back with the rail (:1173,:1177) — the sheet is not covering
+    // The scrim steps back with the rail (:1252,:1256) — the sheet is not covering
     // the page while the panel is a rail beside it.
     const sheet = scrim(view);
     if (!sheet) throw new Error("no scrim mounted with overlay on");
@@ -205,7 +205,7 @@ describe("SidePanelPlayground preview", () => {
   it("puts the keyboard on the separator, and only there", () => {
     const view = render(<SidePanelPlayground />);
     const board = within(stage(view));
-    // No handle without `resizable` (:1195), and the panel body is not a tab stop.
+    // No handle without `resizable` (:1274), and the panel body is not a tab stop.
     expect(board.queryByRole("separator")).toBeNull();
     expandAll(view);
     flip(view, /Resizable/);
@@ -219,7 +219,7 @@ describe("SidePanelPlayground preview", () => {
     expect(separator.getAttribute("tabindex")).toBe("0");
 
     // A right-docked panel grows on ArrowLeft — the key points away from the edge
-    // the panel is docked to, mirroring the drag (:806-834).
+    // the panel is docked to, mirroring the drag (:871-899).
     fireEvent.keyDown(separator, { key: "ArrowLeft" });
     expect(separator.getAttribute("aria-valuenow")).toBe("440");
     fireEvent.keyDown(separator, { key: "ArrowRight" });
@@ -228,7 +228,7 @@ describe("SidePanelPlayground preview", () => {
     expect(separator.getAttribute("aria-valuenow")).toBe("280");
     fireEvent.keyDown(separator, { key: "End" });
     expect(separator.getAttribute("aria-valuenow")).toBe("900");
-    // Keys the separator does not answer leave the number alone (:809-834).
+    // Keys the separator does not answer leave the number alone (:874-899).
     fireEvent.keyDown(separator, { key: "Enter" });
     expect(separator.getAttribute("aria-valuenow")).toBe("900");
   });
@@ -241,7 +241,7 @@ describe("SidePanelPlayground preview", () => {
     fireEvent.click(within(stage(view)).getByRole("button", { name: "Collapse panel" }));
     const handle = stage(view).querySelector("[data-sp-handle]");
     if (!handle) throw new Error("the handle vanished instead of parking");
-    // Parked: no role, no aria, out of the tab order, click-through (:881-888).
+    // Parked: no role, no aria, out of the tab order, click-through (:960-967).
     expect(handle.hasAttribute("role")).toBe(false);
     expect(handle.getAttribute("aria-hidden")).toBe("true");
     expect(handle.getAttribute("tabindex")).toBe("-1");
@@ -254,11 +254,11 @@ describe("SidePanelPlayground preview", () => {
     flip(view, /Resizable/);
     choose(view, /Docked edge/, "top");
     const separator = within(stage(view)).getByRole("separator");
-    // `vertical` swaps orientation and the reported value (:819-821,:1206-1210).
+    // `vertical` swaps orientation and the reported value (:884-886,:1285-1289).
     expect(separator.getAttribute("aria-orientation")).toBe("horizontal");
     expect(separator.getAttribute("aria-valuenow")).toBe("240");
     // The key that points away from the edge the panel is docked to grows it, so
-    // the pair means the opposite thing here than on a left/right panel (:815-816).
+    // the pair means the opposite thing here than on a left/right panel (:880-881).
     fireEvent.keyDown(separator, { key: "ArrowDown" });
     expect(separator.getAttribute("aria-valuenow")).toBe("260");
     fireEvent.keyDown(separator, { key: "ArrowUp" });
@@ -285,7 +285,7 @@ describe("SidePanelPlayground preview", () => {
     reportClose(view);
     expect(shell(view)).toBeNull();
     // The caption carries the fact the empty frame cannot: closed is unmounted.
-    expect(view.container.textContent).toContain("(:839)");
+    expect(view.container.textContent).toContain("(:904)");
     flip(view, /Open/);
     expect(shell(view)).toBeTruthy();
   });
@@ -297,7 +297,7 @@ describe("SidePanelPlayground preview", () => {
     type(view, /Width px/, "150");
     expect(view.container.textContent).toContain("outside the handle");
     const separator = within(stage(view)).getByRole("separator");
-    // The clamp runs on the key press, not on the prop (:822-834): Home lands on
+    // The clamp runs on the key press, not on the prop (:887-899): Home lands on
     // the 280 the component itself chose, not on the 120 the slider allows.
     fireEvent.keyDown(separator, { key: "ArrowLeft" });
     expect(separator.getAttribute("aria-valuenow")).toBe("280");
@@ -308,13 +308,13 @@ describe("SidePanelPlayground preview", () => {
     const node = shell(view);
     if (!node) throw new Error("no shell");
     // A current variant has no border of its own: the shell only positions and
-    // clips, and the whole fill is a nested `Panel` inside the fill layer (:956-979).
+    // clips, and the whole fill is a nested `Panel` inside the fill layer (:1035-1058).
     expect(node.className).not.toMatch(/(^|\s)border(-y|-l|-r)?(\s|$)/);
     expect(node.className).toContain("rounded-l-2xl");
     expect(
       stage(view).querySelector('[data-sp-fill] section[data-variant="outlined"]'),
     ).toBeTruthy();
-    // Grain is opt-in, painted between the fill and the content (:985-995).
+    // Grain is opt-in, painted between the fill and the content (:1064-1074).
     expect(stage(view).querySelector("[data-sp-noise]")).toBeNull();
     flip(view, /Noise layer/);
     expect(stage(view).querySelector("[data-sp-noise]")).toBeTruthy();
@@ -322,9 +322,9 @@ describe("SidePanelPlayground preview", () => {
 
   it("takes the older fill path for a legacy name, alias or not", () => {
     const view = render(<SidePanelPlayground />);
-    // `floating` resolves to `elevated` for tokens and text (:45-50,:497) yet stays
+    // `floating` resolves to `elevated` for tokens and text (:46-51,:521) yet stays
     // a *legacy* name, so it paints the sidebar surface itself — bordered, no ring,
-    // and no nested Panel at all (:906-907,:961,:965). The alias is a name, not a
+    // and no nested Panel at all (:985-986,:1040,:1044). The alias is a name, not a
     // rendering path: `elevated` beside it looks different.
     choose(view, /Variant/, "floating");
     const legacy = shell(view);

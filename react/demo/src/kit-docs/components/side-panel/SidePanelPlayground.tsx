@@ -182,25 +182,25 @@ const Stage: React.FC<PlaygroundPreviewProps> = ({ state, set }) => {
 const caption = (state: PlaygroundState): string => {
   if (state.open !== true) {
     return isDocked(state)
-      ? "Nothing here: a docked panel that is not open returns null, so it keeps no space and leaves no shell behind (:839)."
-      : "Nothing here: a closed panel unmounts when its close transition ends (:622), so it is not hiding in this frame, it is gone (:839).";
+      ? "Nothing here: a docked panel that is not open returns null, so it keeps no space and leaves no shell behind (:904)."
+      : "Nothing here: a closed panel unmounts when its close transition ends (:646), so it is not hiding in this frame, it is gone (:904).";
   }
   if (isCollapsed(state)) {
-    return "Collapsed: the full panel stays mounted but `inert` and faded, and the 56px rail with its chevron is the only thing left to reach (:1012-1020,:1126-1150).";
+    return "Collapsed: the full panel stays mounted but `inert` and faded, and the 56px rail with its chevron is the only thing left to reach (:1091-1099,:1205-1229).";
   }
   if (usesOverlay(state) && !flag(state, "closable")) {
-    return "The scrim covers the page and does nothing: its click handler is only attached when there is an `onClose` to call (:1162-1184).";
+    return "The scrim covers the page and does nothing: its click handler is only attached when there is an `onClose` to call (:1241-1263).";
   }
   if (sizeEscapesBounds(state)) {
-    return `The size sits outside the handle's own bounds — the separator clamps the next key press, not the number you passed (:827-833).`;
+    return `The size sits outside the handle's own bounds — the separator clamps the next key press, not the number you passed (:892-898).`;
   }
   if (isResizable(state)) {
-    return "The separator is a `role=\"separator\"` tab stop: the arrow pointing away from the docked edge grows the panel, its mirror shrinks it, and Home and End land on the bounds (:806-834,:1195-1211).";
+    return "The separator is a `role=\"separator\"` tab stop: the arrow pointing away from the docked edge grows the panel, its mirror shrinks it, and Home and End land on the bounds (:871-899,:1274-1290).";
   }
   if (!isCollapsible(state) && !flag(state, "closable")) {
-    return "Nothing in this panel can dismiss it — the close button needs `onClose`, the chevron needs `collapsible`, and Escape is not the panel's business (:1080,:702).";
+    return "Nothing in this panel can dismiss it — the close button needs `onClose`, the chevron needs `collapsible`, and Escape is not the panel's business (:1159,:767).";
   }
-  return "The sub-header and footer are `flex-none` outside the scroll container, so only the rows between them travel (:1094-1120).";
+  return "The sub-header and footer are `flex-none` outside the scroll container, so only the rows between them travel (:1173-1199).";
 };
 
 export const sidePanelCode = ({
@@ -233,7 +233,7 @@ export const sidePanelCode = ({
 
   const attributes = [
     // The header the demo always shows; `title` is optional to the component and
-    // the kit warns in development without one (:491).
+    // the kit warns in development without one (:515).
     `title=${h.lit(TITLE)}`,
     `subtitle=${h.lit(SUBTITLE)}`,
     ...h.props(),
@@ -300,40 +300,49 @@ const SidePanelHint: React.FC = () => (
   <>
     <p>
       <strong>It is not a dialog.</strong> The shell is <C>role=&quot;group&quot;</C>{" "}
-      with an <C>aria-label</C> (:800,:1015) — there is no <C>role=&quot;dialog&quot;</C>,
+      with an <C>aria-label</C> (:865,:1094) — there is no <C>role=&quot;dialog&quot;</C>,
       no <C>aria-modal</C>, no focus trap and no focus restore, and{" "}
       <C>onKeyDown</C> is a consumer passthrough whose own comment tells you to add
-      Escape yourself (:403-408,:1031). Nothing here closes on Escape: the only keys
+      Escape yourself (:427-432,:1110). Nothing here closes on Escape: the only keys
       the component answers are the resize handle&rsquo;s arrows, Home and End
-      (:809-832). A panel that must block the page is a <em>Modal</em>.
+      (:874-897). A panel that must block the page is a <em>Modal</em>.
     </p>
     <p>
       <strong>Absolute, not fixed.</strong> Out of flow the shell is{" "}
-      <C>absolute z-40</C> pinned to one edge (:899-904), so it needs a positioned
+      <C>absolute z-40</C> pinned to one edge (:978-983), so it needs a positioned
       ancestor — it does not escape an <C>overflow: hidden</C> parent, and{" "}
       <C>zIndex</C> only means anything in that mode. <C>docked</C> is the other
       life: <C>relative shrink-0</C>, taking a column and never getting a scrim
-      (:898,:1162). <C>overlay</C> does not decide whether the panel leaves the
+      (:977,:1241). <C>overlay</C> does not decide whether the panel leaves the
       flow — only whether it gets a scrim to click.
     </p>
     <p>
       <strong>Two owners, one boolean.</strong> Omit <C>collapsed</C> and the panel
       keeps its own state; pass it and the host owns it — while{" "}
-      <C>onCollapsedChange</C> fires either way (:702-707), so a controlled panel
+      <C>onCollapsedChange</C> fires either way (:767-772), so a controlled panel
       whose host ignores the callback simply refuses to expand. <C>collapsed</C>{" "}
-      without <C>collapsible</C> does nothing at all (:702), and turning{" "}
-      <C>collapsible</C> on takes the close button away (:1080): a panel is either
+      without <C>collapsible</C> does nothing at all (:767), and turning{" "}
+      <C>collapsible</C> on takes the close button away (:1159): a panel is either
       dismissible or foldable by the chevron, never both.
     </p>
     <p>
       <strong>The theme answers some questions.</strong> <C>corner</C> defaults to{" "}
       <C>DEFAULT_SURFACE_CORNER</C>, which is <C>rounded-md</C> — <C>&quot;auto&quot;</C>{" "}
       is a request to keep tracking the theme, not a request for square corners
-      (:474,:520). <C>inset</C> is derived from the variant&rsquo;s own offset, the
+      (:498,:544). <C>inset</C> is derived from the variant&rsquo;s own offset, the
       one <C>SideMenu</C> publishes, so the floating aliases arrive inset without
-      being told (:506-513). And <C>surfaceTone</C> really starts at{" "}
-      <C>&quot;none&quot;</C> (:467) even though its JSDoc says <C>&quot;neutral&quot;</C>{" "}
-      (:336): the plain panel has no fill of its own.
+      being told (:530-537). And <C>surfaceTone</C> really starts at{" "}
+      <C>&quot;none&quot;</C> (:491) even though its JSDoc says <C>&quot;neutral&quot;</C>{" "}
+      (:360): the plain panel has no fill of its own.
+    </p>
+    <p>
+      <strong>The edge takes a finger.</strong> The separator drags on one pointer
+      path (:680-756) — a finger, a pen and a mouse all move it. It used to bind{" "}
+      <C>mousedown</C>, which emits no move stream for a thumb, so on a phone the
+      panel sat at whatever <C>width</C> the host passed. On a device that reports
+      it cannot hover, the strip deepens from 12px to the 24px floor and the line
+      and grip wear the hover rung permanently, because hover is a state that
+      device never enters (:133-140,:915-931). The five keys are unchanged.
     </p>
   </>
 );

@@ -330,6 +330,18 @@ export const SIDE_MENU: PlaygroundConfig = {
       when: (s) => s.format === "mobile",
     },
     {
+      id: "barHeight",
+      group: "responsive",
+      label: "Bar height (px)",
+      kind: "number",
+      min: 32,
+      max: 96,
+      step: 2,
+      default: 44,
+      prop: "mobileToggleHeight",
+      when: (s) => s.format === "mobile",
+    },
+    {
       id: "search",
       group: "search",
       label: "Search",
@@ -662,7 +674,7 @@ export const sideMenuCode = ({ state, h }: PlaygroundCodeContext): string => {
     if (shell !== "auto") {
       // The ladder fields belong to the layout, not the object; the forced
       // rail is its own pair of object entries.
-      const shellOwned = ["format", "barAlign", "barPosition", "barGap", "forceCollapsed"];
+      const shellOwned = ["format", "barAlign", "barPosition", "barGap", "barHeight", "forceCollapsed"];
       const entries = h.payload({
         fields: SIDE_MENU.fields.filter((f) => !shellOwned.includes(f.id)),
       });
@@ -688,6 +700,8 @@ export const sideMenuCode = ({ state, h }: PlaygroundCodeContext): string => {
         }
         const gap = Number(state.barGap ?? 8);
         if (gap !== 8) attrs.push(`mobileToggleGap={${gap}}`);
+        const height = Number(state.barHeight ?? 44);
+        if (height !== 44) attrs.push(`mobileToggleHeight={${height}}`);
       }
       return h.snippet({
         imports: ["SideMenuLayout"],
@@ -795,6 +809,7 @@ function Preview({ state, data }: { state: PlaygroundState; data: Record<string,
           mobileToggleAlign={str(state.barAlign, "right") as "left" | "right"}
           mobileTogglePosition={str(state.barPosition, "top") as "top" | "bottom"}
           mobileToggleGap={Number(state.barGap ?? 8)}
+          mobileToggleHeight={Number(state.barHeight ?? 44)}
           sideMenuProps={{
             ...menuProps,
             footer,

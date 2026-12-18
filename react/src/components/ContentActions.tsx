@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import { useLayoutEffect, type HTMLAttributes, type ReactNode } from "react";
 import classNames from "classnames";
 import {
   CONTENT_ACTIONS_ALIGN,
@@ -13,6 +13,8 @@ import {
 export interface ContentActionsProps extends HTMLAttributes<HTMLDivElement>, ContentActionsLayoutProps {
   children?: ReactNode;
   actions?: ReactNode;
+  /** Reports the measured stable action width in pixels, or zero when disabled. */
+  onReservedWidthChange?: (width: number) => void;
 }
 
 /** Content yields width to a single row of actions, without wrapping the row. */
@@ -25,6 +27,7 @@ export function ContentActions({
   actionsClassName,
   actionsWidth = "auto",
   reserveMargin,
+  onReservedWidthChange,
   className,
   ...rest
 }: ContentActionsProps) {
@@ -33,10 +36,13 @@ export function ContentActions({
   // single reveal costs, so the content beside it never rewraps under the cursor.
   // The actions measure themselves and the row measures its own resting width,
   // which is why the row's element has to be reachable from the hook.
-  const { api, style, rowRef } = useActionsReserve(
+  const { api, style, rowRef, reservedWidth } = useActionsReserve(
     hasActions && actionsWidth === "stable",
     reserveMargin,
   );
+  useLayoutEffect(() => {
+    onReservedWidthChange?.(reservedWidth);
+  }, [onReservedWidthChange, reservedWidth]);
   return (
     <div
       {...rest}

@@ -53,6 +53,10 @@ export interface SideMenuLayoutProps {
    * centred group.
    * @default 8 */
   mobileToggleGap?: number;
+  /** Height, in px, of the mobile toggle bar. The drawer buttons and the
+   * `toggleBar` tiles float centred inside it.
+   * @default 44 */
+  mobileToggleHeight?: number;
   /**
    * Pins the view ladder's rung instead of reading the viewport: `desktop`
    * and `tablet` dock every menu and drop the toggle bar (tablet wears the
@@ -136,6 +140,7 @@ export const SideMenuLayout = ({
   mobileToggleAlign = "right",
   mobileTogglePosition = "top",
   mobileToggleGap = 8,
+  mobileToggleHeight = 44,
   format,
   header,
   children,
@@ -413,8 +418,9 @@ export const SideMenuLayout = ({
           {/* Mobile menu toggle — same breakpoint as the menu's offcanvas mode */}
           {isMobile && (
             <div
+              style={{ height: mobileToggleHeight }}
               className={classNames(
-                "relative flex items-center gap-1 bg-white px-3 py-0.5 dark:bg-neutral-900",
+                "relative flex items-center gap-1 bg-white px-3 dark:bg-neutral-900",
                 mobileTogglePosition === "bottom"
                   ? "order-last border-t border-neutral-200 dark:border-neutral-800"
                   : "border-b border-neutral-200 dark:border-neutral-800",

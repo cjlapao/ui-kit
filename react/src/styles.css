@@ -1290,6 +1290,19 @@
   justify-content: safe flex-end;
 }
 
+/* In a stacked content header, the reserved horizontal width must never
+   become a vertical flex basis. Stretch both regions across the header. */
+[data-slot="content-actions"][data-actions-layout="stacked"] {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+[data-slot="content-actions"][data-actions-layout="stacked"] > [data-slot="content-actions-content"],
+[data-slot="content-actions"][data-actions-layout="stacked"] > [data-slot="content-actions-actions"] {
+  flex: none;
+  width: 100%;
+}
+
 /* The measuring pair a stable row asks for: the same control pinned closed and
    pinned open, in a box that costs the row nothing. 0×0 and clipped is the shape
    that makes that true in both directions — no width of its own, and no
