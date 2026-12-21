@@ -76,3 +76,24 @@ Deviations get written into this plan, not silently.
    mobile-full-width); live headless probe — variable, view and inspector
    heights agree (1427/1427/1427 library, 705/705/705 map) and the mobile
    rung stacks at desktop width with the inspector as wide as the grid.
+
+11. **Legend ceiling — `legendMaxHeight` (host follow-up).** In the field a
+   wide topic set (eighteen clusters) towered over a short host card until the
+   map itself barely showed; the kit's own caps — the bottom column at
+   `height` minus the insets and pill reserve, the sheet at 55% of the canvas
+   capped to 320px — can still be taller than the room a host leaves. The
+   legend box now obeys one ceiling in both the docked column and the mobile
+   sheet: `legendMaxHeight` — pixels, or any CSS length; a percentage resolves
+   against the map's measured layout box, so `"20%"` reads as a fifth of what
+   the host actually gave the card. Invalid values behave as unset, and unset
+   renders byte-identically to before. (Deviation from "just cap it at 20%": a
+   blanket 20% default would shrink a healthy short list to a sliver — the
+   host sets its own ceiling and the kit's caps stay the default; the
+   percentage resolves in JS because a frame's `%` height would resolve
+   against an auto-height wrapper and never bind.)
+   _Verify:_ the ceiling `describe` — px, any CSS length, % against the
+   measured box, nonsense falls back, sheet shares the cap, unset twin
+   identical; playground control (Legend ceiling), snippet case, PropDoc row;
+   live probe — at a 96px ceiling the legend viewport holds 144px of content
+   inside a 96px client while the canvas stands at 360px across all three
+   settings.

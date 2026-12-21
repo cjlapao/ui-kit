@@ -478,6 +478,8 @@ export const mapHeightOf = (state: PlaygroundState): number =>
   numOf(state, "mapHeight") ?? 360;
 export const mapFloorOf = (state: PlaygroundState): number =>
   numOf(state, "mapMinHeight") ?? 0;
+export const legendCeilOf = (state: PlaygroundState): number =>
+  numOf(state, "legendMaxHeight") ?? 0;
 
 /** `true` when the reader asked for a plain canvas — the only case where the
  * `grid` prop is passed as `false`. */
@@ -978,6 +980,13 @@ export const MAP_PROPS: PropRow[] = [
     default: '"auto"',
     description:
       "Where the topic legend sits — right when there is room for a column, below otherwise. The legend is a real `fieldset` with the topic copy as its `legend`, one checkbox per cluster and a tri-state Select all, all inside a ScrollArea capped to the card (KnowledgeMap.tsx:69-78, 315-325).",
+  },
+  {
+    name: "legendMaxHeight",
+    type: "number | string",
+    default: "unset — the kit's own cap",
+    description:
+      "The ceiling the legend box obeys — pixels, or any CSS length; a percentage resolves against the map's measured layout box, so `\"20%\"` stops eighteen topics from towering over the canvas until the map itself barely shows. The docked column and the mobile sheet keep one contract (KnowledgeMap.tsx:112-122, 432-444).",
   },
   {
     name: "showLegend",

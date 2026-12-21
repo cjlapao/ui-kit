@@ -330,6 +330,18 @@ export const KNOWLEDGE_EXPLORER_FIELDS: PlaygroundField[] = [
     when: atMap,
   },
   {
+    kind: "number",
+    id: "legendMaxHeight",
+    label: "Legend ceiling (px, 0 is the kit's cap)",
+    group: "map",
+    prop: null,
+    default: 0,
+    min: 0,
+    max: 480,
+    step: 20,
+    when: atMap,
+  },
+  {
     kind: "choice",
     id: "gridPattern",
     label: "Lattice",
@@ -632,6 +644,8 @@ export const mapAttribute = (state: PlaygroundState): string | null => {
     entries.push(`height: ${state.mapHeight}`);
   if (shown("mapMinHeight", state) && typeof state.mapMinHeight === "number" && state.mapMinHeight > 0)
     entries.push(`minHeight: ${state.mapMinHeight}`);
+  if (shown("legendMaxHeight", state) && typeof state.legendMaxHeight === "number" && state.legendMaxHeight > 0)
+    entries.push(`legendMaxHeight: ${state.legendMaxHeight}`);
   if (shown("gridTone", state) && state.gridTone && state.gridTone !== "auto")
     entries.push(`gridTone: ${literal(String(state.gridTone))}`);
   const pattern = state.gridPattern ?? "dots";

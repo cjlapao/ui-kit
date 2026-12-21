@@ -222,6 +222,19 @@ export interface KnowledgeMapProps extends KnowledgeSurfaceProps, MemorySelectio
    */
   legendPosition?: "auto" | "right" | "bottom";
   /**
+   * Ceiling for the legend box — pixels (number) or any CSS length
+   * (string, e.g. `"240px"`, `"16rem"`, `"20%`). The kit caps the legend on
+   * its own — a slice of the canvas it sits beside, 55% of the canvas for
+   * the mobile sheet — but a wide topic set can still tower over a short
+   * host card until the map itself barely shows. Set, the legend column and
+   * the mobile sheet (same contract) stop at this height and scroll their
+   * checkboxes inside, so the map keeps its share of the card;
+   * percentages resolve against the map's measured layout box — canvas and
+   * legend together — so `"20%"` reads as a fifth of what the host gave the
+   * card. An invalid value — NaN, negative, blank — behaves as unset.
+   */
+  legendMaxHeight?: number | string;
+  /**
    * The map's view, from the theme engine's shared ladder — these are
    * `COMPONENT_FORMATS` themselves, never a private union. `desktop` — the
    * default — is today's composition: canvas plus the topic legend docked
@@ -366,6 +379,8 @@ export interface KnowledgeMapSurfaceProps {
   autoFitOnInspector?: boolean;
   /** @default "auto" — the topic legend sits right at ≥600px, below otherwise */
   legendPosition?: "auto" | "right" | "bottom";
+  /** Ceiling for the legend box — the KnowledgeMap prop, forwarded as-is (pixels, or any CSS length including `%`). */
+  legendMaxHeight?: number | string;
   /**
    * Renders the topic legend at all. True by default — the legend appears
    * whenever `onTopicSelect` is passed; hiding it leaves any enabled set

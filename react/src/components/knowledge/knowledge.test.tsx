@@ -1340,3 +1340,44 @@ describe("docked inspector column, css contract", () => {
     expect(dockedRule()).toMatch(/padding: 2px/);
   });
 });
+
+describe("knowledge map legend ceiling", () => {
+  const noop = () => { /* the legend only filters */ };
+  const topics = Array.from({ length: 12 }, (_, i) => ({ ...records[0], id: `ceil-${i}`, title: `Ceiling ${i}`, topic: `Topic ${i}` }));
+  const dockedFrame = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-legend-position="bottom"] [data-slot="scrollarea"]')!;
+  it("takes the pixels: the docked legend stops there and scrolls inside", () => {
+    const { container } = render(<KnowledgeMap memories={topics} onTopicSelect={noop} legendPosition="bottom" legendMaxHeight={168} />);
+    expect(dockedFrame(container).style.maxHeight).toBe("168px");
+  });
+  it("rides any CSS length straight onto the frame", () => {
+    const { container } = render(<KnowledgeMap memories={topics} onTopicSelect={noop} legendPosition="bottom" legendMaxHeight="16rem" />);
+    expect(dockedFrame(container).style.maxHeight).toBe("16rem");
+  });
+  it("resolves a percentage against the measured layout box", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ width: 800, height: 1000, top: 0, left: 0, right: 800, bottom: 1000, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect);
+    const { container } = render(<KnowledgeMap memories={topics} onTopicSelect={noop} legendPosition="bottom" legendMaxHeight="20%" />);
+    expect(dockedFrame(container).style.maxHeight).toBe("200px"); // 20% of the 1000px box
+    vi.restoreAllMocks();
+  });
+  it("behaves as unset when the ceiling is nonsense", () => {
+    const blank = render(<KnowledgeMap memories={topics} onTopicSelect={noop} legendPosition="bottom" legendMaxHeight="" />);
+    const nan = render(<KnowledgeMap memories={topics} onTopicSelect={noop} legendPosition="bottom" legendMaxHeight={NaN} />);
+    // The kit's own cap stands: 360 default canvas − 16 inset − 56 pill reserve.
+    expect(dockedFrame(blank.container).style.maxHeight).toBe("288px");
+    expect(dockedFrame(nan.container).style.maxHeight).toBe("288px");
+    blank.unmount(); nan.unmount();
+  });
+  it("caps the mobile sheet under the same ceiling", () => {
+    const { container } = render(<KnowledgeMap memories={topics} onTopicSelect={noop} format="mobile" legendMaxHeight={180} />);
+    fireEvent.click(within(container).getByRole("button", { name: "Topic · 12 tags" }));
+    const frame = container.querySelector<HTMLElement>('.kit-knowledge-map-sheet [data-slot="scrollarea"]')!;
+    expect(frame.style.maxHeight).toBe("180px");
+  });
+  it("leaves the kit's own caps byte-identical when unset", () => {
+    const plain = render(<KnowledgeMap memories={topics} onTopicSelect={noop} legendPosition="bottom" />);
+    const twin = render(<KnowledgeMap memories={topics} onTopicSelect={noop} legendPosition="bottom" legendMaxHeight={undefined} />);
+    expect(dockedFrame(plain.container).style.maxHeight).toBe("288px");
+    expect(dockedFrame(twin.container).style.maxHeight).toBe(dockedFrame(plain.container).style.maxHeight);
+    plain.unmount(); twin.unmount();
+  });
+});

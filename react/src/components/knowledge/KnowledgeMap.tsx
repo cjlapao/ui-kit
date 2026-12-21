@@ -41,7 +41,7 @@ export const KNOWLEDGE_MAP_FORMATS = COMPONENT_FORMATS;
 export type KnowledgeMapFormat = ComponentFormat;
 
 export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(function KnowledgeMap({ memories, points, relationships = NO_RELATIONSHIPS, selectedId, defaultSelectedId = null,
-  onSelectionChange, highlightedIds = [], selectedTopic, onTopicSelect, legendPosition = "auto", showLegend = true, format = "desktop", showTitleDivider = false, height = 360, minHeight, fullHeight = false, glow = true, showControls = true, onShowLibrary, hoverHighlight = true, grid = true, gridTone = "auto",
+  onSelectionChange, highlightedIds = [], selectedTopic, onTopicSelect, legendPosition = "auto", legendMaxHeight, showLegend = true, format = "desktop", showTitleDivider = false, height = 360, minHeight, fullHeight = false, glow = true, showControls = true, onShowLibrary, hoverHighlight = true, grid = true, gridTone = "auto",
   showLabels = true,
   autoRevealSelected = true, autoCenterSelected = true, autoFitOnInspector = false, onViewportChange,
   size: controlSize = "sm", controlsTone = "auto",
@@ -107,15 +107,19 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
   // checkbox list stretch to its natural height, crushing the canvas.
   const [layoutHeight, setLayoutHeight] = useState(0);
   const legendOnRight = legendPosition === "right" || (legendPosition === "auto" && hasLegendSpace);
+  // A percentage ceiling needs a measured box, so the observer below runs
+  // for it too, not just for "auto" placement and fullHeight.
+  const legendPercent = typeof legendMaxHeight === "string" ? /^(\d+(?:\.\d+)?)%$/.exec(legendMaxHeight.trim()) : null;
+  const legendPercentValue = legendPercent ? Number(legendPercent[1]) : null;
   useEffect(() => {
     const element = layoutRef.current;
-    if (!element || (legendPosition !== "auto" && !fullHeight)) return;
+    if (!element || (legendPosition !== "auto" && !fullHeight && legendPercentValue === null)) return;
     const measure = () => { const box = element.getBoundingClientRect(); setHasLegendSpace(box.width >= 600); setLayoutHeight(box.height); };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure); observer.observe(element);
     return () => observer.disconnect();
-  }, [legendPosition, fullHeight]);
+  }, [legendPosition, fullHeight, legendPercentValue]);
   const geometry = useMemo(() => {
     const byId = new Map(scene.points.map(point => [point.memoryId, point]));
     const diagnostics = [...scene.diagnostics];
@@ -417,14 +421,27 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
   // bottom-right (outside the canvas box, so the legend never shoves it to
   // the middle of the map), and the legend wrapper reserves the pill's zone
   // with bottom padding, so no checkbox ever hides behind the pill.
-  // The docked cap; the fullHeight bottom column can no longer ask for
-  // "100%" — an indefinite flex box makes that a no-op — so it takes a real
-  // slice of the measured layout height, floor 96px. The mobile sheet reads
-  // the canvas box it floats in instead: 55% of it, 320px cap, 120px floor.
-  const legendCap = fullHeight
+  // The host's ceiling wins outright — pixels pass straight through, any
+  // other CSS length rides on the frame, and a percentage resolves against
+  // the measured layout box (the kit's cap holds until that first measure).
+  // Unset, the docked cap stands; the fullHeight bottom column can no longer
+  // ask for "100%" — an indefinite flex box makes that a no-op — so it takes
+  // a real slice of the measured layout height, floor 96px. The mobile sheet
+  // reads the canvas box it floats in instead: 55% of it, 320px cap, 120px
+  // floor.
+  const legendOwnCap = (): number | string | undefined => {
+    if (typeof legendMaxHeight === "number") return Number.isFinite(legendMaxHeight) && legendMaxHeight > 0 ? Math.floor(legendMaxHeight) : undefined;
+    if (typeof legendMaxHeight === "string") {
+      const value = legendMaxHeight.trim();
+      if (!value) return undefined;
+      return legendPercentValue !== null ? layoutHeight > 0 ? Math.max(96, Math.floor((layoutHeight * legendPercentValue) / 100)) : undefined : value;
+    }
+    return undefined;
+  };
+  const legendCap = legendOwnCap() ?? (fullHeight
     ? legendOnRight ? "100%" : Math.max(96, Math.floor(layoutHeight * .45))
-    : Math.max(96, Math.max(120, height) - 16 - (showControls ? 56 : 0));
-  const sheetCap = Math.max(120, Math.min(320, Math.round(size.height * .55)));
+    : Math.max(96, Math.max(120, height) - 16 - (showControls ? 56 : 0)));
+  const sheetCap = legendOwnCap() ?? Math.max(120, Math.min(320, Math.round(size.height * .55)));
   const legendItems = onTopicSelect && <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3">
     <legend className="mb-3 text-xs font-semibold uppercase tracking-widest">{copy("topic")}</legend>
     <Checkbox size={controlSize} tone={chain.controlsTone} label={copy("selectAll")}

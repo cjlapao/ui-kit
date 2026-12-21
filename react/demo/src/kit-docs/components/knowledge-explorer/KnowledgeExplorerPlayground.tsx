@@ -34,6 +34,7 @@ import {
   inspectorToneOf,
   inspectorWidthOf,
   kindFilterOf,
+  legendCeilOf,
   legendPositionOf,
   legendShownOf,
   limitOf,
@@ -593,6 +594,7 @@ const Workspace = ({ state }: PlaygroundPreviewProps) => {
               ...(dividerOf(state) ? { showTitleDivider: true } : {}),
               ...(mapHeightOf(state) !== 360 ? { height: mapHeightOf(state) } : {}),
               ...(mapFloorOf(state) > 0 ? { minHeight: mapFloorOf(state) } : {}),
+              ...(legendCeilOf(state) > 0 ? { legendMaxHeight: legendCeilOf(state) } : {}),
               ...(gridToneOf(state) ? { gridTone: gridToneOf(state) as never } : {}),
               ...(gridOffOf(state) ? { grid: false } : grid ? { grid } : {}),
             }}

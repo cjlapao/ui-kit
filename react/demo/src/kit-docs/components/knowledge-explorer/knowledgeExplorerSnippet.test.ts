@@ -766,6 +766,7 @@ describe("the Knowledge Explorer snippet", () => {
       {},
       { view: "map", gridPattern: "grid", mapHeight: 300 },
       { view: "map", format: "mobile" },
+      { view: "map", legendMaxHeight: 200 },
       { maxHeight: 240, limit: 5, showSearch: false },
       { inspectorWidth: 200, inspectorTitle: "Notes", inspectorTone: "blue" },
     ] as Array<Partial<PlaygroundState>>) {
