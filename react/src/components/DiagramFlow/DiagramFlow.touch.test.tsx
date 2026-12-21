@@ -22,16 +22,17 @@ function setup(options: Partial<DiagramFlowProps> = {}) {
   const find = (selector: string) => container.querySelector<HTMLElement>(selector)!;
   const view = find('[data-slot="scrollarea-viewport"]');
   view.getBoundingClientRect = () => new DOMRect(0, 0, 960, 600);
-  find('[data-diagram-grid]').parentElement!.getBoundingClientRect = () => new DOMRect(-view.scrollLeft, -view.scrollTop, 1400, 900);
+  const canvas = find('[data-diagram-grid]').parentElement!;
+  canvas.getBoundingClientRect = () => new DOMRect(-view.scrollLeft, -view.scrollTop, 1400, 900);
   const node = find('[data-diagram-node="a"]');
   const port = find('[data-diagram-port-node="a"][data-diagram-port="bottom"]');
   const background = screen.getByLabelText('Clear diagram selection');
-  for (const el of [node, port, background]) {
+  for (const el of [node, port, background, canvas].filter(Boolean)) {
     el.setPointerCapture = vi.fn();
     el.hasPointerCapture = () => true;
     el.releasePointerCapture = vi.fn();
   }
-  return { node, port, background, find, view, onChange, onConnect, onNodeCreate, unmount,
+  return { node, port, background, canvas, find, view, onChange, onConnect, onNodeCreate, unmount,
     update: (changes: Partial<DiagramFlowProps>) => rerender(<Host {...options} {...changes} />) };
 }
 const point = (x: number, y: number, pointerId = 1, pointerType = 'touch') => ({ clientX: x, clientY: y, button: 0, pointerId, pointerType });
@@ -202,4 +203,132 @@ describe('gesture ownership', () => {
       expect(onChange).not.toHaveBeenCalled();
     } finally { raf.mockRestore(); cancel.mockRestore(); }
   });
+});
+
+describe('two-finger navigation', () => {
+  it.each(['mobile', 'tablet'] as const)('anchors the moving midpoint after a pan in %s', format => {
+    const onViewportChange = vi.fn();
+    const { view, background, canvas, onChange } = setup({ format, onViewportChange });
+    view.getBoundingClientRect = () => new DOMRect(30, 20, 480, 300);
+    fireEvent.pointerDown(background, point(180, 150));
+    fireEvent.pointerMove(background, point(130, 120));
+    expect(view.scrollLeft).toBe(50);
+    fireEvent.pointerDown(background, point(230, 120, 2));
+    fireEvent.pointerMove(canvas, point(280, 120, 2));
+    // (50 + 150, 30 + 100) * 1.5 - (175, 100)
+    expect(onViewportChange).toHaveBeenLastCalledWith({ zoom: 1.5, x: 125, y: 95 });
+    fireEvent.pointerMove(canvas, point(110, 100));
+    fireEvent.pointerMove(canvas, point(260, 100, 2));
+    expect(view.scrollLeft).toBeCloseTo(145);
+    expect(view.scrollTop).toBeCloseTo(115);
+    fireEvent.pointerUp(canvas, point(110, 100));
+    fireEvent.pointerMove(canvas, point(80, 80, 2));
+    fireEvent.pointerUp(canvas, point(80, 80, 2));
+    expect(canvas.style.transform).toBe('scale(1.5)');
+    expect(view.scrollLeft).toBeCloseTo(145);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('clamps zoom, pans at the limit and pauses following in read-only mode', () => {
+    const onFollowModeChange = vi.fn();
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    try {
+      const { canvas, node, background, view } = setup({ format: 'tablet', readOnly: true, defaultFollowMode: 'following', onFollowModeChange });
+      view.scrollLeft = 250;
+      fireEvent.pointerDown(node, point(100, 150));
+      fireEvent.pointerDown(background, point(200, 150, 2));
+      fireEvent.pointerMove(canvas, point(350, 150, 2));
+      expect(canvas.style.transform).toBe('scale(2)');
+      // The camera inset stays at 200 screen pixels throughout.
+      expect(view.scrollLeft).toBe(375);
+      fireEvent.pointerMove(canvas, point(400, 150, 2));
+      expect(view.scrollLeft).toBe(350);
+      fireEvent.pointerMove(canvas, point(104, 150, 2));
+      expect(canvas.style.transform).toBe('scale(0.1)');
+      expect(onFollowModeChange).toHaveBeenCalledExactlyOnceWith('paused');
+    } finally { width.mockRestore(); }
+  });
+
+  it('abandons a connector drag, ignores trailing clicks and allows a fresh placement', () => {
+    const { canvas, port, node, background, find, onChange } = setup({ format: 'mobile' });
+    tap(node);
+    fireEvent.pointerDown(port, point(380, 220));
+    fireEvent.pointerMove(port, point(380, 420));
+    expect(find('[data-diagram-create-preview]')).toBeTruthy();
+    fireEvent.pointerDown(background, point(480, 420, 2));
+    expect(find('[data-diagram-create-preview]')).toBeNull();
+    fireEvent.lostPointerCapture(port, point(380, 420));
+    fireEvent.pointerMove(canvas, point(530, 420, 2));
+    expect(canvas.style.transform).toBe('scale(1.5)');
+    fireEvent.pointerUp(background, point(530, 420, 2));
+    fireEvent.click(background, { detail: 1 });
+    fireEvent.pointerUp(port, point(380, 420));
+    fireEvent.click(port, { detail: 1 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByText('Cancel')).toBeNull();
+    expect(find('[data-diagram-resize="a"]')).toBeTruthy();
+    tap(port);
+    expect(screen.getByText('Cancel')).toBeVisible();
+  });
+
+  it('requires both fingers to lift and starts the next pinch at the current scale', () => {
+    const { canvas, node, port, background, onChange } = setup({ format: 'mobile' });
+    tap(node);
+    tap(port);
+    fireEvent.pointerDown(background, point(100, 300));
+    fireEvent.pointerDown(background, point(200, 300, 2));
+    expect(screen.queryByText('Cancel')).toBeNull();
+    expect(canvas.setPointerCapture).toHaveBeenCalledWith(1);
+    expect(canvas.setPointerCapture).toHaveBeenCalledWith(2);
+    fireEvent.pointerMove(canvas, point(250, 300, 2));
+    fireEvent.pointerUp(canvas, point(250, 300, 2));
+    expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1);
+    fireEvent.pointerDown(background, point(200, 300, 3));
+    fireEvent.pointerMove(canvas, point(150, 300, 3));
+    expect(canvas.style.transform).toBe('scale(1.5)');
+    fireEvent.pointerUp(document, point(100, 300));
+    fireEvent.pointerUp(document, point(150, 300, 3));
+    fireEvent.pointerDown(background, point(100, 300, 4));
+    fireEvent.pointerDown(background, point(200, 300, 5));
+    fireEvent.pointerMove(canvas, point(150, 300, 5));
+    expect(canvas.style.transform).toBe('scale(0.75)');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each(['cancel', 'lost', 'third', 'graph', 'format', 'disabled', 'loading'] as const)(
+    'ends the pinch on %s and waits for fresh contacts', reason => {
+      const { background, canvas, update, onChange } = setup({ format: 'tablet' });
+      fireEvent.pointerDown(background, point(100, 100));
+      fireEvent.pointerDown(background, point(200, 100, 2));
+      fireEvent.pointerMove(canvas, point(250, 100, 2));
+      expect(canvas.style.transform).toBe('scale(1.5)');
+      switch (reason) {
+        case 'cancel': fireEvent.pointerCancel(canvas, point(100, 100)); break;
+        case 'lost': fireEvent.lostPointerCapture(canvas, point(100, 100)); break;
+        case 'third': fireEvent.pointerDown(background, point(200, 300, 3)); break;
+        case 'graph': update({ graph: { ...initial } }); break;
+        case 'format': update({ format: 'mobile' }); break;
+        default: update({ [reason]: true });
+      }
+      fireEvent.pointerMove(canvas, point(300, 100, 2));
+      fireEvent.pointerUp(document, point(100, 100));
+      fireEvent.pointerUp(document, point(250, 100, 2));
+      fireEvent.pointerUp(document, point(200, 300, 3));
+      expect(canvas.style.transform).toBe('scale(1.5)');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+  it.each(['desktop', 'disabled', 'toolbar', 'embedded', 'coincident', 'pen'] as const)(
+    'ignores ineligible contacts (%s)', reason => {
+      const { background, canvas } = setup({
+        format: reason === 'desktop' ? 'desktop' : 'mobile', disabled: reason === 'disabled',
+        renderNodeBody: node => <input aria-label={node.title} />,
+      });
+      const target = reason === 'toolbar' ? screen.getByLabelText('Zoom in')
+        : reason === 'embedded' ? screen.getByLabelText('Start') : background;
+      fireEvent.pointerDown(target, point(100, 100));
+      fireEvent.pointerDown(background, point(reason === 'coincident' ? 100 : 200, 100, 2, reason === 'pen' ? 'pen' : 'touch'));
+      fireEvent.pointerMove(background, point(250, 100, 2));
+      expect(canvas.style.transform).toBe('scale(1)');
+    });
 });

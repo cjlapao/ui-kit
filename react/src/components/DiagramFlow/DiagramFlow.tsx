@@ -65,6 +65,8 @@ export interface DiagramFlowProps extends InspectorSizingProps, Omit<PanelProps,
    * Mobile keeps Add, Connect, Fit and More, plus zoom when it fits. Other
    * actions and the optional overview move into More. The inspector stacks
    * below and ignores dock width, resizing and stacking thresholds.
+   * Tablet and mobile support pinch zoom and two-finger panning, even in
+   * read-only mode. A second touch cancels an unfinished edit.
    * @default "desktop"
    */
   format?: ComponentFormat;
@@ -384,6 +386,7 @@ function DiagramFlow({ format = 'desktop', graph: inputGraph, autoLayout, onChan
   const centerReveal = useRef<string | null>(null);
   const locked = !!surfaceProps.disabled || !!loading;
   const editDisabled = readOnly || locked;
+  const pinchEnabled = format !== 'desktop' && !locked;
   const pointer = useDiagramPointer(() => {
     stopEdgeScroll();
     pan.current = null; setPanning(false);
@@ -392,6 +395,35 @@ function DiagramFlow({ format = 'desktop', graph: inputGraph, autoLayout, onChan
     resize.current = null; setSizePreview(null);
     connectionDragRef.current = null; setConnectionDrag(null);
     setConnecting(null);
+  }, canvas, !pinchEnabled ? undefined : start => {
+    const view = viewport.current;
+    if (!view) return;
+    pauseFollowing();
+    if (viewportAnimation.current !== null) {
+      cancelAnimationFrame(viewportAnimation.current);
+      viewportAnimation.current = null;
+    }
+    // Centering adds a fixed half-viewport margin in screen pixels. Only
+    // the world coordinates inside that margin scale with finger distance.
+    const rect = view.getBoundingClientRect();
+    const originX = rect.left + followInsetX * zoom;
+    const originY = rect.top + followInsetY * zoom;
+    const anchorX = (view.scrollLeft + start.x - originX) / zoom;
+    const anchorY = (view.scrollTop + start.y - originY) / zoom;
+    return current => {
+      const next = Math.max(.1, Math.min(2, zoom * current.distance / start.distance));
+      const left = anchorX * next + originX - current.x;
+      const top = anchorY * next + originY - current.y;
+      // Parallel motion and clamped zoom can pan without a scale render.
+      if (next === zoomRef.current) {
+        pendingZoomScroll.current = null;
+        view.scrollLeft = left;
+        view.scrollTop = top;
+      } else {
+        pendingZoomScroll.current = { left, top };
+      }
+      setZoom(next);
+    };
   });
   const armConnection = (gesture: ConnectionGesture) => {
     setTapPlacement(format !== 'desktop' || isDirectPointer(pointer.input.current));
@@ -1337,7 +1369,7 @@ function DiagramFlow({ format = 'desktop', graph: inputGraph, autoLayout, onChan
         </button>}
       </div>
       <ScrollArea onPointerDownCapture={event => { if (event.target instanceof Element && event.target.closest('[data-slot="scrollarea-scrollbar"]')) pauseFollowing(); }} viewportRef={viewport} viewportClassName="!overflow-hidden" gutter={false} contentClassName="block" style={{ height: fullHeight ? '100%' : height }}><div style={{ width: visibleCanvasWidth * zoom, height: visibleCanvasHeight * zoom, position: 'relative' }}>
-      <div ref={canvas} style={{ position: 'absolute', width: visibleCanvasWidth, height: visibleCanvasHeight, transform: `scale(${zoom})`, transformOrigin: 'top left' }}>
+      <div ref={canvas} style={{ position: 'absolute', width: visibleCanvasWidth, height: visibleCanvasHeight, transform: `scale(${zoom})`, transformOrigin: 'top left', touchAction: pinchEnabled ? 'none' : undefined }}>
         {grid !== false && <GridBackground data-diagram-grid aria-hidden="true" pattern="dots" lineColor={gridLineColor} dotSize={.7} opacity={.7} {...(typeof grid === 'object' ? grid : {})} size={spacing} style={{ inset: 'auto', left: (offsetX % spacing) - spacing, top: (offsetY % spacing) - spacing, right: 0, bottom: 0 }} />}
         <button type="button" tabIndex={-1} aria-label={t('kit.diagramFlow.clear')} disabled={locked}
           onPointerDown={event => { const view = viewport.current; if (locked || event.button !== 0 || !view || pan.current) return; if (!pointer.capture(event)) return; pan.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: view.scrollLeft, top: view.scrollTop, moved: false }; }}
