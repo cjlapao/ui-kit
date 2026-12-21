@@ -1,0 +1,5 @@
+# ContentHeader action scrolling
+
+Use the React kit's horizontal ScrollArea for ContentHeader actions, including the inline and stacked layouts. ScrollArea remains mounted as widths change, hiding its scrollbar when content fits and providing native touch, keyboard and wheel scrolling when it does not. Vertical scrolling is disabled. Actions stay in one row and their stable reservation still uses their actual resting widths and the widest expandable reveal; the 50% stacking threshold stays unchanged.
+
+Add an opt-in `actionsScrollArea` to ContentActions so its existing users retain byte-identical default markup. In that mode the measured flex row is inside the ScrollArea viewport, while the outer action region owns the existing stable flex basis. The measured row must be at least as wide as both its viewport and the reserved width, so overflow remains reachable and reveal space is preserved. Avoid conditionally mounting the ScrollArea only on overflow: moving actions between trees would reset focus and action state. Verify the integration, original ContentActions renders, reservation and scrolling behavior and regenerate the demo stylesheet if changed.

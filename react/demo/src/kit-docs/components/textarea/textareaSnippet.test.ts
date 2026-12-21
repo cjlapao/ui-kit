@@ -140,10 +140,16 @@ const EVERY_STATE: Partial<PlaygroundState>[] = [
   { gradientTo: "#d946ef" },
   { disabled: true },
   { readOnly: true },
+  { onSend: true },
   { fullWidth: false },
   { panel: "outlined" },
   { panel: "glass", specularMode: "halo", glassOpacity: "light", vibrancy: "high" },
   { variant: "gradient", glowIntensity: "strong", gradientFrom: "#059669" },
+  { autoGrow: true },
+  { autoGrow: true, minRows: 4 },
+  { autoGrow: true, maxRows: 3 },
+  { autoGrow: true, maxRows: 0 },
+  { autoGrow: true, minRows: 10, maxRows: 20 },
 ];
 
 describe("Textarea snippet — the tag the stage renders", () => {
@@ -248,6 +254,21 @@ describe("Textarea snippet — the tag the stage renders", () => {
     expect(code).not.toContain("disabled={true}");
   });
 
+  it("prints the send the page wrote, with the function to back it", () => {
+    // A callback prop has no literal, so the toggle prints the page's own
+    // one-liner — and `textareaCode` must declare the identifier it leans on.
+    const armed = snippet({ onSend: true });
+    expect(openingTag(armed)).toContain("onSend={(text) => send(text)}");
+    expect(armed).toMatch(/^\s*const send = \(text: string\) =>/m);
+    // Disarmed again: no trace of a callback the page does not have.
+    expect(openingTag(snippet())).not.toContain("onSend");
+    // Uncontrolled fields hear the send too — clearing is the page's problem
+    // either way, and the snippet says so with a one-line ear, not a lie.
+    const uncontrolled = snippet({ holds: "field", onSend: true });
+    expect(openingTag(uncontrolled)).toContain("onSend={(text) => send(text)}");
+    expect(uncontrolled).toMatch(/^\s*const send = \(text: string\) =>/m);
+  });
+
   it("keeps the page's own box off the field's tag", () => {
     const plain = snippet();
     expect(plain).not.toContain("<Panel");
@@ -270,6 +291,36 @@ describe("Textarea snippet — the tag the stage renders", () => {
   it("prints a self-closed tag with no children to invent", () => {
     expect(openingTag(snippet()).trim().endsWith("/>")).toBe(true);
     expect(openingTag(snippet({ panel: "outlined" })).trim().endsWith("/>")).toBe(true);
+  });
+
+  it("prints the growth trio as the component reads it", () => {
+    // A bare `autoGrow` — the prop is a flag, not `autoGrow={true}` — and no
+    // steppers while both sit on their documented numbers.
+    const grown = snippet({ autoGrow: true });
+    expect(grown).toMatch(/^\s+autoGrow$/m);
+    expect(grown).not.toContain("autoGrow={true}");
+    expect(grown).not.toContain("minRows");
+    expect(grown).not.toContain("maxRows");
+    expect(snippet({ autoGrow: true, minRows: 4 })).toContain("minRows={4}");
+    expect(snippet({ autoGrow: true, maxRows: 3 })).toContain("maxRows={3}");
+    // A stepper that returns to its documented default prints nothing again —
+    // the component holds the same numbers, so the tag would lie by noise.
+    const quiet = snippet({ autoGrow: true, minRows: 1, maxRows: 8 });
+    expect(quiet).not.toContain("minRows");
+    expect(quiet).not.toContain("maxRows");
+  });
+
+  it("prints the uncapped ceiling literally, because it is the interesting case", () => {
+    expect(snippet({ autoGrow: true, maxRows: 0 })).toContain("maxRows={0}");
+  });
+
+  it("keeps the height levers off the tag while the field wears the size floor", () => {
+    // Hidden by `when`, set or not — the same rule that keeps the glow stops
+    // off a field that wears no halo.
+    const still = snippet({ minRows: 4, maxRows: 2 });
+    expect(still).not.toContain("autoGrow");
+    expect(still).not.toContain("minRows");
+    expect(still).not.toContain("maxRows");
   });
 });
 

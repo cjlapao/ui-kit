@@ -907,6 +907,14 @@ describe("StatCard — mobile format", () => {
   const cardOf = (ui: ReactElement) =>
     render(ui).container.querySelector("section")!;
 
+  /**
+   * The row when it is drawing two lines. Panel's own body is a column too, so
+   * the match needs the row's own `min-w-0` — the thing that lets its word
+   * truncate at all.
+   */
+  const stackedRowOf = (root: HTMLElement | null) =>
+    root?.querySelector('[class*="flex min-w-0"][class*="flex-col"]') ?? null;
+
   it("draws one line — glyph, figure, word — and mounts none of the stack", () => {
     const { container } = render(
       <StatCard format="mobile" icon="Shop" label="Active" value={0} {...extras}>
@@ -1038,6 +1046,115 @@ describe("StatCard — mobile format", () => {
     render(<StatCard format="mobile" label="A" value="1" onClick={() => {}} />);
     const card = screen.getByRole("button");
     expect(card.tagName).toBe("SECTION");
+  });
+
+  /**
+   * The row's second shape: the word takes the line below so it reads against
+   * the whole card instead of what the glyph and the figure leave.
+   */
+  it("gives the word the line below, flush with the glyph", () => {
+    const card = cardOf(
+      <StatCard
+        format="mobile"
+        icon="Shop"
+        label="Blocked loops"
+        value={1}
+        labelLayout="stacked"
+      />,
+    );
+    const column = stackedRowOf(card);
+    expect(column).not.toBeNull();
+    // The pair's rhythm: 4 px, because both lines carry `leading-none`.
+    expect(column!.className).toContain("gap-1");
+
+    const [figureLine, word] = [...column!.children] as HTMLElement[];
+    expect(word.tagName).toBe("SPAN");
+    expect(word.textContent).toBe("Blocked loops");
+    // The word still stops at an edge — it only moved to a wider one. Same
+    // scale, same colour rules as the row beside the figure.
+    expect(word.className).toContain("truncate");
+    expect(word.className).toContain("text-sm");
+
+    // The first line kept the glyph and the figure; only the word left.
+    expect(figureLine.className).toContain("items-center");
+    expect(figureLine.querySelector("svg")).not.toBeNull();
+    expect(figureLine.textContent).toBe("1");
+  });
+
+  it("draws one line until the second one is asked for", () => {
+    const props = {
+      format: "mobile" as const,
+      icon: "Shop" as const,
+      label: "Active",
+      value: 3,
+    };
+    // `inline` is the row the card has always drawn, spelled out or not.
+    const auto = render(<StatCard {...props} />);
+    const inline = render(<StatCard {...props} labelLayout="inline" />);
+    expect(inline.container.innerHTML).toBe(auto.container.innerHTML);
+    // And the knob really does draw: the stacked row is another tree.
+    const stacked = render(<StatCard {...props} labelLayout="stacked" />);
+    expect(stacked.container.innerHTML).not.toBe(auto.container.innerHTML);
+  });
+
+  it("is ignored by the stack, whose title already has its own line", () => {
+    const props = {
+      label: "Total balance",
+      value: "$1.42M",
+      icon: "Shop" as const,
+      subtitle: "across 3 regions",
+      trend: { value: "+12%", direction: "up" as const },
+    };
+    for (const format of ["desktop", "tablet"] as const) {
+      const plain = render(<StatCard {...props} format={format} />);
+      const asked = render(
+        <StatCard {...props} format={format} labelLayout="stacked" />,
+      );
+      expect(asked.container.innerHTML, `${format} drew a second line`).toBe(
+        plain.container.innerHTML,
+      );
+    }
+  });
+
+  it("placeholders the shape it is about to become", () => {
+    const { container } = render(
+      <StatCard
+        format="mobile"
+        label="Blocked loops"
+        value={1}
+        icon="Shop"
+        loading
+        labelLayout="stacked"
+      />,
+    );
+    const row = container.querySelector<HTMLElement>('[aria-hidden="true"]');
+    expect(row).not.toBeNull();
+    expect(row!.className).toContain("flex-col");
+    expect(stackedRowOf(container)).toBe(row);
+    // Still dot, figure bar, word bar — just arranged as the card will be.
+    expect(row!.querySelectorAll(".animate-pulse").length).toBe(3);
+    const [firstLine, wordBar] = [...row!.children] as HTMLElement[];
+    expect(firstLine.querySelectorAll(".animate-pulse").length).toBe(2);
+    // The word bar is the second line itself, not something inside it.
+    expect(wordBar.classList.contains("animate-pulse")).toBe(true);
+  });
+
+  it("keeps the failure on one line, where there is no word to place", () => {
+    const { container } = render(
+      <StatCard
+        format="mobile"
+        label="Active"
+        value={7}
+        icon="Shop"
+        labelLayout="stacked"
+        error={{ message: "Registry unreachable" }}
+      />,
+    );
+    // The message replaces the row's content, so there is nothing to stack:
+    // one line, glyph-free, holding the message alone.
+    expect(stackedRowOf(container)).toBeNull();
+    expect(container.textContent).toContain("Registry unreachable");
+    expect(container.textContent).not.toContain("Active");
   });
 });
 

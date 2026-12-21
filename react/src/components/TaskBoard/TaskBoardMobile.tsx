@@ -4,8 +4,9 @@
  * answers *where is everything*, this answers *what is in this column*.
  *
  * The columns controller is a thumb's row of chips — each column a rounded
- * chip in its own colour, the selected one ringed and washed in it — with a
- * chevron that pages the row while it overflows. Below it the selected
+ * chip in its own colour, the selected one ringed and washed in it — a
+ * column with nothing in it cedes the row, saving the thumb the trip. A
+ * chevron pages the row while it overflows. Below it the selected
  * column's name and count, then its cards stacked exactly as the desktop
  * column stacks them: the same `TaskBoardBucket`, so the drop contract, the
  * keyboard and the collab ghosts ride the board's context with no mobile
@@ -56,11 +57,23 @@ export const TaskBoardMobile: React.FC<TaskBoardMobileProps> = ({ columns, bucke
   // The first column at mount; if the active one disappears from the data,
   // selection re-parks on the first rather than showing nothing.
   const [activeId, setActiveId] = useState<string | undefined>(columns[0]?.id);
-  const active = columns.find((c) => c.id === activeId) ?? columns[0];
+  // A column with nothing in it has nothing to answer — its chip cedes the
+  // row. Visibility reads the committed buckets, not the drag preview, so a
+  // card mid-flight never blinks its column out from under the thumb; the
+  // counts on the chips that stay still ride the preview.
+  const visible = columns.filter((c) => (buckets.get(bucketKey(c.id, null))?.length ?? 0) > 0);
+  // When the shown column empties (its chip is gone), selection re-parks on
+  // the first column that still has something; when nothing has anything,
+  // the feed keeps showing the active column so its Add card footer — the
+  // only way back — stays on screen.
+  const active =
+    (visible.length && (visible.find((c) => c.id === activeId) ?? visible[0])) ||
+    columns.find((c) => c.id === activeId) ||
+    columns[0];
   useEffect(() => {
-    if (!columns.length) return;
-    if (!activeId || !columns.some((c) => c.id === activeId)) setActiveId(columns[0].id);
-  }, [columns, activeId]);
+    if (!visible.length) return;
+    if (!activeId || !visible.some((c) => c.id === activeId)) setActiveId(visible[0].id);
+  }, [visible, activeId]);
 
   // Does the chip row overflow, and is its end in sight? The chevron cue
   // exists only while there is more to the right.
@@ -93,10 +106,10 @@ export const TaskBoardMobile: React.FC<TaskBoardMobileProps> = ({ columns, bucke
   }, []);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : e.key === "Home" ? -index : e.key === "End" ? columns.length - 1 - index : 0;
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : e.key === "Home" ? -index : e.key === "End" ? visible.length - 1 - index : 0;
     if (!step && e.key !== "Home" && e.key !== "End") return;
     e.preventDefault();
-    const next = columns[Math.min(columns.length - 1, Math.max(0, index + step))];
+    const next = visible[Math.min(visible.length - 1, Math.max(0, index + step))];
     if (next) select(next.id);
   };
 
@@ -129,7 +142,7 @@ export const TaskBoardMobile: React.FC<TaskBoardMobileProps> = ({ columns, bucke
           contentClassName="px-3 py-2"
         >
           <div role="tablist" aria-label={text("columns")} className="flex w-max items-center gap-2">
-            {columns.map((col, index) => {
+            {visible.map((col, index) => {
               const selected = col.id === active.id;
               const colMax = effectiveMaxItems(col, boardMaxItems);
               const colCount = columnCount(cards, col.id);

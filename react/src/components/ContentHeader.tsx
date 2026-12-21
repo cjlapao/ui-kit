@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import classNames from "classnames";
-import type { ComponentFormat } from "../theme/Theme";
+import type { ComponentFormat, ControlSize } from "../theme/Theme";
 import ContentActions from "./ContentActions";
 import HelpButton, { type HelpButtonProps } from "./HelpButton";
 
@@ -21,6 +21,8 @@ export interface ContentHeaderProps extends Omit<HTMLAttributes<HTMLElement>, "t
   reserveMargin?: number;
   /** Heading level to fit the surrounding document. @default 1 */
   headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+  /** Override title, description and eyebrow font sizes on the shared control scale. Omitted uses the format defaults. */
+  size?: ControlSize;
   /**
    * Desktop shows the full composition with generous padding and largest type;
    * tablet retains every part with intermediate spacing and type; mobile retains
@@ -38,10 +40,19 @@ const FORMAT_CLASSES: Record<ComponentFormat, { root: string; title: string; des
   mobile: { root: "px-4 py-4 gap-2", title: "text-2xl", description: "text-xs", eyebrow: "text-xs" },
 };
 
+const SIZE_CLASSES: Record<ControlSize, { title: string; description: string; eyebrow: string }> = {
+  xs: { title: "text-lg", description: "text-xs", eyebrow: "text-[0.625rem]" },
+  sm: { title: "text-xl", description: "text-sm", eyebrow: "text-xs" },
+  md: { title: "text-2xl", description: "text-base", eyebrow: "text-sm" },
+  lg: { title: "text-3xl", description: "text-lg", eyebrow: "text-base" },
+  xl: { title: "text-4xl", description: "text-xl", eyebrow: "text-lg" },
+};
+
 /** A page content heading with optional help, actions and full-width description. */
-export function ContentHeader({ title, eyebrow, description, help, helpProps, actions, reserveMargin, headingLevel = 1, format = "desktop", className, ...rest }: ContentHeaderProps) {
+export function ContentHeader({ title, eyebrow, description, help, helpProps, actions, reserveMargin, headingLevel = 1, format = "desktop", size, className, ...rest }: ContentHeaderProps) {
   const Heading = `h${headingLevel}` as const;
   const styles = FORMAT_CLASSES[format];
+  const typography = size ? SIZE_CLASSES[size] : styles;
   const contentRef = useRef<HTMLDivElement>(null);
   const [availableWidth, setAvailableWidth] = useState(0);
   const [reservedWidth, setReservedWidth] = useState(0);
@@ -58,18 +69,18 @@ export function ContentHeader({ title, eyebrow, description, help, helpProps, ac
   const stacked = availableWidth > 0 && reservedWidth > availableWidth / 2;
   return (
     <header {...rest} data-slot="content-header" data-format={format} className={classNames("flex min-w-0 flex-col", styles.root, className)}>
-      {eyebrow && <p data-slot="content-header-eyebrow" className={classNames("font-medium uppercase tracking-[0.2em] text-neutral-600 dark:text-neutral-300", styles.eyebrow)}>{eyebrow}</p>}
+      {eyebrow && <p data-slot="content-header-eyebrow" className={classNames("font-medium uppercase tracking-[0.2em] text-neutral-600 dark:text-neutral-300", typography.eyebrow)}>{eyebrow}</p>}
       <div ref={contentRef} className="flex min-w-0 flex-col gap-2">
-        <ContentActions align="center" actionsWidth="stable" reserveMargin={reserveMargin} actions={actions}
+        <ContentActions align="center" actionsScrollArea actionsWidth="stable" reserveMargin={reserveMargin} actions={actions}
           onReservedWidthChange={setReservedWidth}
           data-actions-layout={stacked ? "stacked" : "inline"}
         >
           <div className="flex min-w-0 items-center gap-2">
-            <Heading className={classNames("min-w-0 break-words font-semibold leading-tight text-neutral-900 dark:text-neutral-50", styles.title)}>{title}</Heading>
+            <Heading className={classNames("min-w-0 break-words font-semibold leading-tight text-neutral-900 dark:text-neutral-50", typography.title)}>{title}</Heading>
             {help != null && typeof help !== "boolean" && <HelpButton {...helpProps} content={help} />}
           </div>
         </ContentActions>
-        {description && <p data-slot="content-header-description" className={classNames("leading-relaxed text-neutral-600 dark:text-neutral-400", styles.description)}>{description}</p>}
+        {description && <p data-slot="content-header-description" className={classNames("leading-relaxed text-neutral-600 dark:text-neutral-400", typography.description)}>{description}</p>}
       </div>
     </header>
   );

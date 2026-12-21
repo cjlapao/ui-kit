@@ -123,13 +123,44 @@ describe("TaskBoard — the mobile rung", () => {
     expect(within(mobile()).queryByRole("button", { name: "Add card" })).toBeNull();
   });
 
-  it("an empty column reads a quiet line, not a broken well", () => {
-    const first = roadmap.columns[0].id;
-    const cardsWithoutSecond = roadmap.cards.filter((c) => c.column !== roadmap.columns[1].id);
-    renderMobile({ cards: cardsWithoutSecond });
-    fireEvent.click(tabs()[1]);
+  it("a column with nothing in it cedes the chip row", () => {
+    const empty = roadmap.columns[1];
+    renderMobile({ cards: roadmap.cards.filter((c) => c.column !== empty.id) });
+    const list = tabs();
+    expect(list).toHaveLength(roadmap.columns.length - 1);
+    expect(mobile().querySelector(`[data-column-chip="${empty.id}"]`)).toBeNull();
+    // The row holds only columns with something to say — and one of them stands selected.
+    expect(list.some((el) => el.getAttribute("data-active") !== null)).toBe(true);
+  });
+
+  it("the selection re-parks when the shown column's last card leaves", () => {
+    const first = roadmap.columns[0];
+    const second = roadmap.columns[1];
+    const view = renderMobile();
+    expect(mobile().querySelector("[data-column-id]")?.getAttribute("data-column-id")).toBe(first.id);
+    view.rerender(
+      <TaskBoard
+        cards={roadmap.cards.filter((c) => c.column !== first.id)}
+        columns={roadmap.columns}
+        priorities={roadmap.priorities}
+        title="Horizon Roadmap"
+        format="mobile"
+      />,
+    );
+    const list = tabs();
+    expect(list).toHaveLength(roadmap.columns.length - 1);
+    expect(list[0].getAttribute("data-column-chip")).toBe(second.id);
+    expect(list[0].getAttribute("data-active")).not.toBeNull();
+    expect(mobile().querySelector("[data-column-id]")?.getAttribute("data-column-id")).toBe(second.id);
+  });
+
+  it("with every column empty the row is silent, but Add card stays on screen", () => {
+    const onAddCard = vi.fn();
+    renderMobile({ cards: [], onAddCard });
+    expect(mobile().querySelectorAll("[data-column-chip]")).toHaveLength(0);
     expect(within(mobile()).getByText("No cards yet")).toBeTruthy();
-    expect(cards().every((el) => el.closest("[data-column-target]")?.getAttribute("data-column-target") === first)).toBe(true);
+    fireEvent.click(within(mobile()).getByRole("button", { name: "Add card" }));
+    expect(onAddCard).toHaveBeenCalledWith(expect.objectContaining({ column: roadmap.columns[0].id, lane: null }));
   });
 
   it("lanes are a desktop composition — the grid never mounts on the phone", () => {

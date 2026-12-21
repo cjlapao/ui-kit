@@ -311,6 +311,7 @@ const REAL_PROPS = [
   "onViewChange",
   "inspector",
   "fullHeight",
+  "format",
   "inspectorWidth",
   "inspectorMinMainWidth",
   "inspectorStackBelow",
@@ -692,6 +693,15 @@ describe("the Knowledge Explorer snippet", () => {
     );
   });
 
+  it("prints the map's format only off its documented rung", () => {
+    // The ladder is forwarded, so it prints as the explorer's own prop —
+    // and only when the reader moved it, on the view that shows the control.
+    expect(tagText(snippet({ view: "map", format: "desktop" }))).not.toContain("format=");
+    expect(tagText(snippet({ view: "map", format: "tablet" }))).toContain('format="tablet"');
+    expect(tagText(snippet({ view: "map", format: "mobile" }))).toContain('format="mobile"');
+    expect(tagText(snippet({ format: "mobile" }))).not.toContain("format=");
+  });
+
   it("maps the placement control onto the one prop that decides it", () => {
     expect(tagText(snippet({ dock: "auto" }))).not.toContain("inspectorStackBelow");
     expect(tagText(snippet({ dock: "always-dock" }))).toContain("inspectorStackBelow={0}");
@@ -755,6 +765,7 @@ describe("the Knowledge Explorer snippet", () => {
     for (const changes of [
       {},
       { view: "map", gridPattern: "grid", mapHeight: 300 },
+      { view: "map", format: "mobile" },
       { maxHeight: 240, limit: 5, showSearch: false },
       { inspectorWidth: 200, inspectorTitle: "Notes", inspectorTone: "blue" },
     ] as Array<Partial<PlaygroundState>>) {

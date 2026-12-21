@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  DEFAULT_SURFACE_CORNER,
+  getSurfaceCornerClass,
+  TOAST_MOBILE_GUTTER_X,
+} from "@cjlapao/ui-kit";
 import { ToastPlayground } from "./ToastPlayground";
 
 /**
@@ -78,5 +83,48 @@ describe("the toast playground", () => {
     // the page's, and the snippet has to agree with it.
     fireEvent.click(screen.getByRole("radio", { name: /Code/ }));
     expect(code()).toContain('position="bottom-left"');
+  });
+
+  it("dresses the deck for the rung the reader pins", async () => {
+    render(<ToastPlayground />);
+    openControls();
+    const format = screen.getAllByRole("combobox").find((box) =>
+      Array.from(box.querySelectorAll("option")).some((option) => option.value === "mobile"),
+    );
+    if (!format) throw new Error("no format select in the controls column");
+    fireEvent.change(format, { target: { value: "mobile" } });
+    fireEvent.click(showButton());
+    await waitFor(() =>
+      expect(screen.getByText("Build 482 shipped")).toBeInTheDocument(),
+    );
+    // The pin dresses the deck even though this window is nothing like a
+    // phone — the whole point of the prop.
+    const deck = document.querySelector(".kit-toast") as HTMLElement;
+    expect(deck.getAttribute("data-mobile")).toBe("");
+    expect(deck.style.width).toBe("100%");
+    expect(deck.style.getPropertyValue("--kt-gutter-x")).toBe(
+      TOAST_MOBILE_GUTTER_X,
+    );
+    const card = document.querySelector(".kit-toast-message") as HTMLElement;
+    expect(card.classList.contains("px-2.5")).toBe(true);
+    expect(card.classList.contains(getSurfaceCornerClass(DEFAULT_SURFACE_CORNER))).toBe(true);
+    // And the snippet agrees with the deck.
+    fireEvent.click(screen.getByRole("radio", { name: /Code/ }));
+    expect(code()).toContain('format="mobile"');
+  });
+
+  it("keeps the column when the reader pins desktop over a phone detector", () => {
+    render(<ToastPlayground />);
+    openControls();
+    const format = screen.getAllByRole("combobox").find((box) =>
+      Array.from(box.querySelectorAll("option")).some((option) => option.value === "desktop"),
+    );
+    if (!format) throw new Error("no format select in the controls column");
+    fireEvent.change(format, { target: { value: "desktop" } });
+    // The viewport is mounted from the first render, so the deck is there to
+    // read even before anything is raised.
+    const deck = document.querySelector(".kit-toast") as HTMLElement;
+    expect(deck.getAttribute("data-mobile")).toBeNull();
+    expect(deck.style.width).toBe("18.75rem");
   });
 });

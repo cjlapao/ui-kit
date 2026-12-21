@@ -100,6 +100,21 @@ export const STAT_CARD_FORMATS = COMPONENT_FORMATS;
 export type StatCardFormat = ComponentFormat;
 
 /**
+ * Where the word sits in the mobile row.
+ *
+ * `inline` — the default — keeps the row as one line: glyph, figure, word, with
+ * the word truncating against whatever the two fixed parts leave. `stacked`
+ * gives the word the line below, flush with the glyph, so it measures the whole
+ * padding box before it ellipsises — the trade a phone header can afford when
+ * the labels, not the figures, are what run out of room. The stack already puts
+ * its title above the figure, so this is the row's decision only: on `desktop`
+ * and `tablet` the prop draws nothing and is ignored, the way `square` and
+ * `iconPlacement` are on the row.
+ */
+export const STAT_CARD_LABEL_LAYOUTS = ["inline", "stacked"] as const;
+export type StatCardLabelLayout = (typeof STAT_CARD_LABEL_LAYOUTS)[number];
+
+/**
  * @deprecated Use `progress` with `progressType="bar"`.
  */
 export interface StatCardProgressBar {
@@ -188,6 +203,17 @@ export interface StatCardProps<
    * @default "desktop"
    */
   format?: StatCardFormat;
+  /**
+   * Where the word sits in the mobile row. `inline` — the default — keeps it
+   * beside the figure, truncating against what the glyph and the figure leave;
+   * `stacked` gives it the line below, flush with the glyph, so a long label
+   * reads against the full card width instead of the remainder. One extra line
+   * of height buys the whole width — the trade a phone header has room for.
+   * The stack already puts its title above the figure, so `desktop` and
+   * `tablet` ignore it — just as the row ignores `square` and `iconPlacement`.
+   * @default "inline"
+   */
+  labelLayout?: StatCardLabelLayout;
   tone?: SurfaceTone;
   /**
    * Paints the surface with a dark diagonal `tone` gradient (950 → 800 → 700),
@@ -568,6 +594,7 @@ const StatCard = <T extends StatCardDrilldownItem = StatCardDrilldownItem>({
   trend: trendProp,
   size = "md",
   format = "desktop",
+  labelLayout = "inline",
   tone: surfaceTone = "none",
   gradient = false,
   progress: progressProp = false,
@@ -819,14 +846,77 @@ const StatCard = <T extends StatCardDrilldownItem = StatCardDrilldownItem>({
     isMobile && !onGradient && surfaceTone !== "none" ? tone : undefined;
 
   /**
-   * The mobile treatment: one line — glyph, figure, word. It is drawn
-   * *instead of* the stacked tree, not hidden by it: what the thumb has no
-   * room for is never mounted, so it cannot leak back in through a stray
-   * prop. The failure keeps the row's shape — the message takes the line,
-   * the retry keeps its link, nothing else does.
+   * The row's figure and its word, lifted out of either shape so the two
+   * layouts share one class list and cannot drift apart.
+   */
+  const valueNode = hasValue ? (
+    <span
+      className={classNames(
+        "flex-none font-semibold tracking-tight",
+        onGradient
+          ? "text-white"
+          : valueTone
+            ? `text-${valueTone}-700 dark:text-${valueTone}-100`
+            : "text-neutral-900 dark:text-white",
+        mobileValue.value,
+      )}
+    >
+      {value}
+    </span>
+  ) : null;
+
+  const labelNode = hasLabel ? (
+    <span
+      className={classNames(
+        // `truncate` stays put in both shapes: the word still has an edge to
+        // stop at, it only moved from the remainder of the line to the whole
+        // padding box.
+        "min-w-0 truncate font-medium",
+        onGradient
+          ? "text-white/80"
+          : labelTone
+            ? `text-${labelTone}-600 dark:text-${labelTone}-400`
+            : "text-neutral-500 dark:text-neutral-400",
+        mobileLabel.label,
+      )}
+    >
+      {label}
+    </span>
+  ) : null;
+
+  /**
+   * Whether the word takes the line below. Only the row has the decision to
+   * make — the stack's title already sits above the figure — and the failure
+   * has none at all: its message replaces the row's content, so there is no
+   * word to place and the single line stands.
+   */
+  const stacksLabel = isMobile && labelLayout === "stacked";
+  const rowStacks = stacksLabel && !hasError;
+
+  /**
+   * The mobile treatment: glyph, figure, word. It is drawn *instead of* the
+   * stacked tree, not hidden by it: what the thumb has no room for is never
+   * mounted, so it cannot leak back in through a stray prop. The failure keeps
+   * the row's shape — the message takes the line, the retry keeps its link,
+   * nothing else does.
+   *
+   * `inline` packs all three onto one line; `stacked` keeps the glyph and the
+   * figure there and gives the word the line below, flush with the glyph. The
+   * column's children stretch, so that is what widens the word's measure to the
+   * whole padding box. `gap-1` is the pair's rhythm — both lines carry
+   * `leading-none`, so 4 px is what keeps them reading as one item rather than
+   * two. The class list is spelled out per shape rather than layered, so the
+   * row that was always drawn here is still drawn from the same string.
    */
   const mobileRow = (
-    <div className="flex min-w-0 items-center gap-2 leading-none">
+    <div
+      className={classNames(
+        "flex min-w-0",
+        rowStacks
+          ? "flex-col gap-1 leading-none"
+          : "items-center gap-2 leading-none",
+      )}
+    >
       {hasError ? (
         <>
           {error!.icon && (
@@ -861,57 +951,71 @@ const StatCard = <T extends StatCardDrilldownItem = StatCardDrilldownItem>({
             </Button>
           )}
         </>
+      ) : rowStacks ? (
+        <>
+          {/* The glyph and the figure keep the first line; the word takes the
+              next one, flush with the glyph, where it has the whole card to
+              read against. */}
+          <div className="flex min-w-0 items-center gap-2">
+            {iconNode}
+            {valueNode}
+          </div>
+          {labelNode}
+        </>
       ) : (
         <>
           {iconNode}
-          {hasValue && (
-            <span
-              className={classNames(
-                "flex-none font-semibold tracking-tight",
-                onGradient
-                  ? "text-white"
-                  : valueTone
-                    ? `text-${valueTone}-700 dark:text-${valueTone}-100`
-                    : "text-neutral-900 dark:text-white",
-                mobileValue.value,
-              )}
-            >
-              {value}
-            </span>
-          )}
-          {hasLabel && (
-            <span
-              className={classNames(
-                "min-w-0 truncate font-medium",
-                onGradient
-                  ? "text-white/80"
-                  : labelTone
-                    ? `text-${labelTone}-600 dark:text-${labelTone}-400`
-                    : "text-neutral-500 dark:text-neutral-400",
-                mobileLabel.label,
-              )}
-            >
-              {label}
-            </span>
-          )}
+          {valueNode}
+          {labelNode}
         </>
       )}
     </div>
   );
 
-  /** The one-line placeholder: dot, figure bar, word bar — the row's own order. */
-  const mobileSkeleton = (
-    <div className="flex min-w-0 items-center gap-2" aria-hidden="true">
-      {hasIcon && (
-        <div
-          className={classNames(
-            SKELETON,
-            iconBackground ? mobileTokens.chip : "h-4 w-4 rounded-full",
-          )}
-        />
+  /** The placeholder's parts, in the row's own order: dot, figure bar, word bar. */
+  const skeletonDot = hasIcon ? (
+    <div
+      className={classNames(
+        SKELETON,
+        iconBackground ? mobileTokens.chip : "h-4 w-4 rounded-full",
       )}
-      <div className={classNames(SKELETON, "h-4 w-10 rounded")} />
-      <div className={classNames(SKELETON, "h-3 w-16 rounded")} />
+    />
+  ) : null;
+  const skeletonValueBar = (
+    <div className={classNames(SKELETON, "h-4 w-10 rounded")} />
+  );
+  const skeletonLabelBar = (
+    <div className={classNames(SKELETON, "h-3 w-16 rounded")} />
+  );
+
+  /**
+   * The placeholder mirrors the shape it stands in for, so nothing jumps when
+   * the data lands: three parts on one line, or the word bar alone below the
+   * dot and the figure bar.
+   */
+  const mobileSkeleton = (
+    <div
+      className={classNames(
+        "flex min-w-0",
+        stacksLabel ? "flex-col gap-1" : "items-center gap-2",
+      )}
+      aria-hidden="true"
+    >
+      {stacksLabel ? (
+        <>
+          <div className="flex min-w-0 items-center gap-2">
+            {skeletonDot}
+            {skeletonValueBar}
+          </div>
+          {skeletonLabelBar}
+        </>
+      ) : (
+        <>
+          {skeletonDot}
+          {skeletonValueBar}
+          {skeletonLabelBar}
+        </>
+      )}
     </div>
   );
 

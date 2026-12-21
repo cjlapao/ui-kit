@@ -7,6 +7,16 @@ import {
   type ReactNode,
 } from "react";
 import classNames from "classnames";
+import {
+  BAR_BASE,
+  FITTING_THUMB,
+  HIDE_NATIVE,
+  MIN_THUMB,
+  THUMB_BASE,
+  sameMetrics,
+  thumbMetrics,
+  type ThumbMetrics,
+} from "./scrollbarKit";
 
 /**
  * When the virtual scrollbars show themselves — PrimeVue's `variant`:
@@ -104,8 +114,6 @@ export interface ScrollAreaProps extends React.HTMLAttributes<HTMLDivElement> {
   children?: ReactNode;
 }
 
-/** The smallest a thumb ever gets, so it stays grabbable on huge content. */
-const MIN_THUMB = 24;
 /** How long after the last scroll event a `scroll`/`auto` bar lingers. */
 const SCROLL_LINGER_MS = 800;
 /** How far the edge fade reaches into the content when `mask` is on. */
@@ -115,20 +123,6 @@ const MASK_FADE = `${SCROLLAREA_MASK_FADE_PX / 16}rem`;
  * overlay bar's lane — exported so a caller that pads its own content can pay
  * the lane back. */
 export const SCROLLAREA_LANE_PX = 10; // mirrors the `pr-2.5` below
-
-const BAR_BASE =
-  "absolute select-none touch-none opacity-100 transition-opacity duration-200 ease-out data-[state=hidden]:pointer-events-none data-[state=hidden]:opacity-0";
-const THUMB_BASE =
-  "absolute left-0 top-0 cursor-grab rounded-full bg-neutral-300 transition-colors active:cursor-grabbing dark:bg-neutral-600 hover:bg-neutral-400 dark:hover:bg-neutral-500";
-
-interface ThumbMetrics {
-  size: number;
-  offset: number;
-  /** 0..1 position, for `aria-valuenow`. */
-  ratio: number;
-}
-
-const FITTING_THUMB: ThumbMetrics = { size: 0, offset: 0, ratio: 0 };
 
 /**
  * A scrollable region with custom overlay scrollbars — PrimeVue's ScrollArea:
@@ -213,18 +207,14 @@ export const ScrollArea = ({
       track: HTMLDivElement | null,
       axis: "x" | "y",
     ): ThumbMetrics => {
+      // A virtual axis is measured by the host, not by the DOM — the one
+      // branch that cannot come from the shared kit. The real axes are the
+      // kit's own arithmetic, unchanged.
+      if (!virtual) return thumbMetrics(viewport, track, axis);
       const viewportSize =
-        axis === "y" && virtual
-          ? virtualViewport
-          : axis === "y"
-            ? viewport.clientHeight
-            : viewport.clientWidth;
+        axis === "y" ? virtualViewport : viewport.clientWidth;
       const contentSize =
-        axis === "y" && virtual
-          ? virtualContent
-          : axis === "y"
-            ? viewport.scrollHeight
-            : viewport.scrollWidth;
+        axis === "y" ? virtualContent : viewport.scrollWidth;
       const trackSize =
         (track
           ? axis === "y"
@@ -232,17 +222,13 @@ export const ScrollArea = ({
             : track.clientWidth
           : viewportSize) || 1;
       const scrollable = contentSize - viewportSize;
-      if (scrollable <= (virtual ? 0 : 1)) return FITTING_THUMB;
+      if (scrollable <= 0) return FITTING_THUMB;
       const size = Math.max(
         MIN_THUMB,
         (viewportSize / contentSize) * trackSize,
       );
       const position =
-        axis === "y" && virtual
-          ? virtualOffset
-          : axis === "y"
-            ? viewport.scrollTop
-            : viewport.scrollLeft;
+        axis === "y" ? virtualOffset : viewport.scrollLeft;
       return {
         size,
         offset: (position / scrollable) * (trackSize - size),
@@ -251,10 +237,6 @@ export const ScrollArea = ({
     },
     [virtual, virtualViewport, virtualContent, virtualOffset],
   );
-
-  /** Same metrics ⇒ same thumb. Object identity is the render signal. */
-  const sameMetrics = (a: ThumbMetrics, b: ThumbMetrics) =>
-    a.size === b.size && a.offset === b.offset && a.ratio === b.ratio;
 
   const update = useCallback(() => {
     const viewport = viewportRef.current;
@@ -474,7 +456,7 @@ export const ScrollArea = ({
           // percentage height would resolve against an auto-height parent
           // and the viewport would simply grow past the frame's cap, get
           // clipped by `overflow-hidden` and never learn it was scrollable.
-          "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
+          HIDE_NATIVE,
           "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400",
           viewportClassName,
         )}

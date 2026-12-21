@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./knowledge.css";
 import Checkbox from "../Checkbox";
 import { GridBackground } from "../GridBackground";
@@ -11,7 +11,7 @@ import type { KnowledgeScenePoint, KnowledgeRelationship } from "../../../../com
 import { labelMaxWidth, labelPalette, parseColor, paintLabelPanel, placeLabels, type KeepOut, type LabelEntry } from "../../../../common/labels";
 import { resolveControlChain, useKnowledgeCopy, useKnowledgeState } from "./shared";
 import type { KnowledgeMapHandle, KnowledgeMapProps } from "./types";
-import type { TrueColor } from "../../theme";
+import { COMPONENT_FORMATS, type ComponentFormat, type TrueColor } from "../../theme";
 
 // Canvas hex per cluster, with the same-index TrueColor name — the hex paints
 // the canvas, the name paints the legend checkbox. The palette is the
@@ -23,17 +23,33 @@ interface Camera { x: number; y: number; zoom: number }
 const INITIAL_CAMERA: Camera = { x: 0, y: 0, zoom: 1 };
 // One chip font for every canvas label in the kit, so zoom graduates text identically.
 const LABEL_FONT = "12px Inter, system-ui, sans-serif";
+// The mobile rung gets chips that graduate with the canvas itself — a fixed
+// 12px is a shout when the card is two thumbs wide (the desktop chip claims
+// ~14% of its card; a fixed size would claim a third here). One px per ~34px
+// of canvas, floored where Inter stays legible, capped at the kit's chip.
+const LABEL_FONT_FAMILY = "Inter, system-ui, sans-serif";
+const mobileLabelFontPx = (canvasWidth: number) => Math.max(7, Math.min(10, Math.round(canvasWidth / 34)));
+const mobileLabelFont = (canvasWidth: number) => `${mobileLabelFontPx(canvasWidth)}px ${LABEL_FONT_FAMILY}`;
 // A computed background counts as no surface only when it is truly empty — the shared
 // parser knows every notation Chrome answers with, alpha zero included.
 const noSurface = (value: string) => !value || value === "transparent" || parseColor(value)?.[3] === 0;
+/** The map's view ladder — `COMPONENT_FORMATS` itself, never a private
+ * union: `desktop` and `tablet` dock the topic legend right (≥600px) or
+ * below it, `mobile` hands the card to the map and breaks the legend out
+ * into a bottom strip that raises a sheet over the canvas. */
+export const KNOWLEDGE_MAP_FORMATS = COMPONENT_FORMATS;
+export type KnowledgeMapFormat = ComponentFormat;
 
 export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(function KnowledgeMap({ memories, points, relationships = NO_RELATIONSHIPS, selectedId, defaultSelectedId = null,
-  onSelectionChange, highlightedIds = [], selectedTopic, onTopicSelect, legendPosition = "auto", showLegend = true, showTitleDivider = false, height = 360, minHeight, fullHeight = false, glow = true, showControls = true, onShowLibrary, hoverHighlight = true, grid = true, gridTone = "auto",
+  onSelectionChange, highlightedIds = [], selectedTopic, onTopicSelect, legendPosition = "auto", showLegend = true, format = "desktop", showTitleDivider = false, height = 360, minHeight, fullHeight = false, glow = true, showControls = true, onShowLibrary, hoverHighlight = true, grid = true, gridTone = "auto",
   showLabels = true,
   autoRevealSelected = true, autoCenterSelected = true, autoFitOnInspector = false, onViewportChange,
   size: controlSize = "sm", controlsTone = "auto",
   onDiagnostics, labels, className = "", loading = false, loaderType = "skeleton", loaderMessage, disabled = false, ...surface }, ref) {
-  const copy = useKnowledgeCopy(labels), helpId = useId();
+  const copy = useKnowledgeCopy(labels), helpId = useId(), sheetId = useId();
+  // The mobile rung is the only one that breaks the legend out of the card;
+  // tablet draws the desktop composition — the ladder's standing rule.
+  const isMobile = format === "mobile";
   // One chain for the map's chrome — the camera pill and the legend's Select all.
   const chain = resolveControlChain({ tone: surface.tone, variant: surface.variant, controlsTone });
   // NetworkGraph's lattice: a dot pattern behind the canvas, with the same
@@ -86,16 +102,20 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
   // right-versus-bottom in "auto"; explicit positions skip the observer.
   const layoutRef = useRef<HTMLDivElement>(null);
   const [hasLegendSpace, setHasLegendSpace] = useState(true);
+  // The fullHeight bottom legend caps its scroll against the measured layout
+  // height — "100%" resolved against an indefinite flex box and let the
+  // checkbox list stretch to its natural height, crushing the canvas.
+  const [layoutHeight, setLayoutHeight] = useState(0);
   const legendOnRight = legendPosition === "right" || (legendPosition === "auto" && hasLegendSpace);
   useEffect(() => {
     const element = layoutRef.current;
-    if (!element || legendPosition !== "auto") return;
-    const measure = () => setHasLegendSpace(element.getBoundingClientRect().width >= 600);
+    if (!element || (legendPosition !== "auto" && !fullHeight)) return;
+    const measure = () => { const box = element.getBoundingClientRect(); setHasLegendSpace(box.width >= 600); setLayoutHeight(box.height); };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure); observer.observe(element);
     return () => observer.disconnect();
-  }, [legendPosition]);
+  }, [legendPosition, fullHeight]);
   const geometry = useMemo(() => {
     const byId = new Map(scene.points.map(point => [point.memoryId, point]));
     const diagnostics = [...scene.diagnostics];
@@ -193,10 +213,11 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
       // the palette from the walked surface — the canvas label playbook's order.
       const entries = [...hotLabels, ...clusterLabels];
       const panel = labelPalette(background, textColor);
-      ctx.font = LABEL_FONT;
-      for (const placed of placeLabels(entries, { width: size.width, height: size.height, maxWidth: labelMaxWidth(camera.zoom), measure: text => ctx.measureText(text).width, keepOuts })) {
+      const labelFont = isMobile ? mobileLabelFont(size.width) : LABEL_FONT;
+      ctx.font = labelFont;
+      for (const placed of placeLabels(entries, { width: size.width, height: size.height, maxWidth: labelMaxWidth(camera.zoom), measure: text => ctx.measureText(text).width, keepOuts, ...(isMobile ? { labelHeight: mobileLabelFontPx(size.width) + 6 } : {}) })) {
         ctx.globalAlpha = fades.get(placed.id) ?? 1;
-        paintLabelPanel(ctx, placed, panel, { font: LABEL_FONT });
+        paintLabelPanel(ctx, placed, panel, { font: labelFont });
       }
       ctx.globalAlpha = 1;
     }
@@ -355,6 +376,37 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
     const base = selectedTopic ?? legendNames;
     onTopicSelect?.(on ? [...base, name] : base.filter(topic => topic !== name));
   };
+  // The legend gate in one place: the docked legend and the mobile strip
+  // stand or fall together — no callback, no legend, no strip either.
+  const legendGate = !loading && showLegend && !!onTopicSelect && clusters.size > 0;
+  // Mobile open state, internal: the sheet is momentary chrome, not
+  // application state — the consumer owns the enabled set, never the sheet.
+  // It closes itself the moment the gate goes away (loading, empty scene,
+  // callback gone, showLegend false).
+  const [sheetOpen, setSheetOpen] = useState(false);
+  useEffect(() => { if (!legendGate) setSheetOpen(false); }, [legendGate]);
+  // The camera pill rides above the strip when the sheet is closed and
+  // above the sheet itself when it is open; both heights are measured so
+  // the pill never lands on a control. The strip row is measured, not just
+  // its button — the row's bottom clearance padding is part of the zone the
+  // pill must clear. The floors keep the corner honest before the first
+  // layout pass (a 40px button plus its 3.5rem clearance inside the pill's
+  // own corner, and the sheet's floor).
+  const stripRowRef = useRef<HTMLDivElement>(null), sheetRef = useRef<HTMLDivElement>(null);
+  const [chrome, setChrome] = useState({ strip: 0, sheet: 0 });
+  useLayoutEffect(() => {
+    setChrome({
+      strip: isMobile && legendGate ? Math.max(96, stripRowRef.current?.offsetHeight ?? 0) : 0,
+      sheet: isMobile && legendGate && sheetOpen ? Math.max(120, sheetRef.current?.offsetHeight ?? 0) : 0,
+    });
+  }, [isMobile, legendGate, sheetOpen, size.height, clusters.size]);
+  // The strip's count readout: the whole set on reads as one number, a
+  // filtered set as enabled-of-total, so the closed strip still reports what
+  // the map is showing. The swatch is the first enabled cluster's own color;
+  // all-on is a neutral chip — nothing singled out.
+  const enabledTopics = legendNames.filter(name => topicFilter.has(name));
+  const stripLabel = `${copy("topic")} · ${allTopicsOn ? copy("topicTags", { count: legendNames.length }) : copy("topicOn", { on: enabledTopics.length, total: legendNames.length })}`;
+  const stripSwatch = !hasTopicGate || allTopicsOn ? undefined : enabledTopics[0];
   // The NetworkGraph legend, verbatim in look: uppercase legend, tri-state
   // Select all, one tone-colored Checkbox per cluster with the count riding
   // right in tabular figures. It filters; it is not a caption. Shown by
@@ -365,19 +417,25 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
   // bottom-right (outside the canvas box, so the legend never shoves it to
   // the middle of the map), and the legend wrapper reserves the pill's zone
   // with bottom padding, so no checkbox ever hides behind the pill.
-  const legendCap = fullHeight ? "100%" : Math.max(96, Math.max(120, height) - 16 - (showControls ? 56 : 0));
-  const legendContent = !loading && showLegend && onTopicSelect && clusters.size > 0 && <ScrollArea horizontal={false} viewportClassName="overscroll-contain" style={{ maxHeight: legendCap }}>
-    <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3">
-      <legend className="mb-3 text-xs font-semibold uppercase tracking-widest">{copy("topic")}</legend>
-      <Checkbox size={controlSize} tone={chain.controlsTone} label={copy("selectAll")}
-        checked={allTopicsOn} indeterminate={someTopicsOn && !allTopicsOn}
-        onChange={event => onTopicSelect(event.target.checked ? legendNames : [])} />
-      {[...clusters.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, cluster]) => <div key={name || "—"} className="flex items-center justify-between gap-2">
-        <Checkbox size={controlSize} tone={cluster.tone} label={name || copy("ungrouped")} checked={!hasTopicGate || topicFilter.has(name)} onChange={event => toggleTopic(name, event.target.checked)} />
-        <span className="text-xs tabular-nums opacity-60">{cluster.count}</span>
-      </div>)}
-    </fieldset>
-  </ScrollArea>;
+  // The docked cap; the fullHeight bottom column can no longer ask for
+  // "100%" — an indefinite flex box makes that a no-op — so it takes a real
+  // slice of the measured layout height, floor 96px. The mobile sheet reads
+  // the canvas box it floats in instead: 55% of it, 320px cap, 120px floor.
+  const legendCap = fullHeight
+    ? legendOnRight ? "100%" : Math.max(96, Math.floor(layoutHeight * .45))
+    : Math.max(96, Math.max(120, height) - 16 - (showControls ? 56 : 0));
+  const sheetCap = Math.max(120, Math.min(320, Math.round(size.height * .55)));
+  const legendItems = onTopicSelect && <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3">
+    <legend className="mb-3 text-xs font-semibold uppercase tracking-widest">{copy("topic")}</legend>
+    <Checkbox size={controlSize} tone={chain.controlsTone} label={copy("selectAll")}
+      checked={allTopicsOn} indeterminate={someTopicsOn && !allTopicsOn}
+      onChange={event => onTopicSelect(event.target.checked ? legendNames : [])} />
+    {[...clusters.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, cluster]) => <div key={name || "—"} className="flex items-center justify-between gap-2">
+      <Checkbox size={controlSize} tone={cluster.tone} label={name || copy("ungrouped")} checked={!hasTopicGate || topicFilter.has(name)} onChange={event => toggleTopic(name, event.target.checked)} />
+      <span className="text-xs tabular-nums opacity-60">{cluster.count}</span>
+    </div>)}
+  </fieldset>;
+  const legendContent = legendGate && !isMobile && <ScrollArea horizontal={false} viewportClassName="overscroll-contain" style={{ maxHeight: legendCap }}>{legendItems}</ScrollArea>;
   const showSkeleton = loading && loaderType === "skeleton";
   return <Panel variant="elevated" padding="none" disabled={disabled} {...surface} tone={chain.cardTone} loading={loading && !showSkeleton} loaderType={loaderType} loaderMessage={loaderMessage ?? copy("loading")} flexBody={fullHeight || undefined} className={`kit-knowledge kit-knowledge-map ${className}`} aria-busy={loading}>
     {/* The map title rides the panel's own chrome; the hairline under it is
@@ -386,7 +444,7 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
     {/* Canvas and legend share one flex row (or column, when the legend
         drops below) — NetworkGraph's layoutRef contract, with the placement
         recorded on the element for CSS and tests to read. */}
-    <div ref={layoutRef} className={`relative flex min-w-0 gap-4${fullHeight ? " min-h-0 flex-1" : ""}`} style={{ flexDirection: legendOnRight ? "row" : "column" }} data-legend-position={legendOnRight ? "right" : "bottom"}>
+    <div ref={layoutRef} className={`kit-knowledge-map-layout relative flex min-w-0 gap-4${fullHeight ? " min-h-0 flex-1" : ""}`} style={{ flexDirection: isMobile ? "column" : legendOnRight ? "row" : "column" }} data-legend-position={isMobile ? "sheet" : legendOnRight ? "right" : "bottom"} data-sheet-open={isMobile && sheetOpen ? "true" : undefined}>
       <div ref={hostRef} className={`kit-knowledge-canvas min-w-0 flex-1${fullHeight ? " kit-knowledge-canvas--fill" : ""}`} data-hovered={hoverId ?? undefined} style={{ height: fullHeight ? undefined : Math.max(120, height, minHeightPx ?? 0), minHeight: fullHeight ? minHeightCss : minHeightStr, ...(gridEnabled ? { "--kit-knowledge-map-grid-color": `var(--color-${resolvedGridTone}-500)` } : {}) } as React.CSSProperties}>
       {gridEnabled && <GridBackground className="kit-knowledge-map-grid" pattern="dots" size={32} lineColor="var(--kit-knowledge-map-grid-color, var(--color-blue-500, #3b82f6))" dotSize={1.5} opacity={0.35} fade="radial" {...gridOverrides} />}
       {showSkeleton && <div className="kit-knowledge-map-skeleton animate-pulse motion-reduce:animate-none" role="status" aria-label={typeof loaderMessage === "string" ? loaderMessage : copy("loading")}><div aria-hidden="true">{Array.from({ length: 15 }, (_, index) => <span key={index} />)}</div></div>}
@@ -398,7 +456,7 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
           if (event.key === "+" || event.key === "=") zoom(1.3);
           else if (event.key === "-") zoom(1 / 1.3);
           else if (event.key === "Home") commitCamera(INITIAL_CAMERA);
-          else if (event.key === "Escape") select(null);
+          else if (event.key === "Escape") { if (isMobile && sheetOpen) setSheetOpen(false); else select(null); }
           else if (event.key.startsWith("Arrow")) commitCamera(current => ({ ...current, x: current.x + (event.key === "ArrowLeft" ? 32 : event.key === "ArrowRight" ? -32 : 0), y: current.y + (event.key === "ArrowUp" ? 32 : event.key === "ArrowDown" ? -32 : 0) }));
         }}
         onPointerDown={event => { if (disabled || loading || event.button !== 0) return; cancelPan(); event.currentTarget.setPointerCapture?.(event.pointerId); drag.current = { x: event.clientX, y: event.clientY, camera, moved: false }; }}
@@ -411,22 +469,39 @@ export const KnowledgeMap = forwardRef<KnowledgeMapHandle, KnowledgeMapProps>(fu
           const rect = event.currentTarget.getBoundingClientRect(), point = hit(event.clientX - rect.left, event.clientY - rect.top);
           setHovered(point?.memoryId ?? null); }}
         onPointerLeave={() => setHovered(null)}
-        onPointerUp={event => { const start = drag.current; drag.current = null; if (!start || disabled || loading || start.moved) return; const rect = event.currentTarget.getBoundingClientRect(), point = hit(event.clientX - rect.left, event.clientY - rect.top); select(point?.memoryId ?? null); }}
+        onPointerUp={event => { const start = drag.current; drag.current = null; if (!start || disabled || loading || start.moved) return; if (isMobile && sheetOpen) setSheetOpen(false); const rect = event.currentTarget.getBoundingClientRect(), point = hit(event.clientX - rect.left, event.clientY - rect.top); select(point?.memoryId ?? null); }}
         onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }} />
       {!loading && !scene.points.length && <p className="kit-knowledge-map-empty" role="status">{copy("empty")}</p>}
+      {/* The mobile sheet floats inside the canvas box, bottom-flush, with no
+          backdrop: the map stays visible above it, and a tap on that visible
+          canvas (or Escape) puts it away. Same fieldset markup as the docked
+          legend — the filters are the same filters. */}
+      {isMobile && legendGate && sheetOpen && <div id={sheetId} ref={sheetRef} role="group" aria-label={copy("topic")} className="kit-knowledge-map-sheet bg-white/95 backdrop-blur dark:bg-neutral-900/95">
+        <ScrollArea horizontal={false} viewportClassName="overscroll-contain" style={{ maxHeight: sheetCap }}>{legendItems}</ScrollArea>
+      </div>}
       </div>
       {/* The legend breathes like NetworkGraph's — the canvas runs edge to
           edge, the checkboxes keep the panel's own inset on their side, and
           the reserved bottom padding keeps the column finishing clear of the
           camera pill's corner. */}
-      {legendContent && <div className="min-w-0 shrink-0" style={{ width: legendOnRight ? 192 : "100%", padding: legendOnRight ? `1rem 1rem ${showControls ? "3.5rem" : "1rem"} 0` : `0 1rem ${showControls ? "3.5rem" : "1rem"} 1rem` }}>{legendContent}</div>}
+      {legendContent && <div className={`min-w-0${legendOnRight ? " shrink-0" : " kit-knowledge-map-legend"}`} style={{ width: legendOnRight ? 192 : "100%", padding: legendOnRight ? `1rem 1rem ${showControls ? "3.5rem" : "1rem"} 0` : `0 1rem ${showControls ? "3.5rem" : "1rem"} 1rem` }}>{legendContent}</div>}
+      {/* The mobile strip — the legend's always-visible handle at the card's
+          bottom edge. A button, so the sheet's opener is in the tab order
+          and carries the expanded state; the canvas keeps none of it. */}
+      {isMobile && legendGate && <div ref={stripRowRef} className="kit-knowledge-map-strip-row shrink-0" style={{ padding: `0 1rem ${showControls ? "3.5rem" : "1rem"} 1rem` }}>
+        <button type="button" disabled={disabled} aria-expanded={sheetOpen} aria-controls={sheetId} onClick={() => setSheetOpen(open => !open)} title={sheetOpen ? copy("hideTopicFilters") : copy("showTopicFilters")} className="kit-knowledge-map-strip">
+          <span aria-hidden="true" className="kit-knowledge-map-strip-swatch" style={stripSwatch ? { backgroundColor: clusters.get(stripSwatch)!.color, opacity: 1 } : undefined} />
+          <span className="min-w-0 flex-1 truncate">{stripLabel}</span>
+          <svg aria-hidden="true" className="kit-knowledge-map-strip-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+      </div>}
       {/* The camera pill — the NetworkGraph cluster's own look: ghost xs
           IconButtons in the map's control tone, a tabular percent readout
           between the zoom steps, and a reset that clears selection and refits
           like the graph's. It anchors to the layout, not the canvas box, so
           it holds the card's true bottom-right corner even when the legend
           column shares the row — the legend finishes above the zone it owns. */}
-      {showControls && !loading && <div className="absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white/90 p-1 shadow-sm backdrop-blur dark:border-neutral-700 dark:bg-neutral-900/90">
+      {showControls && !loading && <div className="absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white/90 p-1 shadow-sm backdrop-blur dark:border-neutral-700 dark:bg-neutral-900/90" style={isMobile && legendGate ? { bottom: 12 + chrome.strip + (sheetOpen ? chrome.sheet + 8 : 0) } : undefined}>
         <IconButton size="xs" variant="ghost" color={chain.controlsTone} disabled={disabled} srLabel={copy("fit")} tooltip={copy("fit")} onClick={() => { cancelPan(); commitCamera(INITIAL_CAMERA); }} icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4" /><path d="M15 4h4a1 1 0 0 1 1 1v4" /><path d="M20 15v4a1 1 0 0 1-1 1h-4" /><path d="M9 20H5a1 1 0 0 1-1-1v-4" /></svg>} />
         <IconButton size="xs" variant="ghost" color={chain.controlsTone} disabled={disabled || camera.zoom <= .25} srLabel={copy("zoomOut")} tooltip={copy("zoomOut")} onClick={() => zoom(1 / 1.3)} icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>} />
         <span className="min-w-[3.5ch] px-1 text-center text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400" aria-label={copy("zoom")}>{Math.round(camera.zoom * 100)}%</span>

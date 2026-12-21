@@ -35,6 +35,7 @@ export const COUNTER_REPORT = "counter";
 export const DRIFT_REPORT = "drift";
 export const DESCRIBED_REPORT = "described";
 export const NOTHING_DESCRIBED = "nothing — this field describes nothing";
+export const SEND_REPORT = "send";
 
 export const PANEL_OPTIONS = [
   { value: "plain", label: "Plain — no panel around it" },
@@ -86,6 +87,11 @@ const choiceOf = (state: PlaygroundState, id: string, fallback: string): string 
 const hueOf = (state: PlaygroundState, id: string): string | undefined => {
   const value = state[id];
   return typeof value === "string" && value !== "" ? value : undefined;
+};
+
+const valueOf = (state: PlaygroundState, id: string, fallback: number): number => {
+  const value = state[id];
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 };
 
 /** The words in the field, as the page wrote them. */
@@ -146,6 +152,20 @@ export const fillToneOf = (state: PlaygroundState): string | undefined =>
 export const resizeOf = (state: PlaygroundState): string =>
   choiceOf(state, "resize", "vertical");
 
+/* ---- the height it takes, when the field measures itself ---- */
+
+/** The size floor steps aside — the kit writes a measured height instead. */
+export const isAutoGrow = (state: PlaygroundState): boolean =>
+  flagOf(state, "autoGrow", false);
+
+/** The stepper's row floor. The kit clamps it to 1 on its own; so does this. */
+export const minRowsOf = (state: PlaygroundState): number =>
+  Math.max(1, Math.floor(valueOf(state, "minRows", 1)));
+
+/** The stepper's row ceiling. `0` — the `KeyValueArrayField` idiom — is uncapped. */
+export const maxRowsOf = (state: PlaygroundState): number =>
+  Math.max(0, Math.floor(valueOf(state, "maxRows", 8)));
+
 export const statusOf = (state: PlaygroundState): string =>
   choiceOf(state, "validationStatus", "none");
 
@@ -162,6 +182,21 @@ export const isDisabled = (state: PlaygroundState): boolean =>
 
 export const isReadOnly = (state: PlaygroundState): boolean =>
   flagOf(state, "readOnly", false);
+
+/** Whether the page handed the field a send — the whole meaning of the
+ *  toggle: with a callback, plain Enter is the page's send button. */
+export const isSendArmed = (state: PlaygroundState): boolean =>
+  flagOf(state, "onSend", false);
+
+/** What the last plain Enter left in the page's ear — or nothing yet. The
+ *  kit never clears the field and never invents a conversation, so the
+ *  stage's whole send story is this one sentence. */
+export const sendReadout = (state: PlaygroundState, heard: string | null): string =>
+  !isSendArmed(state)
+    ? "no send armed — plain Enter only ever makes a newline"
+    : heard === null
+      ? "nothing sent yet — a blank field answers Enter with nothing"
+      : `last send heard: “${heard}”`;
 
 export const fillsWidth = (state: PlaygroundState): boolean =>
   flagOf(state, "fullWidth", true);

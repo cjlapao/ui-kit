@@ -17,7 +17,14 @@
  *     floor is a number, not a preference.
  */
 import { describe, it, expect } from "vitest";
-import { CONTROL_SIZES, getToastSizeTokens } from "../../../common/theme/Theme";
+import {
+  CONTROL_SIZES,
+  getToastSizeTokens,
+  TOAST_MOBILE_BREAKPOINT_PX,
+  TOAST_MOBILE_CLOSE_INSET,
+  TOAST_MOBILE_CONTAINER,
+  TOAST_MOBILE_QUERY,
+} from "../../../common/theme/Theme";
 
 /** Tailwind's 0.25rem grid: `h-6` is 24px, `py-3` is 12px. */
 const pxOf = (cls: string, prop: string): number => {
@@ -72,6 +79,31 @@ describe("toast close button", () => {
     expect(getToastSizeTokens("md").closeIcon).toBe("sm");
     expect(getToastSizeTokens("lg").closeIcon).toBe("sm");
     expect(getToastSizeTokens("xl").closeIcon).toBe("md");
+  });
+});
+
+describe("toast — the mobile rung", () => {
+  // The rung swaps the card's padding for its own tight step, and the
+  // per-size `closeInset` (up to `-mt-2`) would break the half-padding law
+  // against it — so the rung carries its own pull, and the same law is
+  // checked against the same numbers.
+  it("pulls the close inside half the tighter padding, both axes", () => {
+    const x = pxOf(TOAST_MOBILE_CLOSE_INSET, "mr");
+    const y = pxOf(TOAST_MOBILE_CLOSE_INSET, "mt");
+    const padX = pxOf(TOAST_MOBILE_CONTAINER, "px");
+    const padY = pxOf(TOAST_MOBILE_CONTAINER, "py");
+    expect(x).toBeGreaterThan(0);
+    expect(y).toBeGreaterThan(0);
+    expect(x).toBeLessThanOrEqual(padX / 2);
+    expect(y).toBeLessThanOrEqual(padY / 2);
+    // The rung's own claim — one tight step (~10/8px) at every size, which
+    // is what the `-mt-1` pull stays inside of.
+    expect([padX, padY]).toEqual([10, 8]);
+  });
+
+  it("queries the breakpoint it declares, not a number that drifted", () => {
+    expect(TOAST_MOBILE_QUERY).toBe(`(max-width: ${TOAST_MOBILE_BREAKPOINT_PX}px)`);
+    expect(TOAST_MOBILE_QUERY).toContain(String(TOAST_MOBILE_BREAKPOINT_PX));
   });
 });
 

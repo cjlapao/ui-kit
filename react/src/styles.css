@@ -1038,6 +1038,20 @@
   top: 0;
 }
 
+/* The mobile rung's side gutter. Stacked cards are `position: absolute`,
+   and an absolutely-positioned child resolves its offsets and percentage
+   width against the container's PADDING box — container padding alone
+   would be silently ignored here. So the gutter travels as the cards' own
+   offsets, fed by the `--kt-gutter-x` the mobile container sets; with both
+   horizontal offsets pinned, `width` falls back to `auto` (the gap between
+   the offsets), which is what lets one rule span all six positions — the
+   deck is screen-wide minus the gutter everywhere. */
+.kit-toast[data-mobile] .kit-toast-message {
+  left: var(--kt-gutter-x, 0px);
+  right: var(--kt-gutter-x, 0px);
+  width: auto;
+}
+
 /* Measured and on screen: the entry slide completes. */
 .kit-toast-message[data-mounted] {
   opacity: 1;

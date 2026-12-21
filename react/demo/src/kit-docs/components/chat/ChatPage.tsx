@@ -229,10 +229,12 @@ export default function ChatPage() {
 
         <A11yTopic title="Keyboard support">
           <p>
-            Four bindings, and they are the only ones: <C>Chat.tsx</C> listens for{" "}
-            <C>Enter</C> in the composer with <C>!event.shiftKey</C> as the guard, and for{" "}
-            <C>Enter</C> and <C>Escape</C> in its two inline fields — renaming a chat and
-            naming a folder. There is no arrow-key handling of any kind in the file: a
+            Four bindings, and they are the only ones: the composer is a kit{" "}
+            <C>Textarea</C> wearing <C>onSend</C> (:814) — Enter sends, Shift+Enter
+            drafts, and the guard is the kit's, not this file's — while the two inline
+            fields, renaming a chat and naming a folder, listen for <C>Enter</C> and{" "}
+            <C>Escape</C> themselves (:894-895, :944-945). There is no arrow-key
+            handling of any kind in the file: a
             comparison against an arrow key does not appear, not even as a dead branch.
             Everything else a keyboard does here is either a browser default on a real
             element or belongs to a component the card borrows.
@@ -242,9 +244,11 @@ export default function ChatPage() {
           <KeyboardSupportTable bindings={CHAT_KEYLESS} />
           <p>
             Two behaviours are worth knowing before you automate this card. A send from an
-            all-whitespace draft is not rejected, it is <em>ignored</em> — <C>send</C>{" "}
-            returns before touching storage when the trimmed content is empty or a stream is
-            running, so the button stays exactly as it was and nothing announces why. And
+            all-whitespace draft is not rejected, it is <em>ignored</em> — a plain Enter on
+            a blank composer is swallowed by the kit&rsquo;s field before any callback
+            fires, the button is disabled on a blank draft, and <C>send</C> itself returns
+            before touching storage when the trimmed content is empty or a stream is
+            running, so nothing announces why. And
             while a stream runs the send button becomes <C>Stop</C>: with no{" "}
             <C>baseUrl</C> wired the request settles in the same tick, so on a local store
             that label is a state you will rarely see — the playground&rsquo;s endpoint

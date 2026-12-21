@@ -19,6 +19,9 @@ import { MULTI_TOGGLE_FORMATS } from "../components/MultiToggle";
 import { CODE_BLOCK_FORMATS } from "../components/CodeBlock";
 import { SPEED_DIAL_FORMATS } from "../components/SpeedDial";
 import { FILTER_BAR_FORMATS } from "../components/FilterBar";
+import { TOAST_FORMATS } from "../components/Toast";
+import { KNOWLEDGE_MAP_FORMATS } from "../components/knowledge/KnowledgeMap";
+import { KNOWLEDGE_EXPLORER_FORMATS } from "../components/knowledge/KnowledgeExplorer";
 
 describe("component formats", () => {
   it("is the three-rung ladder, roomy to minimal", () => {
@@ -51,5 +54,22 @@ describe("component formats", () => {
   // one `format` state to the header, the board and the filter strip together.
   it("is the array FilterBar exports — identity, not a copy", () => {
     expect(FILTER_BAR_FORMATS).toBe(COMPONENT_FORMATS);
+  });
+
+  // The deck joined on 2026-12-20 — the first component whose default rung is
+  // the viewport's, not a prop's; the ladder itself is still the theme's.
+  it("is the array Toast exports — identity, not a copy", () => {
+    expect(TOAST_FORMATS).toBe(COMPONENT_FORMATS);
+  });
+
+  // The knowledge family joined on 2026-12-20 — the map's mobile rung is a
+  // legend sheet, so AEON's phone shell can dress the whole workspace from
+  // one viewport-detected `format`.
+  it("is the array KnowledgeMap exports — identity, not a copy", () => {
+    expect(KNOWLEDGE_MAP_FORMATS).toBe(COMPONENT_FORMATS);
+  });
+
+  it("is the array KnowledgeExplorer exports — identity, not a copy", () => {
+    expect(KNOWLEDGE_EXPLORER_FORMATS).toBe(COMPONENT_FORMATS);
   });
 });

@@ -23,7 +23,13 @@ import {
   DEFAULT_TOAST_MODE,
   DEFAULT_TOAST_POSITION,
   DEFAULT_TOAST_Z_INDEX,
+  COMPONENT_FORMATS,
   TOAST_DEFAULT_WIDTH,
+  TOAST_MOBILE_GUTTER_X,
+  TOAST_MOBILE_QUERY,
+  TOAST_MOBILE_SAFE_AREA_BOTTOM,
+  TOAST_MOBILE_SAFE_AREA_TOP,
+  type ComponentFormat,
   type ToastMode,
   type ToastPosition,
 } from "../../theme/Theme";
@@ -36,6 +42,14 @@ export interface ToastBreakpoints {
    */
   [breakpoint: string]: { width?: string; maxWidth?: string };
 }
+
+/**
+ * The deck's view ladder — the shared `COMPONENT_FORMATS` rungs, never a
+ * private union (the StatCard precedent: the list is the theme's, the drawing
+ * is the component's).
+ */
+export const TOAST_FORMATS = COMPONENT_FORMATS;
+export type ToastFormat = ComponentFormat;
 
 export interface ToastViewportProps {
   /**
@@ -77,6 +91,26 @@ export interface ToastViewportProps {
    * is injected with the media queries.
    */
   breakpoints?: ToastBreakpoints;
+  /**
+   * The view the deck draws. Omitted = auto-detected from the physical
+   * viewport: at or below `TOAST_MOBILE_BREAKPOINT_PX` the deck wears the
+   * mobile rung. A toast is `position: fixed` — it belongs to the screen, not
+   * the app shell, so the screen answers.
+   *
+   * `mobile`: the column is 100% of the viewport, the corner insets go to 0
+   * (bottom corners sit above the home bar via `env(safe-area-inset-bottom)`,
+   * top corners clear the notch) while a slim gutter at each screen edge
+   * (`TOAST_MOBILE_GUTTER_X`) keeps the deck off the bezel, and every card
+   * wears the tight mobile padding under the kit's own corner — `width`,
+   * `maxWidth` and `breakpoints` are **ignored** on this rung, because full
+   * width is absolute: the promise is that the deck always fits the screen,
+   * and a caller-passed length cannot be allowed to break it. `size` still
+   * speaks — it is the type scale, not the column.
+   *
+   * `tablet` draws exactly the `desktop` deck. Pin the prop to override the
+   * viewport in either direction.
+   */
+  format?: ToastFormat;
   /** Fires when a message of this viewport's group closes (any reason). */
   onClose?: ToastCloseHandler;
   /** Fires when one of its messages expires via `life`. */
@@ -187,6 +221,77 @@ export const deriveColumnWidth = (
   return widest;
 };
 
+/**
+ * Pure geometry: the mobile rung's inline corner overrides, per position.
+ *
+ * The stylesheet pins the corners 2rem in (`.kit-toast[data-position]`,
+ * PrimeVue's values); inline beats stylesheet, so the rung zeroes the corner
+ * axes it owns. The safe-area edges are the one pull back — a full-bleed bar
+ * under the home indicator or the notch is a bar you cannot read. `center`
+ * needs nothing: CSS already centres it, and `width: 100%` turns the column
+ * into a band across the middle.
+ */
+export const deriveMobileCornerStyle = (
+  position: ToastPosition,
+): CSSProperties => {
+  const safeTop: CSSProperties = { top: TOAST_MOBILE_SAFE_AREA_TOP };
+  const safeBottom: CSSProperties = {
+    bottom: TOAST_MOBILE_SAFE_AREA_BOTTOM,
+  };
+  switch (position) {
+    case "top-left":
+      return { ...safeTop, left: "0" };
+    case "top-right":
+      return { ...safeTop, right: "0" };
+    case "top-center":
+      return safeTop;
+    case "bottom-left":
+      return { ...safeBottom, left: "0" };
+    case "bottom-right":
+      return { ...safeBottom, right: "0" };
+    case "bottom-center":
+      return safeBottom;
+    case "center":
+    default:
+      return {};
+  }
+};
+
+/**
+ * Whether the physical viewport is phone-shaped.
+ *
+ * One subscription per viewport — a deck is one deck, wherever it hangs.
+ * A missing `matchMedia` (SSR, jsdom) answers "not mobile", the same safe
+ * answer `useSidebarIsMobile` gives; a pinning `format` never asks.
+ */
+const useToastViewportIsMobile = (): boolean => {
+  const [isMobile, setIsMobile] = useState<boolean>(
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(TOAST_MOBILE_QUERY).matches,
+  );
+
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
+    ) {
+      return;
+    }
+    const mql = window.matchMedia(TOAST_MOBILE_QUERY);
+    const onChange = (event: MediaQueryListEvent) =>
+      setIsMobile(event.matches);
+    // Resync between the lazy read and the subscribe — the sequence
+    // `useSidebarIsMobile` is tested for.
+    setIsMobile(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+
+  return isMobile;
+};
+
 let instanceSeq = 1;
 
 /**
@@ -210,6 +315,7 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
   maxWidth,
   zIndex = DEFAULT_TOAST_Z_INDEX,
   breakpoints,
+  format,
   onClose,
   onLifeEnd,
   className,
@@ -217,6 +323,11 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
 }) => {
   const store = useToastStore();
   const { messages } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+
+  // SideMenu's resolution: the pin is the last word, the viewport is the
+  // default — the rung the physical screen says you are on.
+  const viewportMobile = useToastViewportIsMobile();
+  const isMobile = format === undefined ? viewportMobile : format === "mobile";
 
   const slice = useMemo(
     () =>
@@ -229,7 +340,9 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
   // The same bookkeeping for the widths a content-sized column is sized from —
   // only ever filled when `maxWidth` asks the cards to report one.
   const [widths, setWidths] = useState<Map<number, number>>(() => new Map());
-  const fitContent = maxWidth !== undefined;
+  // The mobile rung ignores the column props — full width is absolute — so
+  // there is nothing to content-size and no width to measure for it.
+  const fitContent = maxWidth !== undefined && !isMobile;
   const onMeasure = useCallback(
     (id: number, height: number, width: number) => {
       if (height > 0) {
@@ -326,7 +439,8 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
   }, [store]);
 
   const breakpointsStyle = useMemo(() => {
-    if (!breakpoints) return "";
+    // Ignored on the mobile rung like every other column lever.
+    if (!breakpoints || isMobile) return "";
     const selector = `.kit-toast[data-ktoast-instance="${instanceId}"]`;
     let css = "";
     for (const [breakpoint, rules] of Object.entries(breakpoints)) {
@@ -344,7 +458,7 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
       }
     }
     return css;
-  }, [breakpoints, instanceId]);
+  }, [breakpoints, instanceId, isMobile]);
 
   // ── portal ─────────────────────────────────────────────────────────────
   const [portalEl] = useState<HTMLDivElement>(() =>
@@ -368,13 +482,24 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
   // here, so both stay free to be any CSS length the caller wrote.
   const columnWidth = fitContent ? deriveColumnWidth(slice, widths) : null;
   const containerStyle: CSSProperties = {
-    ...(fitContent
+    ...(isMobile
       ? {
-          width: columnWidth === null ? undefined : `${columnWidth}px`,
-          minWidth: width,
-          maxWidth,
+          width: "100%",
+          // The cards are absolutely positioned, which resolves their
+          // offsets against the container's padding box — so the gutter
+          // rides to the cards as a custom property and the stylesheet
+          // (.kit-toast[data-mobile] .kit-toast-message) lands it on their
+          // own left/right. Container padding here would be ignored.
+          ["--kt-gutter-x" as string]: TOAST_MOBILE_GUTTER_X,
+          ...deriveMobileCornerStyle(position),
         }
-      : { width: width ?? TOAST_DEFAULT_WIDTH }),
+      : fitContent
+        ? {
+            width: columnWidth === null ? undefined : `${columnWidth}px`,
+            minWidth: width,
+            maxWidth,
+          }
+        : { width: width ?? TOAST_DEFAULT_WIDTH }),
     zIndex,
     ...style,
     ["--kt-gap" as string]: `${gap}px`,
@@ -396,6 +521,7 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
         expanded={expanded}
         orderIndex={slice.indexOf(m)}
         measureContentWidth={fitContent}
+        mobile={isMobile}
         onMeasure={onMeasure}
         onClose={(id) => store.close(id, "close")}
         onSwipeCommit={(id) => store.close(id, "swipe")}
@@ -412,6 +538,7 @@ export const ToastViewport: React.FC<ToastViewportProps> = ({
         style={containerStyle}
         data-position={position}
         data-mode={mode}
+        data-mobile={isMobile ? "" : undefined}
         data-ktoast-instance={instanceId}
         data-expanded={expanded ? "" : undefined}
         onMouseEnter={() => setHoverExpanded(true)}

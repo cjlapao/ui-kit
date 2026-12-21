@@ -43,7 +43,6 @@ import {
   CHAT_PROPS,
   CHAT_STORAGE_PROPS,
   CHAT_VARIANTS,
-  COMPOSER_MAX_HEIGHT_PX,
   COPY_FEEDBACK_MS,
   DATASETS,
   DATASET_ORDER,
@@ -595,7 +594,11 @@ describe("what the card really does", () => {
 
   it("installs only the keys this page lists, and no arrows", () => {
     const source = component();
-    expect(source).toContain('event.key === "Enter" && !event.shiftKey');
+    // The composer is a kit field now: the card's file names no keys there,
+    // it hands the chord to the kit's `Textarea` through `onSend`.
+    expect(source).toContain("onSend={(text) => void send(text)}");
+    expect(source).not.toContain("!event.shiftKey");
+    // The two inline fields still listen for their own keys by name.
     expect(source).toContain('event.key === "Enter"');
     expect(source).toContain('event.key === "Escape"');
     expect(source).not.toMatch(/event\.key === "Arrow/);
@@ -674,7 +677,6 @@ describe("what the card really does", () => {
     expect(source).toContain(`distance < ${STICK_THRESHOLD_PX}`);
     expect(source).toContain(`distance > ${JUMP_THRESHOLD_PX}`);
     expect(source).toContain(`setCopied(false), ${COPY_FEEDBACK_MS});`);
-    expect(source).toContain(`Math.min(el.scrollHeight, ${COMPOSER_MAX_HEIGHT_PX})`);
   });
 
   it("is narrower than the surface it sits on, on purpose", () => {

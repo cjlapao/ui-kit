@@ -796,16 +796,17 @@ export const CHAT_KEYS: KeyRow[] = [
     keys: ["Enter"],
     action: (
       <>
-        Sends the draft from the composer — the component calls <C>preventDefault()</C> and
-        clears the box — and commits the text in the two inline fields: renaming a chat and
-        naming a folder. Each treats Enter as yes.
+        Sends the draft from the composer — the kit&rsquo;s <C>Textarea</C> field hears
+        the chord through <C>onSend</C>, prevents the newline and hands the raw text to
+        the card, whose <C>send</C> clears the box — and commits the text in the two
+        inline fields: renaming a chat and naming a folder. Each treats Enter as yes.
       </>
     ),
   },
   {
     keys: ["Shift", "Enter"],
     action:
-      "Puts a newline in the composer. The component only ever prevents plain Enter, so the newline is the textarea's own behaviour, not a feature it implemented.",
+      "Puts a newline in the composer. The kit's field only ever prevents plain Enter, so the newline is the textarea's own behaviour, not a feature anyone implemented. A blank composer and a plain Enter is also nothing at all — no send, no newline.",
   },
   {
     keys: ["Escape"],
@@ -937,7 +938,6 @@ export const LITERALS_CODE = [
 export const DEFAULT_PAGE_SIZE = 50;
 export const DEFAULT_KEEP_IN_MEMORY = 200;
 export const DEFAULT_HEIGHT = 480;
-export const COMPOSER_MAX_HEIGHT_PX = 160;
 export const STICK_THRESHOLD_PX = 80;
 export const JUMP_THRESHOLD_PX = 240;
 export const COPY_FEEDBACK_MS = 1200;

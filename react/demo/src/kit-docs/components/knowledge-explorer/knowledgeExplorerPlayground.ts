@@ -9,6 +9,7 @@
  * the fields that feed it, and each member honours its own `when`, so a control
  * the reader cannot see never leaves a line in the snippet.
  */
+import { COMPONENT_FORMATS } from "@cjlapao/ui-kit";
 import type {
   PlaygroundCodeContext,
   PlaygroundField,
@@ -228,6 +229,18 @@ export const KNOWLEDGE_EXPLORER_FIELDS: PlaygroundField[] = [
   },
 
   /* --- the map view ------------------------------------------------------ */
+  {
+    kind: "choice",
+    id: "format",
+    label: "Format",
+    group: "map",
+    prop: null,
+    default: "desktop",
+    // The shared ladder itself, so the playground cannot drift from the
+    // rungs `COMPONENT_FORMATS` names.
+    options: COMPONENT_FORMATS.map((value) => option(value)),
+    when: atMap,
+  },
   {
     kind: "choice",
     id: "legendPosition",
@@ -653,6 +666,11 @@ export const knowledgeExplorerCode = ({ state, h }: PlaygroundCodeContext): stri
   const filters = filtersAttribute(state);
   const library = libraryAttribute(state);
   const map = mapAttribute(state);
+  // The explorer's own prop, not a bag member: only off the documented
+  // default does it earn a line, and only while the map view shows it.
+  const formatAttr = shown("format", state) && state.format && state.format !== "desktop"
+    ? `format=${literal(String(state.format))}`
+    : null;
   const seed = state.selected === "none" || dataset === "empty" ? null : state.selected ?? "refresh";
 
   const attributes = [
@@ -666,6 +684,7 @@ export const knowledgeExplorerCode = ({ state, h }: PlaygroundCodeContext): stri
     ...h.props({ fields: PRIMARY }),
     ...(filters ? [`defaultFilters=${filters}`] : []),
     ...h.props({ fields: SURFACE }),
+    ...(formatAttr ? [formatAttr] : []),
     ...(library ? [`library=${library}`] : []),
     ...(map ? [`map=${map}`] : []),
     ...h.props({ fields: INSPECTOR_PROPS }),

@@ -18,6 +18,8 @@ import {
   getAlertVariantTokens,
   getSurfaceCornerClass,
   getToastSizeTokens,
+  TOAST_MOBILE_CLOSE_INSET,
+  TOAST_MOBILE_CONTAINER,
   type AlertVariant,
   type TrueColor,
 } from "../../theme/Theme";
@@ -70,6 +72,16 @@ export interface ToastMessageCardProps {
    * a fixed column has no use for the number.
    */
   measureContentWidth?: boolean;
+  /**
+   * The deck is on the mobile rung (its `format`, or the viewport at or
+   * below `TOAST_MOBILE_BREAKPOINT_PX`). The card then swaps exactly its
+   * dressing — `size`'s padding and the close pull — for the mobile tokens;
+   * the corner stays the kit's, because a rounded card over the rung's slim
+   * gutter still reads as a card, and the deck attributes, the scaling, the
+   * swipe and the chrome are a rung that does not speak. `false` (the
+   * default) renders exactly yesterday's card.
+   */
+  mobile?: boolean;
   onMeasure: (id: number, height: number, width: number) => void;
   onClose: (id: number) => void;
   onSwipeCommit: (id: number) => void;
@@ -97,6 +109,7 @@ const ToastMessageCard: React.FC<ToastMessageCardProps> = ({
   expanded,
   orderIndex,
   measureContentWidth = false,
+  mobile = false,
   onMeasure,
   onClose,
   onSwipeCommit,
@@ -125,6 +138,15 @@ const ToastMessageCard: React.FC<ToastMessageCardProps> = ({
   const tokens = getAlertVariantTokens(message.color, message.variant);
   const size = getToastSizeTokens(message.size);
   const isGlass = GLASS_VARIANTS.includes(message.variant);
+
+  // The mobile rung's two dressing swaps: one tight padding at every `size`,
+  // and a close pull that respects that tighter padding's half-padding law.
+  // The corner is deliberately not one of them — the deck keeps a gutter at
+  // each screen edge, so the radius has screen behind it and the card reads
+  // like the desktop one, only tight. `size` itself keeps speaking everywhere
+  // else: it is the type scale, not the column.
+  const containerClass = mobile ? TOAST_MOBILE_CONTAINER : size.container;
+  const closeInsetClass = mobile ? TOAST_MOBILE_CLOSE_INSET : size.closeInset;
 
   const glassClasses = isGlass
     ? classNames(
@@ -320,7 +342,7 @@ const ToastMessageCard: React.FC<ToastMessageCardProps> = ({
       ref={rootRef}
       className={classNames(
         "kit-toast-message relative w-full border shadow-sm",
-        size.container,
+        containerClass,
         getSurfaceCornerClass(DEFAULT_SURFACE_CORNER),
         tokens.surface,
         tokens.border,
@@ -442,7 +464,7 @@ const ToastMessageCard: React.FC<ToastMessageCardProps> = ({
               // parked in the middle of the card's top-right quadrant.
               "inline-flex shrink-0 items-center justify-center self-start rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
               size.close,
-              size.closeInset,
+              closeInsetClass,
               tokens.dismiss,
             )}
             aria-label={t("kit.toast.closeAria")}

@@ -10,6 +10,7 @@ import resizeModesCode from "./examples/ResizeModes.tsx?raw";
 import characterCountCode from "./examples/CharacterCount.tsx?raw";
 import uncontrolledCountCode from "./examples/UncontrolledCount.tsx?raw";
 import gradientGlowCode from "./examples/GradientGlow.tsx?raw";
+import autoGrowCode from "./examples/AutoGrow.tsx?raw";
 import {
   COUNTER_REPORT,
   DEFAULT_TEXT,
@@ -22,6 +23,7 @@ import {
   PANEL_CLASS,
   PLACEHOLDER,
   STAGE_CLASS,
+  SEND_REPORT,
   counterText,
   kitCounterLength,
 } from "./textareaFixture";
@@ -213,7 +215,11 @@ const GLASS_OPACITY = "glassOpacity — how sheer the panel is";
 const VIBRANCY = "vibrancy — how much of what is behind it shows";
 const DISABLED = "disabled — no caret, no typing";
 const READ_ONLY = "readOnly — readable, not editable";
+const ON_SEND = "onSend — plain Enter sends, Shift+Enter drafts";
 const FULL_WIDTH = "fullWidth — stretch to the container";
+const AUTO_GROW = "autoGrow — grow with the text instead of wearing the size floor";
+const MIN_ROWS = "minRows — the lines it starts on";
+const MAX_ROWS = "maxRows — where it stops and scrolls";
 
 const AUTO_TONE = "Blue — what the kit resolves to";
 
@@ -337,6 +343,24 @@ describe("Textarea preview — the field on the stage", () => {
     expect(field(view).getAttribute("aria-expanded")).toBeNull();
     // Unlike SearchBar, the kit adds no control beside the field at all.
     expect(within(stage(view)).queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("sends on plain Enter once the page arms onSend — and nothing on blank", () => {
+    const view = open();
+    flip(view, ON_SEND);
+    typeText(view, "ship it");
+    fireEvent.keyDown(field(view), { key: "Enter" });
+    expect(report(view, SEND_REPORT)).toContain("ship it");
+    // The caption tells the same story the field acts out.
+    expect(caption(view)).toContain("The page handed it a send");
+    // A modified Enter drafts — the last send stays the last send.
+    fireEvent.keyDown(field(view), { key: "Enter", shiftKey: true });
+    expect(report(view, SEND_REPORT)).toContain("ship it");
+    // Blank Enter is nothing at all: no send, and the kit never clears.
+    typeText(view, "");
+    fireEvent.keyDown(field(view), { key: "Enter" });
+    expect(report(view, SEND_REPORT)).toContain("ship it");
+    expect(field(view).value).toBe("");
   });
 });
 
@@ -573,6 +597,7 @@ describe("Textarea preview — nothing points at the source", () => {
       characterCountCode,
       uncontrolledCountCode,
       gradientGlowCode,
+      autoGrowCode,
     ]) {
       expect(hasCitation(source)).toBe(false);
     }
@@ -595,6 +620,9 @@ describe("Textarea page — the tables tell the truth", () => {
       "maxLength",
       "fullWidth",
       "glowIntensity",
+      "autoGrow",
+      "minRows",
+      "maxRows",
     ]) {
       expect(names, prop).toContain(prop);
     }
@@ -677,7 +705,7 @@ describe("Textarea page — the tables tell the truth", () => {
     expect(text).toContain("no directional classes");
   });
 
-  it("renders seven worked examples", () => {
+  it("renders eight worked examples", () => {
     const view = openPage();
     const titles = Array.from(view.container.querySelectorAll("h3")).map((node) =>
       (node.textContent ?? "").trim(),
@@ -688,6 +716,7 @@ describe("Textarea page — the tables tell the truth", () => {
       "Validation states",
       "Character count, controlled and not",
       "Resize modes",
+      "Grows with the answer",
       "Character count",
       "Gradient glow",
     ]) {
@@ -730,5 +759,69 @@ describe("Textarea preview — the fixture and the kit agree", () => {
     flip(view, SHOW_COUNT);
     expect(kitCounter(view)).toBeNull();
     expect(caption(view)).toContain("No counter is drawn");
+  });
+});
+
+/* -------------------------------------------------------------------------- *
+ * The height the kit measures for itself.
+ *
+ * jsdom lays out nothing, so every measurement lands on the fallback line box:
+ * an empty font size reads as 16px and a line-height of 1.5, which puts one
+ * row at exactly 24px. That is the ruler these tests assert against — and
+ * `scrollHeight`, which jsdom leaves at 0, is stubbed where growth is claimed,
+ * the same way the kit's own unit tests stub it.
+ * -------------------------------------------------------------------------- */
+
+describe("Textarea preview — the height it measures", () => {
+  it("takes the size floor off and the grip off once it grows", () => {
+    const view = open();
+    expect(field(view).className).toMatch(/min-h-\d+/);
+    flip(view, AUTO_GROW);
+    const classes = field(view).className;
+    expect(classes).not.toMatch(/min-h-\d+/);
+    const resizeTokens = classes.split(/\s+/).filter((token) => token.startsWith("resize"));
+    expect(resizeTokens).toEqual(["resize-none"]);
+    expect(field(view).getAttribute("rows")).toBe("1");
+    // Measured on attach: one fallback row, and nothing to scroll yet.
+    expect(field(view).style.height).toBe("24px");
+    expect(field(view).style.overflowY).toBe("hidden");
+    const words = caption(view);
+    expect(words).toContain("grows with the text to 8 rows and then scrolls");
+    expect(words).toContain("measured, not dragged");
+    // The caption names whose bar scrolls it past the ceiling — and the
+    // unit suite pins that bar's classes against the ScrollArea format.
+    expect(words).toContain("the bar that scrolls it is the kit's own");
+    expect(words).toContain("the ScrollArea format, steady while the field is scrollable");
+  });
+
+  it("shows the steppers only while it grows, and the element obeys them", () => {
+    const view = open();
+    expect(hasField(view, MIN_ROWS)).toBe(false);
+    expect(hasField(view, MAX_ROWS)).toBe(false);
+    flip(view, AUTO_GROW);
+    expect(hasField(view, MIN_ROWS)).toBe(true);
+    expect(hasField(view, MAX_ROWS)).toBe(true);
+    typeInto(view, MIN_ROWS, "3");
+    // `rows={3}` on the element and a floor of 3 fallback rows on the height.
+    expect(field(view).getAttribute("rows")).toBe("3");
+    expect(field(view).style.height).toBe("72px");
+  });
+
+  it("clamps the measured height at maxRows and turns to scroll past it", () => {
+    const view = open();
+    flip(view, AUTO_GROW);
+    const el = field(view);
+    Object.defineProperty(el, "scrollHeight", { configurable: true, value: 400 });
+    // Controlled by default, so the typed value re-renders and the measure
+    // effect re-runs against the stubbed content box.
+    typeText(view, "a longer answer than the floor has room for");
+    expect(el.style.height).toBe("192px"); // 8 fallback rows
+    expect(el.style.overflowY).toBe("auto");
+    typeInto(view, MAX_ROWS, "3");
+    expect(el.style.height).toBe("72px");
+    // `0` — the uncapped house idiom: the ceiling is off and nothing scrolls.
+    typeInto(view, MAX_ROWS, "0");
+    expect(el.style.height).toBe("400px");
+    expect(el.style.overflowY).toBe("hidden");
   });
 });

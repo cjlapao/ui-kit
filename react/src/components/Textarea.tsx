@@ -2,13 +2,24 @@ import classNames from "classnames";
 import { useFieldRow } from "../contexts/FieldRowContext";
 import {
   type ForwardedRef,
+  type KeyboardEvent,
   type ReactNode,
   type TextareaHTMLAttributes,
   forwardRef,
+  useCallback,
   useId,
   useMemo,
+  useRef,
   useState,
 } from "react";
+import { useAutoGrow } from "../hooks/useAutoGrow";
+import { useFieldScrollbar } from "../hooks/useFieldScrollbar";
+import {
+  BAR_BASE,
+  HIDE_NATIVE,
+  THUMB_BASE,
+  useThumbDrag,
+} from "./scrollbarKit";
 import {
   DEFAULT_GLOW_INTENSITY,
   FIELD_STATUS_CLASSES,
@@ -46,6 +57,17 @@ const sizeTokens: Record<
   lg: { padding: "px-4 py-3", text: "text-base", minHeight: "min-h-32" },
   xl: { padding: "px-5 py-3.5", text: "text-base", minHeight: "min-h-40" },
 };
+
+/** `autoGrow` without a `maxRows` stops here; `maxRows={0}` overrides it to
+ *  uncapped, the `KeyValueArrayField` idiom. */
+const AUTO_GROW_DEFAULT_MAX_ROWS = 8;
+/** Even the most input-like field is one line tall, never zero. */
+const MINIMUM_MIN_ROWS = 1;
+
+/** A caller-supplied row count, floored, with the kit's answer for a `NaN`
+ *  or an absent prop — playground steppers do hand `Number("abc")` over. */
+const rowCount = (value: number | undefined, fallback: number): number =>
+  Number.isFinite(value) ? Math.floor(value as number) : fallback;
 
 /**
  * Focus indicator per tone, generated from the shared colour list.
@@ -138,6 +160,40 @@ export interface TextareaProps extends Omit<
   gradientTo?: string;
   /** How prominent the gradient glow is. @default `"subtle"` (`DEFAULT_GLOW_INTENSITY`). */
   glowIntensity?: GlowIntensity;
+  /**
+   * Grow with the content instead of wearing the size token's `min-h-*`
+   * floor: the field starts at the `minRows` line and the kit writes the
+   * measured height onto it, re-measuring on every value change, keystroke
+   * (uncontrolled fields included) and width reflow. The `resize` prop is
+   * ignored — a drag grip and a measured height disagree — and `rows`, if
+   * given, becomes the floor instead of a fixed height.
+   * @default false
+   */
+  autoGrow?: boolean;
+  /**
+   * Row floor while `autoGrow`. Falls back to the native `rows` attribute,
+   * then to 1 — `rows={1}` alone starts input-sized. The element gets
+   * `rows={floor}` so the no-JS paint agrees with the measured floor.
+   */
+  minRows?: number;
+  /**
+   * Row ceiling while `autoGrow`; past it the field scrolls.
+   * @default 8 — `0` leaves it uncapped
+   */
+  maxRows?: number;
+  /**
+   * Enter sends: a plain Enter (no Shift/Ctrl/Alt/Meta) on a non-blank
+   * field calls `onSend` with the raw current text and swallows the
+   * newline; a blank Enter does *nothing* — not even the newline a bare
+   * textarea would insert. Shift+Enter (and any modified Enter) is a
+   * native newline; Enter during IME composition belongs to the IME;
+   * `readOnly` is inert. The page's own `onKeyDown` runs first and can
+   * veto the send by preventing default. The kit never clears the field
+   * — clearing after a send is the page's job, same contract as the
+   * counter.
+   * @default undefined — Enter behaves natively
+   */
+  onSend?: (text: string) => void;
 }
 
 const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
@@ -160,10 +216,16 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
       glowIntensity = DEFAULT_GLOW_INTENSITY,
       onFocus,
       onBlur,
+      onKeyDown,
+      onSend,
       id,
       value,
       defaultValue,
       maxLength,
+      autoGrow = false,
+      minRows,
+      maxRows,
+      rows,
       ...rest
     },
     ref: ForwardedRef<HTMLTextAreaElement>,
@@ -176,6 +238,34 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     const textareaId = id ?? generatedId;
     const helpId = `${textareaId}-help`;
 
+    // Row maths for `autoGrow`. The floor answers `minRows`, then the native
+    // `rows` — the same word, one meaning — then 1; a `NaN` from either
+    // falls back rather than poisoning the arithmetic.
+    const minRowFloor = Math.max(
+      MINIMUM_MIN_ROWS,
+      rowCount(minRows ?? rows, MINIMUM_MIN_ROWS),
+    );
+    const maxRowCap = Math.max(
+      0,
+      rowCount(maxRows, AUTO_GROW_DEFAULT_MAX_ROWS),
+    );
+
+    // The hook measures the real element, so it shares it with the caller's
+    // ref instead of stealing it.
+    const growRef = useRef<HTMLTextAreaElement | null>(null);
+    // The overflow bar measures the same element the grow hook measures and
+    // the caller's ref sees — one field, three readers, nobody stealing it.
+    const fieldRef = useRef<HTMLTextAreaElement | null>(null);
+    const setRefs = useCallback(
+      (el: HTMLTextAreaElement | null) => {
+        growRef.current = el;
+        fieldRef.current = el;
+        if (typeof ref === "function") ref(el);
+        else if (ref) ref.current = el;
+      },
+      [ref],
+    );
+
     const sizeToken = sizeTokens[size] ?? sizeTokens.md;
     // In a `FieldRow` the shared control band owns the height.
     const { inRow } = useFieldRow();
@@ -183,7 +273,10 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
       explicitTone: toneProp,
       fillTone,
     });
-    const resizeClass = resizeClasses[resize] ?? resizeClasses.vertical;
+    // A drag grip and a measured height disagree; the measurement wins.
+    const resizeClass = autoGrow
+      ? resizeClasses.none
+      : (resizeClasses[resize] ?? resizeClasses.vertical);
     const glow = getGlowTokens(glowIntensity);
     const [glowFrom, glowTo] = resolveGlowGradient(
       tone,
@@ -202,6 +295,61 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
       return typeof source === "string" ? source.length : 0;
     }, [value, defaultValue]);
 
+    useAutoGrow(growRef, {
+      active: autoGrow,
+      minRows: minRowFloor,
+      maxRows: maxRowCap,
+      deps: [value, defaultValue, minRowFloor, maxRowCap, size, variant],
+    });
+
+    // Once the text outgrows the box — the clamped ceiling under `autoGrow`
+    // included — the field's overflow gets the kit's own bar: the
+    // `ScrollArea` format, steady while it is scrollable, dragging it writes
+    // the textarea's own `scrollTop`. While the text fits, nothing here
+    // renders and nothing here styles: today's field, byte for byte.
+    const { scrollable, thumb, trackRef } = useFieldScrollbar(
+      fieldRef,
+      value ?? defaultValue,
+    );
+    const { startDrag, moveDrag, endDrag } = useThumbDrag(fieldRef, trackRef, "y");
+
+    // The send chord: plain Enter is the page's send button, keyboard
+    // edition. The page's own handler speaks first and a prevented event
+    // vetoes the kit (the FilterBar idiom); Enter during composition
+    // belongs to the IME (the InputMask guard); `readOnly` and blankness
+    // are read from the element, so both native attributes stay exactly
+    // where they were — in the rest spread. The wrapper is installed
+    // only when a send exists, so a field without either callback keeps
+    // today's exact attribute set.
+    const handleKeyDown =
+      onSend || onKeyDown
+        ? (event: KeyboardEvent<HTMLTextAreaElement>) => {
+            onKeyDown?.(event);
+            if (!onSend || event.defaultPrevented) return;
+            if (event.nativeEvent.isComposing) return;
+            if (
+              event.key !== "Enter" ||
+              event.shiftKey ||
+              event.ctrlKey ||
+              event.altKey ||
+              event.metaKey
+            )
+              return;
+            if (event.currentTarget.readOnly) return;
+            const text = event.currentTarget.value;
+            if (text.trim() === "") {
+              // Blank Enter does nothing *at all* — mirroring the kit's
+              // own Chat send button, disabled on `!draft.trim()`. The
+              // newline a bare textarea would insert is swallowed too;
+              // an empty composer grows a row for nothing without that.
+              event.preventDefault();
+              return;
+            }
+            event.preventDefault();
+            onSend(text);
+          }
+        : onKeyDown;
+
     const classes = useMemo(
       () =>
         classNames(
@@ -210,7 +358,10 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           variantTokens.text,
           variant === "underline" ? "px-0" : sizeToken.padding,
           sizeToken.text,
-          sizeToken.minHeight,
+          // Under `autoGrow` the floor is `minRows`, measured, not the size
+          // word painted blind — suppression happens here, in the table that
+          // owns it, not as a `!min-h-0` restatement at the mount.
+          autoGrow ? null : sizeToken.minHeight,
           inRow && "flex-1 min-h-0",
           focusClass,
           disabledClasses,
@@ -226,14 +377,15 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
       // `fillTone="neutral"` + `tone="blue"` field keeping its old wash and
       // hover rim until the tone was touched again (which moves `focusClass`,
       // the only dep any of those props can reach).
-      [
-        className,
-        inRow,
-        focusClass,
-        resizeClass,
-        sizeToken.minHeight,
-        sizeToken.padding,
-        sizeToken.text,
+        [
+          className,
+          inRow,
+          focusClass,
+          resizeClass,
+          autoGrow,
+          sizeToken.minHeight,
+          sizeToken.padding,
+          sizeToken.text,
         validationStatus,
         variant,
         tone,
@@ -260,9 +412,11 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
             it, so the glow lives in its own layer rather than in the surface. */}
         <div
           className={
-            variant === "gradient"
+            // The bar's positioning context — and only while the bar exists:
+            // a field that fits keeps its original, attribute-free wrapper.
+            (variant === "gradient"
               ? classNames("relative overflow-hidden rounded-[28px]", glow.pad)
-              : undefined
+              : "") + (scrollable ? " relative" : "") || undefined
           }
         >
           {variant === "gradient" && (
@@ -279,13 +433,17 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
             />
           )}
           <textarea
-            ref={ref}
+            ref={setRefs}
             id={textareaId}
             className={classNames(
               classes,
               variant === "gradient" && "relative",
+              // The native bar steps aside only while the kit bar stands in
+              // its lane — scrolling itself was never the bar's business.
+              scrollable && HIDE_NATIVE,
             )}
             disabled={disabled}
+            rows={autoGrow ? minRowFloor : rows}
             onFocus={(event) => {
               setFocused(true);
               onFocus?.(event);
@@ -294,6 +452,7 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
               setFocused(false);
               onBlur?.(event);
             }}
+            onKeyDown={handleKeyDown}
             value={value}
             defaultValue={defaultValue}
             maxLength={maxLength}
@@ -301,6 +460,43 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
             aria-describedby={helpText ? helpId : undefined}
             {...rest}
           />
+          {/* The same bar `ScrollArea` draws — lane, grip, pill — mounted
+              only while the content actually overflows, which is its
+              `always` rung: steady while scrollable, not gesture-faded.
+              Hidden from assistive tech like `ScrollArea`'s: the textarea
+              itself is the focusable control and the browser scrolls it
+              with the keyboard; this is the pointer affordance. */}
+          {scrollable && (
+            <div
+              data-slot="textarea-scrollbar"
+              data-state="visible"
+              aria-hidden="true"
+              role="scrollbar"
+              aria-orientation="vertical"
+              aria-controls={textareaId}
+              aria-label="Vertical scroll"
+              aria-valuenow={Math.round(thumb.ratio * 100)}
+              className={classNames(
+                BAR_BASE,
+                "right-0 top-0 h-full w-2.5 flex-col border-x border-transparent p-[3px]",
+              )}
+            >
+              <div ref={trackRef} className="relative h-full w-full">
+                <div
+                  data-slot="textarea-handle"
+                  style={{
+                    height: thumb.size,
+                    transform: `translateY(${thumb.offset}px)`,
+                  }}
+                  onPointerDown={startDrag}
+                  onPointerMove={moveDrag}
+                  onPointerUp={endDrag}
+                  onPointerCancel={endDrag}
+                  className={classNames(THUMB_BASE, "w-full")}
+                />
+              </div>
+            </div>
+          )}
         </div>
         {showFooter && (
           <div className="flex items-start justify-between gap-3 text-xs">

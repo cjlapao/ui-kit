@@ -61,6 +61,8 @@ export const CLASSES = {
   canvas: "kit-knowledge-canvas",
   mapEmpty: "kit-knowledge-map-empty",
   mapSkeleton: "kit-knowledge-map-skeleton",
+  mapStrip: "kit-knowledge-map-strip",
+  mapSheet: "kit-knowledge-map-sheet",
   relationships: "kit-knowledge-relationships",
   detail: "kit-memory-detail",
   detailEyebrow: "cj-inspector-dock__eyebrow",
@@ -461,6 +463,9 @@ export const limitOf = (state: PlaygroundState): number | undefined => {
 
 export const legendPositionOf = (state: PlaygroundState): string | undefined =>
   pickOf(state, "legendPosition") === "auto" ? undefined : pickOf(state, "legendPosition");
+/* The shared ladder's top rung prints nothing — the documented default. */
+export const formatOf = (state: PlaygroundState): string | undefined =>
+  pickOf(state, "format") === "desktop" ? undefined : pickOf(state, "format");
 export const legendShownOf = (state: PlaygroundState): boolean => boolOf(state, "showLegend", true);
 export const controlsShownOf = (state: PlaygroundState): boolean =>
   boolOf(state, "showControls", true);
@@ -803,6 +808,13 @@ export const EXPLORER_PROPS: PropRow[] = [
     default: "false",
     description:
       "Fill a parent that has a height of its own: the root takes the `--full-height` class, the view is given `flexBody` (library) or `fullHeight` (map), and the docked inspector is pinned to the measured height of the view (KnowledgeExplorer.tsx:52, 101-107, 123-124, 128-130). With no defined-height host it stays content-sized, which is what the playground looks like until you switch it on.",
+  },
+  {
+    name: "format",
+    type: "ComponentFormat",
+    default: '"desktop"',
+    description:
+      "The map&rsquo;s rung on the theme&rsquo;s shared ladder, forwarded from the explorer (`COMPONENT_FORMATS`, never a private union). `desktop` and `tablet` draw today&rsquo;s composition — canvas plus the legend docked right or below; `mobile` hands the whole card to the map and moves the topic legend into a strip button at the card&rsquo;s bottom edge, which raises a scrolling sheet over the canvas, and its canvas label chips graduate with the card (about 1px of font per 34px of width, clamped to 7–10px) so they stay map furniture at thumb widths (KnowledgeMap.tsx:216-220, 479-481, 491-495, 504). The library is untouched by it; the inspector docks beside the view on `desktop` and `tablet` and always takes the full width on `mobile`, which has no room for a side column (KnowledgeExplorer.tsx:106-110, 124-140).",
   },
   {
     name: "loading",

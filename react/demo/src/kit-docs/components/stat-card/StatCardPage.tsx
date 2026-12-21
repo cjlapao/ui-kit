@@ -41,6 +41,8 @@ import Paged from "./examples/Paged";
 import pagedCode from "./examples/Paged.tsx?raw";
 import Mobile from "./examples/Mobile";
 import mobileCode from "./examples/Mobile.tsx?raw";
+import MobileStacked from "./examples/MobileStacked";
+import mobileStackedCode from "./examples/MobileStacked.tsx?raw";
 import Progress from "./examples/Progress";
 import progressCode from "./examples/Progress.tsx?raw";
 import Selection from "./examples/Selection";
@@ -202,6 +204,14 @@ export default function StatCardPage() {
           filename="Mobile.tsx"
         >
           <Mobile />
+        </ExampleCard>
+        <ExampleCard
+          title="Mobile row, stacked"
+          description={'`labelLayout="stacked"` is the row paying one line of height for the whole width: the glyph and the figure keep the first line, the word takes the one below, flush with the glyph, so a long label reads in full instead of ellipsising against whatever the figure left. The row keeps everything else — the tone that fills the item, the page data, the type scale — and the stack, which already puts its title above the figure, ignores it.'}
+          code={mobileStackedCode}
+          filename="MobileStacked.tsx"
+        >
+          <MobileStacked />
         </ExampleCard>
         <ExampleCard
           title="Health strip"

@@ -32,3 +32,80 @@
   .cj-diagram-flow [data-diagram-state] { forced-color-adjust: none; }
   .cj-diagram-flow [data-diagram-badge] { forced-color-adjust: none; }
 }
+
+/* A fixed screen-size target surrounds each small visible grip. */
+.cj-diagram-flow button[data-diagram-grip] {
+  z-index: 21;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.cj-diagram-flow [data-diagram-grip]::after,
+.cj-diagram-flow [data-diagram-grip] > span {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: var(--color-blue-600, #2563eb);
+  color: white;
+  box-shadow: 0 1px 4px #0004;
+  transform: scale(var(--grip-scale));
+  pointer-events: none;
+}
+.cj-diagram-flow [data-diagram-grip="connect"]::after { content: "+"; font: bold 16px/1 sans-serif; }
+.cj-diagram-flow [data-diagram-grip="reconnect"]::after { content: ""; }
+.cj-diagram-flow [data-diagram-grip="resize"] > span { border-radius: 5px; }
+.cj-diagram-flow [data-diagram-grip="connect"]::before {
+  content: "";
+  position: absolute;
+  background: var(--color-blue-600, #2563eb);
+  width: var(--grip-link);
+  height: calc(2px * var(--grip-scale));
+  transform-origin: left;
+  left: 50%;
+  pointer-events: none;
+}
+.cj-diagram-flow [data-diagram-grip][data-diagram-port="top"]::before { transform: rotate(90deg); }
+.cj-diagram-flow [data-diagram-grip][data-diagram-port="bottom"]::before { transform: rotate(-90deg); }
+.cj-diagram-flow [data-diagram-grip][data-diagram-port="right"]::before { transform: rotate(180deg); }
+.cj-diagram-flow [data-diagram-grip="keyboard"]:focus-visible { opacity: 1 !important; }
+
+.cj-diagram-flow[data-diagram-format] [data-diagram-controls] { gap: 0; scrollbar-width: thin; }
+.cj-diagram-flow[data-diagram-format] :is([data-diagram-controls], [data-diagram-more]) button {
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+}
+.cj-diagram-flow[data-diagram-format] :is([data-diagram-controls], [data-diagram-more]) select { min-height: 44px; }
+.cj-diagram-flow[data-diagram-format] [data-diagram-more] [data-diagram-minimap] { max-width: 100%; }
+.cj-diagram-flow[data-diagram-format].cj-network-graph--stacked.cj-network-graph--full-height.cj-network-graph--inspector-open {
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+}
+.cj-diagram-flow [data-diagram-more] {
+  bottom: 72px;
+  max-height: calc(100% - 84px);
+  overscroll-behavior: contain;
+}
+.cj-diagram-flow [data-diagram-more] button {
+  width: 108px;
+  height: auto;
+  padding: 6px 4px;
+  gap: 5px;
+}
+.cj-diagram-flow [data-diagram-more] button > .sr-only {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.25;
+}

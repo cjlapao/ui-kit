@@ -138,7 +138,28 @@
 .kit-knowledge-canvas canvas:active { cursor: grabbing; }
 .kit-knowledge-map-empty { position: absolute; inset: 45% 0 auto; text-align: center; font-size: .8rem; opacity: .7; pointer-events: none; }
 /* The topic legend needs no CSS of its own — it is the NetworkGraph
-   communities legend markup, Tailwind classes and all. */
+   communities legend markup, Tailwind classes and all — with two exceptions:
+   the fullHeight bottom column, and the mobile strip + sheet. */
+/* The fullHeight bottom-legend crush fix, every rung: the canvas keeps a
+   real 120px floor and may not shrink below it, while the legend column
+   shrinks (its ScrollArea cap comes from JS, 45% of the measured layout).
+   Without this the shrink-0 legend stretched to its natural height and the
+   basis-0 canvas took what was left — the crushed map. */
+.kit-knowledge-map-layout[data-legend-position="bottom"] .kit-knowledge-map-legend { flex: 0 1 auto; min-height: 0; }
+.kit-knowledge-map-layout[data-legend-position="bottom"] .kit-knowledge-canvas--fill { flex: 1 0 auto; min-height: 120px; }
+/* The mobile strip: the legend's handle at the card's bottom edge — a quiet
+   full-width button, the count readout its caption, the chevron its hint. */
+.kit-knowledge-map-strip { display: flex; align-items: center; gap: .5rem; width: 100%; border: 1px solid var(--knowledge-line); border-radius: .5rem; padding: .45rem .75rem; font-size: .8rem; text-align: left; cursor: pointer; }
+.kit-knowledge-map-strip:disabled { opacity: .5; cursor: default; }
+.kit-knowledge-map-strip-swatch { flex: none; width: .625rem; height: .625rem; border-radius: .1875rem; background-color: currentColor; opacity: .35; }
+.kit-knowledge-map-strip-chevron { flex: none; opacity: .55; transition: transform 180ms ease; }
+.kit-knowledge-map-strip[aria-expanded="true"] .kit-knowledge-map-strip-chevron { transform: rotate(180deg); }
+/* The sheet floats inside the canvas box — bottom-flush, no backdrop, so
+   the map stays visible above it and a tap on that canvas dismisses. The
+   120px floor matches the JS cap floor; the cap itself is measured inline. */
+.kit-knowledge-map-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; min-height: 120px; padding: .75rem 1rem 1rem; border-top: 1px solid var(--knowledge-line); animation: kit-knowledge-map-sheet-in 180ms ease-out; }
+@keyframes kit-knowledge-map-sheet-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .kit-knowledge-map-sheet { animation: none; } .kit-knowledge-map-strip-chevron { transition: none; } }
 .kit-knowledge-relationships { border-top: 1px solid var(--knowledge-line); padding: 1rem; font-size: .75rem; }
 /* Explorer layout, NetworkGraph-style: the chosen view takes the main
    column, the inspector docks on the right at --kit-knowledge-inspector-width
@@ -169,11 +190,15 @@
 /* Bounded height even before the observer writes --kit-knowledge-inspector-
    height: a never-auto column means every scroll inside it is real, so the
    page can never end up scrolling the inspector (and its title) itself. */
-.kit-knowledge-explorer-grid--inspector-open:not(.kit-knowledge-explorer-grid--stacked) .kit-knowledge-inspector { height: var(--kit-knowledge-inspector-height, 34rem); overflow: hidden; display: flex; flex-direction: column; padding: 2px; position: static; }
+.kit-knowledge-explorer-grid--inspector-open:not(.kit-knowledge-explorer-grid--stacked) .kit-knowledge-inspector { height: var(--kit-knowledge-inspector-height, 34rem); overflow: hidden; display: flex; flex-direction: column; padding: 2px; position: static; top: auto; }
 .kit-knowledge-explorer-grid--inspector-open:not(.kit-knowledge-explorer-grid--stacked) .kit-knowledge-inspector .kit-memory-detail { flex: 1 1 auto; min-height: 0; }
 /* Docked: the column height is definite, so flex bounds the scroll area —
    the frame cap lifts and frame and viewport stay exactly the same size. */
 .kit-knowledge-explorer-grid--inspector-open:not(.kit-knowledge-explorer-grid--stacked) .kit-knowledge-inspector .cj-inspector-dock__body { max-height: none; }
+/* Inspector alone (no view card up): there is nothing to hold height parity
+   with, so the column flows with its content instead of honouring the — now
+   meaningless — measured variable. */
+.kit-knowledge-explorer-grid--inspector-only:not(.kit-knowledge-explorer-grid--stacked) .kit-knowledge-inspector { height: auto; overflow: visible; }
 /* fullHeight — NetworkGraph's contract: the explorer fills a parent with a
    defined height. The toolbar row keeps its size, the grid takes the rest,
    and the panel inside the view column stretches to it: library results

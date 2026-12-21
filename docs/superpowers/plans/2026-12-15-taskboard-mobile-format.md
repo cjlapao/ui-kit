@@ -105,7 +105,15 @@ this task touched, by explicit pathspec; Vue has no mobile rung.
 - The chips row carries its own measured `›` cue (ScrollArea hidden
   scrollbar + scrollWidth probe) instead of `useHorizontalOverflow`, which
   measures page-level containers and misreports inside nested flex.
-- Tests: `TaskBoardMobile.test.tsx` (14) covers the rungs' DOM with the
+- Follow-up (after the first commit): the chips row shows only columns with
+  something in them — a column whose committed bucket is empty cedes its
+  chip, saving the thumb the trip. Visibility reads the committed buckets,
+  not the drag preview, so a card in flight never blinks its column out;
+  the counts on the chips that stay still ride the preview. When the shown
+  column empties, selection re-parks on the first non-empty column; when
+  every column is empty the row is silent and the feed keeps the active
+  column's Add card footer — the only way back — on screen.
+- Tests: `TaskBoardMobile.test.tsx` (16) covers the rungs' DOM with the
   house class-list fingerprint twins; the playground ladder is covered by
   `taskBoardPreview.test.tsx`'s "the format ladder" block, where a chip
   tap waits out the stage's MutationObserver frame (`settleFrame`) since

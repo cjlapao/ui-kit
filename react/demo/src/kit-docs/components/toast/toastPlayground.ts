@@ -81,6 +81,20 @@ const MAX_WIDTH_OPTIONS: { label: string; value: string }[] = [
   { label: "92vw, ≤34rem", value: "min(92vw, 34rem)" },
 ];
 
+/**
+ * The deck's view ladder — the shared three rungs, plus the one choice that
+ * belongs to a toast alone: `auto`, which is not a rung the component carries
+ * but the *absence* of a pin, the viewport's own width answering the question.
+ * A toast is `position: fixed`, so unlike every other `format` control this
+ * one defaults to letting the screen decide.
+ */
+const FORMAT_OPTIONS: { label: string; value: string }[] = [
+  { label: "Auto — the viewport decides (default)", value: "auto" },
+  { label: "Desktop", value: "desktop" },
+  { label: "Tablet — draws the desktop deck", value: "tablet" },
+  { label: "Mobile — full width to a gutter, rounded, tight", value: "mobile" },
+];
+
 /** The progress the playground raises a card with, 0..100. */
 export const PLAYGROUND_PROGRESS = 62;
 
@@ -135,6 +149,19 @@ export const toastConfig: PlaygroundConfig = {
       group: "core",
       options: toastPositionOptions,
       default: "top-right",
+      control: "select",
+      set: VIEWPORT_SET,
+    },
+    {
+      kind: "choice",
+      id: "format",
+      label: "Format",
+      group: "core",
+      options: FORMAT_OPTIONS,
+      // `auto` prints nothing — it means no `format` prop at all, the
+      // detector answering. A pin prints the rung, and the deck obeys the
+      // pin over the viewport in either direction.
+      default: "auto",
       control: "select",
       set: VIEWPORT_SET,
     },

@@ -779,6 +779,65 @@ describe("the map view", () => {
 
 // ── The chrome around it. ────────────────────────────────────────────────────────────
 
+describe("the map's format ladder", () => {
+  it("keeps the docked legend on the desktop and tablet rungs", async () => {
+    const view = open();
+    await settle();
+    await toMap(view);
+    expect(map(view).querySelector(`.${CLASSES.mapStrip}`) === null).toBe(true);
+    expect(map(view).querySelector("fieldset") === null).toBe(false);
+    choose(view, "format", "tablet");
+    await settle();
+    // Tablet is the same composition dressed tighter — never the sheet.
+    expect(map(view).querySelector(`.${CLASSES.mapStrip}`) === null).toBe(true);
+    expect(map(view).querySelector("fieldset") === null).toBe(false);
+    expect(map(view).querySelector("[data-legend-position]")?.getAttribute("data-legend-position"))
+      .not.toBe("sheet");
+  });
+  it("hands the card to the map on the mobile rung — strip button, sheet on press", async () => {
+    const view = open();
+    await settle();
+    await toMap(view);
+    choose(view, "format", "mobile");
+    await settle();
+    const layout = map(view).querySelector<HTMLElement>("[data-legend-position]")!;
+    expect(layout.getAttribute("data-legend-position")).toBe("sheet");
+    expect(layout.hasAttribute("data-sheet-open")).toBe(false);
+    const strip = map(view).querySelector<HTMLButtonElement>(`.${CLASSES.mapStrip}`)!;
+    expect(strip.getAttribute("aria-expanded")).toBe("false");
+    expect(strip.textContent).toBe(`${COPY.topic} · 3 tags`);
+    // Until raised, no legend is drawn at all — the report says so too.
+    expect(map(view).querySelector(`.${CLASSES.mapSheet}`) === null).toBe(true);
+    expect(map(view).querySelector("fieldset") === null).toBe(true);
+    expect(report(view, MAP_REPORT)).toContain("the topic legend waits in the bottom strip");
+    expect(hintOf(view)).toContain("bottom strip");
+    fireEvent.click(strip);
+    await settle();
+    expect(strip.getAttribute("aria-expanded")).toBe("true");
+    expect(layout.getAttribute("data-sheet-open")).toBe("true");
+    const sheet = map(view).querySelector<HTMLElement>(`.${CLASSES.mapSheet}`)!;
+    // The sheet is inside the canvas box and carries the very fieldset.
+    expect(sheet.closest(`.${CLASSES.canvas}`) === null).toBe(false);
+    expect(sheet.querySelectorAll("input[type=checkbox]").length).toBe(4);
+    expect(report(view, MAP_REPORT)).toContain("raised into a sheet over the canvas holding 4 boxes");
+  });
+  it("leaves the library untouched by the rung", async () => {
+    const view = open();
+    await settle();
+    await toMap(view);
+    choose(view, "format", "mobile");
+    await settle();
+    await openLibrary(view);
+    await settle();
+    // The library view never wears the rung: no strip anywhere in the card.
+    expect(library(view).querySelector(`.${CLASSES.mapStrip}`) === null).toBe(true);
+    // Back on the map, the strip is exactly where the reader left it.
+    await clickToShowMap(view);
+    await settle();
+    expect(map(view).querySelector(`.${CLASSES.mapStrip}`) === null).toBe(false);
+  });
+});
+
 describe("the page around the workspace", () => {
   it("fills its host only when the control says so", async () => {
     const view = open();

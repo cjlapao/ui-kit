@@ -1,0 +1,5 @@
+# ContentHeader typography size and playground
+
+Add optional `size?: ControlSize` using the shared xs, sm, md, lg and xl ladder. When omitted, each format keeps its existing typography and padding exactly. An explicit size selects a coordinated title, description and eyebrow type scale independent of format; format continues to control spacing and layout. This avoids an implicit default that would change existing renders. Actions and HelpButton sizing are unaffected. React only.
+
+Replace the one-control docs demo with the shared playground: expose title, eyebrow, description, help content and help button options, actions choices, reserve margin, heading level, format, size and root class/accessible label. The width control belongs to the preview, not the component. Code must reflect the preview including optional values, help props and action choices. Keep the props reference and explain all formats and the size override. Test each size, default format classes, playground controls and generated snippets; run targeted tests and React checks.

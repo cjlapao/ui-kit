@@ -12,6 +12,7 @@ import Pill from "./Pill";
 import ScrollArea from "./ScrollArea";
 import Select from "./Select";
 import Spinner from "./Spinner";
+import Textarea from "./Textarea";
 import UserAvatar from "./UserAvatar";
 import {
   createLocalChatStorage,
@@ -498,12 +499,6 @@ export const Chat = ({
     setMenuChatId(null);
   };
 
-  const composerRef = useRef<HTMLTextAreaElement>(null);
-  const grow = (el: HTMLTextAreaElement) => {
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  };
-
   const bubble = (message: ChatMessage, streamingLast: boolean) => {
     if (renderMessage) return renderMessage(message, { streaming: streamingLast });
     const isUser = message.role === "user";
@@ -803,26 +798,22 @@ export const Chat = ({
 
           <div className="shrink-0 border-t border-neutral-200 p-2 dark:border-neutral-800">
             <div className="flex items-end gap-2">
-              <textarea
-                ref={composerRef}
-                rows={1}
-                value={draft}
-                placeholder={placeholder}
-                aria-label="Message"
-                className="max-h-40 min-h-[2.25rem] w-full flex-1 resize-none rounded-xl bg-neutral-100 px-3 py-2 text-sm outline-none ring-blue-500/40 transition focus:bg-white focus:ring-2 dark:bg-neutral-800 dark:focus:bg-neutral-800"
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                  grow(event.target);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    void send(draft);
-                    const el = composerRef.current;
-                    if (el) grow(el);
-                  }
-                }}
-              />
+              {/* The composer is a kit field now: `autoGrow` measures what
+                  the hand-rolled `grow()` measured, and `onSend` brings the
+                  kit's Enter chord — with the IME and blank guards the
+                  hand-rolled handler never had. */}
+              <div className="min-w-0 flex-1">
+                <Textarea
+                  autoGrow
+                  rows={1}
+                  maxRows={4}
+                  value={draft}
+                  placeholder={placeholder}
+                  aria-label="Message"
+                  onChange={(event) => setDraft(event.target.value)}
+                  onSend={(text) => void send(text)}
+                />
+              </div>
               {streaming ? (
                 <Button variant="soft" size="sm" leadingIcon="Stop" onClick={() => abortRef.current?.abort()}>
                   Stop

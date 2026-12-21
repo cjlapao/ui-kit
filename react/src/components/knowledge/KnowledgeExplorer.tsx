@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { COMPONENT_FORMATS, type ComponentFormat } from "../../theme";
 import { filterMemories } from "../../../../common/knowledge/model";
 import { MemoryLibrary } from "./MemoryLibrary";
 import { MemoryDetail } from "./MemoryDetail";
@@ -10,6 +11,12 @@ import type { KnowledgeExplorerContext, KnowledgeExplorerProps, KnowledgeExplore
 /** Inspector column geometry, mirroring NetworkGraph's docked inspector. */
 const INSPECTOR_WIDTH_DEFAULT = 340;
 const INSPECTOR_MIN_MAIN_WIDTH_DEFAULT = 360;
+
+/** The explorer's view ladder — `COMPONENT_FORMATS` itself, never a private
+ * union. The value is forwarded to the map; the library and the inspector
+ * draw the same markup on every rung. */
+export const KNOWLEDGE_EXPLORER_FORMATS = COMPONENT_FORMATS;
+export type KnowledgeExplorerFormat = ComponentFormat;
 
 /** Only forward chrome the slot actually pins: an `undefined` key (an
  * `"auto"` with nothing to follow) would override the part's own panel
@@ -48,7 +55,7 @@ function follow<V>(pinned: V | "auto", base: V | undefined): V | undefined {
 export function KnowledgeExplorer({ memories, points, relationships, selectedId,
   defaultSelectedId = null, onSelectionChange, query: queryProp, defaultQuery = "", onQueryChange,
   filters: filtersProp, defaultFilters = {}, onFiltersChange, library, view: viewProp, defaultView = "library",
-  onViewChange, inspector = true, fullHeight = false, inspectorWidth, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth, inspectorStackBelow,
+  onViewChange, inspector = true, fullHeight = false, format, inspectorWidth, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth, inspectorStackBelow,
   inspectorTone = "auto", inspectorVariant = "auto", inspectorPadding = "auto", inspectorCorner = "auto", inspectorTitle,
   renderInspectorActions, renderInspectorHeaderExtra,
   map,
@@ -96,29 +103,42 @@ export function KnowledgeExplorer({ memories, points, relationships, selectedId,
   const inspectorResize = useInspectorResize({ inspectorWidth, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange }, INSPECTOR_WIDTH_DEFAULT, gridRef);
   const width = inspectorResize.width;
   const threshold = inspectorStackBelow ?? (inspectorMinMainWidth ?? INSPECTOR_MIN_MAIN_WIDTH_DEFAULT);
-  const [stacked, setStacked] = useState(false);
+  const [stackedMeasured, setStacked] = useState(false);
+  // The mobile rung has no room for a side column at all: whatever the
+  // measured width says, the inspector takes the full width there. Desktop
+  // and tablet keep the measured dock/stack rule untouched.
+  const stacked = stackedMeasured || format === "mobile";
+  // The grid's one observer drives both dock rules. Width: below the main
+  // view's floor (or the pinned threshold) the inspector moves under the
+  // view. Height: NetworkGraph pins its inspector to the graph's
+  // --cj-network-graph-height; the view here grows and shrinks with its
+  // results, so the view section's own height is written onto the grid for
+  // the inspector column to match (a taller body scrolls inside, exactly as
+  // NetworkGraph's does) — the inspector follows the view, never the other
+  // way. The section is remounted on every view and loading flip — even by
+  // a grid that never moves — so the observer re-syncs its targets on each
+  // render: the grid plus whichever view section is live, never a detached
+  // corpse left measuring nothing while the column sits at the fallback.
+  // Writing imperatively keeps parity from re-rendering every pixel.
   useEffect(() => {
     const el = gridRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
+    const liveView = () => el.querySelector<HTMLElement>(":scope > section:not(.kit-knowledge-inspector)");
+    const measure = (fallback?: DOMRectReadOnly) => {
+      const height = liveView()?.getBoundingClientRect().height || (fallback?.height ?? 0);
+      if (height > 0) el.style.setProperty("--kit-knowledge-inspector-height", `${Math.round(height)}px`);
+    };
     const observer = new ResizeObserver(entries => {
-      const measured = entries[entries.length - 1]?.contentRect.width ?? el.clientWidth;
-      setStacked(measured < threshold);
+      const rect = entries[entries.length - 1]?.contentRect;
+      setStacked((rect?.width ?? el.clientWidth) < threshold);
+      measure(rect);
     });
     observer.observe(el);
+    const viewSection = liveView();
+    if (viewSection) observer.observe(viewSection);
+    measure();
     return () => observer.disconnect();
-  }, [threshold]);
-  // Docked height parity: NetworkGraph pins its inspector to the graph's
-  // --cj-network-graph-height; the view here grows with its results, so the
-  // height is measured and published for the inspector column to match.
-  const viewSectionRef = useRef<HTMLElement | null>(null);
-  const [viewHeight, setViewHeight] = useState<number | null>(null);
-  useEffect(() => {
-    const el = viewSectionRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(entries => setViewHeight(entries[entries.length - 1]?.contentRect.height ?? el.offsetHeight));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [view]);
+  });
   const context: KnowledgeExplorerContext = { selectedMemory, selectedId: selection, selectMemory: select, query, setQuery, filters, setFilters };
   const shared = { labels, disabled, loading };
   // NetworkGraph's split: the surface spread paints the panel of whichever
@@ -135,14 +155,14 @@ export function KnowledgeExplorer({ memories, points, relationships, selectedId,
     // panel, its pinned title and the scroll area stay the shell's job.
     if (region !== "detail" && renderRegion?.[region]) return renderRegion[region]!(context);
     if (region === "library") return <MemoryLibrary {...surface} {...shared} actions={actions} {...library} {...(fullHeight ? { flexBody: true } : {})} onShowMap={views.includes("map") ? () => setInnerView("map") : undefined} memories={memories} query={query} onQueryChange={setQuery} filters={filters} onFiltersChange={setFilters} selectedId={selection} onSelectionChange={select} />;
-    if (region === "map") return <KnowledgeMap {...surface} {...shared} {...(fullHeight ? { fullHeight: true } : {})} {...map} ref={mapRef} onShowLibrary={views.includes("library") ? () => setInnerView("library") : undefined} memories={memories} points={points} relationships={relationships} selectedId={selection} onSelectionChange={select} highlightedIds={query || filters.kind?.length || filters.status?.length ? matchingIds : []} selectedTopic={filters.topic} onTopicSelect={topics => setFilters({ ...filters, topic: topics })} />;
+    if (region === "map") return <KnowledgeMap {...surface} {...shared} {...(fullHeight ? { fullHeight: true } : {})} {...(format ? { format } : {})} {...map} ref={mapRef} onShowLibrary={views.includes("library") ? () => setInnerView("library") : undefined} memories={memories} points={points} relationships={relationships} selectedId={selection} onSelectionChange={select} highlightedIds={query || filters.kind?.length || filters.status?.length ? matchingIds : []} selectedTopic={filters.topic} onTopicSelect={topics => setFilters({ ...filters, topic: topics })} />;
     if (region === "detail") return <MemoryDetail {...surface} {...inspectorChrome} actions={actions} padding={inspectorPadding === "auto" ? undefined : inspectorPadding} labels={labels} title={inspectorTitle ?? copy("inspector")} onCenter={views.includes('map') && !renderRegion?.map && !disabled && !loading ? centerSelected : undefined} onClose={() => select(null)} renderInspectorActions={renderInspectorActions} headerActions={selectedMemory ? renderInspectorHeaderExtra?.(selectedMemory) : undefined} memory={selectedMemory} relatedMemories={(selectedMemory?.relatedIds ?? []).flatMap(id => { const record = records.get(id); return record ? [record] : []; })} onRelatedSelect={disabled ? undefined : select} renderBody={renderRegion?.detail ? () => renderRegion.detail!(context) : undefined} />;
     return null;
   };
   return <div className={`kit-knowledge kit-knowledge-explorer${fullHeight ? " kit-knowledge-explorer--full-height" : ""} ${className}`} aria-busy={loading || undefined} aria-disabled={disabled || undefined}>
     {(view || inspectorVisible) && <div ref={gridRef} className={`kit-knowledge-explorer-grid${inspectorResize.dragging ? " cj-inspector-resizing" : ""}${inspectorOpen ? " kit-knowledge-explorer-grid--inspector-open" : ""}${stacked && inspectorVisible ? " kit-knowledge-explorer-grid--stacked" : ""}${view ? "" : " kit-knowledge-explorer-grid--inspector-only"}`}
-      style={{ "--kit-knowledge-inspector-width": `${width}px`, ...(viewHeight ? { "--kit-knowledge-inspector-height": `${viewHeight}px` } : {}) } as React.CSSProperties}>
-      {view && <section key={view} ref={viewSectionRef} className={`kit-knowledge-region kit-knowledge-region-${view}`} aria-label={copy(view)}>{content(view)}</section>}
+      style={{ "--kit-knowledge-inspector-width": `${width}px` } as React.CSSProperties}>
+      {view && <section key={view} className={`kit-knowledge-region kit-knowledge-region-${view}`} aria-label={copy(view)}>{content(view)}</section>}
       {/* Mounted like NetworkGraph's inspector column so the dock/stack and
           open/close transitions have something to animate; inert and the
           collapsed 0px column keep it out of sight and out of the tab order

@@ -18,6 +18,7 @@ import type {
   StatCardIconPlacement,
   StatCardLoader,
   StatCardFormat,
+  StatCardLabelLayout,
   StatCardPage,
   StatCardProgressType,
   StatPagerPlacement,
@@ -91,6 +92,9 @@ const coveredOf = (state: PlaygroundState): boolean =>
   loadingOf(state) && state.loaderType !== "skeleton";
 const errorOnOf = (state: PlaygroundState): boolean => on(state, "errorOn");
 const pagedOf = (state: PlaygroundState): boolean => on(state, "paged");
+/** The row is the only composition with a word beside its figure to move. */
+const mobileOf = (state: PlaygroundState): boolean =>
+  str(state, "format", "desktop") === "mobile";
 const drilldownOnOf = (state: PlaygroundState): boolean => on(state, "drilldownOn");
 const clickableOf = (state: PlaygroundState): boolean =>
   on(state, "clickable") || drilldownOnOf(state);
@@ -147,6 +151,20 @@ const SURFACE_FIELDS: PlaygroundField[] = [
       { label: "Tablet", value: "tablet" },
       { label: "Mobile", value: "mobile" },
     ],
+  },
+  {
+    id: "labelLayout",
+    kind: "choice",
+    label: "Label layout",
+    group: "surface",
+    default: "inline",
+    options: [
+      { label: "Beside the figure", value: "inline" },
+      { label: "On the line below", value: "stacked" },
+    ],
+    // The stack already puts its title above the figure, so the knob — and the
+    // line of code it prints — belongs to the row alone.
+    when: mobileOf,
   },
   {
     id: "padding",
@@ -635,6 +653,12 @@ export function statPropsOf(
     label: text(state, "label", APP_COPY.label),
     value: num(state, "value", APP_COPY.value),
     subtitle: text(state, "subtitle", APP_COPY.subtitle) || undefined,
+    // Only the row has the decision to make, and only the row is shown the
+    // knob — so a stale `stacked` left in the state cannot print a line the
+    // card would ignore.
+    labelLayout: mobileOf(state)
+      ? (str(state, "labelLayout", "inline") as StatCardLabelLayout)
+      : undefined,
     icon: iconOnOf(state) ? ("Database" as const) : undefined,
     iconTone: hue(state, "iconTone"),
     iconBackground: on(state, "iconBackground"),
@@ -723,6 +747,11 @@ export function hintFor(state: PlaygroundState): string {
   if (str(state, "format", "desktop") === "mobile") {
     notes.push(
       "The row keeps the three parts a thumb has room for — glyph, figure, word — and mounts none of the stack: the subtitle, the pill, the strip below it, the progress and the pager's arrows are gone, and a tone now fills the whole item instead of the chip alone. It dresses tighter too — `xs` padding and a `rounded-sm` corner, unless a knob pins its own.",
+    );
+  }
+  if (mobileOf(state) && str(state, "labelLayout", "inline") === "stacked") {
+    notes.push(
+      "The word has taken the line below the glyph and the figure, so it reads against the whole card instead of whatever the figure left — one line of height bought the label some width. `truncate` stands where it always did, only now at the edge of the padding box, and the failure keeps its single line because there is no word there to move.",
     );
   }
   if (on(state, "active") && str(state, "activeTone", "auto") !== "auto") {

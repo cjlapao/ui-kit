@@ -170,6 +170,13 @@ export const TOAST_VIEWPORT_PROPS: PropDoc[] = [
     description: "Stacked fans out on hover or focus; expanded keeps the fan-out permanent.",
   },
   {
+    name: "format",
+    type: "ToastFormat",
+    default: "auto-detected",
+    description:
+      "The view the deck draws. Omitted means the physical viewport decides: at or below 640px the deck wears the mobile rung — the column is 100% of the screen less a 1rem gutter at each edge (half the desktop deck&rsquo;s 2rem inset), the corner insets go to 0 (bottom corners sit above the home bar, top corners clear the notch) and every card keeps the kit&rsquo;s rounded corner with one tight padding. On that rung width, maxWidth and breakpoints are ignored — full width is absolute, and &ldquo;always fits the screen&rdquo; is a promise, not a default. tablet draws exactly the desktop deck. Pin the prop to override the viewport in either direction.",
+  },
+  {
     name: "gap",
     type: "number",
     default: "12",
@@ -186,13 +193,13 @@ export const TOAST_VIEWPORT_PROPS: PropDoc[] = [
     type: "string",
     default: '"18.75rem"',
     description:
-      "The column the cards fill — every card is width:100% of it, so this is the lever for long details. With maxWidth set it becomes the floor instead, with no default of its own.",
+      "The column the cards fill — every card is width:100% of it, so this is the lever for long details. With maxWidth set it becomes the floor instead, with no default of its own. Ignored on the mobile format.",
   },
   {
     name: "maxWidth",
     type: "string",
     description:
-      "The ceiling that makes the deck content-sized: the column becomes the widest card&rsquo;s natural width, never past this. Any CSS length — the clamp is CSS&rsquo;s max-width, so min(92vw, 34rem) is as valid as 30rem.",
+      "The ceiling that makes the deck content-sized: the column becomes the widest card&rsquo;s natural width, never past this. Any CSS length — the clamp is CSS&rsquo;s max-width, so min(92vw, 34rem) is as valid as 30rem. Ignored on the mobile format.",
   },
   {
     name: "zIndex",
@@ -204,7 +211,7 @@ export const TOAST_VIEWPORT_PROPS: PropDoc[] = [
     name: "breakpoints",
     type: "ToastBreakpoints",
     description:
-      "Responsive widths, PrimeVue parity: a style element scoped to this viewport is injected with the media queries. Each rule may pin the column (width) or cap a content-sized one (maxWidth).",
+      "Responsive widths, PrimeVue parity: a style element scoped to this viewport is injected with the media queries. Each rule may pin the column (width) or cap a content-sized one (maxWidth). Not emitted on the mobile format — the rung owns the column.",
   },
   {
     name: "onClose",

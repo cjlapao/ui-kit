@@ -1,5 +1,8 @@
 import { act, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { MemoryCard } from "./MemoryCard";
 import { MemoryDetail } from "./MemoryDetail";
 import { MemoryLibrary } from "./MemoryLibrary";
@@ -592,6 +595,32 @@ describe("knowledge map and composition", () => {
     expect(pinnedRoot).toHaveClass("kit-knowledge-explorer-grid--stacked");
     vi.unstubAllGlobals();
   });
+  it("gives the inspector the full width on the mobile rung, docked or not", () => {
+    const callbacks: ((width: number) => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: (entries: { contentRect: { width: number; height: number } }[]) => void) {
+        callbacks.push(width => callback([{ contentRect: { width, height: Math.round(width / 2) } }]));
+      }
+      observe() {}
+      disconnect() {}
+    });
+    // Plenty of room to dock by the measured rule — but the mobile rung has
+    // no side column at all: the inspector takes the whole width, and the
+    // docked-column inline anchor (which only makes sense beside a view)
+    // stays off.
+    const { container } = render(<KnowledgeExplorer memories={records} defaultSelectedId="retry" format="mobile" />);
+    const root = container.querySelector<HTMLElement>(".kit-knowledge-explorer-grid")!;
+    act(() => callbacks.forEach(callback => callback(1200)));
+    expect(root).toHaveClass("kit-knowledge-explorer-grid--inspector-open");
+    expect(root).toHaveClass("kit-knowledge-explorer-grid--stacked");
+    expect(container.querySelector<HTMLElement>(".kit-knowledge-inspector")!.style.position).toBe("");
+    // Same width, default rung: it docks — the rung forces stacking alone.
+    const { container: wide } = render(<KnowledgeExplorer memories={records} defaultSelectedId="retry" />);
+    const wideRoot = wide.querySelector<HTMLElement>(".kit-knowledge-explorer-grid")!;
+    expect(wideRoot).not.toHaveClass("kit-knowledge-explorer-grid--stacked");
+    expect(wide.querySelector<HTMLElement>(".kit-knowledge-inspector")!.style.position).toBe("relative");
+    vi.unstubAllGlobals();
+  });
   it("fills a defined-height parent, growing the library card and its results", () => {
     const { container } = render(<KnowledgeExplorer memories={records} fullHeight />);
     expect(container.querySelector(".kit-knowledge-explorer")).toHaveClass("kit-knowledge-explorer--full-height");
@@ -1136,5 +1165,178 @@ describe("knowledge map minHeight", () => {
       <KnowledgeExplorer memories={records} defaultView="map" map={{ minHeight: 500 }} />,
     );
     expect(container.querySelector<HTMLElement>(".kit-knowledge-canvas")?.style.height).toBe("500px");
+  });
+});
+
+// The format ladder, rung by rung. The desktop/tablet twin pins are the
+// house idiom — the untouched composition must stay byte-identical, and the
+// mobile rung owns the legend strip + sheet.
+describe("knowledge map format ladder", () => {
+  const noop = () => { /* the legend only filters */ };
+  // The house twin idiom: every class list in the tree, in order — ids are
+  // per-root, classes are the contract.
+  const classList = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>("[class]")].map(el => el.getAttribute("class"));
+  it("draws desktop and tablet byte-identical to an unpinned twin", () => {
+    const pinned = render(<KnowledgeMap memories={records} onTopicSelect={noop} format="desktop" />);
+    const tablet = render(<KnowledgeMap memories={records} onTopicSelect={noop} format="tablet" />);
+    const twin = render(<KnowledgeMap memories={records} onTopicSelect={noop} />);
+    expect(classList(pinned.container)).toEqual(classList(twin.container));
+    // Tablet is the same composition, not the sheet — the dock rules rule.
+    expect(classList(tablet.container)).toEqual(classList(twin.container));
+    expect(tablet.container.querySelector(".kit-knowledge-map-strip")).toBeNull();
+    // Desktop and tablet never carry the mobile attributes either — and they
+    // draw the identical layout (jsdom boxes are 0-wide, so "auto" drops the
+    // legend below on both; the point is they agree).
+    expect(tablet.container.querySelector("[data-legend-position]")!.getAttribute("data-legend-position"))
+      .toBe(twin.container.querySelector("[data-legend-position]")!.getAttribute("data-legend-position"));
+    expect(twin.container.querySelector("[data-sheet-open]")).toBeNull();
+    // The camera pill keeps its corner untouched — no inline offset.
+    expect(twin.container.querySelector<HTMLElement>(".absolute.bottom-3")!.getAttribute("style")).toBeNull();
+    pinned.unmount(); tablet.unmount(); twin.unmount();
+  });
+  it("floors the fullHeight bottom legend instead of crushing the canvas", () => {
+    // The format-independent fix: a fullHeight map whose legend drops below
+    // the canvas caps its scroll at a real slice of the measured layout
+    // (96px floor under jsdom's zero-height box), the legend column may
+    // shrink, and the pill keeps its inline offset off the desktop markup.
+    const { container } = render(<KnowledgeMap memories={records} onTopicSelect={noop} fullHeight legendPosition="bottom" />);
+    const layout = container.querySelector<HTMLElement>("[data-legend-position]")!;
+    expect(layout.getAttribute("data-legend-position")).toBe("bottom");
+    const frame = layout.querySelector<HTMLElement>('[data-slot="scrollarea"]')!;
+    expect(frame.style.maxHeight).toBe("96px"); // was "100%" — the crush
+    const legend = frame.parentElement!;
+    expect(legend.className).toContain("kit-knowledge-map-legend");
+    expect(legend.className).not.toContain("shrink-0");
+    expect(container.querySelector<HTMLElement>(".kit-knowledge-canvas")!.className).toContain("kit-knowledge-canvas--fill");
+  });
+});
+
+describe("knowledge map mobile format", () => {
+  const noop = () => { /* the legend only filters */ };
+  const open = (strip: HTMLElement) => fireEvent.click(strip);
+  const sheet = (container: HTMLElement) => container.querySelector<HTMLElement>(".kit-knowledge-map-sheet");
+  it("hands the card to the map: strip button, no docked legend, sheet attribute", () => {
+    const { container } = render(<KnowledgeMap memories={records} onTopicSelect={noop} format="mobile" legendPosition="right" />);
+    const layout = container.querySelector<HTMLElement>("[data-legend-position]")!;
+    // The right dock is not a mobile option — the attribute says sheet.
+    expect(layout.getAttribute("data-legend-position")).toBe("sheet");
+    expect(layout.hasAttribute("data-sheet-open")).toBe(false);
+    // The strip is the legend's handle: label + count readout, closed.
+    const strip = screen.getByRole("button", { name: "Topic · 2 tags" });
+    expect(strip).toHaveAttribute("aria-expanded", "false");
+    expect(strip).toHaveAttribute("aria-controls");
+    // Until raised, no legend scrolls anywhere on the card.
+    expect(container.querySelector("fieldset")).toBeNull();
+    // No callback, no legend — and no strip either; the gate is one gate.
+    const { container: plain } = render(<KnowledgeMap memories={records} format="mobile" />);
+    expect(plain.querySelector(".kit-knowledge-map-strip")).toBeNull();
+    const { container: hidden } = render(<KnowledgeMap memories={records} onTopicSelect={noop} format="mobile" showLegend={false} />);
+    expect(hidden.querySelector(".kit-knowledge-map-strip")).toBeNull();
+  });
+  it("reads the enabled set on the closed strip", () => {
+    const { rerender } = render(<KnowledgeMap memories={records} selectedTopic={["Auth"]} onTopicSelect={noop} format="mobile" />);
+    expect(screen.getByRole("button", { name: "Topic · 1 of 2 on" })).toBeInTheDocument();
+    rerender(<KnowledgeMap memories={records} selectedTopic={[]} onTopicSelect={noop} format="mobile" />);
+    expect(screen.getByRole("button", { name: "Topic · 0 of 2 on" })).toBeInTheDocument();
+    rerender(<KnowledgeMap memories={records} onTopicSelect={noop} format="mobile" />);
+    expect(screen.getByRole("button", { name: "Topic · 2 tags" })).toBeInTheDocument();
+  });
+  it("raises the sheet with the very legend the dock would have drawn", () => {
+    const topic = vi.fn();
+    const { container } = render(<KnowledgeMap memories={records} onTopicSelect={topic} format="mobile" />);
+    const strip = screen.getByRole("button", { name: "Topic · 2 tags" });
+    open(strip);
+    const layout = container.querySelector<HTMLElement>("[data-legend-position]")!;
+    expect(layout.getAttribute("data-sheet-open")).toBe("true");
+    expect(strip).toHaveAttribute("aria-expanded", "true");
+    const raised = sheet(container)!;
+    expect(raised.id).toBe(strip.getAttribute("aria-controls")!);
+    // The sheet lives inside the canvas box, bottom-flush, and holds the
+    // same fieldset: uppercase heading, tri-state Select all, counted rows.
+    expect(raised).toHaveAttribute("aria-label", "Topic");
+    expect(raised.closest(".kit-knowledge-canvas")).toBeTruthy();
+    expect(within(raised).getByText("Topic")).toBeInTheDocument();
+    expect(within(raised).getByRole("checkbox", { name: "Select all" })).toBeChecked();
+    fireEvent.click(within(raised).getByRole("checkbox", { name: "Transport" }));
+    expect(topic).toHaveBeenCalledWith(["Auth"]);
+    // The camera pill rides above the raised sheet, above the strip when shut.
+    expect(container.querySelector<HTMLElement>(".absolute.bottom-3")!.style.bottom).toBe("236px");
+  });
+  it("closes on a canvas tap and still selects through it", () => {
+    const selected = vi.fn();
+    const { container } = render(<KnowledgeMap memories={records} onTopicSelect={noop} format="mobile" onSelectionChange={selected} />);
+    open(screen.getByRole("button", { name: "Topic · 2 tags" }));
+    const canvas = container.querySelector("canvas")!;
+    fireEvent.pointerDown(canvas, { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(canvas, { button: 0, pointerId: 1 });
+    expect(sheet(container)).toBeNull();
+    // Close model A: the tap was never eaten by the sheet — it selects.
+    expect(selected).toHaveBeenCalledTimes(1);
+  });
+  it("pans without closing and keeps Escape ahead of the selection clear", () => {
+    const selected = vi.fn();
+    const { container } = render(<KnowledgeMap memories={records} onTopicSelect={noop} format="mobile" onSelectionChange={selected} defaultSelectedId="lock" />);
+    const strip = screen.getByRole("button", { name: "Topic · 2 tags" });
+    open(strip);
+    const canvas = container.querySelector("canvas")!;
+    // A drag is a drag: pan the camera, keep the sheet, fire nothing.
+    fireEvent.pointerDown(canvas, { button: 0, pointerId: 1 });
+    fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 40, clientY: 40 });
+    fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 40, clientY: 40 });
+    expect(sheet(container)).toBeInTheDocument();
+    expect(selected).not.toHaveBeenCalled();
+    // Escape puts the sheet away before the canvas may clear the selection.
+    fireEvent.keyDown(canvas, { key: "Escape" });
+    expect(sheet(container)).toBeNull();
+    expect(selected).not.toHaveBeenCalled();
+    // With the sheet already away, Escape goes back to clearing the selection.
+    fireEvent.keyDown(canvas, { key: "Escape" });
+    expect(selected).toHaveBeenCalledWith(null);
+    // And the strip itself is the way back in.
+    open(strip);
+    expect(sheet(container)).toBeInTheDocument();
+  });
+  it("closes the sheet itself when the legend gate goes away", () => {
+    const { rerender, container } = render(<KnowledgeMap memories={records} onTopicSelect={noop} format="mobile" />);
+    open(screen.getByRole("button", { name: "Topic · 2 tags" }));
+    expect(sheet(container)).toBeInTheDocument();
+    rerender(<KnowledgeMap memories={records} onTopicSelect={noop} format="mobile" loading />);
+    expect(sheet(container)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Topic · 2 tags" })).toBeNull();
+  });
+});
+
+describe("knowledge explorer format forwarding", () => {
+  it("hands the rung to the map and leaves the other regions alone", () => {
+    const mobile = render(<KnowledgeExplorer memories={records} defaultView="library" format="mobile" />);
+    const twin = render(<KnowledgeExplorer memories={records} defaultView="library" />);
+    // The library is byte-identical — the ladder belongs to the map.
+    const classList = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>("[class]")].map(el => el.getAttribute("class"));
+    const mobileLibrary = mobile.container.querySelector<HTMLElement>(".kit-knowledge-region-library")!;
+    const twinLibrary = twin.container.querySelector<HTMLElement>(".kit-knowledge-region-library")!;
+    expect(classList(mobileLibrary)).toEqual(classList(twinLibrary));
+    fireEvent.click(within(mobile.container).getByRole("radio", { name: "Show map" }));
+    expect(within(mobile.container).getByRole("button", { name: "Topic · 2 tags" })).toBeInTheDocument();
+    mobile.unmount(); twin.unmount();
+  });
+});
+
+describe("docked inspector column, css contract", () => {
+  // The docked column carries an inline position: relative (the resize
+  // grip's anchor), so any top offset in play moves the whole card: the
+  // stacked rule's sticky top: 1rem once did exactly that — the inspector
+  // read as padded at the parent's top and overhanging at its bottom.
+  const css = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "knowledge.css"), "utf8");
+  const dockedRule = (): string =>
+    css.match(/\.kit-knowledge-explorer-grid--inspector-open:not\(\.kit-knowledge-explorer-grid--stacked\) \.kit-knowledge-inspector \{[^}]*\}/)?.[0] ?? "";
+  it("pins the column to the grid's top edge and the view's height", () => {
+    const rule = dockedRule();
+    expect(rule).toMatch(/height: var\(--kit-knowledge-inspector-height, 34rem\)/);
+    expect(rule).toMatch(/position: static/);
+    expect(rule).toMatch(/top: auto/);
+  });
+  it("keeps the stacked column's sticky title and the 2px ring clearance", () => {
+    expect(css).toMatch(/\.kit-knowledge-explorer-grid--inspector-open \.kit-knowledge-inspector \{[^}]*position: sticky; top: 1rem;/);
+    expect(dockedRule()).toMatch(/padding: 2px/);
   });
 });

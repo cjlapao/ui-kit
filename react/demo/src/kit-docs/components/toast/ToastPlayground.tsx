@@ -10,6 +10,7 @@ import {
   type ControlSize,
   TOAST_DEFAULT_WIDTH,
   type ToastMode,
+  type ToastFormat,
   type ToastPosition,
   type TrueColor,
 } from "@cjlapao/ui-kit";
@@ -78,6 +79,11 @@ const Controls: React.FC = () => {
 
   const position = state.position as ToastPosition;
   const mode = state.mode as ToastMode;
+  // A live prop, not a re-target: unlike the corner, the rung can change
+  // under a deck that is already raised, and the deck re-dresses in place.
+  // `auto` is the absence of the prop — the detector answering.
+  const format =
+    state.format === "auto" ? undefined : (state.format as ToastFormat);
   const sticky = state.life === "0";
   const grouped = state.withGroup === true;
 
@@ -145,8 +151,13 @@ const Controls: React.FC = () => {
               changes no type and no height, which is what <strong>Size</strong>{" "}
               is for. With a ceiling set, shorten the <strong>Detail</strong> and
               watch the column shrink with it — and the widest card in the deck
-              decides the width for all of them. Switch the stage to Code to read
-              the <code>toast.show</code> call these settings make.
+              decides the width for all of them. Pin <strong>Format</strong> to{" "}
+              <strong>mobile</strong> to see the phone deck regardless of this
+              window&apos;s width: full width to a slim gutter, rounded like the
+              others, tight, and{" "}
+              <strong>Width</strong>/<strong>Max width</strong> go quiet on that
+              rung — the deck always fits the screen. Switch the stage to Code to
+              read the <code>toast.show</code> call these settings make.
             </p>
           }
         />
@@ -166,6 +177,7 @@ const Controls: React.FC = () => {
         group={liveGroup ? TOAST_PLAYGROUND_GROUP : undefined}
         position={livePosition}
         mode={liveMode}
+        format={format}
         width={
           state.width === TOAST_DEFAULT_WIDTH
             ? undefined

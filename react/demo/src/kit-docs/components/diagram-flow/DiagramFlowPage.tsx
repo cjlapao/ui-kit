@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DIAGRAM_FLOW_FILLS, DIAGRAM_FLOW_SHAPES, DiagramFlow, type DiagramFlowFill, type DiagramFlowGraph, type DiagramFlowPanelProps, type DiagramFlowProps, type DiagramFlowGridProps, type DiagramFlowFollowMode, type DiagramFlowConnectorStyle, type DiagramFlowDirection, type DiagramFlowShape, type SurfaceTone, type SurfaceVariant, type SurfaceCorner, type GlassOpacity, type GlassVibrancy } from '@cjlapao/ui-kit';
+import { COMPONENT_FORMATS, type ComponentFormat, DIAGRAM_FLOW_FILLS, DIAGRAM_FLOW_SHAPES, DiagramFlow, type DiagramFlowFill, type DiagramFlowGraph, type DiagramFlowPanelProps, type DiagramFlowProps, type DiagramFlowGridProps, type DiagramFlowFollowMode, type DiagramFlowConnectorStyle, type DiagramFlowDirection, type DiagramFlowShape, type SurfaceTone, type SurfaceVariant, type SurfaceCorner, type GlassOpacity, type GlassVibrancy } from '@cjlapao/ui-kit';
 import { PageHeader } from '../../shared/PageHeader';
 import { PlaygroundPanel, SelectControl, ToggleRow } from '../../shared/PlaygroundPanel';
 import { SurfaceToneControl } from '../../shared/SurfaceToneControl';
@@ -8,6 +8,8 @@ import { surfaceVariantOptions, panelCornerOptions } from '../../shared/options'
 import { PropsTable, A11ySection, A11yTopic, KeyboardSupportTable, C } from '../../shared/A11ySections';
 import { ExampleCard } from '../../shared/ExampleCard';
 import { CodeBlock } from '../../shared/CodeBlock';
+import TouchPlacement from './examples/TouchPlacement';
+import touchPlacementCode from './examples/TouchPlacement.tsx?raw';
 import Basics from './examples/Basics';
 import basicsCode from './examples/Basics.tsx?raw';
 import AutoLayout from './examples/AutoLayout';
@@ -58,6 +60,8 @@ const initial: DiagramFlowGraph = {
   groups: [{ id: 'verification', title: 'Verification loop', nodeIds: ['c1', 'c2', 'c3'], tone: 'violet' }],
 };
 export default function DiagramFlowPage() {
+  const [format, setFormat] = useState<ComponentFormat>('desktop');
+  const [minimap, setMinimap] = useState(false);
   const [graph, setGraph] = useState(initial);
   const [lastAction, setLastAction] = useState('');
   const [readOnly, setReadOnly] = useState(true);
@@ -91,6 +95,12 @@ export default function DiagramFlowPage() {
   return <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
     <PageHeader name="Diagram Flow" description="Edit workflow diagrams with branches, joins, nested steps, failure loops and application-owned conditions. Real Panel surfaces surround a scrollable canvas." />
     <PlaygroundPanel previewClassName="min-w-0" controls={<ControlAccordion groups={[
+      { id: 'view', title: 'View', defaultOpen: true, controls: <>
+        <SelectControl label="Format" value={format} options={COMPONENT_FORMATS.map(value => ({ label: value, value }))} onChange={value => setFormat(value as ComponentFormat)} />
+        <ToggleRow label="Read only" checked={readOnly} onChange={setReadOnly} />
+        <ToggleRow label="Auto-create nodes" checked={autoCreate} onChange={setAutoCreate} />
+        <ToggleRow label="Minimap" checked={minimap} onChange={setMinimap} />
+      </> },
       { id: 'surface', title: 'Diagram surface', controls: <>
         <SelectControl label="Variant" value={variant} options={surfaceVariantOptions} onChange={value => setVariant(value as SurfaceVariant)} />
         <SurfaceToneControl value={tone} onChange={setTone} />
@@ -129,8 +139,6 @@ export default function DiagramFlowPage() {
         <SelectControl label="Active node" value={activeId} options={[{ label: 'None', value: '' }, ...graph.nodes.map(node => ({ label: node.title, value: node.id }))]} onChange={setActiveId} />
         <SelectControl label="Follow active work" value={follow} options={['off', 'following', 'paused'].map(value => ({ label: value, value }))} onChange={value => setFollow(value as DiagramFlowFollowMode)} />
         <ToggleRow label="Fit on load" checked={fitOnLoad} onChange={setFitOnLoad} />
-        <ToggleRow label="Read only" checked={readOnly} onChange={setReadOnly} />
-        <ToggleRow label="Auto-create nodes" checked={autoCreate} onChange={setAutoCreate} />
         <ToggleRow label="Animate connections" checked={animated} onChange={setAnimated} />
       </> },
       { id: 'shapes', title: 'Shapes and fills', controls: <>
@@ -142,17 +150,26 @@ export default function DiagramFlowPage() {
         <p className="text-xs text-neutral-500">Turn off Read only, then select the Verification loop title in the diagram. Change its title, color, position and members in the inspector, or drag its title to move the group.</p>
       </> },
     ]} />} preview={<div className="w-full min-w-0 space-y-3">
-      <div style={fullHeight ? { height: 620 } : undefined}><DiagramFlow graph={graph} onChange={setGraph} fullHeight={fullHeight} autoCenterSelected={autoCenterSelected} autoFitOnInspector={autoFitOnInspector} activeNodeIds={activeId ? [activeId] : []} followMode={follow} onFollowModeChange={setFollow} fitOnLoad={fitOnLoad} inspector={inspector} inspectorTitle={inspectorTitle || undefined} inspectorWidth={inspectorWidth} inspectorResizable={inspectorResizable} onInspectorWidthChange={setInspectorWidth} renderConnectionInspectorBody={(connection, helpers) => <label className="block border-t border-neutral-300 pt-3 text-xs dark:border-neutral-700">Condition label<input className="mt-2 w-full rounded border border-neutral-300 bg-transparent px-2 py-1 text-sm dark:border-neutral-700" value={connection.conditionLabel ?? ''} disabled={helpers.readOnly} onChange={event => helpers.updateConnection({ conditionLabel: event.target.value })} /></label>} renderInspectorBody={(node, helpers) => <label className="block border-t border-neutral-300 pt-3 text-xs dark:border-neutral-700">Step title<input className="mt-2 w-full rounded border border-neutral-300 bg-transparent px-2 py-1 text-sm dark:border-neutral-700" value={node.title} disabled={helpers.readOnly} onChange={event => helpers.updateNode({ title: event.target.value })} /><span className="mt-2 block text-neutral-500">{helpers.readOnly ? 'Enable editing to change properties.' : 'Changes are saved to the controlled graph.'}</span></label>} height={620} connectorStyle={connectorStyle} connectorDirection={connectorDirection} gridSize={gridSize} grid={showGrid ? grid : false} nodePanelProps={panel} readOnly={readOnly} autoCreate={autoCreate} animated={animated} variant={variant} tone={tone} corner={corner} glassOpacity={opacity} vibrancy={vibrancy} raisedSurface={raisedSurface} padding={padding} disabled={disabled} loading={loading}
+      <div style={fullHeight ? { height: 620 } : undefined}><DiagramFlow format={format} minimap={minimap} graph={graph} onChange={setGraph} fullHeight={fullHeight} autoCenterSelected={autoCenterSelected} autoFitOnInspector={autoFitOnInspector} activeNodeIds={activeId ? [activeId] : []} followMode={follow} onFollowModeChange={setFollow} fitOnLoad={fitOnLoad} inspector={inspector} inspectorTitle={inspectorTitle || undefined} inspectorWidth={inspectorWidth} inspectorResizable={inspectorResizable} onInspectorWidthChange={setInspectorWidth} renderConnectionInspectorBody={(connection, helpers) => <label className="block border-t border-neutral-300 pt-3 text-xs dark:border-neutral-700">Condition label<input className="mt-2 w-full rounded border border-neutral-300 bg-transparent px-2 py-1 text-sm dark:border-neutral-700" value={connection.conditionLabel ?? ''} disabled={helpers.readOnly} onChange={event => helpers.updateConnection({ conditionLabel: event.target.value })} /></label>} renderInspectorBody={(node, helpers) => <label className="block border-t border-neutral-300 pt-3 text-xs dark:border-neutral-700">Step title<input className="mt-2 w-full rounded border border-neutral-300 bg-transparent px-2 py-1 text-sm dark:border-neutral-700" value={node.title} disabled={helpers.readOnly} onChange={event => helpers.updateNode({ title: event.target.value })} /><span className="mt-2 block text-neutral-500">{helpers.readOnly ? 'Enable editing to change properties.' : 'Changes are saved to the controlled graph.'}</span></label>} height={620} connectorStyle={connectorStyle} connectorDirection={connectorDirection} gridSize={gridSize} grid={showGrid ? grid : false} nodePanelProps={panel} readOnly={readOnly} autoCreate={autoCreate} animated={animated} variant={variant} tone={tone} corner={corner} glassOpacity={opacity} vibrancy={vibrancy} raisedSurface={raisedSurface} padding={padding} disabled={disabled} loading={loading}
         onNodeClick={node => setLastAction(`Selected ${node.title}`)}
         onConnectionClick={edge => setLastAction(`Selected ${edge.outcome} connection`)}
         onConnect={edge => setLastAction(`Connected ${edge.sourceId} to ${edge.targetId}`)}
         onReconnect={(previous, next) => setLastAction(`Changed ${previous.id}: ${next.sourceId} to ${next.targetId}`)}
         onNodeEdit={node => { const title = window.prompt('Step title', node.title); if (title?.trim()) setGraph(current => ({ ...current, nodes: current.nodes.map(n => n.id === node.id ? { ...n, title: title.trim() } : n) })); }}
         onConnectionEdit={edge => { const conditionLabel = window.prompt('Condition label', edge.conditionLabel ?? ''); if (conditionLabel !== null) setGraph(current => ({ ...current, connections: current.connections.map(e => e.id === edge.id ? { ...e, conditionLabel } : e) })); }} /></div>
+      <p className="text-xs text-neutral-500">
+        {format === 'desktop' ? 'Desktop shows the full toolbar. Hover or tap a step to reveal connectors while editing.'
+          : format === 'tablet' ? 'Tablet keeps the full toolbar in a scrollable row and stacks the inspector when space is tight.'
+          : 'Mobile puts secondary actions and the optional minimap in More actions. The inspector opens below the diagram.'}
+        {' '}{readOnly ? 'Turn off Read only to edit.' : autoCreate
+          ? 'Select a step. Drag a handle into clear space, or tap the handle and then tap where you want a new step.'
+          : 'Select a step and connect to an existing step. Turn on Auto-create nodes to place a new one in clear space.'}
+      </p>
       <p className="text-xs text-neutral-500" aria-live="polite">{lastAction || 'Select a node or connection to inspect it.'}</p>
       <button type="button" className="rounded border px-3 py-1 text-sm" onClick={() => setGraph(initial)}>Reset diagram</button>
     </div>} />
     <section className="flex flex-col gap-5"><h2 className="text-xs font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">Examples</h2>
+      <ExampleCard title="Touch placement" description="Tap Start and drag the bottom handle into clear space. Or tap the handle, pan if needed and tap to place. Open More actions to undo." code={touchPlacementCode} filename="TouchPlacement.tsx"><TouchPlacement /></ExampleCard>
       <ExampleCard title="Controlled editing" description="The application owns the graph. Enable editing to add a connected node by dropping a connector in empty space." code={basicsCode} filename="Basics.tsx"><Basics /></ExampleCard>
       <ExampleCard title="Automatic arrangement" description="Omit node positions to arrange generated graphs. Supplied positions stay fixed; use autoLayoutDiagramFlow with mode all to arrange an existing graph horizontally or vertically." code={autoLayoutCode} filename="AutoLayout.tsx"><AutoLayout /></ExampleCard>
       <ExampleCard title="Custom node content" description="Append application content and interactive controls inside a node. Give the node enough height for its custom body." code={customBodyCode} filename="CustomBody.tsx"><CustomBody /></ExampleCard>
@@ -164,6 +181,7 @@ export default function DiagramFlowPage() {
       <ExampleCard title="Viewport, minimap and export" description="The application reads the viewport (onViewportChange reports pan and zoom) and drives it through the ref: fitTo frames a set of nodes, focus centres one, setViewport jumps, and both animate unless reduced motion is requested. The minimap shows group regions, node dots (a dimmed node stays faded) and the viewport rectangle; click it to jump. exportImage serialises groups, badges and styled edges to SVG or PNG — never the inspector or editing chrome." code={viewportCode} filename="Viewport.tsx"><Viewport /></ExampleCard>
     </section>
     <PropsTable props={[
+      { name: 'format', type: 'ComponentFormat', default: '"desktop"', description: 'Desktop shows the full toolbar and configured inspector and minimap. Tablet keeps all actions in a scrollable row with larger targets and stacks the inspector when the dock would crowd the canvas. Mobile shows Add, Connect, Fit, zoom when it fits, and More actions for everything else including the optional minimap. The inspector always stacks below and ignores dock sizing, resize and stacking thresholds. Touch works in every format.' },
       { name: 'graph / onChange', type: 'DiagramFlowInputGraph / (graph, operation) => void', description: 'Nodes may omit positions. The component arranges those nodes and keeps explicit positions fixed. Each edit emits a fully positioned graph and an atomic operation; the application persists the result.' },
       { name: 'autoLayout', type: '{ direction?: "horizontal" | "vertical"; rankGap?: number; nodeGap?: number; groupAware?: boolean }', description: 'Controls placement of nodes without positions. Groups and nested groups get separate lanes by default; a group containing all members of a smaller group is treated as a surrounding region for layout. This does not change parentId or group editing behavior. Set groupAware to false to disable group-aware placement. Existing positions remain fixed, so conflicting fixed regions or partially shared members can still overlap. Direction defaults to horizontal. Gaps default to 100 and 60 pixels; positions snap to gridSize.' },
       { name: 'autoLayoutDiagramFlow', type: '(graph, options?) => DiagramFlowGraph', description: 'Returns a positioned graph without mutating the input. Set mode: "all" to arrange every node, including previously positioned nodes. Set height for custom content so the layout can reserve space.' },
@@ -268,6 +286,7 @@ export default function DiagramFlowPage() {
         { keys: ['Delete'], action: 'Remove the selected connection in edit mode when focus is in the diagram or inspector; Backspace also works. Text fields retain normal editing keys.' },
         { keys: ['Escape'], action: 'Cancel a gesture and clear selection.' },
       ]} /></A11yTopic>
+      <A11yTopic title="Touch and keyboard editing"><p>Turn off Read only. Tap a step to reveal its handles. Drag a handle or tap it and then tap a destination. Connect starts without choosing a side. Pan between taps or use Cancel to stop. With auto-create off, only existing steps are targets. On desktop with a mouse, drag to create and click the background to cancel. Keyboard users can choose Add branch or Connect, then activate a target. Escape dismisses More actions first, then cancels the selection.</p></A11yTopic>
       <A11yTopic title="Pointer and motion"><p>Drag empty space or use the scrollbars to pan. An unmodified mouse wheel scrolls the page; Ctrl + mouse wheel zooms around the pointer. Drag a node or its resize handle; drag a connector to an existing node or, when enabled, to empty space. The follow control centers active nodes; manual camera navigation pauses follow. Animated dots honor reduced motion.</p></A11yTopic>
       <A11yTopic title="Internationalization and layout"><p>Controls, status, actions and accessible labels use <C>kit.diagramFlow.*</C> and <C>kit.networkGraph.*</C> / <C>kit.traceGraph.*</C> in the five built-in catalogs. Node titles, conditions, custom body content and DotStepper step names come from the application. Canvas coordinates remain left-to-right; provide positions appropriate for the locale.</p></A11yTopic>
     </A11ySection>

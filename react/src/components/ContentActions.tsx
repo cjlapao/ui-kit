@@ -1,5 +1,6 @@
 import { useLayoutEffect, type HTMLAttributes, type ReactNode } from "react";
 import classNames from "classnames";
+import ScrollArea from "./ScrollArea";
 import {
   CONTENT_ACTIONS_ALIGN,
   CONTENT_ACTIONS_GAPS,
@@ -13,6 +14,8 @@ import {
 export interface ContentActionsProps extends HTMLAttributes<HTMLDivElement>, ContentActionsLayoutProps {
   children?: ReactNode;
   actions?: ReactNode;
+  /** Use the kit ScrollArea for the horizontal actions viewport. @default false */
+  actionsScrollArea?: boolean;
   /** Reports the measured stable action width in pixels, or zero when disabled. */
   onReservedWidthChange?: (width: number) => void;
 }
@@ -28,6 +31,7 @@ export function ContentActions({
   actionsWidth = "auto",
   reserveMargin,
   onReservedWidthChange,
+  actionsScrollArea = false,
   className,
   ...rest
 }: ContentActionsProps) {
@@ -52,7 +56,28 @@ export function ContentActions({
       <div data-slot="content-actions-content" className={classNames("min-w-0 flex-1", contentClassName)}>
         {children}
       </div>
-      {hasActions && (
+      {hasActions && (actionsScrollArea ? (
+        <div
+          data-slot="content-actions-actions"
+          data-actions-width={actionsWidth}
+          style={style}
+          className={classNames("flex min-w-0 flex-initial", actionsClassName)}
+        >
+          <ScrollArea horizontal vertical={false} className="min-w-0 w-full">
+            <div
+              ref={(node) => { rowRef.current = node; }}
+              data-slot="content-actions-measured-row"
+              className={classNames("flex w-max min-w-full flex-nowrap items-center [&>*]:shrink-0", CONTENT_ACTIONS_GAPS[gap])}
+              style={actionsWidth === "stable" ? {
+                minWidth: "max(100%, calc(var(--ca-base, 0px) + var(--ca-pool, 0px)))",
+                justifyContent: "safe flex-end",
+              } : undefined}
+            >
+              <ActionsReserveProvider api={api}>{actions}</ActionsReserveProvider>
+            </div>
+          </ScrollArea>
+        </div>
+      ) : (
         <div
           ref={(node) => { rowRef.current = node; }}
           data-slot="content-actions-actions"
@@ -66,7 +91,7 @@ export function ContentActions({
         >
           <ActionsReserveProvider api={api}>{actions}</ActionsReserveProvider>
         </div>
-      )}
+      ))}
     </div>
   );
 }

@@ -14,7 +14,7 @@ import {
 import { Playground } from "../../shared/playground/Playground";
 import { usePlayground } from "../../shared/playground/state";
 import type { PlaygroundState } from "../../shared/playground/schema";
-import { Kbd } from "../../shared/A11ySections";
+import { C, Kbd } from "../../shared/A11ySections";
 import { textareaCode, textareaConfig } from "./textareaPlayground";
 import { stageCaption } from "./textareaStage";
 import {
@@ -23,6 +23,7 @@ import {
   DRIFT_REPORT,
   PANEL_CLASS,
   STAGE_CLASS,
+  SEND_REPORT,
   counterReadout,
   describedReadout,
   driftReadout,
@@ -33,17 +34,22 @@ import {
   gradientFromOf,
   gradientToOf,
   helpTextOf,
+  isAutoGrow,
   isControlled,
   isDisabled,
   isGradient,
+  isSendArmed,
   isReadOnly,
   labelOf,
+  maxRowsOf,
+  minRowsOf,
   limitOf,
   onGlassPanel,
   panelOf,
   placeholderOf,
   resetKeyOf,
   resizeOf,
+  sendReadout,
   showsCount,
   sizeOf,
   specularOf,
@@ -83,6 +89,10 @@ const Specimen = ({ state }: { state: PlaygroundState }) => {
   // a counter that moves and a counter that repeats itself.
   const [typed, setTyped] = useState(textOfState(state));
   const controlled = isControlled(state);
+  // What the last plain Enter left in the page's ear. The kit never clears
+  // the field and never holds a conversation — the page hears the text and
+  // that is the whole story the stage can honestly tell.
+  const [heard, setHeard] = useState<string | null>(null);
   const limit = limitOf(state);
   const panel = panelOf(state) !== "plain";
   const glass = onGlassPanel(state);
@@ -104,11 +114,17 @@ const Specimen = ({ state }: { state: PlaygroundState }) => {
       fillTone={asHue(fillToneOf(state))}
       validationStatus={asStatus(statusOf(state))}
       resize={asResize(resizeOf(state))}
+      // The steppers always ride along; the kit ignores both numbers until
+      // `autoGrow` asks it to measure.
+      autoGrow={isAutoGrow(state)}
+      minRows={minRowsOf(state)}
+      maxRows={maxRowsOf(state)}
       maxLength={limit ?? undefined}
       showCount={showsCount(state)}
       fullWidth={fillsWidth(state)}
       disabled={isDisabled(state)}
       readOnly={isReadOnly(state)}
+      onSend={isSendArmed(state) ? (text) => setHeard(text) : undefined}
       glowIntensity={isGradient(state) ? asGlow(glowIntensityOf(state)) : undefined}
       gradientFrom={gradientFromOf(state) || undefined}
       gradientTo={gradientToOf(state) || undefined}
@@ -145,6 +161,8 @@ const Specimen = ({ state }: { state: PlaygroundState }) => {
         <span data-report={DRIFT_REPORT}>{driftReadout(state, typed)}</span>
         {" · "}
         <span data-report={DESCRIBED_REPORT}>{describedReadout(state)}</span>
+        {" · "}
+        <span data-report={SEND_REPORT}>{sendReadout(state, heard)}</span>
       </p>
     </div>
   );
@@ -174,7 +192,9 @@ export function TextareaPlayground() {
         <p>
           Type into the field and watch the counter under it. Hand the value to
           the field instead of holding it, and the counter stops listening —
-          <Kbd>Enter</Kbd> only ever makes a newline here; nothing is submitted.
+          <Kbd>Enter</Kbd> only ever makes a newline until you arm the{" "}
+          <C>onSend</C> switch below, and then a plain one sends instead;{" "}
+          <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> always drafts.
         </p>
       }
     />

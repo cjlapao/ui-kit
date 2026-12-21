@@ -21,6 +21,7 @@ import {
   dockOf,
   filterBarShownOf,
   fleetOf,
+  formatOf,
   fullHeightOf,
   gridOffOf,
   gridSettings,
@@ -76,12 +77,12 @@ const text = (el: Element | null | undefined): string =>
 const VIEW_HEIGHT = 460;
 
 {
-  const globals = window as unknown as {
-    __kitDocsKnowledgeMeasure?: boolean;
-    ResizeObserver: typeof ResizeObserver;
-  };
-  if (!globals.__kitDocsKnowledgeMeasure) {
-    globals.__kitDocsKnowledgeMeasure = true;
+  // Install only where nothing can measure for real: a browser's
+  // ResizeObserver is native code, jsdom's and the test harness's stubs are
+  // ordinary classes. A fake installed in a real browser would answer for
+  // the grid with made-up numbers and pin the inspector to a pretend height.
+  const native = typeof ResizeObserver === "function" && /\[native code\]/.test(Function.prototype.toString.call(ResizeObserver));
+  if (!native) {
     class StageObserver implements ResizeObserver {
       private readonly callback: ResizeObserverCallback;
       private stopped = false;
@@ -96,7 +97,10 @@ const VIEW_HEIGHT = 460;
         const isView = classes.includes(CLASSES.region) && !classes.includes(CLASSES.regionDetail);
         if (!isGrid && !isView) return;
         const width = Number(stage.getAttribute("data-measured-width")) || 720;
-        const height = isGrid ? 400 : VIEW_HEIGHT;
+        // The component measures the grid for width and the live view
+        // section for the docked height parity; both answer at the stage's
+        // size, the row being as tall as the view column.
+        const height = VIEW_HEIGHT;
         const entry = {
           target,
           contentRect: {
@@ -122,7 +126,7 @@ const VIEW_HEIGHT = 460;
         return [];
       }
     }
-    globals.ResizeObserver = StageObserver;
+    (window as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver = StageObserver;
   }
 }
 
@@ -336,14 +340,31 @@ const Workspace = ({ state }: PlaygroundPreviewProps) => {
               } tinted ${quote(hue || "the card's accent")}${fadeNote}, ${box}`
             : `the canvas carries no lattice, ${box}`,
         );
+        const strip = map.querySelector<HTMLButtonElement>(`.${CLASSES.mapStrip}`);
         const checks = Array.from(map.querySelectorAll<HTMLInputElement>("input[type=checkbox]"));
-        parts.push(
-          checks.length
-            ? `the legend is a fieldset of ${checks.length} ${
-                checks.length === 1 ? "box" : "boxes"
-              } led by ${quote(text(checks[0]?.closest("label") ?? checks[0] ?? map))}`
-            : "no legend is drawn",
-        );
+        if (strip) {
+          /* The mobile rung stows the legend in the strip; only a raised
+           * sheet carries checkboxes, and they live inside the canvas box. */
+          const sheet = map.querySelector<HTMLElement>(`.${CLASSES.mapSheet}`);
+          const raised = sheet
+            ? sheet.querySelectorAll<HTMLInputElement>("input[type=checkbox]").length
+            : 0;
+          parts.push(
+            `the topic legend waits in the bottom strip reading ${quote(text(strip))}${
+              sheet
+                ? `, raised into a sheet over the canvas holding ${raised} ${raised === 1 ? "box" : "boxes"}`
+                : ", shut — press it to raise the sheet over the canvas"
+            }`,
+          );
+        } else {
+          parts.push(
+            checks.length
+              ? `the legend is a fieldset of ${checks.length} ${
+                  checks.length === 1 ? "box" : "boxes"
+                } led by ${quote(text(checks[0]?.closest("label") ?? checks[0] ?? map))}`
+              : "no legend is drawn",
+          );
+        }
         const pill = Array.from(map.querySelectorAll<HTMLButtonElement>("button")).map((button) =>
           text(button) || button.getAttribute("aria-label") || "",
         );
@@ -542,6 +563,7 @@ const Workspace = ({ state }: PlaygroundPreviewProps) => {
             disabled={disabled}
             {...surface}
             fullHeight={fullHeight}
+            format={formatOf(state) as KnowledgeExplorerProps["format"]}
             inspector={inspector}
             inspectorTitle={inspectorTitleOf(state)}
             inspectorWidth={inspectorWidthOf(state)}
@@ -625,7 +647,9 @@ export function KnowledgeExplorerPlayground() {
           : datasetOf(state) === "empty"
             ? "Nothing has arrived yet — read how each region answers an empty workspace in its own words."
             : viewOf(state) === "map"
-              ? "Tab to the canvas and try an arrow key: the map pans without a pointer."
+              ? formatOf(state) === "mobile"
+                ? "On the mobile rung the whole card is the map: the topic legend lives in the bottom strip — press it to raise the sheet over the canvas, tap the canvas to put it away."
+                : "Tab to the canvas and try an arrow key: the map pans without a pointer."
               : selectedOf(state) === null
                 ? "No memory is chosen, so the inspector column stays collapsed and inert — nothing inside it can be reached."
                 : memoryOf(state, selectedOf(state))

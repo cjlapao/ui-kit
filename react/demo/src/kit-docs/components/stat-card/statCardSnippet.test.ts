@@ -15,6 +15,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { COMPONENT_FORMATS } from "@cjlapao/ui-kit";
+import { STAT_CARD_LABEL_LAYOUTS } from "@cjlapao/ui-kit";
 import { hasCitation } from "../../../../scripts/label-citations.mjs";
 import { createEmitter } from "../../shared/playground/emit";
 import type { PropDoc } from "../../shared/A11ySections";
@@ -58,6 +59,7 @@ import gradientCode from "./examples/Gradient.tsx?raw";
 import healthCode from "./examples/Health.tsx?raw";
 import metaStripCode from "./examples/MetaStrip.tsx?raw";
 import mobileCode from "./examples/Mobile.tsx?raw";
+import mobileStackedCode from "./examples/MobileStacked.tsx?raw";
 import pagedCode from "./examples/Paged.tsx?raw";
 import progressCode from "./examples/Progress.tsx?raw";
 import selectionCode from "./examples/Selection.tsx?raw";
@@ -309,6 +311,7 @@ const EXAMPLES: [string, string][] = [
   ["Drilldown.tsx", drilldownCode],
   ["MetaStrip.tsx", metaStripCode],
   ["Mobile.tsx", mobileCode],
+  ["MobileStacked.tsx", mobileStackedCode],
 ];
 
 /** Every knob setting the emitter is asked to render. */
@@ -343,6 +346,8 @@ const MATRIX: Partial<PlaygroundState>[] = [
   { clickable: true, hoverEffect: true },
   { active: true, activeTone: "fuchsia" },
   { pulse: true, pulseTone: "cyan" },
+  // The row's second shape — the only composition with a word to move.
+  { format: "mobile", labelLayout: "stacked" },
 ];
 
 /* --------------------------------------------------------- the printed card */
@@ -407,6 +412,19 @@ describe("what the Code view prints", () => {
     expect(optionsOf(field!).map((option) => option.value)).toEqual([
       ...COMPONENT_FORMATS,
     ]);
+    // The row's second shape is offered the same way — exactly the union the
+    // card declares, no extra option, none missing.
+    const labelLayout = FIELDS.find((each) => each.id === "labelLayout");
+    expect(labelLayout).toBeTruthy();
+    expect(optionsOf(labelLayout!).map((option) => option.value)).toEqual([
+      ...STAT_CARD_LABEL_LAYOUTS,
+    ]);
+    expect(tagOf({ format: "mobile", labelLayout: "stacked" })).toContain(
+      'labelLayout="stacked"',
+    );
+    // Off the row the knob is not even shown, so the Code view cannot print a
+    // line the card would ignore.
+    expect(tagOf({ labelLayout: "stacked" })).not.toContain("labelLayout");
   });
 
   it("keeps the stage's own measurements out of the code", { timeout: 30000 }, () => {
@@ -695,7 +713,7 @@ describe("the examples", () => {
       const cards = tagsIn(code).length + tagsIn(code, "StatHealthCard").length;
       expect(cards, `${name} renders no card`).toBeGreaterThan(0);
     }
-    expect(EXAMPLES.length).toBe(18);
+    expect(EXAMPLES.length).toBe(19);
   });
 
   it("use no prop the component does not declare", { timeout: 30000 }, () => {

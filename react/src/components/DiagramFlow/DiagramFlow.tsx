@@ -14,11 +14,13 @@ import ProgressSpinner from '../ProgressSpinner';
 import DotStepper from '../DotStepper';
 import Pill from '../Pill';
 import { diagramFlowPillsHeight } from './pillLayout';
+import { dragThreshold, gripStyle, isDirectPointer, sideGripLayout } from './touchHandles';
+import { useDiagramPointer } from './useDiagramPointer';
 import DiagramFlowControls from './DiagramFlowControls';
 import { placeDiagramCaptions } from './captions';
 import ConnectionFlowNodeBody from '../ConnectionFlow/ConnectionFlowNodeBody';
 import { DEFAULT_LAYOUT_OPTIONS, NODE_METRICS, dotTiming, measureNode, nodeTone, routeLength, type ConnectionFlowItemProgress, type ConnectionFlowNode, type ConnectionFlowProgressType, type LaidOutNode } from '../../connectionFlow';
-import { DEFAULT_SURFACE_PADDING, TRUE_COLORS, getSurfaceHoverTokens, type ControlSize, type SurfacePadding, type SurfaceTone, type SurfaceVariant, type TrueColor } from '../../theme/Theme';
+import { DEFAULT_SURFACE_PADDING, TRUE_COLORS, getSurfaceHoverTokens, type ComponentFormat, type ControlSize, type SurfacePadding, type SurfaceTone, type SurfaceVariant, type TrueColor } from '../../theme/Theme';
 import { useKitT } from '../../i18n';
 import { getTrueColorHex } from '../../theme/themeColors';
 import { contrastRatio } from '../../utils/colorMath';
@@ -56,6 +58,16 @@ export interface DiagramFlowConnectionInspectorHelpers {
 }
 
 export interface DiagramFlowProps extends InspectorSizingProps, Omit<PanelProps, 'children' | 'onChange' | 'onClick' | 'height' | 'size' | 'clickable' | 'scrollable'> {
+  /**
+   * Desktop keeps the full toolbar, configured inspector and minimap.
+   * Tablet keeps all actions in a scrollable row with larger targets and
+   * stacks the inspector when the dock would crowd the canvas.
+   * Mobile keeps Add, Connect, Fit and More, plus zoom when it fits. Other
+   * actions and the optional overview move into More. The inspector stacks
+   * below and ignores dock width, resizing and stacking thresholds.
+   * @default "desktop"
+   */
+  format?: ComponentFormat;
   /** Nodes may omit positions; the editor arranges them without moving positioned nodes. */
   graph: DiagramFlowInputGraph;
   /** Settings for nodes whose positions are omitted. */
@@ -276,29 +288,31 @@ function FlowDot({ edge, route, group, speed, interval, direction }: { edge: Dia
 
 /** Controlled diagram editor; the application owns execution and persistence. */
 type ConnectionGesture = { kind: 'create'; sourceId: string; outcome: DiagramFlowOutcome; side?: PortSide } | { kind: 'reconnect'; edgeId: string; endpoint: 'source' | 'target' };
-type PointerConnection = { gesture: ConnectionGesture; pointerId: number; x: number; y: number; startX: number; startY: number };
+type PointerConnection = { gesture: ConnectionGesture; pointerId: number; x: number; y: number; startX: number; startY: number; threshold: number; moved: boolean };
 
-function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit, onNodeEdit, renderNodeBody, onNodeClick, onPortClick, onConnectionClick, onConnect, onReconnect, onNodeCreate, activeNodeIds, fitOnLoad = false, onViewportChange, minimap = false, followMode, defaultFollowMode = 'off', onFollowModeChange, inspector = false, inspectorTitle, autoRevealSelected = true, autoCenterSelected = false, autoFitOnInspector = false, inspectorWidth = 280, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth = 320, inspectorStackBelow, inspectorVariant = 'auto', inspectorTone = 'auto', inspectorPadding = 'auto', inspectorButtonVariant = 'solid', inspectorButtonTone = 'slate', inspectorButtonWeight, renderInspectorBody, renderInspectorActions, renderInspectorHeaderExtra, renderConnectionInspectorBody, renderConnectionInspectorActions, height = 560, fullHeight = false, loading = false, gridSize = 20, grid = true, gridTone = 'auto', connectorStyle = 'bulb', connectorDirection = 'right', readOnly = true, autoCreate = true, nodePanelProps, animated = true, dotSpeed = 120, dotInterval = 700, size = 'md', progressType = 'bar', itemProgress = 'bar', maxVisibleItems = 2, className, style, variant = 'outlined', tone = 'none', padding = 'none', ...surfaceProps }: DiagramFlowProps, ref: Ref<DiagramFlowHandle>) {
+function DiagramFlow({ format = 'desktop', graph: inputGraph, autoLayout, onChange, onConnectionEdit, onNodeEdit, renderNodeBody, onNodeClick, onPortClick, onConnectionClick, onConnect, onReconnect, onNodeCreate, activeNodeIds, fitOnLoad = false, onViewportChange, minimap = false, followMode, defaultFollowMode = 'off', onFollowModeChange, inspector = false, inspectorTitle, autoRevealSelected = true, autoCenterSelected = false, autoFitOnInspector = false, inspectorWidth = 280, inspectorResizable = false, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange, inspectorMinMainWidth = 320, inspectorStackBelow, inspectorVariant = 'auto', inspectorTone = 'auto', inspectorPadding = 'auto', inspectorButtonVariant = 'solid', inspectorButtonTone = 'slate', inspectorButtonWeight, renderInspectorBody, renderInspectorActions, renderInspectorHeaderExtra, renderConnectionInspectorBody, renderConnectionInspectorActions, height = 560, fullHeight = false, loading = false, gridSize = 20, grid = true, gridTone = 'auto', connectorStyle = 'bulb', connectorDirection = 'right', readOnly = true, autoCreate = true, nodePanelProps, animated = true, dotSpeed = 120, dotInterval = 700, size = 'md', progressType = 'bar', itemProgress = 'bar', maxVisibleItems = 2, className, style, variant = 'outlined', tone = 'none', padding = 'none', ...surfaceProps }: DiagramFlowProps, ref: Ref<DiagramFlowHandle>) {
   const t = useKitT();
   const graph = useMemo(() => autoLayoutDiagramFlow(inputGraph, { direction: autoLayout?.direction, rankGap: autoLayout?.rankGap, nodeGap: autoLayout?.nodeGap, groupAware: autoLayout?.groupAware, gridSize, size, nodePanelProps, itemProgress, maxVisibleItems }), [inputGraph, autoLayout?.direction, autoLayout?.rankGap, autoLayout?.nodeGap, autoLayout?.groupAware, gridSize, size, nodePanelProps, itemProgress, maxVisibleItems]);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const inspectorLayout = useRef<HTMLDivElement>(null);
-  const [inspectorStacked, setInspectorStacked] = useState(false);
+  const [hostWidth, setHostWidth] = useState(0);
   const inspectorResize = useInspectorResize({ inspectorWidth, inspectorMinWidth, inspectorMaxWidth, onInspectorWidthChange }, 280, inspectorLayout);
+  const stackBelow = inspectorStackBelow ?? (inspectorMinMainWidth + (format === 'tablet' ? inspectorResize.width + 16 : 0));
+  const inspectorStacked = format === 'mobile' || hostWidth < stackBelow;
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const showInspector = inspector || (!!selectedGroupId && !readOnly && !surfaceProps.disabled && !loading);
   useEffect(() => {
     const element = inspectorLayout.current;
     if (!element || !showInspector) return;
-    const measure = () => setInspectorStacked(element.getBoundingClientRect().width < (inspectorStackBelow ?? inspectorMinMainWidth));
+    const measure = () => setHostWidth(element.getBoundingClientRect().width);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [showInspector, inspectorStackBelow, inspectorMinMainWidth]);
+  }, [showInspector]);
   const viewport = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -340,7 +354,9 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
   const [connecting, setConnecting] = useState<ConnectionGesture | null>(null);
   const [connectionDrag, setConnectionDrag] = useState<PointerConnection | null>(null);
   const connectionDragRef = useRef<PointerConnection | null>(null);
-  const suppressClick = useRef(false);
+  const [directSelection, setDirectSelection] = useState(false);
+  const touchControls = format !== 'desktop' || directSelection;
+  const [tapPlacement, setTapPlacement] = useState(false);
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -350,12 +366,11 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
   onViewportChangeRef.current = onViewportChange;
   const pendingZoomScroll = useRef<{ left: number; top: number } | null>(null);
   const pan = useRef<{ pointerId: number; x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
-  const suppressPanClick = useRef(false);
   const [panning, setPanning] = useState(false);
   const [history, setHistory] = useState<{ past: DiagramFlowGraph[]; future: DiagramFlowGraph[] }>({ past: [], future: [] });
   const lastGraph = useRef(graph);
   const expectedGraph = useRef<DiagramFlowGraph | null>(null);
-  const drag = useRef<{ id: string; x: number; y: number; original: { x: number; y: number }; moved: boolean } | null>(null);
+  const drag = useRef<{ id: string; pointerId: number; x: number; y: number; original: { x: number; y: number }; moved: boolean } | null>(null);
   const [preview, setPreview] = useState<{ id: string; x: number; y: number } | null>(null);
   const groupDrag = useRef<{ id: string; pointerId: number; x: number; y: number; moved: boolean } | null>(null);
   const [groupPreview, setGroupPreview] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -369,6 +384,20 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
   const centerReveal = useRef<string | null>(null);
   const locked = !!surfaceProps.disabled || !!loading;
   const editDisabled = readOnly || locked;
+  const pointer = useDiagramPointer(() => {
+    stopEdgeScroll();
+    pan.current = null; setPanning(false);
+    drag.current = null; setPreview(null);
+    groupDrag.current = null; setGroupPreview(null);
+    resize.current = null; setSizePreview(null);
+    connectionDragRef.current = null; setConnectionDrag(null);
+    setConnecting(null);
+  });
+  const armConnection = (gesture: ConnectionGesture) => {
+    setTapPlacement(format !== 'desktop' || isDirectPointer(pointer.input.current));
+    setConnecting(gesture);
+    setNotice('');
+  };
   // Hover changes only decoration. Updating it directly avoids reconciling
   // every node and connector on pointer movement through a large diagram.
   const setHoveredNode = (id: string | null, force = false) => {
@@ -382,7 +411,7 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
       const portNode = element.getAttribute('data-diagram-port-node');
       if (terminalNode !== null) { if (terminalNode === id && element.hasAttribute('data-hover-enabled')) element.setAttribute('data-hovered', 'true'); else element.removeAttribute('data-hovered'); }
       if (dotNode !== null) { if (dotNode === id && element.hasAttribute('data-contrast-enabled')) element.setAttribute('data-contrast', 'true'); else element.removeAttribute('data-contrast'); }
-      if (portNode !== null) {
+      if (portNode !== null && !element.hasAttribute('data-diagram-port-kind') && !element.hasAttribute('data-diagram-grip')) {
         const isHovered = portNode === id;
         const isDragSource = activeDrag?.gesture.kind === 'create' && activeDrag.gesture.sourceId === portNode;
         element.style.opacity = isHovered || isDragSource ? '1' : '0';
@@ -449,22 +478,16 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
       if (expectedGraph.current !== graph) setHistory({ past: [], future: [] });
       lastGraph.current = graph;
       expectedGraph.current = null;
-      drag.current = null;
-      groupDrag.current = null; setGroupPreview(null);
-      resize.current = null; setSizePreview(null);
-      connectionDragRef.current = null;
-      setConnectionDrag(null);
-      setConnecting(null);
-      setPreview(null);
     }
   }, [graph]);
-  useEffect(() => {
-    if (editDisabled) { setConnecting(null); connectionDragRef.current = null; setConnectionDrag(null); drag.current = null; setPreview(null); groupDrag.current = null; setGroupPreview(null); resize.current = null; setSizePreview(null); }
-  }, [editDisabled]);
+  useLayoutEffect(() => {
+    pointer.reset();
+  }, [graph, editDisabled, locked, format]);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && event.target instanceof Node && root.current?.contains(event.target)) {
-        setConnecting(null); connectionDragRef.current = null; setConnectionDrag(null); resize.current = null; setSizePreview(null); groupDrag.current = null; setGroupPreview(null); setSelected(null); setSelectedEdge(null); setSelectedGroupId(null);
+      if (!event.defaultPrevented && event.key === 'Escape' && event.target instanceof Node && root.current?.contains(event.target)) {
+        pointer.reset();
+        setSelected(null); setSelectedEdge(null); setSelectedGroupId(null); setNotice('');
       }
     };
     document.addEventListener('keydown', escape);
@@ -687,6 +710,7 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
   const commit = (operation: DiagramFlowOperation) => {
     const next = applyDiagramFlowOperation(graph, operation);
     if (!next) return false;
+    setConnecting(null);
     setHistory(h => ({ past: [...h.past.slice(-49), graph], future: [] }));
     expectedGraph.current = next;
     onChange(next, operation);
@@ -703,6 +727,7 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
     const source = direction === 'undo' ? history.past : history.future;
     const target = source[source.length - 1];
     if (!target) return;
+    setConnecting(null);
     setHistory(direction === 'undo' ? { past: history.past.slice(0, -1), future: [...history.future, graph] } : { past: [...history.past, graph], future: history.future.slice(0, -1) });
     expectedGraph.current = target;
     onChange(target, { type: 'replace', graph: target });
@@ -897,7 +922,7 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
     const point = pointAt(state.clientX, state.clientY);
     const drag = connectionDragRef.current;
     if (point && drag) { const next = { ...drag, ...point }; connectionDragRef.current = next; setConnectionDrag(next); }
-    state.raf = requestAnimationFrame(edgeStep);
+    if (edgeScroll.current === state) state.raf = requestAnimationFrame(edgeStep);
   };
   const stopEdgeScroll = () => { if (edgeScroll.current) { cancelAnimationFrame(edgeScroll.current.raf); edgeScroll.current = null; } };
   const trackEdgeScroll = (clientX: number, clientY: number) => {
@@ -911,7 +936,7 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
     if (!vx && !vy) { stopEdgeScroll(); return; }
     pauseFollowing();
     const running = edgeScroll.current;
-    if (running) { edgeScroll.current = { ...running, vx, vy, clientX, clientY }; return; }
+    if (running) { Object.assign(running, { vx, vy, clientX, clientY }); return; }
     const state = { raf: 0, vx, vy, clientX, clientY };
     edgeScroll.current = state;
     state.raf = requestAnimationFrame(edgeStep);
@@ -922,7 +947,7 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
     const fixed = gesture.kind === 'create' ? gesture.sourceId : gesture.endpoint === 'source' ? edge?.targetId : edge?.sourceId;
     const target = nodes.find(n => {
       const b = nodeBox(n);
-      if (nodeDisabled(n) || n.id === fixed || point.x < b.x - 20 || point.x > b.x + b.width + 20 || point.y < b.y - 20 || point.y > b.y + b.height + 20) return false;
+      if (nodeDisabled(n) || n.id.startsWith(COLLAPSED_PREFIX) || n.id === fixed || point.x < b.x - 20 || point.x > b.x + b.width + 20 || point.y < b.y - 20 || point.y > b.y + b.height + 20) return false;
       if (!diagramFlowNodeDecoration(n)) return true;
       const outline = Array.from(canvas.current?.querySelectorAll<SVGPathElement>('[data-diagram-shape-outline]') ?? []).find(path => path.closest('[data-diagram-shape]')?.getAttribute('data-diagram-shape') === n.id);
       if (!outline || typeof outline.isPointInFill !== 'function' || typeof DOMPoint === 'undefined') return true;
@@ -939,58 +964,85 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
     if (!source || nodeDisabled(source)) return null;
     const node: DiagramFlowNode = { id: '', title: t('kit.diagramFlow.newStep'), position: { x: snap(point.x - offsetX - WIDTH / 2), y: snap(point.y - offsetY - HEIGHT / 2) }, ...(source.parentId ? { parentId: source.parentId } : {}) };
     const size = nodeSize(node);
-    const blocked = graph.nodes.some(existing => { const other = nodeSize(existing); return node.position.x < existing.position.x + other.width + 16 && node.position.x + size.width + 16 > existing.position.x && node.position.y < existing.position.y + other.height + 16 && node.position.y + size.height + 16 > existing.position.y; });
+    const occupiedNodes = collapse ? [...graph.nodes, ...nodes.filter(n => n.id.startsWith(COLLAPSED_PREFIX))] : graph.nodes;
+    const blocked = occupiedNodes.some(existing => { const other = nodeSize(existing); return node.position.x < existing.position.x + other.width + 16 && node.position.x + size.width + 16 > existing.position.x && node.position.y < existing.position.y + other.height + 16 && node.position.y + size.height + 16 > existing.position.y; });
     return { node, source, size, blocked };
   };
   const createAt = (point: { x: number; y: number }, gesture: ConnectionGesture) => {
     const candidate = createCandidate(point, gesture);
     if (!candidate || gesture.kind !== 'create') return false;
     if (candidate.blocked) {
-      setNotice(t('kit.diagramFlow.noSpace')); return true;
+      setNotice(t('kit.diagramFlow.noSpace')); return false;
     }
     const id = nextId('node');
     const node = { ...candidate.node, id };
     const connection: DiagramFlowConnection = { id: nextId('edge'), sourceId: candidate.source.id, targetId: id, outcome: gesture.outcome, ...(gesture.side ? { fromSide: gesture.side } : {}) };
-    if (commit({ type: 'create', node, connection })) { centerReveal.current = id; setSelected(id); setSelectedEdge(null); setSelectedGroupId(null); setNotice(''); }
+    if (!commit({ type: 'create', node, connection })) return false;
+    centerReveal.current = id;
+    setSelected(id); setSelectedEdge(null); setSelectedGroupId(null); setNotice('');
     return true;
   };
+  function overCanvas(x: number, y: number) {
+    const rect = viewport.current?.getBoundingClientRect();
+    if (!rect || (rect.width && (x < rect.left || x >= rect.right)) || (rect.height && (y < rect.top || y >= rect.bottom))) return false;
+    const hit = document.elementFromPoint?.(x, y);
+    return !hit || (canvas.current?.contains(hit) && !hit.closest('[data-no-drag], [data-diagram-port-kind], [data-diagram-group-handle]'));
+  }
+  function placeConnection(gesture: ConnectionGesture, x: number, y: number, tap: boolean) {
+    if (editDisabled) return;
+    const point = overCanvas(x, y) && pointAt(x, y);
+    const target = point && dropAt(point, gesture);
+    if (target) {
+      finishConnection(gesture, target.node.id, target.port.side);
+      return;
+    }
+    if (point && gesture.kind === 'create' && autoCreate) {
+      if (createAt(point, gesture) || !tap) setConnecting(null);
+      return;
+    }
+    setConnecting(null);
+    setNotice(t('kit.diagramFlow.canceled'));
+  }
   const handleGesture = (gesture: ConnectionGesture) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
       if (editDisabled || event.button !== 0) return;
       event.stopPropagation();
       const point = pointAt(event.clientX, event.clientY);
-      if (!point) return;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      const next = { gesture, pointerId: event.pointerId, ...point, startX: event.clientX, startY: event.clientY };
-      connectionDragRef.current = next; setConnectionDrag(next); setConnecting(null);
+      if (!point || !pointer.capture(event)) return;
+      connectionDragRef.current = { gesture, pointerId: event.pointerId, ...point,
+        startX: event.clientX, startY: event.clientY, threshold: dragThreshold(event.pointerType), moved: false };
+      setConnecting(null); setNotice('');
     },
     onPointerMove: (event: ReactPointerEvent<HTMLButtonElement>) => {
       const active = connectionDragRef.current;
       if (!active || active.pointerId !== event.pointerId) return;
-      const point = pointAt(event.clientX, event.clientY);
+      const { clientX, clientY } = event;
+      if (!active.moved && Math.hypot(clientX - active.startX, clientY - active.startY) < active.threshold) return;
+      active.moved = true;
+      if (!overCanvas(clientX, clientY)) { stopEdgeScroll(); setConnectionDrag(null); return; }
+      const point = pointAt(clientX, clientY);
       if (point) { const next = { ...active, ...point }; connectionDragRef.current = next; setConnectionDrag(next); }
-      trackEdgeScroll(event.clientX, event.clientY);
+      trackEdgeScroll(clientX, clientY);
     },
     onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => {
-      stopEdgeScroll();
       const active = connectionDragRef.current;
       if (!active || active.pointerId !== event.pointerId) return;
+      stopEdgeScroll();
       connectionDragRef.current = null; setConnectionDrag(null);
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-      if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < 4) return;
-      suppressClick.current = true;
-      setTimeout(() => { suppressClick.current = false; }, 0);
-      const point = pointAt(event.clientX, event.clientY);
-      const target = point && dropAt(point, active.gesture);
-      if (target) finishConnection(active.gesture, target.node.id, target.port.side);
-      else if (!point || !createAt(point, active.gesture)) setNotice(t('kit.diagramFlow.canceled'));
+      pointer.release();
+      if (!active.moved && Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < active.threshold) {
+        if (isDirectPointer(event.pointerType)) {
+          pointer.consume(event.currentTarget);
+          armConnection(active.gesture);
+        }
+        return;
+      }
+      pointer.consume(event.currentTarget);
+      placeConnection(active.gesture, event.clientX, event.clientY, false);
     },
-    onPointerCancel: () => { stopEdgeScroll(); connectionDragRef.current = null; setConnectionDrag(null); },
-    onLostPointerCapture: () => { stopEdgeScroll(); connectionDragRef.current = null; setConnectionDrag(null); },
     onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
       event.stopPropagation();
-      if (suppressClick.current) { suppressClick.current = false; return; }
-      setConnecting(gesture); setNotice('');
+      armConnection(gesture);
     },
   });
   const activeGesture = connectionDrag?.gesture;
@@ -1021,6 +1073,11 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
   const activeIds = new Set(activeNodeIds ?? nodes.filter(node => node.active || node.status === 'running').map(node => node.id));
   const followTargets = JSON.stringify(nodes.filter(node => activeIds.has(node.id)).map(node => ({ ...nodeBox(node) })));
   const selectedNode = byId.get(selected ?? '');
+  const selectedGrips = touchControls && selectedNode && !editDisabled
+    ? sideGripLayout(portsFor(selectedNode), zoom,
+      { x: nodeBox(selectedNode).x + nodeSize(selectedNode).width, y: nodeBox(selectedNode).y + nodeSize(selectedNode).height },
+      nodes.filter(n => n.id !== selectedNode.id).map(nodeBox), portChips.map(chip => chip.point))
+    : undefined;
   const inspectorHelpers: DiagramFlowInspectorHelpers | undefined = selectedNode ? {
     readOnly: editDisabled || nodeDisabled(selectedNode),
     updateNode: patch => !editDisabled && !nodeDisabled(selectedNode) && commit({ type: 'update-node', node: { ...selectedNode, ...patch, id: selectedNode.id } }),
@@ -1050,11 +1107,15 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
     close: () => setSelectedEdge(null),
   } : undefined;
   const activateNode = (node: DiagramFlowNode) => {
+    if (nodeDisabled(node) || (connecting && node.id.startsWith(COLLAPSED_PREFIX))) return;
     if (node.id.startsWith(COLLAPSED_PREFIX)) { if (!locked) commit({ type: 'toggle-group', id: node.id.slice(COLLAPSED_PREFIX.length), collapsed: false }); return; }
     if (locked) return;
-    if (suppressClick.current) { suppressClick.current = false; return; }
+    setDirectSelection(isDirectPointer(pointer.input.current));
     onNodeClick?.(node);
-    if (connecting) finishConnection(connecting, node.id);
+    if (connecting) {
+      if (portsFor(node, connecting.kind === 'reconnect' ? connecting.edgeId : undefined).length) finishConnection(connecting, node.id);
+      else setNotice(t('kit.diagramFlow.canceled'));
+    }
     else { setSelected(node.id); setSelectedEdge(null); setSelectedGroupId(null); setRevealRequest(value => value + 1); }
   };
   const fitDiagram = () => {
@@ -1068,8 +1129,43 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
     if (next === zoomRef.current) { view.scrollLeft = target.left; view.scrollTop = target.top; }
     else { pendingZoomScroll.current = target; zoomRef.current = next; setZoom(next); }
   };
+  const zoomBy = (factor: number) => {
+    pauseFollowing();
+    const next = Math.max(.1, Math.min(2, zoom * factor));
+    const view = viewport.current;
+    if (format !== 'desktop' && view && next !== zoom) {
+      const x = view.clientWidth / 2, y = view.clientHeight / 2;
+      pendingZoomScroll.current = { left: (view.scrollLeft + x) * next / zoom - x, top: (view.scrollTop + y) * next / zoom - y };
+    }
+    setZoom(next);
+  };
   const fitRef = useRef(fitDiagram);
   fitRef.current = fitDiagram;
+  // The edit runway can fill a phone with empty grid. Reveal the first
+  // node once, leaving subsequent format changes and navigation alone.
+  const initialView = useRef(true);
+  const previousRunway = useRef(originRoomX);
+  useLayoutEffect(() => {
+    // Read-only and edit mode reserve different margins. Keep the same
+    // world point in view when a host unlocks a narrow diagram.
+    const delta = originRoomX - previousRunway.current;
+    previousRunway.current = originRoomX;
+    const view = viewport.current;
+    if (delta && view && format !== 'desktop' && !initialView.current && nodes.length) {
+      view.scrollLeft = Math.max(0, view.scrollLeft + delta * zoom);
+    }
+  }, [originRoomX, format, zoom, nodes.length]);
+  useLayoutEffect(() => {
+    const view = viewport.current;
+    if (!initialView.current || !view || !nodes.length || !viewportSize.width || locked) return;
+    initialView.current = false;
+    if (format === 'desktop' || fitOnLoad || follow !== 'off' || manuallyNavigated.current) return;
+    const first = nodeBox(nodes[0]);
+    if (first.x + first.width + 24 > viewportSize.width) {
+      view.scrollLeft = Math.max(0, (first.x + first.width / 2) * zoom - viewportSize.width / 2);
+    }
+    if (first.y + first.height + 76 > viewportSize.height) view.scrollTop = Math.max(0, first.y * zoom - 40);
+  }, [viewportSize.width, viewportSize.height, locked, nodes.length, format, fitOnLoad, follow]);
   useLayoutEffect(() => {
     if (!fitOnLoad || initialFitDone.current || manuallyNavigated.current || !nodes.length || !viewportSize.width || !viewportSize.height || locked) return;
     initialFitDone.current = true;
@@ -1091,7 +1187,7 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
     const view = viewport.current;
     if (!view || !view.clientWidth || !view.clientHeight) return;
     const box = nodeBox(selectedNode);
-    const margin = 16;
+    const margin = touchControls ? 24 : 16;
     const left = box.x * zoom, right = (box.x + box.width) * zoom;
     const top = box.y * zoom, bottom = (box.y + box.height) * zoom;
     const outside = left < view.scrollLeft + margin || right > view.scrollLeft + view.clientWidth - margin || top < view.scrollTop + margin || bottom > view.scrollTop + view.clientHeight - margin;
@@ -1109,6 +1205,7 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
       return;
     }
     if (!outside) return;
+    if (touchControls) { center(); return; }
     if (left < view.scrollLeft + margin) view.scrollLeft = Math.max(0, left - margin);
     else if (right > view.scrollLeft + view.clientWidth - margin) {
       // Reveal-on-selection usually fires when the inspector column opens and
@@ -1193,14 +1290,26 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
     return () => clearTimeout(timer);
   }, [inspectorOpen, autoFitOnInspector, locked]);
   useEffect(() => {
-    const shouldReveal = !!selectedNode && autoRevealSelected && (inspector || followRef.current === 'following');
+    const shouldReveal = !!selectedNode && autoRevealSelected && (format !== 'desktop' || directSelection || inspector || followRef.current === 'following');
     if (locked || !shouldReveal) return;
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const navigation = navigationVersion.current;
     const timer = setTimeout(() => { if (navigation === navigationVersion.current) revealSelection.current?.(); }, (inspector && !reduced ? 260 : 0) + (inspectorOpen && autoFitOnInspector ? 30 : 0));
     return () => clearTimeout(timer);
   }, [selectedNode?.id, revealRequest, inspector, inspectorOpen, autoRevealSelected, autoCenterSelected, autoFitOnInspector, locked, viewportSize.width, viewportSize.height]);
-  return <div ref={inspectorLayout} role="presentation" onKeyDown={event => {
+  const overview = minimap && <DiagramFlowMinimap label={t('kit.diagramFlow.minimap')} world={{ width: visibleCanvasWidth, height: visibleCanvasHeight }}
+        groups={groupBoxes.map(({ group, box }) => ({ id: group.id, x: box.x, y: box.y, width: box.width, height: box.height, tone: group.tone }))}
+        nodes={nodes.map(node => { const dimensions = nodeSize(node); return { id: node.id, x: node.position.x + offsetX, y: node.position.y + offsetY, width: dimensions.width, height: dimensions.height, tone: node.tone, dimmed: node.state === 'dimmed' }; })}
+        view={{ x: viewState.left / zoom, y: viewState.top / zoom, width: viewportSize.width / zoom, height: viewportSize.height / zoom }}
+        onJump={(x, y) => { const view = viewport.current; if (!view || locked) return; pauseFollowing(); view.scrollLeft = Math.max(0, x * zoomRef.current - (view.clientWidth || viewportSize.width) / 2); view.scrollTop = Math.max(0, y * zoomRef.current - (view.clientHeight || viewportSize.height) / 2); }} />;
+  const placing = connecting && tapPlacement;
+  const blocked = createPreview?.blocked;
+  const instruction = placing
+    ? t(connecting.kind === 'create' && autoCreate ? 'kit.diagramFlow.tapPlacement' : 'kit.diagramFlow.tapTarget')
+    : t(connecting ? 'kit.diagramFlow.chooseTarget' : 'kit.diagramFlow.instructions');
+  const message = errors.length ? t('kit.diagramFlow.invalid', { errors: errors.join('; ') })
+    : blocked ? t('kit.diagramFlow.noSpace') : notice || (placing ? instruction : routes.length < graph.connections.length ? t('kit.diagramFlow.unroutable') : instruction);
+  return <div ref={inspectorLayout} role="presentation" {...pointer.handlers} data-diagram-format={format === 'desktop' ? undefined : format} onKeyDown={event => {
     if (event.defaultPrevented || event.repeat || editDisabled || !selectedConnection || (event.key !== 'Delete' && event.key !== 'Backspace') || event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target;
     if (target instanceof Element && (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))) return;
@@ -1210,23 +1319,39 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
     <div className="cj-network-graph__main">
     <Panel {...surfaceProps} ref={root} aria-label={surfaceProps['aria-label'] ?? t('kit.diagramFlow.name')} data-diagram-flow aria-busy={loading || undefined} variant={variant} tone={tone} padding={padding} clickable={false} scrollable={false} flexBody={fullHeight || undefined} className={`overflow-hidden ${loading ? 'w-full' : ''} ${fullHeight ? 'h-full min-h-0' : ''} ${className ?? ''}`} style={style}>
     <style>{`[data-diagram-terminal]{border-color:transparent!important;outline:none!important;box-shadow:none!important}[data-diagram-flow]{--diagram-caption-fill:var(--color-neutral-100,#f5f5f5);--diagram-caption-text:var(--color-neutral-700,#404040)} .dark [data-diagram-flow]{--diagram-caption-fill:var(--color-neutral-800,#262626);--diagram-caption-text:var(--color-neutral-100,#f5f5f5)} [data-diagram-terminal][data-hovered][data-tinted]{--ui-surface-color:var(--terminal-light-color);--ui-surface-alpha:var(--terminal-light-alpha)} [data-diagram-terminal][data-hovered][data-tinted]:not(.ui-surface-fill){background-color:var(--terminal-hover-light)} [data-diagram-terminal][data-hovered][data-hover-rim]{border-color:var(--terminal-rim-light)} .dark [data-diagram-terminal][data-hovered][data-hover-rim]{border-color:var(--terminal-rim-dark)} .dark [data-diagram-terminal][data-hovered][data-tinted]{--ui-surface-color:var(--terminal-dark-color);--ui-surface-alpha:var(--terminal-dark-alpha)} .dark [data-diagram-terminal][data-hovered][data-tinted]:not(.ui-surface-fill){background-color:var(--terminal-hover-dark)} [data-diagram-terminal][data-hovered]:not([data-tinted]) [data-terminal-hover-overlay]{background-color:rgb(0 0 0 / .045)} .dark [data-diagram-terminal][data-hovered]:not([data-tinted]) [data-terminal-hover-overlay]{background-color:rgb(255 255 255 / .1)} [data-diagram-terminal-dot][data-contrast]{fill:var(--diagram-contrast-light)} .dark [data-diagram-terminal-dot][data-contrast]{fill:var(--diagram-contrast-dark)}`}</style>
-    {loading ? <><span role="status" className="sr-only">{t('kit.networkGraph.loading')}</span><DiagramSkeleton height={height} fullHeight={fullHeight} /></> : <div className={`relative ${fullHeight ? 'flex-1 min-h-0' : ''}`}><div role="status" className={errors.length || notice || routes.length < graph.connections.length ? 'absolute left-3 top-3 z-30 max-w-[calc(100%-1.5rem)] rounded-md border border-neutral-300 bg-white/95 px-3 py-2 text-xs text-neutral-700 shadow-sm dark:border-neutral-600 dark:bg-neutral-900/95 dark:text-neutral-200' : 'sr-only'}>{errors.length ? t('kit.diagramFlow.invalid', { errors: errors.join('; ') }) : notice || (routes.length < graph.connections.length ? t('kit.diagramFlow.unroutable') : connecting ? t('kit.diagramFlow.chooseTarget') : t('kit.diagramFlow.instructions'))}</div><ScrollArea onPointerDownCapture={event => { if (event.target instanceof Element && event.target.closest('[data-slot="scrollarea-scrollbar"]')) pauseFollowing(); }} viewportRef={viewport} viewportClassName="!overflow-hidden" gutter={false} contentClassName="block" style={{ height: fullHeight ? '100%' : height }}><div style={{ width: visibleCanvasWidth * zoom, height: visibleCanvasHeight * zoom, position: 'relative' }}>
+    {loading ? <><span role="status" className="sr-only">{t('kit.networkGraph.loading')}</span><DiagramSkeleton height={height} fullHeight={fullHeight} /></> : <div className={`relative ${fullHeight ? 'flex-1 min-h-0' : ''}`}>
+      <div role="status" className={errors.length || notice || blocked || placing || routes.length < graph.connections.length
+        ? 'absolute left-3 top-3 z-30 flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-md border border-neutral-300 bg-white/95 px-3 py-2 text-xs text-neutral-700 shadow-sm dark:border-neutral-600 dark:bg-neutral-900/95 dark:text-neutral-200'
+        : 'sr-only'} style={connectionDrag ? { pointerEvents: 'none' } : undefined}>
+        {message}
+        {placing && <button type="button" className="min-h-11 shrink-0 px-2 font-semibold underline" onClick={() => { pointer.reset(); setNotice(''); }}>
+          {t('kit.diagramFlow.cancelPlacement')}
+        </button>}
+      </div>
+      <ScrollArea onPointerDownCapture={event => { if (event.target instanceof Element && event.target.closest('[data-slot="scrollarea-scrollbar"]')) pauseFollowing(); }} viewportRef={viewport} viewportClassName="!overflow-hidden" gutter={false} contentClassName="block" style={{ height: fullHeight ? '100%' : height }}><div style={{ width: visibleCanvasWidth * zoom, height: visibleCanvasHeight * zoom, position: 'relative' }}>
       <div ref={canvas} style={{ position: 'absolute', width: visibleCanvasWidth, height: visibleCanvasHeight, transform: `scale(${zoom})`, transformOrigin: 'top left' }}>
         {grid !== false && <GridBackground data-diagram-grid aria-hidden="true" pattern="dots" lineColor={gridLineColor} dotSize={.7} opacity={.7} {...(typeof grid === 'object' ? grid : {})} size={spacing} style={{ inset: 'auto', left: (offsetX % spacing) - spacing, top: (offsetY % spacing) - spacing, right: 0, bottom: 0 }} />}
         <button type="button" tabIndex={-1} aria-label={t('kit.diagramFlow.clear')} disabled={locked}
-          onPointerDown={event => { const view = viewport.current; if (locked || event.button !== 0 || !view || pan.current) return; event.currentTarget.setPointerCapture(event.pointerId); pan.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: view.scrollLeft, top: view.scrollTop, moved: false }; }}
-          onPointerMove={event => { const current = pan.current, view = viewport.current; if (!current || current.pointerId !== event.pointerId || !view || locked) return; const dx = event.clientX - current.x, dy = event.clientY - current.y; if (!current.moved && Math.hypot(dx, dy) <= 4) return; current.moved = true; pauseFollowing(); setPanning(true); view.scrollLeft = current.left - dx; view.scrollTop = current.top - dy; }}
-          onPointerUp={event => { const current = pan.current; if (!current || current.pointerId !== event.pointerId) return; pan.current = null; setPanning(false); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); if (current.moved) { suppressPanClick.current = true; setTimeout(() => { suppressPanClick.current = false; }, 0); } }}
-          onPointerCancel={() => { pan.current = null; setPanning(false); }} onLostPointerCapture={() => { pan.current = null; setPanning(false); }}
-          onClick={() => { if (suppressPanClick.current) { suppressPanClick.current = false; return; } setSelected(null); setSelectedEdge(null); setSelectedGroupId(null); setConnecting(null); setNotice(''); }}
+          onPointerDown={event => { const view = viewport.current; if (locked || event.button !== 0 || !view || pan.current) return; if (!pointer.capture(event)) return; pan.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: view.scrollLeft, top: view.scrollTop, moved: false }; }}
+          onPointerMove={event => { const current = pan.current, view = viewport.current; if (!current || current.pointerId !== event.pointerId || !view || locked) return; const dx = event.clientX - current.x, dy = event.clientY - current.y; if (!current.moved && Math.hypot(dx, dy) < dragThreshold(event.pointerType)) return; current.moved = true; pauseFollowing(); setPanning(true); view.scrollLeft = current.left - dx; view.scrollTop = current.top - dy; }}
+          onPointerUp={event => {
+            const current = pan.current;
+            if (!current || current.pointerId !== event.pointerId) return;
+            pan.current = null; setPanning(false); pointer.release();
+            if (current.moved || Math.hypot(event.clientX - current.x, event.clientY - current.y) >= dragThreshold(event.pointerType)) {
+              pointer.consume(event.currentTarget);
+            } else if (connecting && tapPlacement) {
+              pointer.consume(event.currentTarget);
+              placeConnection(connecting, event.clientX, event.clientY, true);
+            }
+          }}
+          onClick={() => { setSelected(null); setSelectedEdge(null); setSelectedGroupId(null); setConnecting(null); setNotice(''); }}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0, padding: 0, background: 'transparent', cursor: panning ? 'grabbing' : 'default', touchAction: locked ? 'auto' : 'none' }} />
         <DiagramFlowGroupsLayer entries={groupBoxes} selectedGroupId={selectedGroupId} locked={locked} handleEnabled={!readOnly || !!inspector} editDisabled={editDisabled} t={t} handleProps={group => ({
-          onClick: () => { if (suppressClick.current) { suppressClick.current = false; return; } if (locked) return; setSelectedGroupId(group.id); setSelected(null); setSelectedEdge(null); },
-          onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => { if (editDisabled || event.button !== 0) return; event.currentTarget.setPointerCapture(event.pointerId); groupDrag.current = { id: group.id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false }; },
+          onClick: () => { if (locked) return; setConnecting(null); setSelectedGroupId(group.id); setSelected(null); setSelectedEdge(null); },
+          onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => { if (editDisabled || event.button !== 0) return; if (!pointer.capture(event)) return; setConnecting(null); groupDrag.current = { id: group.id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false }; },
           onPointerMove: (event: ReactPointerEvent<HTMLButtonElement>) => { const current = groupDrag.current; if (!current || current.id !== group.id || current.pointerId !== event.pointerId) return; const x = (event.clientX - current.x) / zoom, y = (event.clientY - current.y) / zoom; if (!current.moved && Math.hypot(x, y) < 4) return; current.moved = true; setGroupPreview({ id: group.id, x: snap(x), y: snap(y) }); },
-          onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => { const current = groupDrag.current; if (!current || current.id !== group.id || current.pointerId !== event.pointerId) return; groupDrag.current = null; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); if (current.moved) { suppressClick.current = true; setTimeout(() => { suppressClick.current = false; }, 0); moveGroup(group.id, { x: snap((event.clientX - current.x) / zoom), y: snap((event.clientY - current.y) / zoom) }); } setGroupPreview(null); },
-          onPointerCancel: () => { groupDrag.current = null; setGroupPreview(null); },
-          onLostPointerCapture: () => { groupDrag.current = null; setGroupPreview(null); },
+          onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => { const current = groupDrag.current; if (!current || current.id !== group.id || current.pointerId !== event.pointerId) return; groupDrag.current = null; pointer.release(); if (current.moved) { pointer.consume(event.currentTarget); moveGroup(group.id, { x: snap((event.clientX - current.x) / zoom), y: snap((event.clientY - current.y) / zoom) }); } setGroupPreview(null); },
           onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => { const delta: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }; const direction = delta[event.key]; if (!editDisabled && direction) { event.preventDefault(); moveGroup(group.id, { x: direction[0] * spacing, y: direction[1] * spacing }); } },
         })} />
         <svg aria-label={t('kit.diagramFlow.connections')} style={{ position: 'absolute', width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
@@ -1234,7 +1359,7 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
           {routes.map(({ edge, route, fromPort, toPort }) => { const look = edgeLineStyle(edge, connectorStyle, connectorDirection); const badge = (edge.count ?? 0) > 1 ? polylineMid(route.points) : null; const edgeState = edge.state === 'warning' || edge.state === 'error' ? edge.state : null; const edgeStateAccent = edgeState === 'warning' ? 'amber' : 'rose'; return <g key={edge.id}>
             {selectedEdge === edge.id && <path d={route.d} fill="none" stroke="#60a5fa" strokeWidth="8" opacity=".35" pointerEvents="none" />}
             {edge.state === 'highlighted' && <path data-diagram-edge-highlight d={route.d} fill="none" stroke={connectionColor(edge, 600)} strokeWidth={look.width + 5} opacity=".3" pointerEvents="none" />}
-            <path d={route.d} fill="none" stroke="transparent" strokeWidth="12" pointerEvents="stroke" style={{ outline: 'none', cursor: 'pointer' }} tabIndex={locked ? -1 : 0} role="button" aria-label={t('kit.diagramFlow.edgeLabel', { outcome: t(`kit.diagramFlow.${edge.outcome}`).toLocaleLowerCase(), source: byId.get((edge.direction ?? connectorDirection) === 'left' ? edge.targetId : edge.sourceId)?.title ?? ((edge.direction ?? connectorDirection) === 'left' ? edge.targetId : edge.sourceId), target: byId.get((edge.direction ?? connectorDirection) === 'left' ? edge.sourceId : edge.targetId)?.title ?? ((edge.direction ?? connectorDirection) === 'left' ? edge.sourceId : edge.targetId), label: `${edge.label || edge.conditionLabel ? `, ${edge.label || edge.conditionLabel}` : ''}${(edge.direction ?? connectorDirection) === 'both' ? `, ${t('kit.diagramFlow.directionBoth')}` : ''}` })} onClick={event => { if (locked) return; event.currentTarget.focus(); setSelectedEdge(edge.id); setSelected(null); setSelectedGroupId(null); onConnectionClick?.(edge); }} onKeyDown={e => { if (locked) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedEdge(edge.id); setSelected(null); setSelectedGroupId(null); onConnectionClick?.(edge); } else if (!editDisabled && selectedEdge === edge.id && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); commit({ type: 'remove-connection', id: edge.id }); setSelectedEdge(null); } }} onDoubleClick={() => { if (!locked) onConnectionEdit?.(edge); }} />
+            <path d={route.d} fill="none" stroke="transparent" strokeWidth="12" pointerEvents="stroke" style={{ outline: 'none', cursor: 'pointer' }} tabIndex={locked ? -1 : 0} role="button" aria-label={t('kit.diagramFlow.edgeLabel', { outcome: t(`kit.diagramFlow.${edge.outcome}`).toLocaleLowerCase(), source: byId.get((edge.direction ?? connectorDirection) === 'left' ? edge.targetId : edge.sourceId)?.title ?? ((edge.direction ?? connectorDirection) === 'left' ? edge.targetId : edge.sourceId), target: byId.get((edge.direction ?? connectorDirection) === 'left' ? edge.sourceId : edge.targetId)?.title ?? ((edge.direction ?? connectorDirection) === 'left' ? edge.sourceId : edge.targetId), label: `${edge.label || edge.conditionLabel ? `, ${edge.label || edge.conditionLabel}` : ''}${(edge.direction ?? connectorDirection) === 'both' ? `, ${t('kit.diagramFlow.directionBoth')}` : ''}` })} onClick={event => { if (locked) return; setDirectSelection(isDirectPointer(pointer.input.current)); setConnecting(null); event.currentTarget.focus(); setSelectedEdge(edge.id); setSelected(null); setSelectedGroupId(null); onConnectionClick?.(edge); }} onKeyDown={e => { if (locked) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedEdge(edge.id); setSelected(null); setSelectedGroupId(null); onConnectionClick?.(edge); } else if (!editDisabled && selectedEdge === edge.id && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); commit({ type: 'remove-connection', id: edge.id }); setSelectedEdge(null); } }} onDoubleClick={() => { if (!locked) onConnectionEdit?.(edge); }} />
             <path d={route.d} fill="none" stroke={connectionColor(edge, 600)} strokeWidth={selectedEdge === edge.id ? look.width + 1 : look.width} strokeDasharray={look.dash} strokeLinecap={edge.lineStyle === 'dotted' ? 'round' : undefined} markerStart={look.sourceCap === 'arrow' ? `url(#${uid}-arrow)` : undefined} markerEnd={look.targetCap === 'arrow' ? `url(#${uid}-arrow)` : undefined} pointerEvents="none" {...diagramFlowEdgeStateProps(edge.state)} />
             <DiagramFlowCapLayer caps={[{ end: 'source', cap: edge.sourceCap ?? 'none', x: fromPort.x, y: fromPort.y, angle: diagramFlowCapAngle(fromPort.side) }, { end: 'target', cap: edge.targetCap ?? 'none', x: toPort.x, y: toPort.y, angle: diagramFlowCapAngle(toPort.side) }]} color={connectionColor(edge, 600)} />
             {badge && <g data-diagram-count={edge.count} transform={`translate(${Math.round(badge.x * 100) / 100} ${Math.round(badge.y * 100) / 100})`} pointerEvents="none"><circle r={8} fill={connectionColor(edge, 600)} /><text textAnchor="middle" dominantBaseline="central" style={{ fill: 'var(--color-white, #fff)', fontSize: 9, fontWeight: 600 }}>{edge.count}</text></g>}
@@ -1245,7 +1370,7 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
           {routes.map(({ edge }) => { const caption = captions.get(edge.id); if (!caption) return null; const colors = captionColors(edge.labelBackgroundColor); return <g key={`caption-${edge.id}`} data-diagram-caption={edge.id}>
             <title>{edge.label || edge.conditionLabel}</title>
             {(caption.anchor.x !== caption.attachment.x || caption.anchor.y !== caption.attachment.y) && <line data-diagram-caption-leader x1={caption.anchor.x} y1={caption.anchor.y} x2={caption.attachment.x} y2={caption.attachment.y} stroke={connectionColor(edge, 600)} strokeWidth={1.5} pointerEvents="none" />}
-            <rect x={caption.x} y={caption.y} width={caption.width} height={caption.height} rx={5} className="stroke-neutral-300 dark:stroke-neutral-600" strokeWidth={1} pointerEvents="all" tabIndex={-1} style={{ cursor: 'pointer', fill: colors?.background ?? 'var(--diagram-caption-fill, #f5f5f5)', ...(colors ? { stroke: colors.text, strokeOpacity: .45 } : {}) }} onClick={event => { if (locked) return; event.currentTarget.focus(); setSelectedEdge(edge.id); setSelected(null); setSelectedGroupId(null); onConnectionClick?.(edge); }} onDoubleClick={() => { if (!locked) onConnectionEdit?.(edge); }} />
+            <rect x={caption.x} y={caption.y} width={caption.width} height={caption.height} rx={5} className="stroke-neutral-300 dark:stroke-neutral-600" strokeWidth={1} pointerEvents="all" tabIndex={-1} style={{ cursor: 'pointer', fill: colors?.background ?? 'var(--diagram-caption-fill, #f5f5f5)', ...(colors ? { stroke: colors.text, strokeOpacity: .45 } : {}) }} onClick={event => { if (locked) return; setDirectSelection(isDirectPointer(pointer.input.current)); setConnecting(null); event.currentTarget.focus(); setSelectedEdge(edge.id); setSelected(null); setSelectedGroupId(null); onConnectionClick?.(edge); }} onDoubleClick={() => { if (!locked) onConnectionEdit?.(edge); }} />
             <text x={caption.x + caption.width / 2} y={caption.y + 4 + caption.lineHeight / 2} textAnchor="middle" dominantBaseline="central" className="text-[10px]" style={{ fill: colors?.text ?? 'var(--diagram-caption-text, #404040)' }} pointerEvents="none">{caption.lines.map((line, i) => <tspan key={i} x={caption.x + caption.width / 2} dy={i === 0 ? 0 : caption.lineHeight}>{line}</tspan>)}</text>
           </g>; })}
           {previewPath && <path data-diagram-connection-preview d={previewPath} stroke="#3b82f6" strokeWidth="2" strokeDasharray="5 4" fill="none" pointerEvents="none" />}
@@ -1268,11 +1393,10 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
           return <Panel key={`${edge.id}-${endpoint}`} data-diagram-terminal={endpoint} data-diagram-terminal-node={node.id} data-hover-enabled={hoverEnabled || undefined} data-hovered={hovered || undefined} data-tinted={hue ? true : undefined} data-hover-rim={rimLight && rimDark ? true : undefined} aria-hidden="true" variant={panel.variant} tone={panel.tone} active={!!panel.active || selected === node.id || dropTarget?.node.id === node.id} activeTone={panel.activeTone} borderColor={panel.borderColor} backgroundColor={panel.backgroundColor} transparency={panel.transparency} glassOpacity={panel.glassOpacity} vibrancy={panel.vibrancy} specularMode={panel.specularMode} raisedSurface={panel.raisedSurface} padding="none" clickable={false} hoverable={false} className="!rounded-full transition-colors duration-200" style={{ position: 'absolute', left: port.x - 7, top: port.y - 7, width: 14, height: 14, pointerEvents: 'none', zIndex: 0, borderRadius: '50%', '--terminal-hover-light': light?.paint, '--terminal-hover-dark': dark?.paint, '--terminal-light-color': light?.color, '--terminal-light-alpha': light?.alpha, '--terminal-dark-color': dark?.color, '--terminal-dark-alpha': dark?.alpha, '--terminal-rim-light': rimLight?.paint, '--terminal-rim-dark': rimDark?.paint } as React.CSSProperties}><span data-terminal-hover-overlay aria-hidden="true" className="transition-colors duration-200" style={{ position: 'absolute', inset: 0, borderRadius: 'inherit', pointerEvents: 'none' }} /></Panel>;
         }))}
         {nodes.map((node, index) => { const panel = { variant: 'outlined' as const, padding: 'sm' as const, ...nodePanelProps, ...(node.tone ? { tone: node.tone } : {}), ...node.panelProps }; const dimensions = nodeSize(node); const shapeKind = diagramFlowNodeDecoration(node); const shapeTone: TrueColor = panel.tone && panel.tone !== 'none' ? panel.tone : 'neutral'; const geometry = shapeKind ? diagramFlowShapeGeometry(shapeKind, dimensions.width, dimensions.height) : null; const stateGlyph = node.state === 'warning' || node.state === 'error' ? DIAGRAM_FLOW_STATE_GLYPHS[node.state] : undefined; const stateAccent = node.state === 'warning' ? 'amber' : 'rose'; const renderedBody = renderNodeBody?.(node); const customBody = renderedBody === undefined ? node.body : renderedBody; const hasCustomBody = customBody !== null && customBody !== undefined && customBody !== false; const isActive = activeIds.has(node.id); const flowNode: ConnectionFlowNode = { ...node, active: isActive }; const stepperReadOnly = node.dotStepper?.readOnly ?? !(node.dotStepper?.onStepSelect || node.dotStepper?.renderActiveContent); const hasControls = hasCustomBody || !!node.pills?.some(pill => pill.onClick || pill.onRemove) || (!!node.dotStepper && !stepperReadOnly) || (node.items?.length ?? 0) > (node.maxItems ?? maxVisibleItems) || expanded.has(node.id); const laid: LaidOutNode = { id: node.id, node: flowNode, outline: '', x: node.position.x, y: node.position.y, ...dimensions, anchorY: dimensions.height / 2, column: 0, depth: 0, tone: nodeTone(flowNode), scrollable: true }; return <Fragment key={node.id}>{geometry && shapeKind && <DiagramFlowShapeLayer node={node.id} shape={shapeKind} fill={node.fill ?? 'solid'} tone={shapeTone} variant={panel.variant} backgroundColor={panel.backgroundColor} borderColor={panel.borderColor} width={dimensions.width} height={dimensions.height} geometry={geometry} clipId={`${uid}-shape-${index}`} hatchId={`${uid}-hatch-${index}`} highlighted={!!panel.active || selected === node.id || dropTarget?.node.id === node.id || isActive} x={node.position.x + offsetX} y={node.position.y + offsetY} ports={bulbPorts.get(node.id)} />}<Panel {...panel} data-diagram-shaped={shapeKind || undefined} disabled={nodeDisabled(node)} clickable={hasControls ? false : panel.clickable} role={hasControls ? 'group' : undefined} tabIndex={hasControls ? (nodeDisabled(node) ? -1 : 0) : undefined} data-diagram-node={node.id} data-diagram-active={isActive || undefined} data-diagram-state={node.state && node.state !== 'default' ? node.state : undefined} aria-current={isActive ? 'step' : undefined} aria-label={t('kit.diagramFlow.nodeLabel', { title: node.title, status: t(STATUS_KEYS[node.status ?? 'pending']), join: node.join === 'all' ? `, ${t(node.joinReady ? 'kit.diagramFlow.joinReady' : 'kit.diagramFlow.joinWaiting').toLocaleLowerCase()}` : '' })} aria-pressed={hasControls ? undefined : selected === node.id} active={!!panel.active || selected === node.id || dropTarget?.node.id === node.id} onPointerEnter={() => setHoveredNode(node.id)} onPointerLeave={event => { if (!(event.relatedTarget instanceof Element) || event.relatedTarget.getAttribute('data-diagram-port-node') !== node.id) setHoveredNode(null); }} onFocus={() => setHoveredNode(node.id)} onBlur={event => { if (!(event.relatedTarget instanceof Element) || event.relatedTarget.getAttribute('data-diagram-port-node') !== node.id) setHoveredNode(null); }} onClick={() => activateNode(node)} onDoubleClick={() => { if (!locked) onNodeEdit?.(node); }}
-          onPointerDown={event => { if (editDisabled || connecting || event.button !== 0 || (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [data-no-drag]'))) return; event.currentTarget.setPointerCapture(event.pointerId); drag.current = { id: node.id, x: event.clientX, y: event.clientY, original: node.position, moved: false }; }}
-          onPointerMove={event => { const d = drag.current; if (!d || d.id !== node.id) return; const dx = (event.clientX - d.x) / zoom, dy = (event.clientY - d.y) / zoom; if (Math.hypot(dx, dy) < 4 && !d.moved) return; d.moved = true; setPreview({ id: node.id, x: snap(d.original.x + dx), y: snap(d.original.y + dy) }); }}
-          onPointerUp={event => { const d = drag.current; drag.current = null; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); if (d?.moved) { suppressClick.current = true; setTimeout(() => { suppressClick.current = false; }, 0); move(node.id, { x: snap(d.original.x + (event.clientX - d.x) / zoom), y: snap(d.original.y + (event.clientY - d.y) / zoom) }); } setPreview(null); }}
+          onPointerDown={event => { if (editDisabled || nodeDisabled(node) || node.id.startsWith(COLLAPSED_PREFIX) || connecting || event.button !== 0 || (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [data-no-drag]'))) return; if (!pointer.capture(event)) return; drag.current = { id: node.id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, original: node.position, moved: false }; }}
+          onPointerMove={event => { const d = drag.current; if (!d || d.id !== node.id || d.pointerId !== event.pointerId) return; const dx = (event.clientX - d.x) / zoom, dy = (event.clientY - d.y) / zoom; if (Math.hypot(dx, dy) * zoom < dragThreshold(event.pointerType) && !d.moved) return; d.moved = true; setPreview({ id: node.id, x: snap(d.original.x + dx), y: snap(d.original.y + dy) }); }}
+          onPointerUp={event => { const d = drag.current; if (!d || d.id !== node.id || d.pointerId !== event.pointerId) return; drag.current = null; pointer.release(); if (d?.moved) { pointer.consume(event.currentTarget); move(node.id, { x: snap(d.original.x + (event.clientX - d.x) / zoom), y: snap(d.original.y + (event.clientY - d.y) / zoom) }); } setPreview(null); }}
           onKeyDown={event => { if (event.target !== event.currentTarget) return; if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.currentTarget.click(); return; } if (editDisabled || connecting) return; const delta: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }; const direction = delta[event.key]; if (direction) { event.preventDefault(); move(node.id, { x: snap(node.position.x + direction[0] * spacing), y: snap(node.position.y + direction[1] * spacing) }); } }}
-          onPointerCancel={() => { drag.current = null; setPreview(null); }}
           className={`text-left ${dropTarget?.node.id === node.id ? 'ring-4 ring-blue-400/60 ring-offset-2' : ''} ${panel.className ?? ''}`}
           style={{ ...panel.style, ...diagramFlowStateStyle(node.state === 'default' ? undefined : node.state, panel.tone && panel.tone !== 'none' ? panel.tone : undefined), ...(isActive && selected !== node.id ? { boxShadow: 'inset 0 0 0 2px var(--color-blue-500, #3b82f6)' } : {}), position: 'absolute', left: node.position.x + offsetX, top: node.position.y + offsetY, ...nodeSize(node), ...(!shapeKind && bulbPorts.has(node.id) ? { maskImage: `url(#${maskId(index)})`, WebkitMaskImage: `url(#${maskId(index)})` } : {}), ...(geometry && shapeKind ? { clipPath: `url(#${uid}-shape-${index})`, backgroundColor: 'transparent', borderColor: 'transparent', backdropFilter: 'none', WebkitBackdropFilter: 'none', '--diagram-shape-stroke': `var(--color-${panel.borderColor ?? shapeTone}-500)` } as React.CSSProperties : {}), touchAction: 'none' }}>
           {hasControls && <button type="button" disabled={nodeDisabled(node)} className="sr-only focus:not-sr-only" onClick={event => { event.stopPropagation(); activateNode(node); }}>{t('kit.diagramFlow.selectNode', { title: node.title })}</button>}
@@ -1299,28 +1423,26 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
             return [<path key={`${edge.id}-${i}-rim`} data-diagram-terminal-rim-node={node?.id} data-side={port.side} data-x={port.x} data-y={port.y} d={terminalArc(port, 1)} fill="none" stroke="currentColor" strokeWidth={1} strokeLinejoin="round" />, <circle key={`${edge.id}-${i}`} data-diagram-terminal-dot={i ? 'target' : 'source'} data-diagram-terminal-dot-node={node?.id} data-contrast-enabled={contrastEnabled || undefined} data-contrast={matching || undefined} data-outcome={edge.outcome} cx={port.x} cy={port.y} r={3} fill={connectionColor(edge, 500)} style={{ '--diagram-contrast-light': getTrueColorHex(edgeTone, 900), '--diagram-contrast-dark': getTrueColorHex(edgeTone, 100) } as React.CSSProperties} />];
           }))}
         </svg>
-        {!editDisabled && selectedNode && !nodeDisabled(selectedNode) && (() => { const size = nodeSize(selectedNode); return <button type="button" data-diagram-resize={selectedNode.id} aria-label={t('kit.diagramFlow.resize', { title: selectedNode.title })} title={t('kit.diagramFlow.resizeHint')} className="absolute z-20 flex items-end justify-end rounded-sm border border-blue-500 bg-white text-blue-600 shadow focus-visible:outline focus-visible:outline-2 dark:bg-neutral-900" style={{ left: selectedNode.position.x + offsetX + size.width - 10, top: selectedNode.position.y + offsetY + size.height - 10, width: 20, height: 20, cursor: 'nwse-resize', touchAction: 'none' }}
-          onPointerDown={event => { if (event.button !== 0) return; event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); resize.current = { id: selectedNode.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, ...size }; }}
+        {!editDisabled && selectedNode && !nodeDisabled(selectedNode) && (() => { const size = nodeSize(selectedNode); return <button type="button" data-diagram-resize={selectedNode.id} data-diagram-grip={touchControls ? 'resize' : undefined} aria-label={t('kit.diagramFlow.resize', { title: selectedNode.title })} title={t('kit.diagramFlow.resizeHint')} className="absolute z-20 flex items-end justify-end rounded-sm border border-blue-500 bg-white text-blue-600 shadow focus-visible:outline focus-visible:outline-2 dark:bg-neutral-900" style={{ left: selectedNode.position.x + offsetX + size.width - 10, top: selectedNode.position.y + offsetY + size.height - 10, width: 20, height: 20, cursor: 'nwse-resize', touchAction: 'none', ...(touchControls && gripStyle({ x: selectedNode.position.x + offsetX + size.width, y: selectedNode.position.y + offsetY + size.height }, zoom)) }}
+          onPointerDown={event => { if (event.button !== 0) return; event.stopPropagation(); if (!pointer.capture(event)) return; setConnecting(null); resize.current = { id: selectedNode.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, ...size }; }}
           onPointerMove={event => { const r = resize.current; if (!r || r.pointerId !== event.pointerId) return; const dx = (event.clientX - r.startX) / zoom, dy = (event.clientY - r.startY) / zoom; const circleSize = selectedNode.shape === 'circle' ? Math.max(120, snap(r.width + (Math.abs(dx) >= Math.abs(dy) ? dx : dy))) : undefined; setSizePreview({ id: r.id, width: circleSize ?? Math.max(120, snap(r.width + dx)), height: circleSize ?? Math.max(60, snap(r.height + dy)) }); }}
-          onPointerUp={event => { const r = resize.current; if (!r || r.pointerId !== event.pointerId) return; resize.current = null; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); setSizePreview(null); if (Math.hypot(event.clientX - r.startX, event.clientY - r.startY) >= 4) resizeNode(r.id, r.width + (event.clientX - r.startX) / zoom, r.height + (event.clientY - r.startY) / zoom); }}
-          onPointerCancel={() => { resize.current = null; setSizePreview(null); }} onLostPointerCapture={() => { resize.current = null; setSizePreview(null); }}
+          onPointerUp={event => { const r = resize.current; if (!r || r.pointerId !== event.pointerId) return; resize.current = null; pointer.release(); setSizePreview(null); if (Math.hypot(event.clientX - r.startX, event.clientY - r.startY) >= 4) resizeNode(r.id, r.width + (event.clientX - r.startX) / zoom, r.height + (event.clientY - r.startY) / zoom); }}
           onKeyDown={event => { const directions: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }; const delta = directions[event.key]; if (delta) { event.preventDefault(); resizeNode(selectedNode.id, size.width + delta[0] * spacing, size.height + delta[1] * spacing); } }}>
           <span aria-hidden="true" className="text-xs leading-none">◢</span></button>; })()}
         {dropTarget && <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 h-full w-full" style={{ overflow: 'visible' }}>{dropTarget.choices.map(port => <circle key={port.side} data-diagram-drop-side={port.side} cx={port.x} cy={port.y} r={port.side === dropTarget.port.side ? 8 : 5} fill={port.side === dropTarget.port.side ? '#3b82f6' : '#fff'} stroke="#3b82f6" strokeWidth="2" />)}</svg>}
-        {!editDisabled && nodes.filter(node => !nodeDisabled(node)).flatMap(node => portsFor(node).map(port => <button key={`${node.id}-${port.side}`} type="button" data-diagram-port={port.side} data-diagram-port-node={node.id} aria-label={t('kit.diagramFlow.portLabel', { title: node.title, side: t(SIDE_KEYS[port.side]) })} title={t('kit.diagramFlow.portLabel', { title: node.title, side: t(SIDE_KEYS[port.side]) })} {...handleGesture({ kind: 'create', sourceId: node.id, outcome: 'unknown', side: port.side })} onPointerEnter={() => setHoveredNode(node.id)} onPointerLeave={event => { if (!(event.relatedTarget instanceof Element) || (event.relatedTarget.getAttribute('data-diagram-node') !== node.id && event.relatedTarget.getAttribute('data-diagram-port-node') !== node.id)) setHoveredNode(null); }} onFocus={() => setHoveredNode(node.id)} onBlur={event => { if (!(event.relatedTarget instanceof Element) || (event.relatedTarget.getAttribute('data-diagram-node') !== node.id && event.relatedTarget.getAttribute('data-diagram-port-node') !== node.id)) setHoveredNode(null); }} className="absolute rounded-full border-2 border-white bg-slate-500 shadow-md hover:bg-blue-500 focus-visible:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400" style={{ left: port.x - 8, top: port.y - 8, width: 16, height: 16, touchAction: 'none', opacity: hoveredNode.current === node.id || connectionDrag?.gesture.kind === 'create' && connectionDrag.gesture.sourceId === node.id ? 1 : 0, pointerEvents: hoveredNode.current === node.id ? 'auto' : 'none' }} />))}
-        {!editDisabled && routes.filter(({ edge }) => edge.id === selectedEdge).flatMap(({ edge, route }) => (['source', 'target'] as const).map((endpoint, i) => { const point = i ? route.points[route.points.length - 1] : route.points[0]; return <button key={`${edge.id}-${endpoint}`} type="button" data-diagram-endpoint={endpoint} aria-label={t('kit.diagramFlow.endpointLabel', { endpoint: t(ENDPOINT_KEYS[endpoint]), outcome: t(`kit.diagramFlow.${edge.outcome}`).toLocaleLowerCase(), source: byId.get(edge.sourceId)?.title ?? edge.sourceId, target: byId.get(edge.targetId)?.title ?? edge.targetId })} title={t('kit.diagramFlow.endpointTitle', { endpoint: t(ENDPOINT_KEYS[endpoint]) })} {...handleGesture({ kind: 'reconnect', edgeId: edge.id, endpoint })} className="absolute rounded-full border-2 border-blue-600 bg-white shadow focus-visible:outline focus-visible:outline-2" style={{ left: point.x - 9, top: point.y - 9, width: 18, height: 18, touchAction: 'none' }} />; }))}
+        {!editDisabled && nodes.filter(node => !nodeDisabled(node) && !node.id.startsWith(COLLAPSED_PREFIX)).flatMap(node => portsFor(node).map(port => {
+          const pinned = selectedGrips && selected === node.id;
+          const grip = pinned ? selectedGrips.get(port.side) : undefined;
+          const visible = pinned ? !!grip : hoveredNode.current === node.id;
+          return <button data-diagram-grip={pinned ? grip ? 'connect' : 'keyboard' : undefined} key={`${node.id}-${port.side}`} type="button" data-diagram-port={port.side} data-diagram-port-node={node.id} aria-label={t('kit.diagramFlow.portLabel', { title: node.title, side: t(SIDE_KEYS[port.side]) })} title={t('kit.diagramFlow.portLabel', { title: node.title, side: t(SIDE_KEYS[port.side]) })} {...handleGesture({ kind: 'create', sourceId: node.id, outcome: 'unknown', side: port.side })} onPointerEnter={() => setHoveredNode(node.id)} onPointerLeave={event => { if (!(event.relatedTarget instanceof Element) || (event.relatedTarget.getAttribute('data-diagram-node') !== node.id && event.relatedTarget.getAttribute('data-diagram-port-node') !== node.id)) setHoveredNode(null); }} onFocus={() => setHoveredNode(node.id)} onBlur={event => { if (!(event.relatedTarget instanceof Element) || (event.relatedTarget.getAttribute('data-diagram-node') !== node.id && event.relatedTarget.getAttribute('data-diagram-port-node') !== node.id)) setHoveredNode(null); }} className="absolute rounded-full border-2 border-white bg-slate-500 shadow-md hover:bg-blue-500 focus-visible:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400" style={{ left: port.x - 8, top: port.y - 8, width: 16, height: 16, touchAction: 'none', ...grip, opacity: visible || (!pinned && connectionDrag?.gesture.kind === 'create' && connectionDrag.gesture.sourceId === node.id) ? 1 : 0, pointerEvents: visible ? 'auto' : 'none' }} />;
+        }))}
+        {!editDisabled && routes.filter(({ edge }) => edge.id === selectedEdge).flatMap(({ edge, route }) => (['source', 'target'] as const).map((endpoint, i) => { const point = i ? route.points[route.points.length - 1] : route.points[0]; return <button key={`${edge.id}-${endpoint}`} type="button" data-diagram-endpoint={endpoint} data-diagram-grip={touchControls ? 'reconnect' : undefined} aria-label={t('kit.diagramFlow.endpointLabel', { endpoint: t(ENDPOINT_KEYS[endpoint]), outcome: t(`kit.diagramFlow.${edge.outcome}`).toLocaleLowerCase(), source: byId.get(edge.sourceId)?.title ?? edge.sourceId, target: byId.get(edge.targetId)?.title ?? edge.targetId })} title={t('kit.diagramFlow.endpointTitle', { endpoint: t(ENDPOINT_KEYS[endpoint]) })} {...handleGesture({ kind: 'reconnect', edgeId: edge.id, endpoint })} className="absolute rounded-full border-2 border-blue-600 bg-white shadow focus-visible:outline focus-visible:outline-2" style={{ left: point.x - 9, top: point.y - 9, width: 18, height: 18, touchAction: 'none', ...(touchControls && gripStyle(point, zoom)) }} />; }))}
       </div>
     </div></ScrollArea>
-    {minimap && <div style={{ position: 'absolute', right: 12, bottom: 48, zIndex: 6 }}>
-      <DiagramFlowMinimap label={t('kit.diagramFlow.minimap')} world={{ width: visibleCanvasWidth, height: visibleCanvasHeight }}
-        groups={groupBoxes.map(({ group, box }) => ({ id: group.id, x: box.x, y: box.y, width: box.width, height: box.height, tone: group.tone }))}
-        nodes={nodes.map(node => { const dimensions = nodeSize(node); return { id: node.id, x: node.position.x + offsetX, y: node.position.y + offsetY, width: dimensions.width, height: dimensions.height, tone: node.tone, dimmed: node.state === 'dimmed' }; })}
-        view={{ x: viewState.left / zoom, y: viewState.top / zoom, width: viewportSize.width / zoom, height: viewportSize.height / zoom }}
-        onJump={(x, y) => { const view = viewport.current; if (!view || locked) return; pauseFollowing(); view.scrollLeft = Math.max(0, x * zoomRef.current - (view.clientWidth || viewportSize.width) / 2); view.scrollTop = Math.max(0, y * zoomRef.current - (view.clientHeight || viewportSize.height) / 2); }} />
-    </div>}
-    <DiagramFlowControls readOnly={editDisabled} locked={locked} canNode={!!selectedNode} canDelete={!!selected || !!selectedEdge} canUndo={!!history.past.length} canRedo={!!history.future.length} outcome={selectedConnection?.outcome} direction={selectedConnection ? selectedConnection.direction ?? connectorDirection : undefined} connectorStyle={selectedConnection ? selectedConnection.connectorStyle ?? connectorStyle : undefined} zoom={zoom} follow={follow} onFollow={() => { navigationVersion.current += 1; requestFollow(follow === 'following' ? 'paused' : 'following'); }}
+    {format !== 'mobile' && overview && <div style={{ position: 'absolute', right: 12, bottom: format === 'tablet' ? 76 : 48, zIndex: 6 }}>{overview}</div>}
+    <DiagramFlowControls format={format} availableWidth={viewportSize.width} overview={overview} readOnly={editDisabled} locked={locked} canNode={!!selectedNode && !nodeDisabled(selectedNode)} canDelete={!!selected || !!selectedEdge} canUndo={!!history.past.length} canRedo={!!history.future.length} outcome={selectedConnection?.outcome} direction={selectedConnection ? selectedConnection.direction ?? connectorDirection : undefined} connectorStyle={selectedConnection ? selectedConnection.connectorStyle ?? connectorStyle : undefined} zoom={zoom} follow={follow} onFollow={() => { navigationVersion.current += 1; requestFollow(follow === 'following' ? 'paused' : 'following'); }}
       onAdd={() => add(undefined, false)} onBranch={() => selectedNode && add(selectedNode, false)} onChild={() => selectedNode && add(selectedNode, true)}
-      onConnect={() => selectedNode && setConnecting({ kind: 'create', sourceId: selectedNode.id, outcome: 'unknown' })}
+      onConnect={() => selectedNode && armConnection({ kind: 'create', sourceId: selectedNode.id, outcome: 'unknown' })}
       onAlign={() => {
         const aligned = graph.nodes.map(n => ({ ...n, position: { x: snap(n.position.x), y: snap(n.position.y) } }));
         if (aligned.some((a, i) => aligned.some((b, j) => { const x = nodeSize(a), y = nodeSize(b); return i !== j && a.position.x < b.position.x + y.width + 16 && a.position.x + x.width + 16 > b.position.x && a.position.y < b.position.y + y.height + 16 && a.position.y + x.height + 16 > b.position.y; }))) { setNotice(t('kit.diagramFlow.overlapPosition')); return; }
@@ -1331,14 +1453,14 @@ function DiagramFlow({ graph: inputGraph, autoLayout, onChange, onConnectionEdit
       onOutcome={outcome => { if (selectedConnection) commit({ type: 'update-connection', connection: { ...selectedConnection, outcome } }); }}
       onDirection={direction => { if (selectedConnection) commit({ type: 'update-connection', connection: { ...selectedConnection, direction } }); }}
       onConnectorStyle={connectorStyle => { if (selectedConnection) commit({ type: 'update-connection', connection: { ...selectedConnection, connectorStyle } }); }}
-      onFit={() => { pauseFollowing(); fitDiagram(); }} onReset={() => { pauseFollowing(); setSelected(null); setSelectedEdge(null); setSelectedGroupId(null); setConnecting(null); fitDiagram(); }} onZoomIn={() => { pauseFollowing(); setZoom(z => Math.min(2, z * 1.25)); }} onZoomOut={() => { pauseFollowing(); setZoom(z => Math.max(.1, z * .8)); }} />
+      onFit={() => { pauseFollowing(); fitDiagram(); }} onReset={() => { pauseFollowing(); setSelected(null); setSelectedEdge(null); setSelectedGroupId(null); setConnecting(null); fitDiagram(); }} onZoomIn={() => zoomBy(1.25)} onZoomOut={() => zoomBy(.8)} />
     </div>}
     </Panel>
     </div>
     {showInspector && <aside className="cj-network-graph__inspector relative" aria-hidden={!inspectorOpen || undefined} inert={!inspectorOpen || undefined}>
       {inspectorResizable && inspectorOpen && !inspectorStacked && !locked && <InspectorResizeHandle resize={inspectorResize} tone={inspectorTone === 'auto' ? tone : inspectorTone} />}
       <div className="cj-network-graph__inspector-inner">
-        <InspectorDock className="cj-network-graph__details" style={{ minHeight: inspectorStacked ? 240 : fullHeight ? 0 : height }}
+        <InspectorDock className="cj-network-graph__details" style={{ minHeight: inspectorStacked ? (fullHeight && format !== 'desktop' ? 0 : 240) : fullHeight ? 0 : height }}
           variant={inspectorVariant === 'auto' ? variant : inspectorVariant} tone={inspectorTone === 'auto' ? tone : inspectorTone} corner={surfaceProps.corner} glassOpacity={surfaceProps.glassOpacity} vibrancy={surfaceProps.vibrancy} specularMode={surfaceProps.specularMode}
           title={loading ? undefined : inspectorTitle ?? t('kit.networkGraph.inspector')}
           headerData={{ 'data-diagram-inspector-header': '' }}

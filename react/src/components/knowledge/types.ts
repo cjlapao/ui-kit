@@ -2,13 +2,13 @@ import type { ReactNode } from "react";
 import type { InspectorSizingProps } from "../internal/InspectorResize";
 import type { GridBackgroundProps } from "../GridBackground";
 import type { PanelAction, PanelProps } from "../Panel";
-import type { ControlSize, InputVariant, SurfacePadding, SurfaceCorner, SurfaceTone, SurfaceVariant, TrueColor } from "../../theme";
+import type { ComponentFormat, ControlSize, InputVariant, SurfacePadding, SurfaceCorner, SurfaceTone, SurfaceVariant, TrueColor } from "../../theme";
 import type { MemoryFilters, MemoryKind, MemoryStatus, MemoryRecord, KnowledgeDiagnostic, KnowledgePoint, KnowledgeRelationship } from "../../../../common/knowledge/model";
 export type { MemoryRecord, MemorySource, MemoryKind, MemoryStatus, MemoryFilters, MemoryTraceLink, KnowledgePoint, KnowledgeRelationship, KnowledgeDiagnostic } from "../../../../common/knowledge/model";
 export type { ControlSize, InputVariant, SurfaceTone, SurfaceVariant, TrueColor } from "../../theme";
 export type { SurfacePadding, SurfaceCorner } from "../../theme";
 
-export type KnowledgeLabels = Partial<Record<"library" | "map" | "details" | "inspector" | "search" | "kind" | "status" | "topic" | "all" | "cards" | "list" | "showMap" | "showLibrary" | "empty" | "noResults" | "loading" | "selectMemory" | "sources" | "noSources" | "related" | "edit" | "pin" | "unpin" | "archive" | "retrievals" | "lastRetrieved" | "feedback" | "retrievalNote" | "fit" | "zoomIn" | "zoomOut" | "zoom" | "reset" | "topicLayout" | "projectionNote" | "relationships" | "previous" | "next" | "clear" | "ungrouped" | "selectAll" | "mapHelp" | "pinned" | "loadMore" | "loadingMore" | "loadMoreError" | "retry" | "limitReached" | `kinds.${MemoryKind}` | `statuses.${MemoryStatus}`, string>>;
+export type KnowledgeLabels = Partial<Record<"library" | "map" | "details" | "inspector" | "search" | "kind" | "status" | "topic" | "all" | "cards" | "list" | "showMap" | "showLibrary" | "empty" | "noResults" | "loading" | "selectMemory" | "sources" | "noSources" | "related" | "edit" | "pin" | "unpin" | "archive" | "retrievals" | "lastRetrieved" | "feedback" | "retrievalNote" | "fit" | "zoomIn" | "zoomOut" | "zoom" | "reset" | "topicLayout" | "projectionNote" | "relationships" | "previous" | "next" | "clear" | "ungrouped" | "selectAll" | "mapHelp" | "pinned" | "loadMore" | "loadingMore" | "loadMoreError" | "retry" | "limitReached" | "topicTags" | "topicOn" | "showTopicFilters" | "hideTopicFilters" | `kinds.${MemoryKind}` | `statuses.${MemoryStatus}`, string>>;
 /** The Panel surface the knowledge components paint. `actions` is omitted:
  * in this family the name means the consumer's `MemoryCardAction[]`, which
  * the card resolves and hands to Panel's own slot — a raw PanelAction array
@@ -222,6 +222,26 @@ export interface KnowledgeMapProps extends KnowledgeSurfaceProps, MemorySelectio
    */
   legendPosition?: "auto" | "right" | "bottom";
   /**
+   * The map's view, from the theme engine's shared ladder — these are
+   * `COMPONENT_FORMATS` themselves, never a private union. `desktop` — the
+   * default — is today's composition: canvas plus the topic legend docked
+   * right at ≥600px or below it, exactly as `legendPosition` rules. `tablet`
+   * draws that same composition — nothing is dropped — dressed for the
+   * tighter shell; the legend dock rules still rule, the mobile sheet never
+   * appears. `mobile` hands the whole card to the map: the topic legend
+   * breaks out into a persistent strip button at the card's bottom edge,
+   * which raises a scrolling sheet over the canvas when tapped — Escape or
+   * a tap on the visible canvas closes it; canvas label chips graduate with the
+   * canvas itself — about 1px of font per 34px of card, clamped to 7–10px
+   * rather than the desktop’s fixed 12px — so they stay map furniture at
+   * thumb widths. `legendPosition` has no meaning
+   * there and is ignored (the layout reports `sheet`); the legend gate is
+   * unchanged — no `onTopicSelect` or `showLegend={false}` means no strip
+   * either.
+   * @default "desktop"
+   */
+  format?: ComponentFormat;
+  /**
    * Renders the topic legend at all. True by default — the legend appears
    * whenever `onTopicSelect` is passed; hiding it leaves any enabled set
    * filtering the canvas, so a consumer that hides it owns its own control.
@@ -429,6 +449,20 @@ export interface KnowledgeExplorerProps extends KnowledgeSurfaceProps, MemorySel
    * @default false
    */
   fullHeight?: boolean;
+  /**
+   * The explorer's view, from the theme engine's shared ladder — these are
+   * `COMPONENT_FORMATS` themselves, never a private union. It is forwarded
+   * to the map: `desktop` (the default) and `tablet` keep today's map
+   * composition with the legend docked right or below; `mobile` gives the
+   * map the whole card and turns the topic legend into the bottom strip +
+   * sheet. The library draws the same markup on every rung; the inspector
+   * docks beside the view on `desktop` and `tablet` (measured to the view
+   * panel's height) and always takes the full width on `mobile` — a thumb
+   * has no room for a side column, so the rung stacks it whatever the
+   * dock/switch width says.
+   * @default "desktop"
+   */
+  format?: ComponentFormat;
   /** The main view column's floor — the single width the dock/stack switch
    * measures against: the inspector docks while the component is at least
    * this wide, and moves under the view below it. The inspector's own column

@@ -4290,6 +4290,55 @@ export const getToastSizeTokens = (size: ControlSize): ToastSizeTokens =>
   toastSizeTokens[size] ?? toastSizeTokens.md;
 
 /**
+ * The toast deck's mobile rung — the view a phone gets, whether the viewport
+ * detected it or a `format` pin asked for it.
+ *
+ * A viewport is `position: fixed`: it belongs to the physical screen, not the
+ * app shell, and the screen answers the question the shell cannot — will a
+ * 18.75rem column plus 2rem of insets fit this device? At or below the
+ * breakpoint below, the deck stops pretending it might not fit: the column is
+ * 100% of the viewport less a slim gutter at the screen's two edges, the
+ * corner insets go to zero on the corner axis, and the cards wear one tight
+ * padding rung at every `size` under the kit's own corner. `size` itself keeps
+ * speaking — it is the type scale, not the column.
+ */
+export const TOAST_MOBILE_BREAKPOINT_PX = 640;
+/** The media query at which an un-pinned viewport becomes the mobile deck. */
+export const TOAST_MOBILE_QUERY = `(max-width: ${TOAST_MOBILE_BREAKPOINT_PX}px)`;
+/**
+ * The card's padding on the mobile rung — the rung's "almost no padding",
+ * one tight step (~10/8px) at every `size`: the card keeps the kit's corner,
+ * so this padding is what keeps the copy roomy while the rung stays tight.
+ */
+export const TOAST_MOBILE_CONTAINER = "px-2.5 py-2";
+/**
+ * The gutter the deck keeps at the screen's left and right edges on the
+ * mobile rung: half the desktop deck's 2rem inset, so the ladder reads as
+ * one gesture tightening rather than two different machines. Full width
+ * means the deck always fits the screen — not that it grazes the bezel: the
+ * card still wears the kit's corner, and a corner needs screen behind it to
+ * read as a floating card rather than a bar of chrome. It travels as the
+ * `--kt-gutter-x` custom property and lands on the cards' own `left`/`right`
+ * (see `styles.css`): the stacked cards are absolutely positioned, and an
+ * absolute child resolves its offsets against the container's padding box,
+ * so container padding is silently ignored — a gutter that must show has to
+ * live in the same coordinate space as the cards. The corner axis gets no
+ * gutter of its own — the safe-area already owns whatever slack that edge
+ * has.
+ */
+export const TOAST_MOBILE_GUTTER_X = "1rem";
+/**
+ * The close button's corner pull on the mobile rung. Its own constant because
+ * the geometry law — never pull more than half the card's padding — is
+ * measured against 8px of vertical padding here, which the per-size
+ * `closeInset` (up to `-mt-2`) would break.
+ */
+export const TOAST_MOBILE_CLOSE_INSET = "-mt-1 -mr-1";
+/** Top corners clear the notch; bottom corners sit above the home bar. */
+export const TOAST_MOBILE_SAFE_AREA_TOP = "env(safe-area-inset-top, 0px)";
+export const TOAST_MOBILE_SAFE_AREA_BOTTOM = "env(safe-area-inset-bottom, 0px)";
+
+/**
  * Whether a field is reporting a problem.
  *
  * One list, because it was six: `INPUT_`, `SELECT_`, `CHECKBOX_` and

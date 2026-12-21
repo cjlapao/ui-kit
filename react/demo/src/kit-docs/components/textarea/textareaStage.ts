@@ -10,11 +10,15 @@ import {
   isDisabled,
   isGhost,
   isGradient,
+  isAutoGrow,
   isReadOnly,
   isUnderline,
+  isSendArmed,
   labelOf,
   helpTextOf,
   limitOf,
+  maxRowsOf,
+  minRowsOf,
   panelOf,
   placeholderOf,
   resizeOf,
@@ -68,12 +72,26 @@ const surfaceClause = (state: PlaygroundState): string => {
           : `the fill wears “${fill}” while the focus border, the ring and the halo keep following the accent`,
     );
   }
-  const resize = resizeOf(state);
-  pieces.push(
-    resize === "none"
-      ? "the corner cannot be dragged — resize is off, so the size the reader sees is the size they get"
-      : `the corner can be dragged ${resize}, and the grip is a pointer affordance: no key resizes a field`,
-  );
+  if (isAutoGrow(state)) {
+    // The measurement owns the height now — the `resize` lever prints nothing
+    // true, because the kit forced `resize-none` the moment it was asked to
+    // grow. The caption says what the element actually does, not what the
+    // lever still claims.
+    const lines = String(minRowsOf(state));
+    const ceiling = maxRowsOf(state);
+    pieces.push(
+      ceiling === 0
+        ? `it starts ${lines === "1" ? "one line" : `${lines} lines`} tall and grows with the text with no ceiling — the box is measured, not dragged, so the corner stays still`
+        : `it starts ${lines === "1" ? "one line" : `${lines} lines`} tall and grows with the text to ${ceiling} rows and then scrolls — the box is measured, not dragged, so the corner stays still, and the bar that scrolls it is the kit's own: the ScrollArea format, steady while the field is scrollable`,
+    );
+  } else {
+    const resize = resizeOf(state);
+    pieces.push(
+      resize === "none"
+        ? "the corner cannot be dragged — resize is off, so the size the reader sees is the size they get"
+        : `the corner can be dragged ${resize}, and the grip is a pointer affordance: no key resizes a field`,
+    );
+  }
   return pieces.join(", ");
 };
 
@@ -127,6 +145,11 @@ const stateClause = (state: PlaygroundState): string | null => {
   return null;
 };
 
+const sendClause = (state: PlaygroundState): string | null => {
+  if (!isSendArmed(state)) return null;
+  return "the page handed it a send: plain Enter pushes what the field holds and blank Enter does nothing at all, while Shift+Enter keeps drafting — the kit owns the chord, the page only hears the text and clears the field itself";
+};
+
 const panelClause = (state: PlaygroundState): string => {
   const panel = panelOf(state);
   if (panel === "plain") {
@@ -146,6 +169,7 @@ export const stageCaption = (state: PlaygroundState): string => {
     wordsClause(state),
     statusClause(state),
     stateClause(state),
+    sendClause(state),
     panelClause(state),
   ].filter((piece): piece is string => piece !== null);
   // The seed is in the reader's hands, so say who wrote it.

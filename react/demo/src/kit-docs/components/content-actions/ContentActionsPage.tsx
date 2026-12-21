@@ -313,6 +313,12 @@ export const CONTENTACTIONS_PROPS: PropDoc[] = [
     ),
   },
   {
+    name: "actionsScrollArea",
+    type: "boolean",
+    default: "false",
+    description: "Use the kit's horizontal ScrollArea for the actions instead of the native scroll container.",
+  },
+  {
     name: "onReservedWidthChange",
     type: "(width: number) => void",
     default: "—",

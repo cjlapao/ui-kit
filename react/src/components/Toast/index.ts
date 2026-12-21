@@ -11,7 +11,9 @@ export {
 export { makeToast, useToast, type ToastApi } from "./useToast";
 export {
   ToastViewport,
+  TOAST_FORMATS,
   type ToastBreakpoints,
+  type ToastFormat,
   type ToastViewportProps,
 } from "./ToastViewport";
 export {

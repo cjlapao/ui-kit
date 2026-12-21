@@ -43,6 +43,20 @@ describe("ContentHeader", () => {
     expect(screen.getByText("Model help")).toBeInTheDocument();
   });
 
+  it.each([
+    ["xs", "text-lg", "text-xs", "text-[0.625rem]"],
+    ["sm", "text-xl", "text-sm", "text-xs"],
+    ["md", "text-2xl", "text-base", "text-sm"],
+    ["lg", "text-3xl", "text-lg", "text-base"],
+    ["xl", "text-4xl", "text-xl", "text-lg"],
+  ] as const)("applies %s typography without changing mobile spacing", (size, title, description, eyebrow) => {
+    const { container } = render(<ContentHeader format="mobile" size={size} title="Models" description="Description" eyebrow="Section" />);
+    expect(container.querySelector('[data-slot="content-header"]')).toHaveClass("px-4", "py-4");
+    expect(screen.getByRole("heading", { name: "Models" })).toHaveClass(title);
+    expect(screen.getByText("Description")).toHaveClass(description);
+    expect(screen.getByText("Section")).toHaveClass(eyebrow);
+  });
+
   it("stacks above half the available width and returns inline on resize or action changes", () => {
     let available = 400;
     let actionWidth = 200;
@@ -66,7 +80,7 @@ describe("ContentHeader", () => {
     available = 399;
     notify();
     expect(layout).toHaveAttribute("data-actions-layout", "stacked");
-    expect(actions).toHaveClass("overflow-x-auto");
+    expect(actions.querySelector('[data-slot="scrollarea-viewport"]')).toBeInTheDocument();
     expect(layout.nextElementSibling).toHaveTextContent("Description");
     available = 500;
     notify();
@@ -89,11 +103,28 @@ describe("ContentHeader", () => {
     expect(regions).toContain("width: 100%");
   });
 
+  it("uses a horizontal ScrollArea that becomes keyboard-scrollable on overflow", () => {
+    const { container } = render(<ContentHeader title="Models" actions={<><button>First</button><button>Second</button></>} />);
+    const area = container.querySelector('[data-slot="scrollarea"]')!;
+    const viewport = area.querySelector<HTMLElement>('[data-slot="scrollarea-viewport"]')!;
+    expect(viewport).toContainElement(screen.getByRole("button", { name: "First" }));
+    expect(viewport).toHaveAttribute("tabindex", "-1");
+    expect(viewport).toHaveStyle({ overflowY: "hidden" });
+    expect(area.querySelector('[data-orientation="horizontal"]')).toBeInTheDocument();
+    expect(area.querySelector('[data-orientation="vertical"]')).toBeNull();
+    Object.defineProperty(viewport, "clientWidth", { configurable: true, value: 100 });
+    Object.defineProperty(viewport, "scrollWidth", { configurable: true, value: 300 });
+    fireEvent.scroll(viewport);
+    expect(viewport).toHaveAttribute("tabindex", "0");
+    expect(viewport).toHaveAttribute("data-overflow-x");
+  });
+
   it("uses the stable expandable action coordinator", () => {
     const { container } = render(<ContentHeader title="Models" actions={<ExpandableButton icon="Add" label="Add model" />} reserveMargin={20} />);
     const row = container.querySelector<HTMLElement>('[data-slot="content-actions-actions"]')!;
     expect(row).toHaveAttribute("data-actions-width", "stable");
     expect(row.style.getPropertyValue("--ca-pool")).toBe("0px");
-    expect(container.querySelector(".eb-measure")).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="content-actions-measured-row"] .eb-measure')).toBeInTheDocument();
+    expect(container.querySelector<HTMLElement>('[data-slot="content-actions-measured-row"]')?.style.minWidth).toContain("--ca-pool");
   });
 });

@@ -28,6 +28,7 @@ const OPENING: PlaygroundState = {
   size: "md",
   mode: "stacked",
   position: "top-right",
+  format: "auto",
   width: "18.75rem",
   overrideTone: false,
   color: "emerald",
@@ -87,6 +88,7 @@ describe("the raised message", () => {
       "position=",
       "width=",
       "mode=",
+      "format=",
     ]) {
       expect(code, leftAlone).not.toContain(leftAlone);
     }
@@ -96,6 +98,13 @@ describe("the raised message", () => {
     expect(render({ width: "22.5rem" })).toContain('width="22.5rem"');
     expect(render({ position: "bottom-left" })).toContain('position="bottom-left"');
     expect(render({ intent: "success" })).toContain('intent: "success",');
+  });
+
+  it("prints the rung only when the reader pins one — the viewport decides by default", () => {
+    // `auto` is the absence of the prop; a pin says the rung out loud.
+    expect(render({ format: "mobile" })).toContain('format="mobile"');
+    expect(render({ format: "desktop" })).toContain('format="desktop"');
+    expect(render({ format: "auto" })).not.toContain("format=");
   });
 
   it("says sticky instead of life: 0", () => {

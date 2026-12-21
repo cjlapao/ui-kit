@@ -26,9 +26,11 @@ import {
   PLACEHOLDER,
   RESIZE_OPTIONS,
   SPECULAR_OPTIONS,
+  isAutoGrow,
   glassOpacityOf,
   isControlled,
   isGradient,
+  isSendArmed,
   onGlassPanel,
   panelOf,
   specularOf,
@@ -39,7 +41,7 @@ import {
 /* -------------------------------------------------------------------------- *
  * Textarea as data.
  *
- * Thirteen named props on top of the native attribute set, and the only levers
+ * Sixteen named props on top of the native attribute set, and the only levers
  * here that do not print onto the field are the ones that shape the page around
  * it: who holds the value, and the Panel the page draws. Both are said out loud
  * in the caption rather than smuggled in as attributes the component cannot read.
@@ -49,6 +51,7 @@ const GROUPS = [
   { id: "value", title: "The value and who holds it", defaultOpen: true },
   { id: "words", title: "The words around it" },
   { id: "surface", title: "The surface" },
+  { id: "height", title: "The height it takes" },
   { id: "glow", title: "The gradient halo" },
   { id: "panel", title: "The box it sits in" },
   { id: "states", title: "States" },
@@ -223,6 +226,45 @@ export const textareaConfig: PlaygroundConfig = {
       options: options(inputValidationOptions),
     },
 
+    /* ---- the height it takes, once the field starts measuring itself ---- */
+    {
+      id: "autoGrow",
+      label: "autoGrow — grow with the text instead of wearing the size floor",
+      group: "height",
+      kind: "toggle",
+      prop: "autoGrow",
+      default: false,
+      // A bare `autoGrow` when on, nothing when off — the printer's own toggle
+      // rule, which is exactly the prop's shape.
+    },
+    {
+      id: "minRows",
+      label: "minRows — the lines it starts on",
+      group: "height",
+      kind: "number" as const,
+      prop: "minRows",
+      default: 1,
+      min: 1,
+      max: 10,
+      // Hidden — and silent in the snippet — until the kit is asked to
+      // measure; the stepper's value holds while it is away.
+      when: isAutoGrow,
+    },
+    {
+      id: "maxRows",
+      label: "maxRows — where it stops and scrolls",
+      group: "height",
+      kind: "number" as const,
+      prop: "maxRows",
+      default: 8,
+      min: 0,
+      max: 20,
+      // `0` differs from the documented 8, so the printer says `maxRows={0}`
+      // literally — the uncapped case is the one the reader must be able to
+      // copy.
+      when: isAutoGrow,
+    },
+
     /* ---- the halo, which only the gradient branch paints ---- */
     {
       id: "glowIntensity",
@@ -314,6 +356,18 @@ export const textareaConfig: PlaygroundConfig = {
       default: false,
     },
     {
+      id: "onSend",
+      label: "onSend — plain Enter sends, Shift+Enter drafts",
+      group: "states",
+      kind: "toggle",
+      prop: "onSend",
+      default: false,
+      // A callback has no literal: the armed snippet prints the page's own
+      // one-line send — whose declaration `textareaCode` writes above the
+      // tag, so the identifier the attribute leans on exists.
+      emit: (value) => (value === true ? "onSend={(text) => send(text)}" : null),
+    },
+    {
       id: "fullWidth",
       label: "fullWidth — stretch to the container",
       group: "states",
@@ -363,9 +417,19 @@ export const textareaCode = ({ state, h }: PlaygroundCodeContext): string => {
     ? null
     : h.const("INITIAL_TEXT", { value: seed, label: "What the field starts with" });
 
-  const hooks = controlled
-    ? [`  const [text, setText] = useState(${h.lit(seed)});`, ""].join("\n")
-    : "";
+  // The send the armed tag references is declared right above it — the
+  // page's own one-liner, clearing what it holds in the controlled case
+  // and simply hearing the text in the field's own hands.
+  const sendLine = isSendArmed(state)
+    ? controlled
+      ? '  const send = (text: string) => setText("");'
+      : "  const send = (text: string) => console.log(text);"
+    : null;
+  const hooks = [
+    ...(controlled ? [`  const [text, setText] = useState(${h.lit(seed)});`] : []),
+    ...(sendLine !== null ? [sendLine] : []),
+    "",
+  ].join("\n");
 
   const tag = h.indent(h.element("Textarea", h.props(), 0), panel ? 6 : 4);
   const body = panel

@@ -1,5 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import React from "react";
 import {
   ToastProvider,
@@ -10,15 +13,24 @@ import { useToast, type ToastApi } from "./useToast";
 import { TOAST_EXIT_MS } from "./toastStore";
 import { createToastStore } from "./toastStore";
 import { makeToast } from "./useToast";
-import { deriveColumnWidth } from "./ToastViewport";
+import {
+  deriveColumnWidth,
+  deriveMobileCornerStyle,
+  type ToastFormat,
+} from "./ToastViewport";
 import type { ToastMessage } from "./types";
 import {
   ALERT_INTENT_CONFIG,
   ALERT_INTENTS,
   ALERT_VARIANTS,
   CONTROL_SIZES,
+  DEFAULT_SURFACE_CORNER,
   getAlertVariantTokens,
+  getSurfaceCornerClass,
   getToastSizeTokens,
+  TOAST_MOBILE_GUTTER_X,
+  TOAST_MOBILE_SAFE_AREA_BOTTOM,
+  TOAST_MOBILE_SAFE_AREA_TOP,
   TOAST_POSITIONS,
   type ToastPosition,
 } from "../../theme/Theme";
@@ -53,6 +65,7 @@ const renderToastApp = (
     zIndex?: number;
     breakpoints?: ToastBreakpoints;
     group?: string;
+    format?: ToastFormat;
   } = {},
 ) => {
   const utils = render(
@@ -559,6 +572,204 @@ describe("Toast", () => {
     });
   });
 
+  // ── the mobile format ─────────────────────────────────────────────────────
+  // The deck is `position: fixed` — it belongs to the screen, so the screen
+  // says what it is. Controllable matchMedia, the SideMenu.test pattern: the
+  // setup stub always answers "not mobile", this lets each test choose.
+  describe("mobile format — the deck that knows its screen", () => {
+    const baseMatchMedia = window.matchMedia;
+    let mqlMatches = false;
+    let mqlListeners: Array<(e: { matches: boolean }) => void> = [];
+
+    beforeEach(() => {
+      mqlMatches = false;
+      mqlListeners = [];
+      window.matchMedia = ((query: string) => ({
+        get matches() {
+          return mqlMatches;
+        },
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: (_: string, cb: (e: { matches: boolean }) => void) => {
+          mqlListeners.push(cb);
+        },
+        removeEventListener: (
+          _: string,
+          cb: (e: { matches: boolean }) => void,
+        ) => {
+          mqlListeners = mqlListeners.filter((l) => l !== cb);
+        },
+        dispatchEvent: () => false,
+      })) as unknown as typeof window.matchMedia;
+    });
+
+    afterEach(() => {
+      window.matchMedia = baseMatchMedia;
+    });
+
+    it("wears the rung on a phone viewport: full width to a gutter, zero corner, tight rounded card", () => {
+      mqlMatches = true;
+      renderToastApp({
+        position: "top-right",
+        width: "30rem",
+        maxWidth: "40rem",
+        breakpoints: { "767px": { width: "90vw" } },
+      });
+      act(() => {
+        api!.success("Saved");
+      });
+      settleFrame();
+      const el = container();
+      expect(el.getAttribute("data-mobile")).toBe("");
+      expect(el.style.width).toBe("100%");
+      // The gutter rides to the cards as a custom property — the stacked
+      // cards are absolutely positioned and resolve offsets against the
+      // container's padding box, so only the cards' own left/right can hold
+      // it. jsdom applies no stylesheet, so the landing rule is guarded at
+      // the source below, the way the ContentHeader guards its own rules.
+      expect(el.style.getPropertyValue("--kt-gutter-x")).toBe(
+        TOAST_MOBILE_GUTTER_X,
+      );
+      // The column props are the desktop deck's language; the rung does not
+      // hear them — "always fits the screen" is a promise, not a default.
+      expect(el.style.maxWidth).toBe("");
+      expect(el.style.minWidth).toBe("");
+      // The corner axis is zeroed inline; the safe-area axis is `env(...)`,
+      // which jsdom's CSSOM drops — that mapping is tested on the pure
+      // helper below, this proves the helper is what the style is built from.
+      expect(el.style.right).toBe("0px");
+      // The scoped stylesheet goes with the column it was clamping.
+      expect(
+        Array.from(document.querySelectorAll("style")).some((s) =>
+          s.textContent?.includes("data-ktoast-instance"),
+        ),
+      ).toBe(false);
+      const c = card();
+      expect(c.classList.contains("px-2.5")).toBe(true);
+      expect(c.classList.contains("py-2")).toBe(true);
+      // The corner is the kit's, not the rung's: with a gutter of screen
+      // behind it, the radius is what reads as a card rather than a bar.
+      expect(c.classList.contains("rounded-none")).toBe(false);
+      expect(
+        c.classList.contains(getSurfaceCornerClass(DEFAULT_SURFACE_CORNER)),
+      ).toBe(true);
+      const close = within(c).getByRole("button", {
+        name: "Close notification",
+      });
+      expect(close.classList.contains("-mt-1")).toBe(true);
+      expect(close.classList.contains("-mr-1")).toBe(true);
+    });
+
+    it("ignores them only on the rung — width, ceiling and scoped style still speak off it", () => {
+      // The guard that the ignores above belong to the rung, not to a
+      // regression: on a desktop viewport every column lever still works.
+      mqlMatches = false;
+      renderToastApp({ maxWidth: "40rem", breakpoints: { "767px": { width: "90vw" } } });
+      const el = container();
+      expect(el.getAttribute("data-mobile")).toBeNull();
+      expect(el.style.maxWidth).toBe("40rem");
+      expect(
+        Array.from(document.querySelectorAll("style")).some((s) =>
+          s.textContent?.includes("data-ktoast-instance"),
+        ),
+      ).toBe(true);
+    });
+
+    it("obeys the pin over the viewport — in both directions", () => {
+      // A phone-shaped screen pinning the desktop deck…
+      mqlMatches = true;
+      const desktop = renderToastApp({ format: "desktop" });
+      expect(container().getAttribute("data-mobile")).toBeNull();
+      expect(container().style.width).toBe("18.75rem");
+      desktop.unmount();
+      // …and a desktop screen asked for the phone deck.
+      mqlMatches = false;
+      renderToastApp({ format: "mobile", position: "bottom-left" });
+      expect(container().getAttribute("data-mobile")).toBe("");
+      expect(container().style.width).toBe("100%");
+      expect(container().style.left).toBe("0px");
+    });
+
+    it("follows the screen live, and leaves no listener behind", () => {
+      const { unmount } = renderToastApp();
+      expect(container().getAttribute("data-mobile")).toBeNull();
+      expect(mqlListeners.length).toBeGreaterThan(0);
+      act(() => {
+        mqlListeners.forEach((cb) => cb({ matches: true }));
+      });
+      expect(container().getAttribute("data-mobile")).toBe("");
+      expect(container().style.width).toBe("100%");
+      act(() => {
+        mqlListeners.forEach((cb) => cb({ matches: false }));
+      });
+      expect(container().getAttribute("data-mobile")).toBeNull();
+      unmount();
+      expect(mqlListeners).toHaveLength(0);
+    });
+
+    it("auto-detection dresses nothing on a desktop screen — the unpinned deck is the pinned one", () => {
+      // The house twin: what the desktop deck renders, it renders identically
+      // whether or not the detector is watching.
+      mqlMatches = false;
+      const auto = renderToastApp();
+      act(() => {
+        api!.info("Saved");
+      });
+      settleFrame();
+      const twin = [
+        container().getAttribute("class"),
+        container().getAttribute("style"),
+        card().getAttribute("class"),
+        card().getAttribute("style"),
+      ];
+      auto.unmount();
+      api = null;
+      renderToastApp({ format: "desktop" });
+      act(() => {
+        api!.info("Saved");
+      });
+      settleFrame();
+      expect([
+        container().getAttribute("class"),
+        container().getAttribute("style"),
+        card().getAttribute("class"),
+        card().getAttribute("style"),
+      ]).toEqual(twin);
+      expect(container().getAttribute("data-mobile")).toBeNull();
+    });
+
+    it("the tablet rung draws the desktop deck — twin by class and style", () => {
+      // The rung's own claim: same composition, so same bytes.
+      mqlMatches = false;
+      const desktop = renderToastApp({ format: "desktop" });
+      act(() => {
+        api!.info("Saved");
+      });
+      settleFrame();
+      const twin = [
+        container().getAttribute("class"),
+        container().getAttribute("style"),
+        card().getAttribute("class"),
+        card().getAttribute("style"),
+      ];
+      desktop.unmount();
+      api = null;
+      renderToastApp({ format: "tablet" });
+      act(() => {
+        api!.info("Saved");
+      });
+      settleFrame();
+      expect([
+        container().getAttribute("class"),
+        container().getAttribute("style"),
+        card().getAttribute("class"),
+        card().getAttribute("style"),
+      ]).toEqual(twin);
+    });
+  });
+
   it("survives StrictMode: one portal, one container, no duplicate cards", () => {
     render(
       <React.StrictMode>
@@ -628,5 +839,67 @@ describe("deriveColumnWidth", () => {
     const messages = deck("a");
     expect(deriveColumnWidth(messages, new Map())).toBeNull();
     expect(deriveColumnWidth(messages, widthsOf(messages, { 0: 0 }))).toBeNull();
+  });
+});
+
+/**
+ * The rung's corner mapping, tested as a function: jsdom's CSSOM drops
+ * `env(...)` inline values, so the safe-area edges cannot be read back off a
+ * rendered element — the mapping lives here, and the rendered tests above
+ * prove the helper is what the container's style is built from.
+ */
+describe("deriveMobileCornerStyle", () => {
+  it("zeroes the axes the position touches and keeps the safe areas", () => {
+    for (const position of TOAST_POSITIONS) {
+      const style = deriveMobileCornerStyle(position);
+      expect(style.top).toBe(
+        position.startsWith("top") ? TOAST_MOBILE_SAFE_AREA_TOP : undefined,
+      );
+      expect(style.bottom).toBe(
+        position.startsWith("bottom")
+          ? TOAST_MOBILE_SAFE_AREA_BOTTOM
+          : undefined,
+      );
+      expect(style.left).toBe(
+        position.endsWith("left") ? "0" : undefined,
+      );
+      expect(style.right).toBe(
+        position.endsWith("right") ? "0" : undefined,
+      );
+    }
+    // center fights nothing: CSS already centres it, `width: 100%` makes the
+    // band. An empty override is the honest answer.
+    expect(deriveMobileCornerStyle("center")).toEqual({});
+  });
+});
+
+describe("the mobile gutter rule (styles.css)", () => {
+  // The gutter reaches the cards through the stylesheet — jsdom applies none
+  // of it at runtime, so the rule itself is the fixture: a gutter the cards
+  // never read is a gutter that does not exist (the container-padding first
+  // cut proved that the hard way — absolute children resolve offsets against
+  // the padding box and ignored it entirely).
+  const css = readFileSync(
+    path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../styles.css",
+    ),
+    "utf8",
+  );
+
+  it("lands the gutter on the cards' own offsets, after the pins it overrides", () => {
+    const rule =
+      /\.kit-toast\[data-mobile\]\s+\.kit-toast-message\s*\{([^}]*)\}/.exec(css);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).toContain("left: var(--kt-gutter-x, 0px)");
+    expect(rule![1]).toContain("right: var(--kt-gutter-x, 0px)");
+    // Without this the over-constrained trio keeps `width: 100%` and the
+    // card runs past the right-hand gutter.
+    expect(rule![1]).toContain("width: auto");
+    // Same specificity as the `[data-position]` card rules that pin
+    // `right: 0` / `left: 0`, so it must come later in the file to win.
+    expect(css.indexOf(".kit-toast[data-mobile] .kit-toast-message")).toBeGreaterThan(
+      css.indexOf('.kit-toast[data-position="top-right"] .kit-toast-message'),
+    );
   });
 });
