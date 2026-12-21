@@ -332,3 +332,80 @@ describe('two-finger navigation', () => {
       expect(canvas.style.transform).toBe('scale(1)');
     });
 });
+
+describe('node reselection', () => {
+  it('selects with handles first, then opens the mobile inspector on another press', () => {
+    const onNodeClick = vi.fn(), onNodeReselect = vi.fn(), onNodeEdit = vi.fn();
+    const renderInspectorBody = vi.fn(() => <span>Step details</span>);
+    const { node, background, port, find } = setup({ format: 'mobile', inspector: true,
+      onNodeClick, onNodeReselect, onNodeEdit, renderInspectorBody });
+    const dock = find('.cj-network-graph__inspector');
+    tap(node);
+    expect(port.style.pointerEvents).toBe('auto');
+    expect(dock).toHaveAttribute('aria-hidden', 'true');
+    expect(renderInspectorBody).not.toHaveBeenCalled();
+    expect(onNodeClick).toHaveBeenCalledOnce();
+    expect(onNodeReselect).not.toHaveBeenCalled();
+    fireEvent.pointerDown(background, point(200, 300));
+    fireEvent.pointerMove(background, point(140, 250));
+    fireEvent.pointerUp(background, point(140, 250));
+    fireEvent.click(background);
+    tap(node);
+    expect(onNodeClick).toHaveBeenCalledTimes(2);
+    expect(onNodeReselect).toHaveBeenCalledExactlyOnceWith(initial.nodes[0]);
+    expect(onNodeClick.mock.invocationCallOrder[1]).toBeLessThan(onNodeReselect.mock.invocationCallOrder[0]);
+    expect(dock).not.toHaveAttribute('aria-hidden');
+    expect(screen.getByText('Step details')).toBeVisible();
+    fireEvent.doubleClick(node);
+    expect(onNodeEdit).not.toHaveBeenCalled();
+    tap(find('[data-diagram-node="b"]'));
+    expect(dock).toHaveAttribute('aria-hidden', 'true');
+    tap(node);
+    tap(background);
+    tap(node);
+    expect(onNodeReselect).toHaveBeenCalledOnce();
+    expect(dock).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('keeps the inspector closed while adding a connected step on mobile', () => {
+    const onNodeReselect = vi.fn();
+    const { node, port, background, find, onChange } = setup({ format: 'mobile', inspector: true, onNodeReselect });
+    tap(node);
+    tap(port);
+    tap(background, point(380, 420));
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(onNodeReselect).not.toHaveBeenCalled();
+    expect(find('.cj-network-graph__inspector')).toHaveAttribute('aria-hidden', 'true');
+    const created = onChange.mock.calls[0][1].node;
+    tap(find('[data-diagram-node="' + created.id + '"]'));
+    expect(onNodeReselect).toHaveBeenCalledWith(expect.objectContaining({ id: created.id }));
+    expect(find('.cj-network-graph__inspector')).not.toHaveAttribute('aria-hidden');
+  });
+
+  it('supports an external inspector and ignores connection targeting', () => {
+    const onNodeReselect = vi.fn(), onNodeClick = vi.fn();
+    const { node, port } = setup({ format: 'mobile', onNodeReselect, onNodeClick });
+    tap(node);
+    tap(port);
+    tap(node);
+    expect(onNodeClick).toHaveBeenCalledTimes(2);
+    expect(onNodeReselect).not.toHaveBeenCalled();
+    tap(screen.getByText('Cancel'));
+    tap(node);
+    expect(onNodeReselect).toHaveBeenCalledOnce();
+  });
+
+  it.each(['desktop', 'tablet', 'mobile'] as const)('supports read-only keyboard activation in %s', format => {
+    const onNodeReselect = vi.fn(), onNodeEdit = vi.fn();
+    const { node, find } = setup({ format, inspector: true, readOnly: true, onNodeReselect, onNodeEdit });
+    const dock = find('.cj-network-graph__inspector');
+    fireEvent.keyDown(node, { key: 'Enter' });
+    expect(dock.hasAttribute('aria-hidden')).toBe(format === 'mobile');
+    expect(onNodeReselect).not.toHaveBeenCalled();
+    fireEvent.keyDown(node, { key: ' ' });
+    expect(dock).not.toHaveAttribute('aria-hidden');
+    expect(onNodeReselect).toHaveBeenCalledOnce();
+    fireEvent.doubleClick(node);
+    expect(onNodeEdit).toHaveBeenCalledTimes(format === 'mobile' ? 0 : 1);
+  });
+});

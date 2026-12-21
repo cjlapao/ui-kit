@@ -29,6 +29,12 @@ it('switches the live preview through the shared formats and offers an editable 
     fireEvent.change(format, { target: { value } });
     expect(preview.getAttribute('data-diagram-format') ?? 'desktop').toBe(value);
   }
+  const step = preview.querySelector('[data-diagram-node="a"]')!;
+  fireEvent.click(step);
+  expect(preview).not.toHaveClass('cj-network-graph--inspector-open');
+  fireEvent.click(step);
+  expect(preview).toHaveClass('cj-network-graph--inspector-open');
+  expect(within(container).getByText('Reselected A · Start')).toBeVisible();
   const example = within(container.querySelector<HTMLElement>('[aria-label="Touch placement"]')!);
   fireEvent.click(example.getByLabelText('Start pending'));
   fireEvent.click(example.getByLabelText('Connect'));
