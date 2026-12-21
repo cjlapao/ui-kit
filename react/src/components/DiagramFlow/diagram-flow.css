@@ -58,6 +58,7 @@
   transform: scale(var(--grip-scale));
   pointer-events: none;
 }
+.cj-diagram-flow [data-diagram-grip="keyboard"]:focus-visible::after,
 .cj-diagram-flow [data-diagram-grip="connect"]::after { content: "+"; font: bold 16px/1 sans-serif; }
 .cj-diagram-flow [data-diagram-grip="reconnect"]::after { content: ""; }
 .cj-diagram-flow [data-diagram-grip="resize"] > span { border-radius: 5px; }
@@ -88,12 +89,18 @@
   grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
 }
 .cj-diagram-flow [data-diagram-more] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   bottom: 72px;
   max-height: calc(100% - 84px);
   overscroll-behavior: contain;
 }
+.cj-diagram-flow [data-diagram-more] > :is(label, select, [data-diagram-minimap]) {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
 .cj-diagram-flow [data-diagram-more] button {
-  width: 108px;
+  width: 100%;
   height: auto;
   padding: 6px 4px;
   gap: 5px;

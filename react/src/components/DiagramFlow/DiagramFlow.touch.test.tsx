@@ -52,6 +52,54 @@ describe('touch placement', () => {
     expect(port.style.pointerEvents).toBe('auto');
     expect(port.style.width).toBe('44px');
   });
+  it('keeps the right connector against the card and clear of the resize target on a phone', () => {
+    const { node, find } = setup({ format: 'mobile' });
+    tap(node);
+    const right = find('[data-diagram-port-node="a"][data-diagram-port="right"]');
+    const resize = find('[data-diagram-resize="a"]');
+    expect(parseFloat(right.style.left) + 22).toBe(parseFloat(node.style.left) + parseFloat(node.style.width));
+    expect(parseFloat(resize.style.top) - parseFloat(right.style.top)).toBeGreaterThanOrEqual(44);
+  });
+  it('restores desktop hover and click-to-cancel after a pen selection', () => {
+    const { node, port, background, onChange } = setup();
+    tap(node, point(350, 140, 1, 'pen'));
+    expect(port.style.width).toBe('44px');
+    tap(node, point(350, 140, 2, 'mouse'));
+    expect(port.style.width).toBe('16px');
+    fireEvent.pointerEnter(node);
+    expect(port.style.opacity).toBe('1');
+    tap(port, point(390, 216, 2, 'mouse'));
+    tap(background, point(410, 420, 2, 'mouse'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Connect')).toBeDisabled();
+  });
+  it.each(['drag', 'tap'])('resolves a zoomed %s exactly once while waiting for the controlled graph', method => {
+    const request = vi.fn();
+    const { node, port, background, view, onConnect, onNodeCreate, update, find } = setup({ format: 'tablet', onChange: request });
+    fireEvent.click(screen.getByLabelText('Zoom out'));
+    view.scrollLeft = 40;
+    view.scrollTop = 36;
+    tap(node, point(272, 106));
+    expect(parseFloat(port.style.width) * .8).toBeCloseTo(44);
+    const end = point(288, 300);
+    if (method === 'drag') {
+      fireEvent.pointerDown(port, point(272, 137));
+      fireEvent.pointerMove(port, end);
+      fireEvent.pointerUp(port, end);
+      fireEvent.click(port);
+    } else {
+      tap(port, point(272, 137));
+      tap(background, end);
+    }
+    expect(screen.queryByText('Cancel')).toBeNull();
+    expect(request).toHaveBeenCalledOnce();
+    expect(request.mock.calls[0][1]).toMatchObject({ type: 'create', node: { position: { x: 20, y: 240 } } });
+    expect(request.mock.invocationCallOrder[0]).toBeLessThan(onConnect.mock.invocationCallOrder[0]);
+    expect(onConnect.mock.invocationCallOrder[0]).toBeLessThan(onNodeCreate.mock.invocationCallOrder[0]);
+    update({ graph: request.mock.calls[0][0] });
+    expect(find('[data-diagram-resize]')).toHaveAttribute('data-diagram-resize', request.mock.calls[0][1].node.id);
+    expect(request).toHaveBeenCalledOnce();
+  });
   it('places one connected step on a clear tap and preserves parent and side', () => {
     const { node, port, background, onChange, onConnect, onNodeCreate } = setup();
     tap(node);
