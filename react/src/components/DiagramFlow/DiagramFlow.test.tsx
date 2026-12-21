@@ -1239,3 +1239,57 @@ describe('DiagramFlow connection interactions', () => {
     expect(screen.getByRole('status').textContent).toContain('canceled');
   });
 });
+
+describe('connection reselection', () => {
+  it('shows handles first and shares mobile selection between the line and its label', () => {
+    const onConnectionClick = vi.fn(), onConnectionReselect = vi.fn(), onConnectionEdit = vi.fn();
+    const edge = { ...graph.connections[0], label: 'Ready' };
+    const { container } = render(<DiagramFlow graph={{ ...graph, connections: [edge, graph.connections[1]] }}
+      format="mobile" inspector onChange={vi.fn()} onConnectionClick={onConnectionClick}
+      onConnectionReselect={onConnectionReselect} onConnectionEdit={onConnectionEdit} />);
+    const line = screen.getByRole('button', { name: /connection from A to B/ });
+    const label = container.querySelector('[data-diagram-caption="ab"] rect')!;
+    const dock = container.querySelector('aside');
+    fireEvent.click(line);
+    expect(container.querySelectorAll('[data-diagram-endpoint]')).toHaveLength(2);
+    expect(dock).toHaveAttribute('aria-hidden', 'true');
+    expect(onConnectionReselect).not.toHaveBeenCalled();
+    fireEvent.click(label);
+    expect(onConnectionClick).toHaveBeenCalledTimes(2);
+    expect(onConnectionReselect).toHaveBeenCalledExactlyOnceWith(edge);
+    expect(onConnectionClick.mock.invocationCallOrder[1]).toBeLessThan(onConnectionReselect.mock.invocationCallOrder[0]);
+    expect(dock).not.toHaveAttribute('aria-hidden');
+    fireEvent.doubleClick(label);
+    expect(onConnectionEdit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /connection from B to C/ }));
+    expect(dock).toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(label);
+    expect(dock).toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(screen.getByLabelText('Clear diagram selection'));
+    fireEvent.click(line);
+    expect(onConnectionReselect).toHaveBeenCalledOnce();
+    expect(dock).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it.each(['desktop', 'tablet', 'mobile'] as const)('handles keyboard selection in %s', format => {
+    const onConnectionReselect = vi.fn();
+    const { container } = render(<DiagramFlow graph={graph} format={format} inspector onChange={vi.fn()} onConnectionReselect={onConnectionReselect} />);
+    const line = screen.getByRole('button', { name: /connection from A to B/ });
+    fireEvent.keyDown(line, { key: 'Enter' });
+    expect(container.querySelector('aside')!.hasAttribute('aria-hidden')).toBe(format === 'mobile');
+    fireEvent.keyDown(line, { key: ' ' });
+    expect(container.querySelector('aside')).not.toHaveAttribute('aria-hidden');
+    expect(onConnectionReselect).toHaveBeenCalledExactlyOnceWith(graph.connections[0]);
+  });
+
+  it('reports a repeated press to a read-only app without exposing editing controls', () => {
+    const onConnectionReselect = vi.fn();
+    const { container } = render(<DiagramFlow graph={graph} format="mobile" readOnly inspector onChange={vi.fn()} onConnectionReselect={onConnectionReselect} />);
+    const line = screen.getByRole('button', { name: /connection from A to B/ });
+    fireEvent.click(line);
+    fireEvent.click(line);
+    expect(onConnectionReselect).toHaveBeenCalledOnce();
+    expect(container.querySelector('[data-diagram-endpoint]')).toBeNull();
+    expect(container.querySelector('aside')).toHaveAttribute('aria-hidden', 'true');
+  });
+});
