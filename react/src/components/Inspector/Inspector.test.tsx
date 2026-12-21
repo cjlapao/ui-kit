@@ -1,5 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Inspector, type InspectorProps } from './Inspector';
 
 /** The component measures the root for stacking and the resize clamp; jsdom
@@ -167,5 +170,44 @@ describe('Inspector', () => {
       expect(root.classList.contains('cj-inspector--intrinsic-width')).toBe(true);
       expect(root.classList.contains('cj-inspector--full-width')).toBe(false);
     } finally { measure.mockRestore(); }
+  });
+});
+
+describe('Inspector card alignment, css contract', () => {
+  // The geometry mirrors network-graph.css, so the alignment rules must mirror
+  // it too: the aside's 2px keeps the dock rim out of the overflow:hidden
+  // reveal, the main column shares that inset, and the gap keeps the designed
+  // 16px between the card edges. jsdom has no layout — the stylesheet is the
+  // unit here; probe/df-align.mjs measures the same geometry for real.
+  const css = readFileSync(
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'inspector.css'),
+    'utf8',
+  );
+  // Line-anchored: a substring match would let the descendant rules whose
+  // selectors *end* in `.cj-inspector__main` pass for the bare one.
+  const rule = (selector: string): string =>
+    css.match(new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{[^}]*\\}`, 'm'))?.[0] ?? '';
+
+  it('insets the body column to the dock line while open', () => {
+    expect(rule('.cj-inspector--open > .cj-inspector__main')).toMatch(/padding:\s*2px/);
+  });
+
+  it('keeps the designed 16px between the two card edges', () => {
+    expect(rule('.cj-inspector.cj-inspector--open')).toMatch(/gap:\s*12px/);
+  });
+
+  it('leaves the closed body flush with the host box', () => {
+    expect(rule('.cj-inspector__main')).not.toMatch(/padding:\s*\d/);
+    expect(css.match(/>\s*\.cj-inspector__main\s*\{[^}]*padding:\s*\d/g)?.length ?? 0).toBe(1);
+  });
+
+  it('keeps the ring clearance the inset was made for', () => {
+    expect(rule('.cj-inspector__aside-inner')).toMatch(/padding:\s*2px/);
+  });
+
+  it('slides the inset with the dock and honours reduced motion', () => {
+    expect(rule('.cj-inspector__main')).toMatch(/transition:\s*padding\s+240ms\s+ease/);
+    const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion:reduce)'));
+    expect(reduced).toMatch(/\.cj-inspector__main[^}]*\{[^}]*transition:\s*none/);
   });
 });

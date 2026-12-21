@@ -1,8 +1,17 @@
 /* Animated side inspector for the NetworkGraph, mirroring the AgentMap pattern. */
 .cj-network-graph.cj-network-graph { display:grid; grid-template-columns:minmax(0, 1fr) 0px; gap:0; transition:grid-template-columns 240ms ease, gap 240ms ease; }
-.cj-network-graph.cj-network-graph--inspector-open { grid-template-columns:minmax(0, 1fr) var(--cj-network-graph-inspector-width, 280px); gap:16px; }
+.cj-network-graph.cj-network-graph--inspector-open { grid-template-columns:minmax(0, 1fr) var(--cj-network-graph-inspector-width, 280px); gap:12px; }
 .cj-network-graph.cj-network-graph--stacked { grid-template-columns:1fr; }
-.cj-network-graph__main { min-width:0; }
+.cj-network-graph__main { min-width:0; transition:padding 240ms ease; }
+/* The two cards of a docked pair share one inset. `__inspector-inner` below
+   pads the dock by 2px so its Panel rim survives the aside's overflow:hidden
+   during the 0fr→1fr reveal; with no matching inset the canvas card started
+   2px above it and the pair read as two unrelated cards. The main column takes
+   the same 2px — on the column, not the Panel, so the Panel keeps its own box
+   and its `h-full` contract — and the open gap gives back what the inset
+   takes: 2 + 12 + 2 is the 16px the cards were designed to keep. Scoped to the
+   open state, so a canvas with no dock stays flush with its host. */
+.cj-network-graph--inspector-open > .cj-network-graph__main { padding:2px; }
 /* AgentMap inspector animation: 0fr→1fr row reveal + slide + fade, while the
    column itself grows through the root grid-template-columns transition. */
 .cj-network-graph__inspector { min-width:0; min-height:0; display:grid; grid-template-rows:0fr; opacity:0; transform:translateX(-8px); overflow:hidden; pointer-events:none; transition:grid-template-rows 240ms ease, opacity 180ms ease, transform 240ms ease; }
@@ -48,4 +57,4 @@
 /* Footer of the inspector: pinned to the bottom by the flexBody Panel. */
 .cj-network-graph__actions { flex:none; display:grid; gap:8px; padding-top:14px; border-top:1px solid var(--color-neutral-300, #cbd5e1); }
 .dark .cj-network-graph__actions { border-color:var(--color-neutral-700, #334155); }
-@media (prefers-reduced-motion:reduce) { .cj-network-graph.cj-network-graph, .cj-network-graph__inspector { transition:none; } }
+@media (prefers-reduced-motion:reduce) { .cj-network-graph.cj-network-graph, .cj-network-graph__inspector, .cj-network-graph__main { transition:none; } }

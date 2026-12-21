@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   act,
   cleanup,
@@ -1257,5 +1260,54 @@ describe("NetworkGraph auto reveal and inspector fit", () => {
     expect(change).toHaveBeenCalled();
     expect(change.mock.lastCall![0].x).toBeGreaterThan(before.x);
     vi.useRealTimers();
+  });
+});
+
+describe("NetworkGraph inspector card alignment, css contract", () => {
+  // The dock lives inside a wrapper whose 2px padding keeps the Panel rim out
+  // of the aside's overflow:hidden during the 0fr→1fr reveal. That inset came
+  // free for the canvas column, so the two cards started 2px apart — and the
+  // grid gap quietly grew to 18px. jsdom has no layout, so the stylesheet is
+  // the unit. Geometry is measured for real by react/demo/probe/df-align.mjs.
+  const css = readFileSync(
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "network-graph.css"),
+    "utf8",
+  );
+  // Line-anchored: a substring match would let the descendant rules whose
+  // selectors *end* in `.cj-network-graph__main` pass for the bare one.
+  const rule = (selector: string): string =>
+    css.match(
+      new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{[^}]*\\}`, "m"),
+    )?.[0] ?? "";
+  const openRule = (): string =>
+    rule(".cj-network-graph.cj-network-graph--inspector-open");
+  const mainRule = (): string => rule(".cj-network-graph__main");
+  const insetRule = (): string =>
+    rule(".cj-network-graph--inspector-open > .cj-network-graph__main");
+
+  it("insets the canvas column to the dock's line while a dock is open", () => {
+    expect(insetRule()).toMatch(/padding:\s*2px/);
+  });
+
+  it("keeps the designed 16px between the two card edges", () => {
+    // 2px canvas inset + gap + 2px dock inset === 16px.
+    expect(openRule()).toMatch(/gap:\s*12px/);
+  });
+
+  it("leaves the dockless canvas flush with the host box", () => {
+    expect(mainRule()).not.toMatch(/padding:\s*\d/);
+    // The inset belongs to the open state alone: the one rule that pads the
+    // main column is the `--inspector-open` descendant, never the bare one.
+    expect(css.match(/>\s*\.cj-network-graph__main\s*\{[^}]*padding:\s*\d/g)?.length ?? 0).toBe(1);
+  });
+
+  it("keeps the ring clearance the inset was made for", () => {
+    expect(rule(".cj-network-graph__inspector-inner")).toMatch(/padding:\s*2px/);
+  });
+
+  it("slides the inset with the dock and honours reduced motion", () => {
+    expect(mainRule()).toMatch(/transition:\s*padding\s+240ms\s+ease/);
+    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion:reduce)"));
+    expect(reduced).toMatch(/\.cj-network-graph__main[^}]*\{[^}]*transition:\s*none/);
   });
 });

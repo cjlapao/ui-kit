@@ -1,7 +1,8 @@
 # Aligned inspector pair — the canvas card shares the dock's 2px inset
 
-Date: 2026-12-21 · Scope: React only, `DiagramFlow` and `NetworkGraph` (the two hosts of
-`network-graph.css`). The Vue kit has no inspector.
+Date: 2026-12-21 · Scope: React only — `DiagramFlow`, `NetworkGraph` (the two hosts of
+`network-graph.css`) and the public `Inspector`, whose stylesheet says it mirrors that file.
+The Vue kit has no inspector.
 Follows: `2026-11-30-unified-inspector-dock-design.md`, `2026-11-19-network-graph-inspector-design.md`
 
 ## Problem
@@ -39,6 +40,10 @@ so the row grows to `height + 4` — taller than the canvas card's `height + 2` 
 dock slides down 2px instead of being inset symmetrically. `NetworkGraph` and `AgentMap`
 pass no min-height, which is why they show 2px at both ends rather than a shift.
 
+The same three declarations exist a fifth time, verbatim, in
+`Inspector/inspector.css` — its header comment says the geometry "mirrors network-graph.css"
+— so the public two-pane `Inspector` carries the identical 2px.
+
 ## Decision
 
 **While a dock is open, the canvas column carries the same 2px inset as the dock's
@@ -67,6 +72,9 @@ wrapper, and the grid gap gives back what the inset takes.** Two declarations in
 
 Both hosts share `network-graph.css`, so `NetworkGraph` is fixed by the same two lines —
 which is the point: this is the grammar of the docked inspector, not a DiagramFlow tweak.
+`Inspector/inspector.css` — the stylesheet that declares it mirrors this one — takes the
+same two declarations under its own `cj-inspector` prefix, so the five docks that exist
+today agree instead of agreeing except for one.
 
 ## Rejected alternatives
 
@@ -94,11 +102,22 @@ so each needs its own measurement pass and its own contract tests. Vue: no inspe
 
 ## Testing
 
-- CSS contract (jsdom has no layout, so the file is the unit): the open rule sets
-  `gap:12px`; `--inspector-open > .cj-network-graph__main` sets `padding:2px`; the base
-  `.cj-network-graph__main` rule sets no padding; `__inspector-inner` keeps `padding:2px`;
-  reduced motion kills the main transition.
-- Real geometry: the throwaway probe asserts, per host shape (docked 620, default 560,
-  `fullHeight`, stacked, `inspectorResizable`), that the canvas and dock rects share top
-  and bottom to 0.05px and that `dock.left − canvas.right === 16`.
+- CSS contract, per stylesheet (jsdom has no layout, so the file is the unit — the
+  describe sits in `NetworkGraph.test.tsx` and its twin in `Inspector.test.tsx`): the open
+  rule sets `gap:12px`; the `--inspector-open > …__main` rule sets `padding:2px`; the base
+  main-column rule sets no padding and is the only rule that pads it; the wrapper keeps
+  `padding:2px`; reduced motion kills the main transition. The selectors are matched
+  line-anchored, or a descendant rule ending in `.cj-network-graph__main` passes for the
+  bare one.
+- Real geometry: `react/demo/probe/df-align.tsx` + `.mjs` (gitignored, like every probe)
+  render ten host shapes — DiagramFlow docked 620 / 560 / `fullHeight` / stacked /
+  `inspectorResizable` / no dock, and the Inspector docked / `fullHeight` / stacked /
+  closed — and fail the run unless the two cards share top and bottom to 0.05px with a 16px
+  card-to-card gap. A content-sized split sizes each card to its own content, so there only
+  the near edge and the gap are claims.
+- The playground, and therefore the probe, styles itself from the **built**
+  `react/dist/index.css` (`react/demo/src/index.css` imports it, and its rules win the
+  cascade over the component's own `import "./x.css"`). A CSS edit is invisible there until
+  `npx @tailwindcss/cli -i ./src/styles.css -o ./dist/index.css` — the `onSuccess` step of
+  `react/tsup.config.ts` — has run. The harness measures the bundle a consumer gets.
 - `DiagramFlow.test.tsx` and `NetworkGraph.test.tsx` pass unedited — no DOM change.

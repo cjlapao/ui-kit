@@ -6,9 +6,15 @@
    drag kill (.cj-inspector-resizing.cj-inspector-resizing { transition:none })
    wins by specificity whatever the bundle order, keeping pointer resizing direct. */
 .cj-inspector { transition:grid-template-columns 240ms ease, gap 240ms ease; }
-.cj-inspector.cj-inspector--open { grid-template-columns:minmax(0,1fr) var(--cj-inspector-width, 280px); gap:16px; }
+.cj-inspector.cj-inspector--open { grid-template-columns:minmax(0,1fr) var(--cj-inspector-width, 280px); gap:12px; }
 .cj-inspector.cj-inspector--stacked { grid-template-columns:1fr; }
-.cj-inspector__main { min-width:0; }
+.cj-inspector__main { min-width:0; transition:padding 240ms ease; }
+/* The two cards share one inset, exactly as in network-graph.css: the aside's
+   own padding below keeps the dock's Panel rim out of the overflow:hidden
+   reveal, so the main column takes the same 2px and the open gap gives the
+   difference back — 2 + 12 + 2 is the 16px between the card edges. Scoped to
+   the open state, so a closed Inspector keeps its body flush with the host. */
+.cj-inspector--open > .cj-inspector__main { padding:2px; }
 /* Inspector reveal: 0fr→1fr row + slide + fade, while the column itself grows
    through the root grid-template-columns transition (the hosts' animation). */
 .cj-inspector__aside { min-width:0; min-height:0; display:grid; grid-template-rows:0fr; opacity:0; transform:translateX(-8px); overflow:hidden; pointer-events:none; transition:grid-template-rows 240ms ease, opacity 180ms ease, transform 240ms ease; }
@@ -24,4 +30,4 @@
 .cj-inspector--full-height > .cj-inspector__main { height:100%; min-height:0; }
 .cj-inspector--full-height .cj-inspector__body-panel { height:100%; }
 .cj-inspector--full-height .cj-inspector__body { flex:1 1 auto; min-height:0; }
-@media (prefers-reduced-motion:reduce) { .cj-inspector, .cj-inspector__aside { transition:none; } }
+@media (prefers-reduced-motion:reduce) { .cj-inspector, .cj-inspector__aside, .cj-inspector__main { transition:none; } }
