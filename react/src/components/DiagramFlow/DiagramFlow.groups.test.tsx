@@ -125,3 +125,64 @@ describe('DiagramFlow nested collapsible banded groups (K4)', () => {
     expect(el(container, '[data-diagram-group-handle="g"]')!.textContent).toBe('G');
   });
 });
+
+describe('group title reselection', () => {
+  it('keeps a moved group selected until a second mobile tap opens its inspector', () => {
+    const onChange = vi.fn(), onGroupClick = vi.fn(), onGroupReselect = vi.fn();
+    const props = { onChange, onGroupClick, onGroupReselect, format: 'mobile' as const };
+    const { container, rerender } = render(<DiagramFlow graph={nested} {...props} />);
+    const title = el(container, '[data-diagram-group-handle="root"]')!;
+    const point = (clientX: number) => ({ pointerId: 1, pointerType: 'touch', button: 0, clientX, clientY: 100 });
+    const tap = () => {
+      fireEvent.pointerDown(title, point(100));
+      fireEvent.pointerUp(title, point(100));
+      fireEvent.click(title);
+    };
+    tap();
+    expect(title).toHaveAttribute('aria-pressed', 'true');
+    expect(el(container, '.cj-network-graph--inspector-open')).toBeNull();
+    fireEvent.pointerDown(title, point(100));
+    fireEvent.pointerMove(title, point(140));
+    fireEvent.pointerUp(title, point(140));
+    fireEvent.click(title);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(expect.anything(), { type: 'move-group', id: 'root', delta: { x: 40, y: 0 } });
+    rerender(<DiagramFlow graph={onChange.mock.calls[0][0]} {...props} />);
+    expect(title).toHaveAttribute('aria-pressed', 'true');
+    expect(el(container, '.cj-network-graph--inspector-open')).toBeNull();
+    expect(onGroupClick).toHaveBeenCalledOnce();
+    expect(onGroupReselect).not.toHaveBeenCalled();
+    tap();
+    expect(el(container, '.cj-network-graph--inspector-open')).toBeTruthy();
+    expect(onGroupClick).toHaveBeenCalledTimes(2);
+    expect(onGroupReselect).toHaveBeenCalledExactlyOnceWith(nested.groups![0]);
+    expect(onGroupClick.mock.invocationCallOrder[1]).toBeLessThan(onGroupReselect.mock.invocationCallOrder[0]);
+  });
+
+  it('restarts after switching groups, selecting a node or clearing the canvas', () => {
+    const onGroupReselect = vi.fn();
+    const { container, getByLabelText } = render(<DiagramFlow graph={nested} inspector format="mobile" onChange={vi.fn()} onGroupReselect={onGroupReselect} />);
+    const title = el(container, '[data-diagram-group-handle="root"]')!;
+    fireEvent.click(title);
+    fireEvent.click(title);
+    expect(el(container, 'aside')).not.toHaveAttribute('aria-hidden');
+    for (const other of [el(container, '[data-diagram-group-handle="leaf"]')!, el(container, '[data-diagram-node="nRoot"]')!, getByLabelText('Clear diagram selection')]) {
+      fireEvent.click(other);
+      expect(title).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(title);
+      expect(el(container, 'aside')).toHaveAttribute('aria-hidden', 'true');
+    }
+    expect(onGroupReselect).toHaveBeenCalledOnce();
+  });
+
+  it.each(['desktop', 'tablet', 'mobile'] as const)('preserves read-only inspection in %s', format => {
+    const onChange = vi.fn();
+    const { container } = render(<DiagramFlow graph={nested} readOnly inspector format={format} onChange={onChange} />);
+    const title = el(container, '[data-diagram-group-handle="root"]')!;
+    fireEvent.click(title);
+    expect(el(container, 'aside')!.hasAttribute('aria-hidden')).toBe(format === 'mobile');
+    fireEvent.keyDown(title, { key: 'ArrowRight' });
+    fireEvent.click(title);
+    expect(el(container, 'aside')).not.toHaveAttribute('aria-hidden');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
