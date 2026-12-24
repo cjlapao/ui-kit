@@ -8,6 +8,9 @@ import type {
 } from "./Panel.vue";
 import type { ScrollAreaVariant } from "./ScrollArea.vue";
 import type { SurfaceTransparency } from "../theme";
+import type { ListInfiniteScrollState } from "../../../common/types/InfiniteScroll";
+
+export type { ListInfiniteScrollState } from "../../../common/types/InfiniteScroll";
 
 /**
  * A list of `Panel`-backed items the user can reorder by dragging.
@@ -59,6 +62,9 @@ const SWITCH_MARGIN_PX = 16;
 
 /** Floor for a ghost whose measured row collapsed to nothing. */
 const MIN_GHOST_HEIGHT = 48;
+
+/** The hook wants a callable even when no `infiniteScroll` object was passed. */
+const NO_PAGE: () => Promise<void> = () => Promise.resolve();
 
 export type PanelListGap = "sm" | "md" | "lg";
 
@@ -168,6 +174,17 @@ export interface PanelListProps {
   // ScrollArea wiring.
   /** The constraint that makes the list scroll — and auto-scroll while dragging. */
   maxHeight?: number | string;
+  /**
+   * Append pages as the bottom of the list nears: a zero-height sentinel after
+   * the rows, watched inside the list's own viewport, and the kit's tail
+   * states (spinner · retry · end marker). Fully caller-owned, like the order
+   * itself — `hasMore` in, `onLoadMore` out.
+   *
+   * Needs `maxHeight`: with nothing to scroll, the sentinel is always in view
+   * and every page loads. Unset — the common case — the list stays a plain
+   * stack: no sentinel, no observer, no tail.
+   */
+  infiniteScroll?: ListInfiniteScrollState;
   /** Bar visibility behaviour, forwarded to `ScrollArea`. @default "auto" */
   scrollbarVariant?: ScrollAreaVariant;
   /** @default true — a clipped row reads as clipped, not finished. */
@@ -197,6 +214,7 @@ type RenderEntry =
 import {
   computed,
   onBeforeUnmount,
+  onMounted,
   ref,
   watch,
   type ComponentPublicInstance,
@@ -204,16 +222,22 @@ import {
 import classNames from "classnames";
 import Panel from "./Panel.vue";
 import ScrollArea from "./ScrollArea.vue";
+import Button from "./Button.vue";
+import Spinner from "./Spinner.vue";
 import VNodeRenderer from "./internal/VNodeRenderer";
 import { useClassAttrs } from "../utils/attrsUtils";
 import { useKitT } from "../i18n";
+import { useInfiniteScroll } from "../composables/useInfiniteScroll";
+import { useScrollOverflow } from "../composables/useScrollOverflow";
 import {
   getSurfaceCornerClass,
   DEFAULT_SURFACE_CORNER,
+  getSurfaceAccentColor,
   type TrueColor,
 } from "../theme";
 import { getEditToneTokens } from "../../../common/theme/editTone";
 import { devWarnA11yOnce } from "../../../common/a11y/warn";
+import { devWarnOnce } from "../../../common/devWarn";
 
 defineOptions({ name: "PanelList", inheritAttrs: false });
 
@@ -248,13 +272,22 @@ const announcement = ref("");
 
 const scrollAreaRef = ref<ComponentPublicInstance | null>(null);
 const ghostRef = ref<HTMLElement | null>(null);
+// The sentinel and the end marker are siblings *after* the stack, inside the
+// same ScrollArea — see the tail in the template. `scrollEl` is the viewport
+// node, mirrored from `getScrollEl()` once the frame exists: the observer and
+// the drag auto-scroll have to read one and the same element.
+const sentinelRef = ref<HTMLDivElement | null>(null);
+const tailRef = ref<HTMLElement | null>(null);
+const scrollEl = ref<HTMLDivElement | null>(null);
 const rowRefs = new Map<string, HTMLElement>();
 const rowHeights = new Map<string, number>();
 let pointerY: number | null = null;
 let rafId: number | null = null;
 let scrollZone: "top" | "bottom" | null = null;
 let pendingFocusGripId: string | null = null;
-let dragKey: string | null = null;
+// The ids captured at `dragstart`, in order — the prefix a live drag is still
+// allowed to sit on (see the items watcher below).
+let dragIds: string[] | null = null;
 // The whole item Panel is the draggable surface — so the browser's floating
 // drag image is a full clone of the item, not the little grip. We only
 // *honour* a drag that began on the grip: the grip stamps this with its id
@@ -331,11 +364,77 @@ function clampSlot(draggingId: string, slot: number): number {
  * `ScrollArea` owns its viewport node, so the kit reaches it the way
  * `Chat.vue` does — by querying the frame for its viewport slot.
  */
-function getScrollEl(): HTMLElement | null {
+function getScrollEl(): HTMLDivElement | null {
   const root = scrollAreaRef.value?.$el;
   if (!(root instanceof HTMLElement)) return null;
-  return root.querySelector<HTMLElement>('[data-slot="scrollarea-viewport"]');
+  return root.querySelector<HTMLDivElement>('[data-slot="scrollarea-viewport"]');
 }
+
+/* ---------------------------------------------------- infinite scroll */
+
+// The viewport is created with the frame, so mirroring it once on mount is
+// enough; the composable and the overflow hook both track the ref, so they
+// attach the moment it lands.
+onMounted(() => {
+  scrollEl.value = getScrollEl();
+});
+
+// One scroller, one bottom: the root is the same viewport element the drag
+// auto-scroll reads (`getScrollEl()`), so the sentinel and the ghost agree on
+// where the end of the list is. There is no React-style `observeKey` here:
+// this composable is a `watchEffect` that tracks `sentinelRef`, so unmounting
+// the sentinel takes the observer with it and re-mounting attaches a fresh
+// one — and that fresh observer's own initial callback is what fires the
+// deferred page. Nothing else parks it.
+const {
+  error: loadMoreError,
+  busy: loadMoreBusy,
+  loadMore,
+} = useInfiniteScroll(scrollEl, sentinelRef, () => ({
+  hasMore: props.infiniteScroll?.hasMore ?? false,
+  onLoadMore: props.infiniteScroll?.onLoadMore ?? NO_PAGE,
+  itemCount: props.items.length,
+  // While a drag is live the under-fill effect has to stay quiet too — the
+  // sentinel is unmounted, so this is the only other door into `loadMore`.
+  minItems: drag.value ? 0 : props.infiniteScroll?.minItems ?? 0,
+  rootMargin: props.infiniteScroll?.rootMargin,
+  resetKey: props.infiniteScroll?.resetKey,
+  onError: props.infiniteScroll?.onError,
+}));
+
+const retryMore = (): void => {
+  void loadMore();
+};
+
+// The end marker answers "was there more than a page to scroll?", so a list
+// that fits simply ends. The tail excludes its own box, as everywhere the
+// kit gates a footer on this — a marker must never trigger itself in.
+const tailScroller = computed(() =>
+  props.infiniteScroll ? scrollEl.value : null,
+);
+const tailOverflow = useScrollOverflow(tailScroller, {
+  excludeRef: tailRef,
+  deps: () => [
+    props.items,
+    props.infiniteScroll?.hasMore,
+    loadMoreError.value,
+    loadMoreBusy.value,
+  ],
+});
+
+// The one way to misuse this: no constraint to scroll against means the
+// sentinel never leaves view, so the hook pages until `hasMore` says stop.
+watch(
+  [() => props.infiniteScroll, () => props.maxHeight],
+  ([state, maxHeight]) => {
+    if (!state || maxHeight !== undefined) return;
+    devWarnOnce(
+      "panellist-infinite-without-max-height",
+      `<PanelList> has infiniteScroll but no maxHeight — the list never scrolls, so the sentinel is always in view and every page will load.`,
+    );
+  },
+  { immediate: true },
+);
 
 function stopAutoScroll(): void {
   if (rafId !== null) {
@@ -429,16 +528,33 @@ watch(draggingId, (id) => {
 
 onBeforeUnmount(() => stopAutoScroll());
 
-// A controlled list whose identity changes mid-drag invalidates the
-// snapshot wholesale; cancel rather than fight it.
+// A controlled list whose *order* changes mid-drag invalidates the snapshot
+// wholesale; cancel rather than fight it. Appending a page is the exception
+// the `infiniteScroll` feature rests on: the rows the drag captured are still
+// the leading slice in the same order, nothing above the ghost moved, and the
+// candidates the slot counts in only grew — so it is the same order and the
+// drag lives. A reorder, a reload or a shrink is not, and cancels exactly as
+// it did before.
 watch(
   [() => props.items, drag],
   () => {
-    const key = props.items.map((item) => item.id).join("\u0000");
-    if (drag.value && dragKey !== null && dragKey !== key) {
-      resetDragState();
+    const captured = dragIds;
+    if (drag.value && captured !== null) {
+      const items = props.items;
+      let stale = items.length < captured.length;
+      if (!stale) {
+        for (let index = 0; index < captured.length; index++) {
+          if (items[index].id !== captured[index]) {
+            stale = true;
+            break;
+          }
+        }
+      }
+      if (stale) resetDragState();
     }
-    dragKey = drag.value ? key : null;
+    // Re-tracking the prefix on every change is what lets two pages in one
+    // drag both count as appends.
+    dragIds = drag.value ? props.items.map((item) => item.id) : null;
   },
   { immediate: true },
 );
@@ -470,7 +586,7 @@ function startDrag(id: string, mode: "pointer" | "keyboard"): void {
   // coordinates (everything before it in `items` is before it in the
   // candidates too), clamped by whatever locked neighbours allow.
   const startSlot = clampSlot(id, o);
-  dragKey = props.items.map((item) => item.id).join("\u0000");
+  dragIds = props.items.map((item) => item.id);
   drag.value = { mode, draggingId: id, slot: startSlot };
   // Next frame: heights are measured from the visible rows by their
   // refs before this lands.
@@ -687,6 +803,12 @@ const toneName = computed(
 );
 const showGrips = computed(() => props.sortable && props.items.length > 1);
 
+// The tail wears the same accent the ghost does: the row ladder's terminal
+// tone, so a plain list gets a neutral spinner and a toned one its own color.
+const tailTone = computed(() =>
+  getSurfaceAccentColor(props.itemTone ?? props.tone ?? "neutral"),
+);
+
 const containerClass = computed(() =>
   classNames("min-w-0", classAttr.value),
 );
@@ -826,6 +948,7 @@ const renderViews = computed<RenderView[]>(() => {
       :mask="mask"
       :horizontal="false"
       :style="frameStyle"
+      :aria-busy="infiniteScroll ? loadMoreBusy : undefined"
     >
       <div
         role="list"
@@ -888,6 +1011,56 @@ const renderViews = computed<RenderView[]>(() => {
           </div>
         </template>
       </div>
+      <!-- Siblings of the stack, never children of it: a `role="list"` may own
+           only `listitem`s, so a spinner inside it would be announced as a
+           row. The copy is Table's — the four `kit.table.*` strings already
+           exist in all five locales, and a component with no built-in empty
+           state is not the place to mint duplicates of them. Static text, not
+           a live region: the `aria-live` box below carries the reorder
+           narration, and a second one shouting "Loading more…" every page
+           would drown it. `aria-busy` is the machine-readable signal. -->
+      <template v-if="infiniteScroll">
+        <!-- Rendered only while more may arrive — or a retry is owed — so the
+             observer has something to watch, and never while a drag is live:
+             unmounted, it takes the observer with it. -->
+        <div
+          v-if="!drag && (infiniteScroll.hasMore || loadMoreError)"
+          ref="sentinelRef"
+          aria-hidden="true"
+          data-pl-sentinel="true"
+        />
+        <div
+          v-if="loadMoreError"
+          class="flex flex-col items-center justify-center gap-3 p-6 text-center"
+        >
+          <span class="text-sm text-rose-600 dark:text-rose-400">{{ t("kit.table.loadMoreError") }}</span>
+          <Button
+            size="sm"
+            variant="outline"
+            :color="tailTone"
+            leading-icon="Refresh"
+            @click="retryMore"
+          >
+            {{ t("kit.table.retryLoadMore") }}
+          </Button>
+        </div>
+        <div v-else-if="infiniteScroll.hasMore" class="flex items-center justify-center p-8">
+          <div class="flex flex-col items-center justify-center gap-3">
+            <Spinner
+              :color="tailTone"
+              size="lg"
+              variant="segments"
+              thickness="thick"
+            />
+            <span class="text-sm text-neutral-500 dark:text-neutral-400">{{ t("kit.table.loadingMore") }}</span>
+          </div>
+        </div>
+        <div
+          v-else-if="items.length > 0 && infiniteScroll.showEndMarker !== false && tailOverflow"
+          ref="tailRef"
+          class="p-6 text-center text-xs text-neutral-500 dark:text-neutral-400"
+        >{{ t("kit.table.endOfResults") }}</div>
+      </template>
     </ScrollArea>
     <div aria-live="polite" class="sr-only">{{ announcement }}</div>
   </Panel>

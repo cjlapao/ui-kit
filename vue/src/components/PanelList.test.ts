@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { h, nextTick } from "vue";
 import PanelList from "./PanelList.vue";
 import type { PanelListItem, PanelListProps } from "./PanelList.vue";
+import { resetDevWarned } from "../../../common/devWarn";
 
 const item = (
   id: string,
@@ -703,5 +704,311 @@ describe("PanelList — auto-scroll", () => {
     fire(rows[0].querySelector("[data-pl-grip]")!, "dragend");
     await nextTick();
     expect(cancel).toHaveBeenCalled();
+  });
+});
+
+/* ---------------------------------------------------- infinite scroll */
+
+/**
+ * jsdom has no IntersectionObserver, and the behaviour under test is the
+ * observer's contract, so this one records every instance — root, rootMargin,
+ * what it observed, whether it was disconnected — plus a `trigger()` that
+ * plays the callback by hand (the `TableInfiniteScroll.test.ts` idiom). A stub
+ * cannot emulate "a disconnected observer stays silent", so the drag cases
+ * assert *liveness* instead: a live observer exists, none is live mid-gesture.
+ */
+interface StubObserver {
+  trigger: (isIntersecting?: boolean) => void;
+  root: Element | Document | null | undefined;
+  margin: string | undefined;
+  target?: Element;
+  observed: number;
+  disconnected: boolean;
+  disconnect: () => void;
+}
+
+let observers: StubObserver[] = [];
+
+class StubIntersectionObserver {
+  entry: StubObserver;
+
+  constructor(
+    callback: IntersectionObserverCallback,
+    options?: IntersectionObserverInit,
+  ) {
+    const entry: StubObserver = {
+      root: options?.root,
+      margin: options?.rootMargin,
+      observed: 0,
+      disconnected: false,
+      trigger: (isIntersecting = true) =>
+        callback(
+          [{ isIntersecting }] as unknown as IntersectionObserverEntry[],
+          this as unknown as IntersectionObserver,
+        ),
+      disconnect: () => {
+        entry.disconnected = true;
+      },
+    };
+    this.entry = entry;
+    observers.push(entry);
+  }
+
+  observe(target: Element): void {
+    this.entry.observed += 1;
+    this.entry.target = target;
+  }
+
+  unobserve(): void {
+    /* recorded through `disconnect` only */
+  }
+
+  disconnect(): void {
+    this.entry.disconnect();
+  }
+}
+
+const PAGE = { hasMore: true, onLoadMore: async () => {} };
+
+describe("PanelList — infinite scroll", () => {
+  beforeEach(() => {
+    observers = [];
+    vi.stubGlobal("IntersectionObserver", StubIntersectionObserver);
+    resetDevWarned();
+  });
+
+  const viewportOf = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('[data-slot="scrollarea-viewport"]')!;
+
+  const live = () => {
+    const alive = observers.filter((observer) => !observer.disconnected);
+    return alive[alive.length - 1];
+  };
+
+  /**
+   * `useScrollOverflow` reads the viewport in a post-flush watcher keyed on the
+   * content fingerprint, so the metrics go on the element and a fresh `items`
+   * identity is what makes the measurement happen again.
+   */
+  const withScroll = async (
+    wrapper: VueWrapper,
+    scrollHeight: number,
+    clientHeight: number,
+  ) => {
+    const viewport = viewportOf(wrapper.element as HTMLElement);
+    Object.defineProperty(viewport, "scrollHeight", {
+      value: scrollHeight,
+      configurable: true,
+    });
+    Object.defineProperty(viewport, "clientHeight", {
+      value: clientHeight,
+      configurable: true,
+    });
+    await wrapper.setProps({ items: ITEMS.map((entry) => item(entry.id)) });
+    await flushPromises();
+    return viewport;
+  };
+
+  it("renders the untouched list byte for byte when unset", () => {
+    const twin = setup();
+    const pinned = setup({ infiniteScroll: undefined });
+    // The house byte-identical rule, with one allowance: `ScrollArea` mints a
+    // `useId` per instance for the thumb's `aria-controls`, so two renders of
+    // the same list can only differ by that counter.
+    const markup = (element: Element) =>
+      element.innerHTML
+        .replace(/\s(?:id|aria-controls)="[^"]*"/g, ' $1="@generated@"')
+        .replace(/v-\d+/g, "v-");
+    expect(markup(pinned.wrapper.element)).toBe(markup(twin.wrapper.element));
+    expect(pinned.container.querySelector("[data-pl-sentinel]")).toBeNull();
+    expect(observers).toHaveLength(0);
+    // Unset means no `aria-busy` either — nothing is ever busy in a plain stack.
+    expect(
+      twin.wrapper.find('[data-slot="scrollarea"]').attributes("aria-busy"),
+    ).toBeUndefined();
+  });
+
+  it("watches its sentinel inside the list's own viewport", async () => {
+    const { container, wrapper } = setup({
+      infiniteScroll: { ...PAGE, rootMargin: 120 },
+    });
+    await flushPromises();
+    const sentinel = container.querySelector<HTMLElement>("[data-pl-sentinel]");
+    // A sibling of the stack, never a child: a `role="list"` owns listitems only.
+    expect(sentinel?.parentElement?.getAttribute("role")).not.toBe("list");
+    expect(sentinel?.getAttribute("aria-hidden")).toBe("true");
+    const viewport = viewportOf(container);
+    expect(viewport.contains(sentinel)).toBe(true);
+    const observer = live()!;
+    expect(observer.root).toBe(viewport);
+    expect(observer.margin).toBe("0px 0px 120px 0px");
+    expect(observer.observed).toBe(1);
+    // With the feature on, the frame carries the machine-readable state
+    // (`aria-busy`) the tail's static text deliberately does not.
+    expect(
+      wrapper.find('[data-slot="scrollarea"]').attributes("aria-busy"),
+    ).toBeDefined();
+  });
+
+  it("puts the sentinel away once there is nothing more to load", async () => {
+    const { container } = setup({
+      infiniteScroll: { hasMore: false, onLoadMore: async () => {} },
+    });
+    await flushPromises();
+    expect(container.querySelector("[data-pl-sentinel]")).toBeNull();
+    expect(observers.filter((observer) => !observer.disconnected)).toHaveLength(
+      0,
+    );
+  });
+
+  it("asks for one page per intersection, and says so in the tail", async () => {
+    const onLoadMore = vi.fn(async () => {});
+    const { wrapper } = setup({ infiniteScroll: { ...PAGE, onLoadMore } });
+    await flushPromises();
+    expect(wrapper.text()).toContain("Loading more...");
+    live()!.trigger();
+    live()!.trigger();
+    await flushPromises();
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a retry when a page fails", async () => {
+    const onLoadMore = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValue(undefined);
+    const onError = vi.fn();
+    const { wrapper } = setup({
+      infiniteScroll: { hasMore: true, onLoadMore, onError },
+    });
+    await flushPromises();
+    live()!.trigger();
+    await flushPromises();
+    expect(wrapper.text()).toContain("Could not load more items.");
+    expect(onError).toHaveBeenCalledTimes(1);
+    const retry = wrapper
+      .findAll("button")
+      .find((node) => node.text().includes("Try again"))!;
+    await retry.trigger("click");
+    await flushPromises();
+    expect(onLoadMore).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).not.toContain("Could not load more items.");
+  });
+
+  it("marks the end only once there was more than a page to scroll", async () => {
+    const finished = { hasMore: false, onLoadMore: async () => {} };
+    // jsdom reports no metrics at all, which the hook reads as "unmeasurable"
+    // — i.e. overflowing, so a marker a real layout would show is never hidden.
+    const overflowing = setup({ infiniteScroll: finished });
+    await flushPromises();
+    expect(overflowing.wrapper.text()).toContain("You have reached the end");
+
+    const fits = setup({ infiniteScroll: finished });
+    await flushPromises();
+    await withScroll(fits.wrapper, 300, 300);
+    expect(fits.wrapper.text()).not.toContain("You have reached the end");
+
+    const silenced = setup({
+      infiniteScroll: { ...finished, showEndMarker: false },
+    });
+    await flushPromises();
+    expect(silenced.wrapper.text()).not.toContain("You have reached the end");
+  });
+
+  it("holds the fetch back while a drag is live and fires it once after the drop", async () => {
+    const onLoadMore = vi.fn(async () => {});
+    const view = setup({ infiniteScroll: { ...PAGE, onLoadMore } });
+    await flushPromises();
+    expect(live()).toBeDefined();
+
+    const dt = view.dragStartGrip(0);
+    await settle();
+    expect(view.ghost()).toBeTruthy();
+    // The sentinel goes with the observer: nothing can ask for a page mid-gesture.
+    expect(view.container.querySelector("[data-pl-sentinel]")).toBeNull();
+    expect(
+      observers.filter((observer) => !observer.disconnected),
+    ).toHaveLength(0);
+    expect(onLoadMore).not.toHaveBeenCalled();
+
+    view.dragOverStackAt(250);
+    await nextTick();
+    view.dropStack(dt);
+    await settle();
+    expect(view.ghost()).toBeNull();
+    expect(onLoadMore).not.toHaveBeenCalled();
+
+    // Re-mounted, re-observed: a real observer fires its initial callback for a
+    // newly watched target, which is the deferred page. The stub has no such
+    // callback of its own, so the test delivers it.
+    const observer = live()!;
+    expect(observer).toBeDefined();
+    observer.trigger();
+    await flushPromises();
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a page land mid-drag without cancelling the gesture", async () => {
+    const view = setup({ infiniteScroll: PAGE });
+    const dt = view.dragStartGrip(0);
+    await settle();
+    expect(view.ghost()).toBeTruthy();
+    view.dragOverStackAt(150);
+    await nextTick();
+
+    // A page arrives while the ghost is live: the same leading rows, more after
+    // them. That is the same order, so the drag lives.
+    await view.wrapper.setProps({ items: [...ITEMS, item("delta")] });
+    await nextTick();
+    expect(view.ghost()).not.toBeNull();
+
+    const rows = Array.from(
+      view.container.querySelectorAll<HTMLElement>("[data-pl-row]"),
+    );
+    rows.forEach((row, index) => {
+      row.getBoundingClientRect = () => rectAt(index * 100, 100);
+    });
+    view.dragOverStackAt(350);
+    await nextTick();
+    view.dropStack(dt);
+    await settle();
+
+    expect(view.ghost()).toBeNull();
+    const calls = view.wrapper.emitted("reorder");
+    expect(calls).toHaveLength(1);
+    expect((calls![0][0] as PanelListItem[]).map((moved) => moved.id)).toEqual([
+      "beta",
+      "gamma",
+      "alpha",
+      "delta",
+    ]);
+  });
+
+  it("still cancels when the order itself moves mid-drag", async () => {
+    const view = setup({ infiniteScroll: PAGE });
+    const dt = view.dragStartGrip(0);
+    await settle();
+    expect(view.ghost()).toBeTruthy();
+
+    await view.wrapper.setProps({
+      items: [item("gamma"), item("beta"), item("alpha")],
+    });
+    await settle();
+    expect(view.ghost()).toBeNull();
+    view.dropStack(dt);
+    await nextTick();
+    expect(view.wrapper.emitted("reorder")).toBeUndefined();
+  });
+
+  it("warns once when infiniteScroll has nothing to scroll", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    setup({ infiniteScroll: PAGE, maxHeight: undefined });
+    setup({ infiniteScroll: PAGE, maxHeight: undefined });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain("no maxHeight");
+
+    warn.mockClear();
+    setup({ infiniteScroll: PAGE });
+    expect(warn).not.toHaveBeenCalled();
   });
 });

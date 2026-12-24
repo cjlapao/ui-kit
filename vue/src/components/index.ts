@@ -331,6 +331,7 @@ export {
   type PanelListProps,
   type PanelListItem,
   type PanelListGap,
+  type ListInfiniteScrollState,
 } from "./PanelList.vue";
 export {
   default as CollapsiblePanel,
