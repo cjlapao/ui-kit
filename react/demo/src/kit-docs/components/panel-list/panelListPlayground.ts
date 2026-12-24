@@ -46,7 +46,7 @@ import {
  * resolution rule; `onDragStateChange` reports a drag the playground cannot
  * host: `items` is controlled, so the page owns the array, and a knob that
  * printed the live drag indices would print state it cannot keep
- * (:197-198,:443-445). The Examples and the table carry both instead of a
+ * (:230-231,:543-545). The Examples and the table carry both instead of a
  * control pretending to.
  *
  * `infiniteScroll` is the opposite case: one toggle, because the object it
@@ -158,7 +158,7 @@ export const panelListConfig: PlaygroundConfig = {
       default: true,
     },
 
-    /* ── Container: what the FLOOR wears (:695-703) ───────────────────────── */
+    /* ── Container: what the FLOOR wears (:840-848) ───────────────────────── */
     {
       id: "variant",
       label: "Variant",
@@ -180,13 +180,13 @@ export const panelListConfig: PlaygroundConfig = {
       emit: steerField("tone"),
     },
     // Padding and corner share the same honest-exception shape: the container
-    // pads and rounds itself to `none` (:145-148,:697,:699) — a flat floor
+    // pads and rounds itself to `none` (:167-170,:842,:844) — a flat floor
     // has neither inset nor radius — but the rows do NOT inherit that
     // default. Unset rows fall past the container to Panel's own token
     // ("sm" padding, the `"rounded-md"`→rounded-2xl corner —
     // Theme.ts:1540,:1910); an explicit `none` on the list hands `none` down
     // the row chain. Unset and explicit `none` are different props, and the
-    // ladder makes the difference visible (:765-766).
+    // ladder makes the difference visible (:911-912).
     {
       id: "padding",
       label: "Padding",
@@ -197,9 +197,9 @@ export const panelListConfig: PlaygroundConfig = {
       options: [FOLLOW, ...panelPaddingOptions],
       emit: steerField("padding"),
     },
-    // The square floor — `corner ?? "none"` (:149-155,:699) — but rows do
+    // The square floor — `corner ?? "none"` (:171-177,:844) — but rows do
     // not inherit it, and neither does the drop ghost: the ghost rides the
-    // DRAGGED ROW's resolved corner (:659-665), so this knob sets the floor
+    // DRAGGED ROW's resolved corner (:759-765), so this knob sets the floor
     // and nothing else.
     {
       id: "corner",
@@ -222,7 +222,7 @@ export const panelListConfig: PlaygroundConfig = {
       options: GAP_OPTIONS,
     },
 
-    /* ── Items: what the ROWS wear (:762-769), steered at once from the list ─ */
+    /* ── Items: what the ROWS wear (:908-915), steered at once from the list ─ */
     {
       id: "itemVariant",
       label: "Item variant",
@@ -236,7 +236,7 @@ export const panelListConfig: PlaygroundConfig = {
     // The tone every row wears AND the hue the drop ghost borrows: the
     // ghost rides the dragged row's resolved tone, so steering the rows
     // steers the ghost — while the list's own `tone` still tints the grips
-    // (:659-664 for the ghost; :801-806 for the grips).
+    // (:759-764 for the ghost; :947-952 for the grips).
     {
       id: "itemTone",
       label: "Item tone",
@@ -260,7 +260,7 @@ export const panelListConfig: PlaygroundConfig = {
     // The radius every row wears AND the shape the drop ghost borrows —
     // the ghost rides the dragged row's resolved corner, falling all the
     // way to Panel's own token, never the container's square floor
-    // (:664-665, Theme.ts:1556-1557).
+    // (:764-765, Theme.ts:1556-1557).
     {
       id: "itemCorner",
       label: "Item corner",
@@ -281,7 +281,7 @@ export const panelListConfig: PlaygroundConfig = {
       options: [{ label: "no bar (default)", value: FOLLOW_LADDER }, ...trueColorOptions],
       emit: steerField("itemAccentBar"),
     },
-    // Default `true` === the doc default (:177-182,:227), so at rest the
+    // Default `true` === the doc default (:199-204,:260), so at rest the
     // snippet prints no `raisedSurface` at all; the deviation the reader can
     // actually see is `raisedSurface={false}` — rows flush with the floor.
     {

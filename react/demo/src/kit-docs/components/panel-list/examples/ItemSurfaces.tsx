@@ -5,31 +5,31 @@ import { taskRow } from "../panelListFixture";
  * The container and the items are TWO surface languages, defined
  * independently — which is exactly what the playground's split knobs drive.
  *
- * The list's floor is `subtle` (:129-135,:695-703); the rows do not follow
+ * The list's floor is `subtle` (:151-157,:840-848); the rows do not follow
  * it, because the list steers them as a group instead: `itemVariant="tonal"`
  * gives them their own treatment and `itemAccentBar` puts a sky edge on
- * every row (:158-176,:763,:768). The container never wears the accent bar
- * itself (:695-703 passes none; `Panel` renders it at Panel.tsx:1379-1387).
+ * every row (:180-198,:909,:914). The container never wears the accent bar
+ * itself (:840-848 passes none; `Panel` renders it at Panel.tsx:1379-1387).
  * The ladder per field is: the item's own value, then the list's `item*`
  * steer, then the list's plain value where the caller set one, then the
- * item default — `tonal`/`neutral` (:763-764).
+ * item default — `tonal`/`neutral` (:909-910).
  *
  * Per-item values still win over the group steers: triage overrides the
- * list's bar with its own `rose` (:109-113,:768), deploy beats the ladder
- * with its own roomier `md` padding (:99,:765), and changelog declines the
- * wash outright with `raisedSurface: false` (:114-119,:769) — flush with
+ * list's bar with its own `rose` (:131-135,:914), deploy beats the ladder
+ * with its own roomier `md` padding (:121,:911), and changelog declines the
+ * wash outright with `raisedSurface: false` (:136-141,:915) — flush with
  * the floor while its neighbours ride above it. (The wash paints only where
  * the surface paints a fill: a row that explicitly resolves to a tone-less
  * `none` is the documented no-op — nestedPanel.ts:40,:43.)
  *
  * The list sets `tone="slate"`, and because the rows follow it down the
- * ladder (:764) the drop ghost matches the rows — not because the ghost
+ * ladder (:910) the drop ghost matches the rows — not because the ghost
  * reads the list, but because the rows follow the tone: triage overrides
  * the tone itself, so its ghost goes `rose` while every other row drags
- * `slate` (:659-665); the grips keep the list's own hue throughout
- * (:801-806). The surface story here is the point, so reordering is deliberately inert:
+ * `slate` (:759-765); the grips keep the list's own hue throughout
+ * (:947-952). The surface story here is the point, so reordering is deliberately inert:
  * `onReorder` is a noop, the array never moves, and the list keeps
- * rendering (:523-548 only reports a change that was never taken).
+ * rendering (:623-648 only reports a change that was never taken).
  */
 const ROWS: PanelListItem[] = [
   {

@@ -11,8 +11,8 @@ import { taskRow } from "../panelListFixture";
  * nothing: rows that cannot move.
  *
  * Nothing is styled and the rows still pop off the floor: the list resolves
- * to the flat `none` it is (:129-135,:696) while untouched items resolve to
- * their own `tonal`/`neutral` defaults (:763-764) — a paintable surface, so
+ * to the flat `none` it is (:151-157,:841) while untouched items resolve to
+ * their own `tonal`/`neutral` defaults (:909-910) — a paintable surface, so
  * the raised-surface wash they are given by default has a fill to sit on.
  *
  * Every draggable row grows a grip inside it, at the body's leading edge.
@@ -21,7 +21,7 @@ import { taskRow } from "../panelListFixture";
  * clone of the item, exactly like SmartGridLayout's tiles. The original row
  * leaves the flow and a dashed ghost takes its place at the live insertion
  * point, wearing the dragged row's resolved tone — `neutral` here, the
- * ladder's terminal, matching the rows it sits among (:659-660,:764).
+ * ladder's terminal, matching the rows it sits among (:759-760,:910).
  * `Enter` on a focused grip lifts the row for the keyboard.
  */
 const ROWS: PanelListItem[] = [

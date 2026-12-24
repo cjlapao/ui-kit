@@ -15,8 +15,8 @@ import { EN_KIT_CATALOG } from "../../../../../../common/i18n/builtIn/en";
 /**
  * The preview is the snippet's other half: it must mount the same rows the
  * Code view prints, keep the order in the page's own state, and obey the
- * rules the component actually makes — grips only on draggable rows (:666,
- * :747,:785-811), the drop reported through `onReorder` alone (:534,:538), and an
+ * rules the component actually makes — grips only on draggable rows (:766,
+ * :893,:931-957), the drop reported through `onReorder` alone (:634,:638), and an
  * `Esc` that cancels in silence because the host never held the order.
  */
 
@@ -147,7 +147,7 @@ describe("panel-list preview", () => {
     expect(Number(ROWS_DEFAULT)).toBe(5);
   });
 
-  it("reorders through onReorder only — the page's state moves, nothing else does (:523-548)", () => {
+  it("reorders through onReorder only — the page's state moves, nothing else does (:623-648)", () => {
     const view = render(<PanelListPlayground />).container;
     const grip = grips(view)[1]; // the review row's handle
     expect(grip.getAttribute("aria-label")).toBe("Reorder Review PR #482");
@@ -162,7 +162,7 @@ describe("panel-list preview", () => {
 
     fireEvent.keyDown(grip, { key: "Enter" });
     // The host re-rendered from the callback — and the callback is the only
-    // door: exactly one report, in the new order (:538).
+    // door: exactly one report, in the new order (:638).
     expect(rowIds(view)).toEqual([
       "deploy",
       "triage",
@@ -175,7 +175,7 @@ describe("panel-list preview", () => {
     ]);
   });
 
-  it("Esc cancels in silence — there is no host order to put back (:622-628)", () => {
+  it("Esc cancels in silence — there is no host order to put back (:722-728)", () => {
     const view = render(<PanelListPlayground />).container;
     const grip = grips(view)[1];
     fireEvent.keyDown(grip, { key: "Enter" });
@@ -195,7 +195,7 @@ describe("panel-list preview", () => {
     expect(stageOf(view).textContent).toContain("Reorder cancelled");
   });
 
-  it("gives a locked row no grip and every other row one (:103-108,:747,:785-811)", () => {
+  it("gives a locked row no grip and every other row one (:125-130,:893,:931-957)", () => {
     const view = render(<PanelListPlayground />).container;
     expect(grips(view)).toHaveLength(5);
 
@@ -212,7 +212,7 @@ describe("panel-list preview", () => {
     expect(grips(view)).toHaveLength(4);
   });
 
-  it("off, sortable removes the gesture but leaves the rows themselves (:195-196,:666,:747)", () => {
+  it("off, sortable removes the gesture but leaves the rows themselves (:228-229,:766,:893)", () => {
     const view = render(<PanelListPlayground />).container;
     flipToggle("Sortable");
 

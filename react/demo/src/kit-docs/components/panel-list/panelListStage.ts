@@ -11,31 +11,31 @@ import { TASK_COUNT } from "./panelListFixture";
  * inset-less, SQUARE floor.
  * Every row is steered by its own props — `itemVariant`, `itemTone`,
  * `itemPadding`, `itemCorner`, `itemTransparency`, `itemAccentBar`
- * (:158-176) — and per field the ladder reads: the item's own value, then
+ * (:180-198) — and per field the ladder reads: the item's own value, then
  * the list's `item*` value, then the list's own value where the caller set
  * it, then the item default — `tonal`/`neutral` for variant/tone
- * (:763-764). Padding AND corner are the honest exceptions: an unset row falls to the
+ * (:909-910). Padding AND corner are the honest exceptions: an unset row falls to the
  * caller-set list padding only, and with nothing set it reaches `Panel`'s
  * own token default — `DEFAULT_SURFACE_PADDING` `"sm"` (Panel.tsx:676,
  * Theme.ts:1910) and `DEFAULT_SURFACE_CORNER` `"rounded-md"`, which maps to
  * `rounded-2xl` (Theme.ts:1556-1557, :1724). The rows are NOT dragged by the
- * container's `padding ?? "none"` / `corner ?? "none"` (:697,:699 vs
- * :765-766): the flat floor has no inset and no radius to hand out. The
+ * container's `padding ?? "none"` / `corner ?? "none"` (:842,:844 vs
+ * :911-912): the flat floor has no inset and no radius to hand out. The
  * drop ghost rides the DRAGGED ROW, not the list:
  * `ghostItem?.tone ?? itemTone ?? tone ?? "neutral"` and
  * `ghostItem?.corner ?? itemCorner ?? corner ?? DEFAULT_SURFACE_CORNER`
- * (:659-665) — the tone ladder is the exact ladder the item Panel uses, the
- * `"neutral"` terminal included (:660 shares it with :764), so an unset row
+ * (:759-765) — the tone ladder is the exact ladder the item Panel uses, the
+ * `"neutral"` terminal included (:760 shares it with :910), so an unset row
  * drags a neutral ghost, its own colour; a silhouette of the row being
  * moved, never the list's decoration. Only the row that EXPLICITLY resolves
  * its tone to `none` falls to the blue edit affordance — an invisible ghost
- * is a broken affordance (:654-658). The wash the rows are
- * offered by default (`raisedSurface` :177-182,:227,:769) sits on the
+ * is a broken affordance (:754-758). The wash the rows are
+ * offered by default (`raisedSurface` :199-204,:260,:915) sits on the
  * rows' own paintable resolution — tinted `tonal` — so rows pop off the
  * floor with zero configuration; the wash's documented no-op
  * (common/theme/nestedPanel.ts:40,:43) only bites a surface that paints
  * nothing. The accent bar is a row decoration: the container never wears
- * one (:695-703 has no accent bar; Panel.tsx:1379-1387 renders it). The
+ * one (:840-848 has no accent bar; Panel.tsx:1379-1387 renders it). The
  * constants below are what the snippet suppresses against — the playground
  * prints what the caller typed, nothing else.
  */
@@ -51,26 +51,26 @@ import { TASK_COUNT } from "./panelListFixture";
  */
 export const FOLLOW_LADDER = "follow";
 
-/** The container's floor (:129-135,:696). Rows fall to `tonal` — below. */
+/** The container's floor (:151-157,:841). Rows fall to `tonal` — below. */
 export const VARIANT_DEFAULT = "none";
-/** What an item wears when nothing steers its variant (:763). */
+/** What an item wears when nothing steers its variant (:909). */
 export const ITEM_VARIANT_DEFAULT = "tonal";
-/** What an item wears when nothing steers its tone (:764). */
+/** What an item wears when nothing steers its tone (:910). */
 export const ITEM_TONE_DEFAULT = "neutral";
 /** The list has no tone default: unset it is transparent; items go `neutral`. */
 export const TONE_DEFAULT = "none";
-/** The container's own inset default (:697) — a flat floor has no inset. */
+/** The container's own inset default (:842) — a flat floor has no inset. */
 export const PADDING_DEFAULT = "none";
-/** Rows with nothing set reach Panel's own padding, not the container's (:765, Panel.tsx:676). */
+/** Rows with nothing set reach Panel's own padding, not the container's (:911, Panel.tsx:676). */
 export const ITEM_PADDING_TERMINAL = "sm";
-/** The container's own radius default (:699) — the flat floor is square. */
+/** The container's own radius default (:844) — the flat floor is square. */
 export const CORNER_DEFAULT = "none";
-/** Rows with nothing set reach Panel's own corner, not the container's (:766, Panel.tsx:676). */
+/** Rows with nothing set reach Panel's own corner, not the container's (:912, Panel.tsx:676). */
 export const ITEM_CORNER_TERMINAL = "rounded-md";
 export const GAP_DEFAULT = "md";
 export const SCROLLBAR_DEFAULT = "auto";
 
-/** The prop's own default is `true` (:177-182,:227) — flat rows are the deviation. */
+/** The prop's own default is `true` (:199-204,:260) — flat rows are the deviation. */
 export const RAISED_DEFAULT = true;
 
 /** Not a component default — this page's word for *send nothing*. */
@@ -89,15 +89,15 @@ export const rowCount = (state: PlaygroundState): number => {
 export const isLocked = (state: PlaygroundState): boolean =>
   state.locked === true;
 
-/** The prop's own default is `true` (:195-196) — off is the deviation. */
+/** The prop's own default is `true` (:228-229) — off is the deviation. */
 export const isSortable = (state: PlaygroundState): boolean =>
   state.sortable !== false;
 
-/** The prop's own default is `true` (:189-190,:230) — off is the deviation. */
+/** The prop's own default is `true` (:222-223,:264) — off is the deviation. */
 export const isMasked = (state: PlaygroundState): boolean =>
   state.mask !== false;
 
-/** The prop's own default is `true` (:177-182,:227) — off is the deviation. */
+/** The prop's own default is `true` (:199-204,:260) — off is the deviation. */
 export const isRaised = (state: PlaygroundState): boolean =>
   state.raisedSurface !== false;
 
@@ -141,7 +141,7 @@ export const itemCornerOf = (state: PlaygroundState): string | undefined =>
 export const itemAccentBarOf = (state: PlaygroundState): string | undefined =>
   steer(state, "itemAccentBar");
 
-/** The one container knob that still has a printed default: gap "md" (:191-192,:231). */
+/** The one container knob that still has a printed default: gap "md" (:224-225,:265). */
 export const gapOf = (state: PlaygroundState): string =>
   String(state.gap ?? GAP_DEFAULT);
 
@@ -186,7 +186,7 @@ export const PAGING_FILL = 12;
 export const isPaged = (state: PlaygroundState): boolean =>
   state.paging === true;
 
-/** `null` is the un-set prop — no constraint, the list never scrolls (:185-186). */
+/** `null` is the un-set prop — no constraint, the list never scrolls (:207-208). */
 export const maxHeightOf = (state: PlaygroundState): number | null => {
   const raw = String(state.maxHeight ?? MAX_HEIGHT_DEFAULT);
   if (raw === MAX_HEIGHT_DEFAULT) return null;

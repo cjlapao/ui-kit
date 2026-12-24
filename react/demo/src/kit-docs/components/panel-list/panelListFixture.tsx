@@ -10,12 +10,12 @@ import type { PanelListItem, TrueColor } from "@cjlapao/ui-kit";
  * (PanelList.tsx:88-89,:288-292,:790-792).
  *
  * The body is the caller's content — `PanelList` gives it no title, media,
- * badge or actions of its own (:32,:86-87), so everything a row *is* lives here:
+ * badge or actions of its own (:41,:108-109), so everything a row *is* lives here:
  * a title, a one-line note, and a status `Pill`.
  */
 
 export interface PanelListTaskSpec {
-  /** Also the join key — the reorder splices the whole item by id (:536-537). */
+  /** Also the join key — the reorder splices the whole item by id (:636-637). */
   id: string;
   /** Shown as the row title, and carried as the item's `label`. */
   title: string;
@@ -23,7 +23,7 @@ export interface PanelListTaskSpec {
   note: string;
   /** Status word inside the `Pill`. */
   badge: string;
-  /** The `Pill`'s tone — its own, always; the drop ghost takes the ROW's resolved tone (:659-660), never this. */
+  /** The `Pill`'s tone — its own, always; the drop ghost takes the ROW's resolved tone (:759-760), never this. */
   tone: TrueColor;
 }
 
@@ -101,7 +101,7 @@ const printedItem = (spec: PanelListTaskSpec, locked: boolean): string => {
   const fields = [
     `id: ${JSON.stringify(spec.id)}`,
     // The `label` is what the live region speaks — carried everywhere so the
-    // announcements name rows instead of positions (:288-292,:790-792).
+    // announcements name rows instead of positions (:372-376,:936-938).
     `label: ${JSON.stringify(spec.title)}`,
     `body: ${bodySource(spec)}`,
   ];
@@ -112,7 +112,7 @@ const printedItem = (spec: PanelListTaskSpec, locked: boolean): string => {
 /**
  * The items the preview mounts. `locked` pins the **deploy** row — not the
  * first row: a locked item stays a wall wherever the reader drags it, which
- * is what `draggable: false` actually means (:103-108,:306-336).
+ * is what `draggable: false` actually means (:125-130,:390-420).
  */
 export const taskItems = (count: number, locked: boolean): PanelListItem[] =>
   TASK_SPECS.slice(0, Math.max(0, Math.min(count, TASK_COUNT))).map(
@@ -186,7 +186,7 @@ export const TASK_PAGE_HELPER =
  * The host's own reaction to a committed reorder, mounted by the preview as
  * instrumentation beside its setter. A reorder the reader performed lands
  * here, so the preview test can prove `onReorder` is the only door the order
- * goes through (:534,:538) — the component never reorders its own `items`.
+ * goes through (:634,:638) — the component never reorders its own `items`.
  * The printed snippet keeps the plain setter; this is what the *page* does
  * with the same call, the way an app would persist the order.
  */

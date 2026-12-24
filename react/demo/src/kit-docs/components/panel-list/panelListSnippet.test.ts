@@ -167,7 +167,7 @@ const EVERY_STATE: Array<[string, Partial<PlaygroundState>]> = [
     { variant: "glass", tone: "rose", padding: "lg", corner: "rounded-xl" },
   ],
   // Unset and explicit `none` are different props — the ladder answers them
-  // differently (:696-697,:763-765), so the explicit one must print.
+  // differently (:841-842,:909-911), so the explicit one must print.
   ["explicitly flat", { variant: "none", padding: "none" }],
   [
     "rows steered as a group",
@@ -194,7 +194,7 @@ const EVERY_STATE: Array<[string, Partial<PlaygroundState>]> = [
 ];
 
 describe("panelList snippet", () => {
-  it("always prints the controlled pair together (:125-126,:523-548)", () => {
+  it("always prints the controlled pair together (:147-148,:623-648)", () => {
     for (const [name, changes] of EVERY_STATE) {
       expect(attributes(snippet(changes)), name).toEqual(
         expect.arrayContaining(["items", "onReorder"]),
@@ -240,7 +240,7 @@ describe("panelList snippet", () => {
     expect(all).toContain(`id: ${JSON.stringify(TASK_SPECS[TASK_COUNT - 1].id)}`);
   });
 
-  it("declares the helper before the rows that call it (:82-120)", () => {
+  it("declares the helper before the rows that call it (:104-142)", () => {
     const code = snippet();
     expect(code).toContain("const taskRow = (title: string");
     expect(code.indexOf("const taskRow =")).toBeLessThan(
@@ -248,7 +248,7 @@ describe("panelList snippet", () => {
     );
   });
 
-  it("prints the lock as data, once, on the item it belongs to (:103-108,:306-336)", () => {
+  it("prints the lock as data, once, on the item it belongs to (:125-130,:390-420)", () => {
     const atRest = snippet();
     expect(atRest).not.toContain("draggable");
     const locked = snippet({ locked: true });
@@ -258,7 +258,7 @@ describe("panelList snippet", () => {
     );
   });
 
-  it("suppresses every documented default (:124-198)", () => {
+  it("suppresses every documented default (:146-231)", () => {
     const atRest = attributes(snippet());
     for (const name of [
       "variant",
@@ -285,11 +285,11 @@ describe("panelList snippet", () => {
     }
     // …and the constants the fields open on really are the component's.
     // The ladder has two floors: the container resolves to a flat,
-    // inset-less, square `none` (:695-703) while an untouched item falls to
-    // its own tonal/neutral defaults (:763-764), its own Panel padding and
-    // its own Panel corner (:765-766, Panel.tsx:676) — the container's
+    // inset-less, square `none` (:840-848) while an untouched item falls to
+    // its own tonal/neutral defaults (:909-910), its own Panel padding and
+    // its own Panel corner (:911-912, Panel.tsx:676) — the container's
     // resolved `none`s are not handed down; even the drop ghost rides the
-    // dragged row's resolved tone and corner, not the list's (:659-665).
+    // dragged row's resolved tone and corner, not the list's (:759-765).
     // Every surface knob opens on the FOLLOW_LADDER sentinel — the component
     // distinguishes `undefined` from an explicit `"none"`, so the playground
     // must not collapse them; at rest the snippet prints neither variant,
@@ -301,10 +301,10 @@ describe("panelList snippet", () => {
     expect(VARIANT_DEFAULT).toBe("none");
     expect(ITEM_VARIANT_DEFAULT).toBe("tonal");
     expect(ITEM_TONE_DEFAULT).toBe("neutral");
-    // The container has no tone default; unset it resolves to `none` (:698).
+    // The container has no tone default; unset it resolves to `none` (:843).
     expect(TONE_DEFAULT).toBe("none");
     expect(RAISED_DEFAULT).toBe(true);
-    // The container's own inset and radius defaults are `none` (:697,:699) —
+    // The container's own inset and radius defaults are `none` (:842,:844) —
     // and neither is the rows' fallback: unset rows reach Panel's
     // DEFAULT_SURFACE_PADDING / DEFAULT_SURFACE_CORNER (Theme.ts:1540,:1910).
     expect(PADDING_DEFAULT).toBe("none");
@@ -317,7 +317,7 @@ describe("panelList snippet", () => {
     expect(ROWS_DEFAULT).toBe("5");
   });
 
-  it("prints each deviation exactly as the prop wants it (:124-198)", () => {
+  it("prints each deviation exactly as the prop wants it (:146-231)", () => {
     const surface = openingTag(
       snippet({
         variant: "glass",
@@ -339,7 +339,7 @@ describe("panelList snippet", () => {
     // …and TO it. Explicit `none` is a prop the reader typed, not the
     // sentinel: it prints, because the component answers the two
     // differently (rows follow an unset list variant, not an explicit
-    // `none` that `itemVariant` can still rescue — :763-765).
+    // `none` that `itemVariant` can still rescue — :909-911).
     const explicitNone = openingTag(snippet({ variant: "none" }));
     expect(explicitNone).toContain('variant="none"');
     expect(openingTag(snippet({ padding: "none" }))).toContain(

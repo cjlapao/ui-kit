@@ -232,24 +232,24 @@ const caption = (state: PlaygroundState): string => {
     }`;
   }
   if (!isSortable(state)) {
-    return "sortable={false} is not a list in a disabled mood: the grips, the pointer drag and the keyboard path are all simply gone — what remains is Panels on the same surface (:666,:747,:762-784).";
+    return "sortable={false} is not a list in a disabled mood: the grips, the pointer drag and the keyboard path are all simply gone — what remains is Panels on the same surface (:766,:893,:908-930).";
   }
   if (state.locked === true) {
-    return "The deploy row is a wall: a dragged row stops in front of it from either side, and the keyboard ghost clamps to the same boundary (:306-336,:629-647).";
+    return "The deploy row is a wall: a dragged row stops in front of it from either side, and the keyboard ghost clamps to the same boundary (:390-420,:729-747).";
   }
   const maxHeight = maxHeightOf(state);
   if (maxHeight !== null) {
     return `Capped at ${String(
       maxHeight,
-    )}px, this is a real viewport — begin a drag on a grip and hold the pointer within 48px of the viewport's top or bottom edge and the list scrolls itself (:54-59,:365-413). The order lives in this page's own useState; the snippet only changes when you do.`;
+    )}px, this is a real viewport — begin a drag on a grip and hold the pointer within 48px of the viewport's top or bottom edge and the list scrolls itself (:70-75,:449-497). The order lives in this page's own useState; the snippet only changes when you do.`;
   }
   const bar = itemAccentBarOf(state);
   if (bar !== undefined) {
-    return `Every row wears the ${bar} accent bar — a decoration of the row's Panel (:768, Panel.tsx:1379-1387), while the container (:695-703) never wears one. The floor and the rows are steered by separate knobs; per-item values still win over both (:763-768).`;
+    return `Every row wears the ${bar} accent bar — a decoration of the row's Panel (:914, Panel.tsx:1379-1387), while the container (:695-703) never wears one. The floor and the rows are steered by separate knobs; per-item values still win over both (:763-768).`;
   }
   return isRaised(state)
-    ? `Nothing is set here and the rows still pop off the flat floor: untouched items resolve to their own "${ITEM_VARIANT_DEFAULT}"/"${ITEM_TONE_DEFAULT}" defaults (:763-764), which is a paintable surface the raised wash can sit on. Container knobs and item knobs are separate groups — the floor is whatever the Container knobs set, and the rows follow only down the ladder (:763-769). Flip Raised rows off and they sink flush. The order lives in this page's own useState; the component builds the next array at the drop and touches nothing else (:523-548).`
-    : "Raised rows are off — every item Panel declines the wash and the rows sit flush with the floor, while the list itself stays the flat `none` it was (:695-703,:769). The order lives in this page's own useState; the snippet only changes when you do.";
+    ? `Nothing is set here and the rows still pop off the flat floor: untouched items resolve to their own "${ITEM_VARIANT_DEFAULT}"/"${ITEM_TONE_DEFAULT}" defaults (:909-910), which is a paintable surface the raised wash can sit on. Container knobs and item knobs are separate groups — the floor is whatever the Container knobs set, and the rows follow only down the ladder (:909-915). Flip Raised rows off and they sink flush. The order lives in this page's own useState; the component builds the next array at the drop and touches nothing else (:623-648).`
+    : "Raised rows are off — every item Panel declines the wash and the rows sit flush with the floor, while the list itself stays the flat `none` it was (:840-848,:915). The order lives in this page's own useState; the snippet only changes when you do.";
 };
 
 const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
@@ -276,7 +276,7 @@ const HINT = (
       <strong>The list is fully controlled.</strong> <C>items</C> in,{" "}
       <C>onReorder</C> out (both required) — the component never mutates the
       array it is handed and only calls back when the position really changed
-      (:534,:538). A noop handler is a read-only list that still renders,
+      (:634,:638). A noop handler is a read-only list that still renders,
       which is why the snippet prints the pair even at rest.
     </p>
     <p>
@@ -284,39 +284,39 @@ const HINT = (
       the row, at the head of its body; the item Panel is the draggable
       surface, but only a press begun on the grip arms a drag — the floating
       drag image is a full clone of the item, not of the little handle
-      (:36-40,:256-261,:552-571). Tab reaches one stop per draggable row;{" "}
+      (:45-49,:289-294,:652-671). Tab reaches one stop per draggable row;{" "}
       <C>Enter</C> or <C>Space</C> picks the row up, arrows move the
       tone-tinted ghost (locked rows clamp it), the same two keys drop it, and{" "}
       <C>Esc</C> puts everything back in silence — the order never left the
-      host, so there is nothing to report (:609-650,:785-811). The ghost is{" "}
-      <C>aria-hidden</C> — the live region is its spoken twin (:730,:820-822).
+      host, so there is nothing to report (:709-750,:931-957). The ghost is{" "}
+      <C>aria-hidden</C> — the live region is its spoken twin (:876,:977-979).
     </p>
     <p>
       <strong>Two surfaces, two knob groups.</strong> The container resolves
       its own floor — <C>variant ?? &quot;none&quot;</C>, <C>padding ?? &quot;none&quot;</C>,{" "}
-      <C>corner ?? &quot;none&quot;</C> (:129-135,:696-699): flat, with no
+      <C>corner ?? &quot;none&quot;</C> (:151-157,:841-844): flat, with no
       inset and square. Every row is steered separately by{" "}
-      <C>itemVariant</C>&hellip;<C>itemAccentBar</C> (:158-176). Per field the
+      <C>itemVariant</C>&hellip;<C>itemAccentBar</C> (:180-198). Per field the
       ladder reads: the item&rsquo;s own value, then the list&rsquo;s{" "}
       <C>item*</C> value, then the list&rsquo;s value where the caller set
-      one, then the item default — <C>tonal</C>/<C>neutral</C> (:763-764).
+      one, then the item default — <C>tonal</C>/<C>neutral</C> (:909-910).
       Padding and corner are the honest exceptions: an unset row reaches{" "}
       <C>Panel</C>&rsquo;s own <C>&quot;sm&quot;</C>/<C>&quot;rounded-md&quot;</C>,
       not the container&rsquo;s <C>&quot;none&quot;</C>
-      (:765-766, Panel.tsx:676, Theme.ts:1540,:1910). The drop ghost rides
+      (:911-912, Panel.tsx:676, Theme.ts:1540,:1910). The drop ghost rides
       the <em>dragged row&rsquo;s</em> resolved tone and corner, not the
       list&rsquo;s — the row&rsquo;s exact ladder, the <C>neutral</C>{" "}
-      terminal included (:659-660,:764), so an unset row drags a neutral
+      terminal included (:759-760,:910), so an unset row drags a neutral
       ghost, steering rows steers the ghost, and a square floor never
-      forces a square ghost (:664-665). The rows&rsquo; resolved{" "}
+      forces a square ghost (:764-765). The rows&rsquo; resolved{" "}
       <C>tonal</C> is a paintable surface the nested-surface wash sits on, so
       rows pop off the floor with zero configuration
-      (:177-182,:227,:769). The wash does need a fill to sit on: an item that
+      (:199-204,:260,:915). The wash does need a fill to sit on: an item that
       explicitly resolves to a tone-less <C>none</C> is the documented no-op
       (nestedPanel.ts:40,:43). The accent bar goes the other way — a row
-      decoration the container never wears (:768, Panel.tsx:1379-1387). And
+      decoration the container never wears (:914, Panel.tsx:1379-1387). And
       the container itself never takes the wash: it is the floor
-      (:695-703, Panel.tsx:725).
+      (:840-848, Panel.tsx:725).
     </p>
     <p>
       <strong>Paging is a contract, not a mode.</strong> <C>infiniteScroll</C>{" "}
@@ -334,7 +334,7 @@ const HINT = (
       <strong>Touch is a stated non-goal</strong>, the same HTML5 drag
       limitation SmartGridLayout carries (PanelList.tsx:46-48). Auto-scroll
       only exists where there is a viewport to scroll: cap the list with{" "}
-      <C>maxHeight</C> and the edge zone wakes up (:54-59,:365-413).
+      <C>maxHeight</C> and the edge zone wakes up (:70-75,:449-497).
     </p>
   </>
 );
