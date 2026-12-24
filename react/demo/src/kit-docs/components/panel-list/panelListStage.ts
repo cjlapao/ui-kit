@@ -7,7 +7,7 @@ import { TASK_COUNT } from "./panelListFixture";
  *
  * The surface ladder has two floors and six steers. The LIST resolves its
  * own container at the container's address — `variant ?? "none"`,
- * `padding ?? "none"`, `corner ?? "none"` (PanelList.tsx:695-703): a flat,
+ * `padding ?? "none"`, `corner ?? "none"` (PanelList.tsx:840-848): a flat,
  * inset-less, SQUARE floor.
  * Every row is steered by its own props — `itemVariant`, `itemTone`,
  * `itemPadding`, `itemCorner`, `itemTransparency`, `itemAccentBar`
@@ -154,6 +154,13 @@ export const scrollbarOf = (state: PlaygroundState): string =>
  * out. These are the host's paging constants, in the one file both the controls
  * and the preview read, so the object the snippet prints and the object the
  * preview hands the component are the same numbers (:209-219,:309-324).
+ *
+ * The three-way `paging` knob exists because the feature has two honest
+ * demonstrations and one deliberate mistake. `capped` is the one a reader came
+ * for: a viewport, a scrollbar, and pages that arrive as the bottom nears.
+ * `uncapped` is the mistake kept on purpose — no cap, so the sentinel never
+ * leaves view, every page lands at once, and dev says so on the console
+ * (:337-345). A toggle could only ever be one of the two.
  */
 
 /** Rows the host appends per page. */
@@ -170,21 +177,66 @@ export const PAGING_PAGES = 3;
 /** The fake network's latency — a page you can see arriving (:819-827). */
 export const PAGING_LATENCY = 220;
 
-/** How far below the viewport the sentinel starts asking (:320, hook :75). */
-export const PAGING_MARGIN = 240;
+/**
+ * The cap the `capped` option brings when the Scrolling knob is left at full
+ * height (:207-208). 240 is a member of that knob's own ladder, so a reader who
+ * wants to see the number can set it there and get the identical list. It is
+ * also what makes the sentinel a question at all: five rows overflow 240px, so
+ * the list scrolls and the bottom is somewhere a reader can arrive at.
+ */
+export const PAGING_VIEWPORT = 240;
 
 /**
- * The under-fill floor the knob prints. Paired with `maxHeight` on purpose
- * (common/types/InfiniteScroll.ts:28-35): with a capped viewport it is what
- * pulls the first pages in before the reader scrolls, and in a jsdom preview —
- * where there is no IntersectionObserver at all — it is the only door a page
- * can come through.
+ * How far below the viewport the sentinel starts asking. The kit's own default
+ * is 320 (hook :17) — generous for a real feed, fatal for a 240px demo: five
+ * rows overflow the cap by roughly one row, so a 320px margin has the sentinel
+ * "in view" before anything moves and every page lands without anyone
+ * scrolling. 24px keeps the ask honest — scroll toward the bottom and the
+ * spinner is yours — and the knob below lets a reader feel the difference.
  */
-export const PAGING_FILL = 12;
+export const PAGING_MARGIN = 24;
 
-/** The prop's own default is *absent* (:209-219) — on is the deviation. */
+/**
+ * The under-fill floor's default, which is the hook's own (hook :17): off.
+ * Left at zero the sentinel is the only door a page comes through, which is the
+ * behaviour the feature is named for; raise it and the list pulls pages in to
+ * fill the cap before anyone scrolls (common/types/InfiniteScroll.ts:28-35). In
+ * a jsdom preview — no IntersectionObserver at all — it is the only door there
+ * is, which is what the preview tests turn it into.
+ */
+export const PAGING_MIN_DEFAULT = 0;
+
+/** The three states of the paging knob; `off` is its sentinel (:209-219). */
+export const PAGING_OFF = "off";
+export const PAGING_CAPPED = "capped";
+export const PAGING_UNCAPPED = "uncapped";
+
+export const pagingMode = (state: PlaygroundState): string =>
+  String(state.paging ?? PAGING_OFF);
+
+/** The prop's own default is *absent* (:209-219) — either live option is the deviation. */
 export const isPaged = (state: PlaygroundState): boolean =>
-  state.paging === true;
+  pagingMode(state) !== PAGING_OFF;
+
+/** The demo the reader came for: a capped viewport, the sentinel doing the asking. */
+export const isPagedCapped = (state: PlaygroundState): boolean =>
+  pagingMode(state) === PAGING_CAPPED;
+
+/** The mistake, kept on purpose: no cap, so the sentinel never leaves view. */
+export const isPagedUncapped = (state: PlaygroundState): boolean =>
+  pagingMode(state) === PAGING_UNCAPPED;
+
+/** The floor the preview hands and the snippet prints — one read (:316-322). */
+export const minItemsOf = (state: PlaygroundState): number => {
+  const n = Math.round(Number(state.minItems ?? PAGING_MIN_DEFAULT));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+/** How early the sentinel asks, from the same knob the snippet prints (:320, hook :75). */
+export const rootMarginOf = (state: PlaygroundState): number => {
+  const n = Math.round(Number(state.rootMargin ?? PAGING_MARGIN));
+  return Number.isFinite(n) && n >= 0 ? n : PAGING_MARGIN;
+};
 
 /** `null` is the un-set prop — no constraint, the list never scrolls (:207-208). */
 export const maxHeightOf = (state: PlaygroundState): number | null => {
@@ -193,3 +245,13 @@ export const maxHeightOf = (state: PlaygroundState): number | null => {
   const n = Math.round(Number(raw));
   return Number.isFinite(n) && n > 0 ? n : null;
 };
+
+/**
+ * The cap the list actually gets, decided in the one place both the preview and
+ * the `maxHeight` knob's own emit read: an explicit cap always wins, and the
+ * `capped` option brings `PAGING_VIEWPORT` when the Scrolling knob is still at
+ * full height. Printing it from the cap knob rather than from the paging knob is
+ * what keeps one `maxHeight={…}` in the snippet instead of two arguing ones.
+ */
+export const viewportOf = (state: PlaygroundState): number | null =>
+  maxHeightOf(state) ?? (isPagedCapped(state) ? PAGING_VIEWPORT : null);

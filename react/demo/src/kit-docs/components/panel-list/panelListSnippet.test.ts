@@ -15,11 +15,12 @@ import {
   ITEM_TONE_DEFAULT,
   ITEM_VARIANT_DEFAULT,
   PADDING_DEFAULT,
-  PAGING_FILL,
   PAGING_LATENCY,
   PAGING_MARGIN,
+  PAGING_MIN_DEFAULT,
   PAGING_PAGES,
   PAGING_ROWS,
+  PAGING_VIEWPORT,
   RAISED_DEFAULT,
   ROWS_DEFAULT,
   SCROLLBAR_DEFAULT,
@@ -189,8 +190,9 @@ const EVERY_STATE: Array<[string, Partial<PlaygroundState>]> = [
   ["flat floor, toned", { tone: "slate" }],
   // The list grows instead of starting complete — the whole `infiniteScroll`
   // object arrives at once, off at rest and spelled out on demand.
-  ["paging on", { paging: true }],
-  ["paging, capped", { paging: true, maxHeight: "240" }],
+  ["paging, capped", { paging: "capped" }],
+  ["paging, capped by the Scrolling knob", { paging: "capped", maxHeight: "240" }],
+  ["paging, uncapped", { paging: "uncapped" }],
 ];
 
 describe("panelList snippet", () => {
@@ -400,13 +402,36 @@ describe("panelList snippet", () => {
     expect(atRest).not.toContain("hasMore");
     expect(atRest).not.toContain("loadMore");
 
-    const paged = openingTag(snippet({ paging: true }));
+    const paged = openingTag(snippet({ paging: "capped" }));
     expect(paged).toContain(
       `infiniteScroll={{ hasMore, onLoadMore: loadMore, rootMargin: ${String(
         PAGING_MARGIN,
-      )}, minItems: ${String(PAGING_FILL)} }}`,
+      )}, minItems: ${String(PAGING_MIN_DEFAULT)} }}`,
     );
-    expect(attributes(snippet({ paging: true }))).toContain("infiniteScroll");
+    expect(attributes(snippet({ paging: "capped" }))).toContain("infiniteScroll");
+
+    // A cap is not optional here, so the snippet does not pretend otherwise:
+    // the capped option brings the viewport the sentinel is asked against, and
+    // the *cap knob* is the single printer of it — which is what keeps the tag
+    // from ever growing two `maxHeight`s that disagree.
+    expect(paged).toContain(`maxHeight={${String(PAGING_VIEWPORT)}}`);
+    expect(
+      (paged.match(/maxHeight=/g) ?? []).length,
+    ).toBe(1);
+    expect(
+      (
+        openingTag(snippet({ paging: "capped", maxHeight: "240" })).match(
+          /maxHeight=/g,
+        ) ?? []
+      ).length,
+    ).toBe(1);
+
+    // The uncapped option is the misuse, and it prints as one: the object is
+    // there, the cap is not, and nothing about the tag pretends the list
+    // scrolls (:337-345).
+    const uncapped = openingTag(snippet({ paging: "uncapped" }));
+    expect(uncapped).toContain("infiniteScroll={{");
+    expect(uncapped).not.toContain("maxHeight");
 
     // The object is not a dangling reference. `hasMore` and `loadMore` are the
     // host's own, so the snippet prints the host that keeps them: counting the

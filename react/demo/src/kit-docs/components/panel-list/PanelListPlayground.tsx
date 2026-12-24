@@ -24,9 +24,7 @@ import {
   ITEM_TONE_DEFAULT,
   ITEM_VARIANT_DEFAULT,
   SCROLLBAR_DEFAULT,
-  PAGING_FILL,
   PAGING_LATENCY,
-  PAGING_MARGIN,
   PAGING_PAGES,
   PAGING_ROWS,
   cornerOf,
@@ -38,12 +36,16 @@ import {
   itemVariantOf,
   isMasked,
   isPaged,
+  isPagedUncapped,
   isRaised,
   isSortable,
   maxHeightOf,
+  minItemsOf,
   paddingOf,
+  rootMarginOf,
   scrollbarOf,
   toneOf,
+  viewportOf,
   variantOf,
 } from "./panelListStage";
 import { TASK_HELPER, TASK_PAGE_HELPER, reportReorder, taskPage } from "./panelListFixture";
@@ -53,7 +55,7 @@ import { TASK_HELPER, TASK_PAGE_HELPER, reportReorder, taskPage } from "./panelL
  * printed from the page's own `useState` and `onReorder` straight back into
  * its setter, because that is the contract — the component builds the new
  * array only at a committed drop, hands it to `onReorder`, and says nothing
- * when the slot did not change (PanelList.tsx:523-548). A snippet that passed `items` and omitted
+ * when the slot did not change (PanelList.tsx:623-648). A snippet that passed `items` and omitted
  * `onReorder` would render a list that cannot be reordered, so the pair is
  * printed whether or not the reader touched a knob.
  */
@@ -125,7 +127,7 @@ export const panelListCode = ({ h, state }: PlaygroundCodeContext): string => {
  * `undefined`, which is the whole point: `undefined` and an explicit `"none"`
  * are different props, and the ladder answers them differently — an unset
  * list `variant` leaves the rows on their `"tonal"` default, an explicit
- * `"none"` still lets `itemVariant` steer them (PanelList.tsx:763-764, corner :766 — and the ghost rides the row, too: :659-665).
+ * `"none"` still lets `itemVariant` steer them (PanelList.tsx:909-910, corner :911 — and the ghost rides the row, too: :759-765).
  */
 const ControlledList: React.FC<{
   rows: PanelListItem[];
@@ -168,8 +170,8 @@ const ControlledList: React.FC<{
     ? {
         hasMore: pages < PAGING_PAGES,
         onLoadMore: loadMore,
-        rootMargin: PAGING_MARGIN,
-        minItems: PAGING_FILL,
+        rootMargin: rootMarginOf(state),
+        minItems: minItemsOf(state),
       }
     : undefined;
 
@@ -205,7 +207,7 @@ const ControlledList: React.FC<{
         itemAccentBarOf(state) as TrueColor | undefined
       }
       raisedSurface={isRaised(state) ? undefined : false}
-      maxHeight={maxHeightOf(state) ?? undefined}
+      maxHeight={viewportOf(state) ?? undefined}
       scrollbarVariant={
         scrollbarOf(state) === SCROLLBAR_DEFAULT
           ? undefined
@@ -219,17 +221,29 @@ const ControlledList: React.FC<{
 };
 
 const caption = (state: PlaygroundState): string => {
+  if (isPagedUncapped(state)) {
+    return `The page owns the pages as much as the order — and there is no cap, which is the one way to make this prop mean nothing. The list is its natural height, so the sentinel never leaves view, every page lands in one go, and dev says exactly that on the console (:207-208,:337-345). Choose "capped" for the demo that scrolls. Drag while a page is in the air: it waits for the drop, and an append never cancels one (:512-536).`;
+  }
   if (isPaged(state)) {
-    const cap = maxHeightOf(state) === null;
+    const cap = viewportOf(state);
+    const floor = minItemsOf(state);
     return `The page owns the pages as much as the order: what you opened on is page 1, two more pages of ${String(
       PAGING_ROWS,
     )} rows arrive — appended *inside* the promise, then reported as finished, which is the only way the tail gets past its spinner to the end marker (:819-837). ${
-      cap
-        ? "No maxHeight, though, so the list is its natural height: the sentinel never leaves view, every page loads at once, and dev says exactly that on the console (:337-345). Cap it under Scrolling and the sentinel is doing the asking. Drag while a page is in the air: it waits for the drop, and an append never cancels one (:512-536)."
-        : `minItems ${String(PAGING_FILL)} pulls the first pages in to fill the cap, and rootMargin ${String(
-            PAGING_MARGIN,
-          )} starts asking that far below the bottom (:316-322). Drag while a page is in the air: the fetch waits for the drop, and an append never cancels the gesture (:512-536).`
-    }`;
+      maxHeightOf(state) === null
+        ? `Paging brings its own ${String(
+            cap,
+          )}px cap here — the Scrolling knob's own ladder has it, so set it there if you want to see the number (:207-208).`
+        : `Capped at ${String(cap)}px, which is what makes the sentinel a question (:207-208).`
+    } Pages come through the sentinel, starting ${String(
+      rootMarginOf(state),
+    )}px below the bottom — the kit's default is 320 (hook :17), too generous for a viewport this small since it would load every page before anything moved (:316-322).${
+      floor > 0
+        ? ` And the floor is raised: "Keep loading until ${String(
+            floor,
+          )}" pulls pages in to fill the cap without anyone scrolling (common/types/InfiniteScroll.ts:28-35).`
+        : " The floor is at 0, so nothing arrives until you scroll toward the bottom."
+    } Drag while a page is in the air: the fetch waits for the drop, and an append never cancels the gesture (:512-536).`;
   }
   if (!isSortable(state)) {
     return "sortable={false} is not a list in a disabled mood: the grips, the pointer drag and the keyboard path are all simply gone — what remains is Panels on the same surface (:766,:893,:908-930).";
@@ -323,16 +337,23 @@ const HINT = (
       is the list&rsquo;s one request prop, and the host keeps every half of it:{" "}
       <C>hasMore</C> in, <C>onLoadMore</C> out, the promise resolving only once
       the page is actually appended (:209-219). Unset &mdash; the common case
-      &mdash; the list is a plain stack: no sentinel, no observer, no tail. Turn
-      it on and this page really does hand out three pages and then stop, so the
-      spinner, the retry and the end marker are states the list reaches rather
-      than states drawn for it. It wants <C>maxHeight</C>: with nothing to
-      scroll, the sentinel never leaves view and every page loads, which the
-      component warns about once in dev (:337-345).
+      &mdash; the list is a plain stack: no sentinel, no observer, no tail. The
+      knob then offers the two things worth seeing. <em>Capped</em> gives the
+      list a 240px viewport and hands the asking to the sentinel, so the pages
+      arrive as you scroll toward the bottom and the spinner, the retry and the
+      end marker are states the list reaches rather than states drawn for it.
+      <em>Uncapped</em> is the mistake kept on purpose: with nothing to scroll
+      the sentinel never leaves view, every page lands at once, and the
+      component warns about exactly that once in dev (:337-345). Under the knob
+      sit its two numbers — <em>fetch this early</em> is how far below the
+      bottom the sentinel may start asking, and <em>keep loading until</em> is
+      the floor that pulls pages in to fill the cap without anyone scrolling
+      (:316-322). Both are left where a demo has to be left: a small margin and
+      a floor of zero, so scrolling is what earns a page.
     </p>
     <p>
       <strong>Touch is a stated non-goal</strong>, the same HTML5 drag
-      limitation SmartGridLayout carries (PanelList.tsx:46-48). Auto-scroll
+      limitation SmartGridLayout carries (PanelList.tsx:55-57). Auto-scroll
       only exists where there is a viewport to scroll: cap the list with{" "}
       <C>maxHeight</C> and the edge zone wakes up (:70-75,:449-497).
     </p>

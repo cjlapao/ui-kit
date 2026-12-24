@@ -18,11 +18,18 @@ import {
   MAX_HEIGHT_DEFAULT,
   ROWS_DEFAULT,
   SCROLLBAR_DEFAULT,
-  PAGING_FILL,
+  PAGING_CAPPED,
   PAGING_MARGIN,
+  PAGING_MIN_DEFAULT,
+  PAGING_OFF,
+  PAGING_UNCAPPED,
   isLocked,
+  isPaged,
   isSortable,
+  minItemsOf,
+  rootMarginOf,
   rowCount,
+  viewportOf,
 } from "./panelListStage";
 
 /**
@@ -30,14 +37,14 @@ import {
  * in it, what the FLOOR wears, what the ROWS wear, how the viewport caps and
  * scrolls. The surface knobs are split on purpose — the component can define
  * the container and the items independently (itemVariant…itemAccentBar,
- * PanelList.tsx:158-176), and the playground mirrors that split instead of
+ * PanelList.tsx:180-198), and the playground mirrors that split instead of
  * collapsing both floors into one language.
  *
  * Container knobs and item knobs carry a genuine "unset (default)" option
  * distinct from an explicit "none": the component distinguishes `undefined`
  * from `"none"`, and the ladder makes it observable — an unset list variant
  * keeps the rows `tonal`, an explicit `"none"` still lets `itemVariant` steer
- * them (PanelList.tsx:763-764, corner :766, ghost :659-665). The item knobs' sentinel default is
+ * them (PanelList.tsx:909-910, corner :911, ghost :759-765). The item knobs' sentinel default is
  * `FOLLOW_LADDER`: a row of knobs at rest prints nothing, the bare setup
  * stays `items`/`onReorder` alone.
  *
@@ -96,6 +103,19 @@ const MAX_HEIGHT_OPTIONS: PlaygroundOption[] = [
   { label: "160", value: "160" },
   { label: "240", value: "240" },
   { label: "360", value: "360" },
+];
+
+/**
+ * The two honest demonstrations and the one mistake, as choices. `capped` is
+ * what a reader came to see — a viewport that scrolls and pages that arrive as
+ * the bottom nears; `uncapped` is the misuse the console warns about, kept
+ * reachable rather than hidden, because it is the difference between the
+ * sentinel asking a question and never having to (PanelList.tsx:337-345).
+ */
+const PAGING_OPTIONS: PlaygroundOption[] = [
+  { label: "no — a plain stack", value: PAGING_OFF },
+  { label: "yes — capped, scroll to load", value: PAGING_CAPPED },
+  { label: "yes — uncapped, the misuse", value: PAGING_UNCAPPED },
 ];
 
 /** A knob whose every deviation prints `prop="value"` and whose sentinel prints nothing. */
@@ -302,10 +322,15 @@ export const panelListConfig: PlaygroundConfig = {
       prop: "maxHeight",
       default: MAX_HEIGHT_DEFAULT,
       options: MAX_HEIGHT_OPTIONS,
-      emit: (value) =>
-        String(value) === MAX_HEIGHT_DEFAULT
-          ? null
-          : `maxHeight={${String(Math.max(1, Math.round(Number(value)) || 1))}}`,
+      // The cap the list is actually given, read through `viewportOf` — which is
+      // also what the preview hands. Left at full height while the paging knob
+      // asks for the capped demo, the cap is `PAGING_VIEWPORT`, and this knob is
+      // the one that prints it: one printer, so the snippet can never grow two
+      // `maxHeight`s disagreeing with each other.
+      emit: (_value, state) => {
+        const cap = viewportOf(state);
+        return cap === null ? null : `maxHeight={${String(cap)}}`;
+      },
     },
     {
       id: "scrollbarVariant",
@@ -327,24 +352,57 @@ export const panelListConfig: PlaygroundConfig = {
     },
 
     /* ── Paging: the list grows instead of starting complete (:209-219) ────── */
-    // One toggle, printing the whole object. `hasMore` and `loadMore` are the
-    // host's own — the snippet prints them beside it, because a contract the
-    // reader cannot see the host keeping is a contract the snippet is lying
-    // about. `rootMargin` and `minItems` come from `panelListStage.ts`, the
-    // same numbers the preview hands the component.
+    // One knob prints the whole `infiniteScroll` object, so the contract has one
+    // printer and the two numbers inside it come from the two knobs under it —
+    // read from `state` here and from the same helpers in the preview, which is
+    // what keeps the printed object and the mounted one the same object.
+    // `hasMore` and `loadMore` are the host's own, printed beside them: a
+    // contract the reader cannot see the host keeping is a contract the snippet
+    // is lying about.
     {
       id: "paging",
       label: "Append pages as the bottom nears",
       group: "paging",
-      kind: "toggle",
+      kind: "choice",
       prop: "infiniteScroll",
-      default: false,
-      emit: (value) =>
-        value === true
-          ? `infiniteScroll={{ hasMore, onLoadMore: loadMore, rootMargin: ${String(
-              PAGING_MARGIN,
-            )}, minItems: ${String(PAGING_FILL)} }}`
-          : null,
+      default: PAGING_OFF,
+      options: PAGING_OPTIONS,
+      emit: (value, state) =>
+        value === PAGING_OFF || value === null || value === undefined
+          ? null
+          : `infiniteScroll={{ hasMore, onLoadMore: loadMore, rootMargin: ${String(
+              rootMarginOf(state),
+            )}, minItems: ${String(minItemsOf(state))} }}`,
+    },
+    // The two numbers live in their own knobs because they are the two things a
+    // reader has to be able to *feel*: how early the ask starts, and how many
+    // rows count as "not enough yet". Both are `prop: null` — they are fields of
+    // the object above, not props of their own, so they print nothing here and
+    // the object prints them. Hidden while paging is off, because a knob that
+    // changes nothing on screen is a knob that lies.
+    {
+      id: "rootMargin",
+      label: "Fetch this early",
+      group: "paging",
+      kind: "number",
+      prop: null,
+      default: PAGING_MARGIN,
+      min: 0,
+      max: 480,
+      step: 24,
+      when: isPaged,
+    },
+    {
+      id: "minItems",
+      label: "Keep loading until",
+      group: "paging",
+      kind: "number",
+      prop: null,
+      default: PAGING_MIN_DEFAULT,
+      min: 0,
+      max: 24,
+      step: 1,
+      when: isPaged,
     },
   ],
 

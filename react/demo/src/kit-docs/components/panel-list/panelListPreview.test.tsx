@@ -4,10 +4,11 @@ import PanelListPlayground from "./PanelListPlayground";
 import PagedReorder from "./examples/PagedReorder";
 import { TASK_COUNT, reorderReports } from "./panelListFixture";
 import {
-  PAGING_FILL,
   PAGING_MARGIN,
+  PAGING_MIN_DEFAULT,
   PAGING_PAGES,
   PAGING_ROWS,
+  PAGING_VIEWPORT,
   ROWS_DEFAULT,
 } from "./panelListStage";
 import { EN_KIT_CATALOG } from "../../../../../../common/i18n/builtIn/en";
@@ -72,14 +73,45 @@ const flipToggle = (label: string): void => {
   fireEvent.click(screen.getByText(label));
 };
 
+/** The paging knob's two options, spelled the way the control renders them. */
+const CAPPED = "yes — capped, scroll to load";
+const UNCAPPED = "yes — uncapped, the misuse";
+
+/**
+ * One of the two number knobs, driven the way a reader drives it. They are the
+ * only doors into `onLoadMore` this environment has: the options pick the
+ * contract, the floor picks who walks through it.
+ */
+const setNumber = async (
+  fieldLabel: string,
+  value: number,
+): Promise<void> => {
+  const control = fieldControl(fieldLabel);
+  const input = control.querySelector<HTMLInputElement>('input[type="number"]');
+  if (!input) throw new Error(`${fieldLabel} has no number box`);
+  fireEvent.change(input, { target: { value: String(value) } });
+  await settle();
+};
+
+/**
+ * The cap, read where it lands: PanelList hands `maxHeight` as a style to the
+ * ScrollArea *frame*, and the viewport scrolls inside it on `max-h-[inherit]`
+ * (ScrollArea.tsx:423-454). It is a style, not an attribute, so a test has to
+ * read the box model rather than the markup.
+ */
+const capOf = (view: HTMLElement): string =>
+  (stageOf(view).querySelector('[data-slot="scrollarea"]') as HTMLElement).style
+    .maxHeight;
 /**
  * This environment has no `IntersectionObserver` — jsdom never grows one — so
  * the hook returns before it creates any (`useInfiniteScroll.ts:69-78`) and
- * scrolling provably cannot page a list. The pages below therefore arrive
- * through the hook's *other* door, the under-fill loop that `minItems` drives
- * (`useInfiniteScroll.ts:81-83`), which is the same request path a capped
- * viewport walks on its own before anyone scrolls. Nothing here asserts that a
- * scroll happened, and nothing here could make one: the sentinel is queried for
+ * scrolling provably cannot page a list. The demo therefore ships its under-fill
+ * floor at the hook's own default — zero — so a page is something the reader has
+ * to earn by scrolling, not something that arrives to show off. A test that wants
+ * pages opens the *other* door itself, the way a reader would: raise "Keep
+ * loading until" and the under-fill loop asks until it holds that many
+ * (`useInfiniteScroll.ts:81-83`). Nothing here asserts that a scroll happened,
+ * and nothing here could make one: the sentinel is queried for
  * what it is — present while more may arrive, gone once the caller is done
  * (`PanelList.tsx:967-972`) — never for an intersection.
  */
@@ -254,13 +286,46 @@ describe("panel-list preview", () => {
     expect(tailText(stageOf(view))).not.toContain(PAGED.loadingMore);
   });
 
+  it("hands the asking to the sentinel, and asks nothing until it is asked (:209-219)", async () => {
+    const view = render(<PanelListPlayground />).container;
+    expandGroups(view);
+    chooseOption("Append pages as the bottom nears", CAPPED);
+
+    // The capped option is the one that scrolls: a real cap lands on the
+    // viewport, the sentinel is mounted because more may arrive, and the floor
+    // is left at the hook's own default — zero. This environment has no
+    // IntersectionObserver at all, which is what turns the demo's honesty into
+    // an assertion: a capped list with a sentinel and a shut floor loads
+    // precisely nothing, because the sentinel is the only door and jsdom has no
+    // way to walk through it (`useInfiniteScroll.ts:69-78`).
+    expect(capOf(view)).toBe(`${String(PAGING_VIEWPORT)}px`);
+    expect(stageOf(view).querySelector("[data-pl-sentinel]")).not.toBeNull();
+    await settle(60);
+    expect(rowIds(view)).toHaveLength(Number(ROWS_DEFAULT));
+    // The tail still *promises* — `hasMore` is the caller's word, and the
+    // spinner is its line (:819-827) — but nothing has been asked, which is the
+    // signal a machine reads: the scroller frame is not busy (PanelList.tsx:854).
+    expect(tailText(stageOf(view))).toContain(PAGED.loadingMore);
+    expect(
+      (
+        stageOf(view).querySelector('[data-slot="scrollarea"]') as HTMLElement
+      ).getAttribute("aria-busy"),
+    ).not.toBe("true");
+  });
+
   it("pages the rows in for real and runs out into the end marker (:804-837)", async () => {
     const view = render(<PanelListPlayground />).container;
     expandGroups(view);
     const before = rowIds(view);
     expect(before).toHaveLength(Number(ROWS_DEFAULT));
 
-    flipToggle("Append pages as the bottom nears");
+    chooseOption("Append pages as the bottom nears", CAPPED);
+    // The floor is the one door this environment has, so the test opens it the
+    // way a reader would: raise "Keep loading until" above the rows on screen
+    // and the hook's under-fill loop asks until it holds that many
+    // (`useInfiniteScroll.ts:81-83`). Nothing here scrolls, and nothing here
+    // could.
+    await setNumber("Keep loading until", 12);
 
     // The request starts on the spot: the hook is busy, so the tail's spinner
     // line is already on screen while the host's pretend network is in the air.
@@ -296,21 +361,65 @@ describe("panel-list preview", () => {
     expect(grips(view)).toHaveLength(total);
   });
 
-  it("pairs the paging knob with the cap, and says so under the stage (:337-345)", async () => {
+  it("brings its own cap when the Scrolling knob left the list uncapped (:207-208)", async () => {
     const view = render(<PanelListPlayground />).container;
     expandGroups(view);
-    chooseOption("Max height", "240");
-    flipToggle("Append pages as the bottom nears");
+    chooseOption("Append pages as the bottom nears", CAPPED);
 
-    await until(() => rowIds(view).length === 5 + PAGING_ROWS * (PAGING_PAGES - 1));
+    // Paging without a cap is the misuse, so the capped option supplies one —
+    // and says so, rather than letting the reader wonder where the scrollbar
+    // came from. The number is a member of the Scrolling knob's own ladder, so
+    // the next assertion is the same list from the other door.
+    expect(capOf(view)).toBe(`${String(PAGING_VIEWPORT)}px`);
+    expect(stageOf(view).textContent ?? "").toContain(
+      `Paging brings its own ${String(PAGING_VIEWPORT)}px cap`,
+    );
 
-    // The caption tells the reader which half of the contract is doing the
-    // work at this knob setting — the floor, not the sentinel.
+    // A different ladder member, so "the reader's cap wins" cannot pass by both
+    // numbers being 240 by coincidence.
+    chooseOption("Max height", "360");
+    expect(capOf(view)).toBe("360px");
+    expect(stageOf(view).textContent ?? "").toContain("Capped at 360px");
+    expect(stageOf(view).textContent ?? "").not.toContain("Paging brings its own");
+  });
+
+  it("keeps the uncapped misuse reachable, and names it under the stage (:337-345)", () => {
+    const view = render(<PanelListPlayground />).container;
+    expandGroups(view);
+    chooseOption("Append pages as the bottom nears", UNCAPPED);
+
+    // The mistake the console warns about stays one click away, and the caption
+    // says what it costs instead of hiding it behind a friendly default.
+    expect(capOf(view)).toBe("");
     const said = stageOf(view).textContent ?? "";
-    expect(said).toContain(`minItems ${String(PAGING_FILL)}`);
-    expect(said).toContain(`rootMargin ${String(PAGING_MARGIN)}`);
-    expect(said).not.toContain("No maxHeight");
+    expect(said).toContain("no cap");
+    expect(said).toContain("every page lands in one go");
+    expect(said).not.toContain("Paging brings its own");
+  });
+
+  it("says which half of the contract is doing the work (:316-322)", async () => {
+    const view = render(<PanelListPlayground />).container;
+    expandGroups(view);
+    chooseOption("Append pages as the bottom nears", CAPPED);
+
+    // Floor at the hook's default: the caption tells the truth about a list
+    // that will not load on its own.
+    expect(stageOf(view).textContent ?? "").toContain(
+      `starting ${String(PAGING_MARGIN)}px below the bottom`,
+    );
+    expect(stageOf(view).textContent ?? "").toContain(
+      `The floor is at ${String(PAGING_MIN_DEFAULT)}, so nothing arrives until you scroll`,
+    );
+    expect(stageOf(view).textContent ?? "").not.toContain("Keep loading until 12");
+
+    // Raise the floor and the caption follows the knob — the floor is now the
+    // door, and it says so.
+    await setNumber("Keep loading until", 12);
+    await until(() => rowIds(view).length === 5 + PAGING_ROWS * (PAGING_PAGES - 1));
+    const said = stageOf(view).textContent ?? "";
+    expect(said).toContain("Keep loading until 12");
     expect(said).toContain(PAGED.endOfResults);
+    expect(said).not.toContain("The floor is at 0");
   });
 });
 

@@ -54,3 +54,22 @@
 8. **`INVENTORY.md` row hand-edited** (Fields 17→18, Examples 5→6). The `Fields` column counts
    playground knobs (`scripts/audit-inventory.mjs:130`), and re-running the audit sweeps in
    unrelated drift from other pages, so it waits for a quiet tree.
+
+9. **The playground's paging demo did not page, and the knob was why.** It shipped as a toggle
+   whose "on" state inherited the page's default `maxHeight` of *full height*: no cap, so the
+   sentinel never left view, and `minItems: 12` — above the ten rows the demo ever has — pulled
+   every page in before anyone could scroll. The caption explained the misuse instead of fixing
+   it. Now the knob is a three-way choice (`off` / `capped` / `uncapped`): **capped** hands the
+   list a 240px viewport — a member of the Scrolling knob's own ladder, printed by that knob so
+   the snippet can never grow two `maxHeight`s — and **uncapped** keeps the misuse reachable,
+   caption and console warning included. `rootMargin` and `minItems` became knobs in their own
+   right, the `InfiniteScrollPanel` idiom, with the floor at the hook's default `0` and the
+   margin at 24px rather than the kit's 320: a 320px ask against a 240px viewport is "in view"
+   before anything moves, which is the mistake, not the demonstration. `PagedReorder` keeps its
+   full-set `minItems` deliberately — the example is the under-fill door, the playground is the
+   sentinel door. Fields 18→20 in `INVENTORY.md`.
+
+10. **The first citation re-anchor left work behind.** Its map rewrote bare `:NNN` references,
+   but skipped a named `PanelList.tsx:NNN` outright and every bare reference stranded after one
+    — eight places, which were then corrected by hand against the code they describe rather than
+   against a diff. Reading the target, not the number, is the only check that counts.

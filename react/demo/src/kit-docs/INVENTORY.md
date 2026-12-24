@@ -147,7 +147,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Paged Panel](paged-panel/PagedPanelPage.tsx) | `paged-panel` | 🟢 engine | 19 fields | ✅ | ✅ | ✅ | ✅ | 2 | `pagedPanelPreview.test.tsx` `pagedPanelSnippet.test.ts` |
 | ✅ | [Tag Panel](tag-panel/TagPanelPage.tsx) | `tag-panel` | 🟢 engine | 17 fields | ✅ | ✅ | ✅ | ✅ | 1 | `tagPanelPreview.test.tsx` `tagPanelSnippet.test.ts` |
 | ✅ | [Smart Grid Layout](smart-grid-layout/SmartGridLayoutPage.tsx) | `smart-grid-layout` | 🟢 engine | 19 fields | ✅ | ✅ | ✅ | ✅ | 5 | `smartGridPreview.test.tsx` `smartGridSnippet.test.ts` |
-| ✅ | [Panel List](panel-list/PanelListPage.tsx) | `panel-list` | 🟢 engine | 18 fields | ✅ | ✅ | ✅ | ✅ | 6 | `panelListPreview.test.tsx` `panelListSnippet.test.ts` |
+| ✅ | [Panel List](panel-list/PanelListPage.tsx) | `panel-list` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 6 | `panelListPreview.test.tsx` `panelListSnippet.test.ts` |
 | ✅ | [Side Panel](side-panel/SidePanelPage.tsx) | `side-panel` | 🟢 engine | 23 fields | ✅ | ✅ | ✅ | ✅ | 3 | `sidePanelPreview.test.tsx` `sidePanelSnippet.test.ts` |
 | ✅ | [Split View](split-view/SplitViewPage.tsx) | `split-view` | 🟢 engine | 34 fields | ✅ | ✅ | ✅ | ✅ | 4 | `splitViewPreview.test.tsx` `splitViewSnippet.test.ts` |
 | ✅ | [Info Row](info-row/InfoRowPage.tsx) | `info-row` | 🟢 engine | 42 fields | ✅ | ✅ | ✅ | ✅ | 8 | `infoRowPreview.test.tsx` `infoRowSnippet.test.ts` |
@@ -159,7 +159,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Button](button/ButtonPage.tsx) | `button` | 🟢 engine | 31 fields | ✅ | ✅ | ✅ | ✅ | 6 | `buttonPreview.test.tsx` `buttonSnippet.test.ts` |
 | ✅ | [Toggle](toggle/TogglePage.tsx) | `toggle` | 🟢 engine | 23 fields | ✅ | ✅ | ✅ | ✅ | 6 | `togglePreview.test.tsx` `toggleSnippet.test.ts` |
 | ✅ | [Checkbox](checkbox/CheckboxPage.tsx) | `checkbox` | 🟢 engine | 19 fields | ✅ | ✅ | ✅ | ✅ | 6 | `checkboxPreview.test.tsx` `checkboxSnippet.test.ts` |
-| ✅ | [Radio](radio/RadioPage.tsx) | `radio` | 🟢 engine | 18 fields | ✅ | ✅ | ✅ | ✅ | 6 | `radioPreview.test.tsx` `radioSnippet.test.ts` |
+| ✅ | [Radio](radio/RadioPage.tsx) | `radio` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 6 | `radioPreview.test.tsx` `radioSnippet.test.ts` |
 | ✅ | [Custom Icon](custom-icon/CustomIconPage.tsx) | `custom-icon` | 🟢 engine | 13 fields | ✅ | ✅ | ✅ | ✅ | 5 | `customIconPreview.test.tsx` `customIconSnippet.test.ts` |
 | ✅ | [Icon Registry](icons/IconsPage.tsx) | `icons` | 🟢 engine | 8 fields | ✅ | ✅ | ✅ | ✅ | 0 | `iconsRegistryPreview.test.tsx` `iconsRegistrySnippet.test.ts` |
 | ✅ | [Dynamic Image](dynamic-img/DynamicImgPage.tsx) | `dynamic-img` | 🟢 engine | 11 fields | ✅ | ✅ | ✅ | ✅ | 4 | `dynamicImgPreview.test.tsx` `dynamicImgSnippet.test.ts` |

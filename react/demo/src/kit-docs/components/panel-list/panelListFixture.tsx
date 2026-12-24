@@ -7,7 +7,7 @@ import type { PanelListItem, TrueColor } from "@cjlapao/ui-kit";
  * hand-written bodies. One record drives three things that must never
  * disagree: the element the preview mounts, the `taskRow(…)` call the Code
  * view prints beside it, and the `label` the grip and live region speak
- * (PanelList.tsx:88-89,:288-292,:790-792).
+ * (PanelList.tsx:110-111,:372-376,:936-938).
  *
  * The body is the caller's content — `PanelList` gives it no title, media,
  * badge or actions of its own (:41,:108-109), so everything a row *is* lives here:
