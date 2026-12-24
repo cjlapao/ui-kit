@@ -139,6 +139,50 @@ export const taskItemsSource = (count: number, locked: boolean): string => {
 };
 
 /**
+ * One appended page, built from the rows already on screen. `onLoadMore` owes
+ * the list a *longer array with the same leading ids* — that prefix is exactly
+ * what lets a page land mid-drag without cancelling it
+ * (PanelList.tsx:512-536) — so the rows are copied and only their keys change.
+ * The id suffix is load-bearing: an unsuffixed page would trip the duplicate-id
+ * warning (:352-360) and leave two rows unresolvable for the reorder. The
+ * `p{page}` `Pill` is the only thing that makes an arriving page visible,
+ * because these rows are otherwise the same content the list already showed.
+ *
+ * The Code view prints this same function over its own `ITEMS`, so the page the
+ * preview appends and the page the snippet describes cannot drift apart.
+  */
+export const taskPage = (base: PanelListItem[], page: number): PanelListItem[] =>
+  base.map((item) => ({
+    ...item,
+    id: `${item.id}-p${String(page)}`,
+    label:
+      item.label === undefined
+        ? item.label
+        : `${item.label} · page ${String(page)}`,
+    body: (
+      <div className="flex w-full items-center gap-2">
+        <Pill size="xs" tone="slate">{`p${String(page)}`}</Pill>
+        <div className="min-w-0 flex-1">{item.body}</div>
+      </div>
+    ),
+  }));
+
+/** The same page as the `taskPage` declaration the Code view prints. */
+export const TASK_PAGE_HELPER =
+  "(base: PanelListItem[], page: number) =>\n" +
+  "  base.map((item) => ({\n" +
+  "    ...item,\n" +
+  "    id: `${item.id}-p${String(page)}`,\n" +
+  "    label: `${String(item.label)} · page ${String(page)}`,\n" +
+  "    body: (\n" +
+  '      <div className="flex w-full items-center gap-2">\n' +
+  '        <Pill size="xs" tone="slate">{`p${String(page)}`}</Pill>\n' +
+  '        <div className="min-w-0 flex-1">{item.body}</div>\n' +
+  "      </div>\n" +
+  "    ),\n" +
+  "  }))";
+
+/**
  * The host's own reaction to a committed reorder, mounted by the preview as
  * instrumentation beside its setter. A reorder the reader performed lands
  * here, so the preview test can prove `onReorder` is the only door the order

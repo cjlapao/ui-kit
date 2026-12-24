@@ -22,6 +22,8 @@ import ItemSurfaces from "./examples/ItemSurfaces";
 import itemSurfacesCode from "./examples/ItemSurfaces.tsx?raw";
 import ReadOnlyList from "./examples/ReadOnlyList";
 import readOnlyListCode from "./examples/ReadOnlyList.tsx?raw";
+import PagedReorder from "./examples/PagedReorder";
+import pagedReorderCode from "./examples/PagedReorder.tsx?raw";
 
 /**
  * Every row here was read out of `PanelList.tsx`. The container and the rows
@@ -238,6 +240,51 @@ export const PANEL_LIST_PROPS: PropDoc[] = [
     ),
   },
   {
+    name: "infiniteScroll",
+    type: "ListInfiniteScrollState",
+    description: (
+      <>
+        Append pages as the bottom of the list nears. Unset — the common case
+        — the list is a plain stack: no sentinel, no observer, no tail
+        (:209-219). The object is the table&rsquo;s contract, shared in{" "}
+        <C>common/types/InfiniteScroll.ts</C>: <C>hasMore</C> in,{" "}
+        <C>onLoadMore</C> out — the page appended before that promise settles —
+        with <C>rootMargin</C>, <C>resetKey</C>, <C>onError</C> and{" "}
+        <C>showEndMarker</C> along; the list&rsquo;s one addition is{" "}
+        <C>minItems</C>, the under-fill floor (:316-322,
+        common/types/InfiniteScroll.ts:28-35). A zero-height sentinel sits{" "}
+        <em>after</em> the rows, inside the list&rsquo;s own viewport — a
+        sibling of the stack, never a child, because a <C>role=&quot;list&quot;</C>{" "}
+        may own only <C>listitem</C>s and a spinner in there would be announced
+        as a row (:795-797,:965-975) — and the observer&rsquo;s root is the very
+        element the drag auto-scroll reads, so &ldquo;the bottom&rdquo; means
+        one thing to the ghost and the sentinel alike (:303-324,:849-854). The
+        tail beneath it answers four states and nothing else: a rose line with
+        a retry button while a page has failed, the spinner and its loading line
+        while one is in the air, the end-of-results line once <C>hasMore</C> is
+        false, rows are loaded, <C>showEndMarker</C> was not turned off and the
+        content genuinely overflows, and otherwise nothing at all — including an
+        empty list, which still has no built-in empty state (:329-335,:804-837).
+        All four sentences are the <C>kit.table.*</C> keys —{" "}
+        <C>loadMoreError</C>, <C>loadingMore</C>, <C>retryLoadMore</C>,{" "}
+        <C>endOfResults</C> — borrowed rather than minted a second time
+        (:795-802). <em><C>maxHeight</C> is what makes any of it mean
+        something.</em> With no cap the viewport is the list&rsquo;s natural
+        height, the sentinel never leaves view and every page loads in one go —
+        legal, almost certainly unintended, and warned about once in dev
+        (:337-345). <C>minItems</C> pairs with that cap rather than replacing
+        it: it is how a short first page still fills the viewport (:319). And
+        the two drag rules hold the gesture and the data apart: nothing is
+        fetched while a drag is live — the sentinel unmounts with it, and the
+        observer&rsquo;s own first callback after the drop <em>is</em> the
+        deferred request (:303-308,:323,:967-972) — while an append counts as
+        the <em>same order</em>, so a page landing below the fold never cancels
+        a drag, and a reorder, reload or shrink mid-drag still cancels exactly
+        as it did before (:512-536).
+      </>
+    ),
+  },
+  {
     name: "scrollbarVariant",
     type: "ScrollAreaVariant",
     default: '"auto"',
@@ -365,7 +412,7 @@ export const PanelListPage: React.FC = () => (
   <div className="mx-auto flex w-full max-w-(--docs-page-max) flex-col gap-8 px-4 py-8 sm:px-8">
     <PageHeader
       name="Panel List"
-      description="A list of Panel-backed rows the user reorders by dragging: a press that begins on the grip makes the whole row follow, the floating drag image is a full clone of the item, the original row leaves the flow the frame after dragstart, a tone-tinted dashed ghost marks the live insertion point, and dragging near a capped list's edge scrolls it. The order is fully controlled — items in, onReorder out — and the grip doubles as a keyboard reorder control, because HTML5 drag has no keyboard equivalent and no touch."
+      description="A list of Panel-backed rows the user reorders by dragging: a press that begins on the grip makes the whole row follow, the floating drag image is a full clone of the item, the original row leaves the flow the frame after dragstart, a tone-tinted dashed ghost marks the live insertion point, and dragging near a capped list's edge scrolls it. The order is fully controlled — items in, onReorder out — and the grip doubles as a keyboard reorder control, because HTML5 drag has no keyboard equivalent and no touch. A capped list can also grow instead of starting complete: infiniteScroll watches a zero-height sentinel after the rows inside the list's own viewport, and the kit's tail — spinner, retry, end-of-results line — reports what the caller is loading."
     />
 
     <PanelListPlayground />
@@ -413,6 +460,14 @@ export const PanelListPage: React.FC = () => (
         filename="ReadOnlyList.tsx"
       >
         <ReadOnlyList />
+      </ExampleCard>
+      <ExampleCard
+        title="A list that grows, and still reorders"
+        description="infiniteScroll is one object and the caller keeps every half of it: hasMore in, onLoadMore out, the page appended before the promise settles. Three pages of three rows arrive here with a 220ms pretend network, the ids page-suffixed because the eight fixture specs cycle into nine rows, and then the caller says it is done — which is the only way the tail gets past its spinner to the end-of-results line. The tail itself is the component's: nothing below the rows is drawn by this file. maxHeight is load-bearing, not decoration: it is what makes the list a viewport and the sentinel a question worth asking, and minItems is its partner, asking for a full result set up front so a capped list is never half empty."
+        code={pagedReorderCode}
+        filename="PagedReorder.tsx"
+      >
+        <PagedReorder />
       </ExampleCard>
     </section>
 
@@ -464,12 +519,24 @@ const items: PanelListItem[] = [
           Every sentence the list speaks is the kit&rsquo;s, not the
           caller&rsquo;s: seven <C>kit.panellist.*</C> keys — grip label,
           pick-up, position, dropped, cancelled, edge-of-list and the
-          unlabelled-row fallback — read through <C>useKitT</C> (:15,:237)
+          unlabelled-row fallback — read through <C>useKitT</C> (:19,:271)
           and shipped in all five built-in catalogues (en/es/fr/de/pt,{" "}
-          <C>common/i18n/builtIn/en.ts:404-412</C>). Item titles, bodies and
-          labels are caller content and stay untranslated, like every{" "}
-          <C>children</C> in the kit. The list is vertical and every binding
-          is physical — <C>↑</C>/<C>↓</C>, top and bottom edges — so{" "}
+          <C>common/i18n/builtIn/en.ts:432-440</C>). The paging tail is the one
+          place the list borrows a wardrobe: its four sentences are{" "}
+          <C>kit.table.loadMoreError</C>, <C>kit.table.loadingMore</C>,{" "}
+          <C>kit.table.retryLoadMore</C> and <C>kit.table.endOfResults</C>{" "}
+          (:804-837), the same keys in the same five catalogues — one string,
+          one key, the shared-source rule applied to vocabularies rather than a
+          second set of <C>kit.panellist.*</C> duplicates. That is Table&rsquo;s
+          choice followed, not <C>InfiniteScrollPanel</C>&rsquo;s: the panel
+          hardcodes those same four lines in English
+          (InfiniteScrollPanel.tsx:382,:406) while{" "}
+          <C>TableInfiniteScroll</C> reads the keys
+          (TableInfiniteScroll.tsx:32-53). Item titles, bodies and labels are
+          caller content and stay untranslated, like every <C>children</C> in
+          the kit — including the rows a page appends, which are the
+          caller&rsquo;s rows by another id. The list is vertical and every
+          binding is physical — <C>↑</C>/<C>↓</C>, top and bottom edges — so{" "}
           <C>dir="rtl"</C> changes nothing it says or does, and the container
           inherits the document&rsquo;s direction as plain CSS.
         </p>

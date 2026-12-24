@@ -18,6 +18,8 @@ import {
   MAX_HEIGHT_DEFAULT,
   ROWS_DEFAULT,
   SCROLLBAR_DEFAULT,
+  PAGING_FILL,
+  PAGING_MARGIN,
   isLocked,
   isSortable,
   rowCount,
@@ -46,6 +48,13 @@ import {
  * printed the live drag indices would print state it cannot keep
  * (:197-198,:443-445). The Examples and the table carry both instead of a
  * control pretending to.
+ *
+ * `infiniteScroll` is the opposite case: one toggle, because the object it
+ * prints is not a menu of choices but a contract the *host* has to keep — the
+ * preview really does append three pages and really does run out
+ * (`panelListStage.ts`'s paging constants). The knob's own sentinel is `false`,
+ * so at rest the tag stays `items`/`onReorder` alone, which is the common case
+ * the prop's JSDoc calls out: no sentinel, no observer, no tail (:209-219).
  */
 
 export const ITEMS_CONST = "ITEMS";
@@ -117,6 +126,7 @@ export const panelListConfig: PlaygroundConfig = {
     { id: "container", title: "Container", defaultOpen: true },
     { id: "items", title: "Items", defaultOpen: true },
     { id: "scrolling", title: "Scrolling", defaultOpen: false },
+    { id: "paging", title: "Paging", defaultOpen: false },
   ],
 
   fields: [
@@ -314,6 +324,27 @@ export const panelListConfig: PlaygroundConfig = {
       kind: "toggle",
       prop: "mask",
       default: true,
+    },
+
+    /* ── Paging: the list grows instead of starting complete (:209-219) ────── */
+    // One toggle, printing the whole object. `hasMore` and `loadMore` are the
+    // host's own — the snippet prints them beside it, because a contract the
+    // reader cannot see the host keeping is a contract the snippet is lying
+    // about. `rootMargin` and `minItems` come from `panelListStage.ts`, the
+    // same numbers the preview hands the component.
+    {
+      id: "paging",
+      label: "Append pages as the bottom nears",
+      group: "paging",
+      kind: "toggle",
+      prop: "infiniteScroll",
+      default: false,
+      emit: (value) =>
+        value === true
+          ? `infiniteScroll={{ hasMore, onLoadMore: loadMore, rootMargin: ${String(
+              PAGING_MARGIN,
+            )}, minItems: ${String(PAGING_FILL)} }}`
+          : null,
     },
   ],
 

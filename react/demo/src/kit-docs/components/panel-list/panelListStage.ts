@@ -148,6 +148,44 @@ export const gapOf = (state: PlaygroundState): string =>
 export const scrollbarOf = (state: PlaygroundState): string =>
   String(state.scrollbarVariant ?? SCROLLBAR_DEFAULT);
 
+/* ── Paging ─────────────────────────────────────────────────────────────────
+ * `infiniteScroll` is the one prop whose value the host has to *earn*: the page
+ * owns the pages, appends them through `onLoadMore`, and says when they run
+ * out. These are the host's paging constants, in the one file both the controls
+ * and the preview read, so the object the snippet prints and the object the
+ * preview hands the component are the same numbers (:209-219,:309-324).
+ */
+
+/** Rows the host appends per page. */
+export const PAGING_ROWS = 3;
+
+/**
+ * Pages the host hands out in all — the rows the reader opens on are page 1, so
+ * two more arrive and `hasMore` goes false. That is the caller saying there is
+ * no more, which is the only thing that lets the tail reach its end marker
+ * (PanelList.tsx:828-837).
+ */
+export const PAGING_PAGES = 3;
+
+/** The fake network's latency — a page you can see arriving (:819-827). */
+export const PAGING_LATENCY = 220;
+
+/** How far below the viewport the sentinel starts asking (:320, hook :75). */
+export const PAGING_MARGIN = 240;
+
+/**
+ * The under-fill floor the knob prints. Paired with `maxHeight` on purpose
+ * (common/types/InfiniteScroll.ts:28-35): with a capped viewport it is what
+ * pulls the first pages in before the reader scrolls, and in a jsdom preview —
+ * where there is no IntersectionObserver at all — it is the only door a page
+ * can come through.
+ */
+export const PAGING_FILL = 12;
+
+/** The prop's own default is *absent* (:209-219) — on is the deviation. */
+export const isPaged = (state: PlaygroundState): boolean =>
+  state.paging === true;
+
 /** `null` is the un-set prop — no constraint, the list never scrolls (:185-186). */
 export const maxHeightOf = (state: PlaygroundState): number | null => {
   const raw = String(state.maxHeight ?? MAX_HEIGHT_DEFAULT);

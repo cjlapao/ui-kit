@@ -10,6 +10,7 @@ import type {
   ScrollAreaVariant,
   TrueColor,
 } from "@cjlapao/ui-kit";
+import type { ListInfiniteScrollState } from "@cjlapao/ui-kit";
 import { Playground, usePlayground } from "../../shared/playground";
 import type {
   PlaygroundCodeContext,
@@ -23,6 +24,11 @@ import {
   ITEM_TONE_DEFAULT,
   ITEM_VARIANT_DEFAULT,
   SCROLLBAR_DEFAULT,
+  PAGING_FILL,
+  PAGING_LATENCY,
+  PAGING_MARGIN,
+  PAGING_PAGES,
+  PAGING_ROWS,
   cornerOf,
   gapOf,
   itemAccentBarOf,
@@ -31,6 +37,7 @@ import {
   itemToneOf,
   itemVariantOf,
   isMasked,
+  isPaged,
   isRaised,
   isSortable,
   maxHeightOf,
@@ -39,7 +46,7 @@ import {
   toneOf,
   variantOf,
 } from "./panelListStage";
-import { TASK_HELPER, reportReorder } from "./panelListFixture";
+import { TASK_HELPER, TASK_PAGE_HELPER, reportReorder, taskPage } from "./panelListFixture";
 
 /**
  * The Code view's claim, written once: the host owns the array. `items` is
@@ -50,13 +57,32 @@ import { TASK_HELPER, reportReorder } from "./panelListFixture";
  * `onReorder` would render a list that cannot be reordered, so the pair is
  * printed whether or not the reader touched a knob.
  */
-export const panelListCode = ({ h }: PlaygroundCodeContext): string => {
+export const panelListCode = ({ h, state }: PlaygroundCodeContext): string => {
+  const paged = isPaged(state);
   const attrs = ["items={items}", "onReorder={setItems}", ...h.props()];
   const tag = h.element("PanelList", attrs, 4);
   const body = [
     "export default function Demo() {",
     "  // The order is the host's; the list only reports it.",
     `  const [items, setItems] = useState<PanelListItem[]>(${ITEMS_CONST});`,
+    ...(paged
+      ? [
+          "  // …and so is the paging. The rows above are page 1; two more",
+          "  // pages arrive, appended inside the promise the list is waiting",
+          "  // on, and then the host says it is out of rows.",
+          "  const [pages, setPages] = useState(1);",
+          `  const hasMore = pages < ${String(PAGING_PAGES)};`,
+          "  const loadMore = () =>",
+          "    new Promise<void>((resolve) => {",
+          "      setTimeout(() => {",
+          "        const next = pages + 1;",
+          "        setPages(next);",
+          `        setItems((current) => [...current, ...taskPage(${ITEMS_CONST}.slice(0, ${String(PAGING_ROWS)}), next)]);`,
+          "        resolve();",
+          `      }, ${String(PAGING_LATENCY)});`,
+          "    });",
+        ]
+      : []),
     "  return (",
     h.indent(tag, 4),
     "  );",
@@ -72,6 +98,16 @@ export const panelListCode = ({ h }: PlaygroundCodeContext): string => {
       label: "the row body",
       note: "the preview mounts this same function, so the printed call and the pixels cannot drift",
     }),
+    ...(paged
+      ? [
+          "",
+          h.const("taskPage", {
+            source: TASK_PAGE_HELPER,
+            label: "one page of rows",
+            note: "the preview appends this same function, so a page on screen and a page in the snippet are one mapping",
+          }),
+        ]
+      : []),
     "",
     h.decl("items"),
     "",
@@ -101,6 +137,41 @@ const ControlledList: React.FC<{
   // way an app would persist the order; the printed snippet keeps the plain
   // setter.
   const [items, setItems] = React.useState<PanelListItem[]>(rows);
+  const paged = isPaged(state);
+  // Paging is the host's too (:209-219): the list only ever *asks*. The rows the
+  // reader opened on are page 1, so two more pages of `PAGING_ROWS` rows arrive,
+  // each appended *inside* the promise `onLoadMore` returns — the contract says
+  // the data is there before the promise settles (:819-827) — and then the host
+  // says it is out, which is the only thing that lets the tail reach its end
+  // marker (:828-837). The count lives in a ref beside the state because the
+  // append needs the page number the moment it lands while the render needs the
+  // total to decide `hasMore`; the hook keeps one request in flight at a time,
+  // so the two cannot disagree.
+  const pagesRef = React.useRef(1);
+  const [pages, setPages] = React.useState(1);
+  const loadMore = (): Promise<void> =>
+    new Promise<void>((resolve) => {
+      window.setTimeout(() => {
+        const next = pagesRef.current + 1;   // the seed rows were page 1
+        pagesRef.current = next;
+        setPages(next);
+        // A page is `PAGING_ROWS` of the reader's rows, re-keyed — the leading
+        // ids stay where they were, which is what keeps a live drag alive.
+        setItems((current) => [
+          ...current,
+          ...taskPage(rows.slice(0, PAGING_ROWS), next),
+        ]);
+        resolve();
+      }, PAGING_LATENCY);
+    });
+  const infiniteScroll: ListInfiniteScrollState | undefined = paged
+    ? {
+        hasMore: pages < PAGING_PAGES,
+        onLoadMore: loadMore,
+        rootMargin: PAGING_MARGIN,
+        minItems: PAGING_FILL,
+      }
+    : undefined;
 
   return (
     <PanelList
@@ -142,11 +213,24 @@ const ControlledList: React.FC<{
       }
       mask={isMasked(state) ? undefined : false}
       sortable={isSortable(state) ? undefined : false}
+      infiniteScroll={infiniteScroll}
     />
   );
 };
 
 const caption = (state: PlaygroundState): string => {
+  if (isPaged(state)) {
+    const cap = maxHeightOf(state) === null;
+    return `The page owns the pages as much as the order: what you opened on is page 1, two more pages of ${String(
+      PAGING_ROWS,
+    )} rows arrive — appended *inside* the promise, then reported as finished, which is the only way the tail gets past its spinner to the end marker (:819-837). ${
+      cap
+        ? "No maxHeight, though, so the list is its natural height: the sentinel never leaves view, every page loads at once, and dev says exactly that on the console (:337-345). Cap it under Scrolling and the sentinel is doing the asking. Drag while a page is in the air: it waits for the drop, and an append never cancels one (:512-536)."
+        : `minItems ${String(PAGING_FILL)} pulls the first pages in to fill the cap, and rootMargin ${String(
+            PAGING_MARGIN,
+          )} starts asking that far below the bottom (:316-322). Drag while a page is in the air: the fetch waits for the drop, and an append never cancels the gesture (:512-536).`
+    }`;
+  }
   if (!isSortable(state)) {
     return "sortable={false} is not a list in a disabled mood: the grips, the pointer drag and the keyboard path are all simply gone — what remains is Panels on the same surface (:666,:747,:762-784).";
   }
@@ -233,6 +317,18 @@ const HINT = (
       decoration the container never wears (:768, Panel.tsx:1379-1387). And
       the container itself never takes the wash: it is the floor
       (:695-703, Panel.tsx:725).
+    </p>
+    <p>
+      <strong>Paging is a contract, not a mode.</strong> <C>infiniteScroll</C>{" "}
+      is the list&rsquo;s one request prop, and the host keeps every half of it:{" "}
+      <C>hasMore</C> in, <C>onLoadMore</C> out, the promise resolving only once
+      the page is actually appended (:209-219). Unset &mdash; the common case
+      &mdash; the list is a plain stack: no sentinel, no observer, no tail. Turn
+      it on and this page really does hand out three pages and then stop, so the
+      spinner, the retry and the end marker are states the list reaches rather
+      than states drawn for it. It wants <C>maxHeight</C>: with nothing to
+      scroll, the sentinel never leaves view and every page loads, which the
+      component warns about once in dev (:337-345).
     </p>
     <p>
       <strong>Touch is a stated non-goal</strong>, the same HTML5 drag

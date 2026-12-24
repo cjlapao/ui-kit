@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import ts from "typescript";
+import { readFileSync } from "node:fs";
 import { createEmitter } from "../../shared/playground/emit";
 import { panelListConfig } from "./panelListPlayground";
 import { panelListCode } from "./PanelListPlayground";
@@ -14,6 +15,11 @@ import {
   ITEM_TONE_DEFAULT,
   ITEM_VARIANT_DEFAULT,
   PADDING_DEFAULT,
+  PAGING_FILL,
+  PAGING_LATENCY,
+  PAGING_MARGIN,
+  PAGING_PAGES,
+  PAGING_ROWS,
   RAISED_DEFAULT,
   ROWS_DEFAULT,
   SCROLLBAR_DEFAULT,
@@ -29,6 +35,12 @@ import edgeAutoScrollCode from "./examples/EdgeAutoScroll.tsx?raw";
 import lockedRowCode from "./examples/LockedRow.tsx?raw";
 import itemSurfacesCode from "./examples/ItemSurfaces.tsx?raw";
 import readOnlyListCode from "./examples/ReadOnlyList.tsx?raw";
+import pagedReorderCode from "./examples/PagedReorder.tsx?raw";
+import { EN_KIT_CATALOG } from "../../../../../../common/i18n/builtIn/en";
+import { ES_KIT_CATALOG } from "../../../../../../common/i18n/builtIn/es";
+import { FR_KIT_CATALOG } from "../../../../../../common/i18n/builtIn/fr";
+import { DE_KIT_CATALOG } from "../../../../../../common/i18n/builtIn/de";
+import { PT_KIT_CATALOG } from "../../../../../../common/i18n/builtIn/pt";
 
 /**
  * The snippet is this page's claim about a 827-line component, so it is
@@ -175,6 +187,10 @@ const EVERY_STATE: Array<[string, Partial<PlaygroundState>]> = [
   // snippet must carry neither `variant="none"` nor `raisedSurface` at all.
   ["flush rows", { raisedSurface: false }],
   ["flat floor, toned", { tone: "slate" }],
+  // The list grows instead of starting complete — the whole `infiniteScroll`
+  // object arrives at once, off at rest and spelled out on demand.
+  ["paging on", { paging: true }],
+  ["paging, capped", { paging: true, maxHeight: "240" }],
 ];
 
 describe("panelList snippet", () => {
@@ -260,6 +276,10 @@ describe("panelList snippet", () => {
       "scrollbarVariant",
       "mask",
       "sortable",
+      // The prop's own default is *absent*: unset, the list is a plain stack
+      // — no sentinel, no observer, no tail (:209-219) — so at rest the tag
+      // must not hint that paging exists at all.
+      "infiniteScroll",
     ]) {
       expect(atRest, name).not.toContain(name);
     }
@@ -366,6 +386,47 @@ describe("panelList snippet", () => {
     expect(attributes(snippet({ sortable: true }))).not.toContain("sortable");
     expect(attributes(snippet({ raisedSurface: true }))).not.toContain(
       "raisedSurface",
+    );
+  });
+
+  it("prints the paging contract, and the host that keeps it (:209-219)", () => {
+    // The sentinel is *off*, and off means the tag does not hint at paging at
+    // all: unset, the list is a plain stack — no sentinel, no observer, no
+    // tail (:209-219) — so the bare snippet stays `items`/`onReorder` alone.
+    expect(attributes(snippet())).toEqual(["items", "onReorder"]);
+    const atRest = snippet();
+    expect(atRest).not.toContain("infiniteScroll");
+    expect(atRest).not.toContain("taskPage");
+    expect(atRest).not.toContain("hasMore");
+    expect(atRest).not.toContain("loadMore");
+
+    const paged = openingTag(snippet({ paging: true }));
+    expect(paged).toContain(
+      `infiniteScroll={{ hasMore, onLoadMore: loadMore, rootMargin: ${String(
+        PAGING_MARGIN,
+      )}, minItems: ${String(PAGING_FILL)} }}`,
+    );
+    expect(attributes(snippet({ paging: true }))).toContain("infiniteScroll");
+
+    // The object is not a dangling reference. `hasMore` and `loadMore` are the
+    // host's own, so the snippet prints the host that keeps them: counting the
+    // pages, answering when it is out of rows, and appending *inside* the
+    // promise — the contract says the data is there before it settles.
+    const code = snippet({ paging: true });
+    expect(code).toContain("const [pages, setPages] = useState(1);");
+    expect(code).toContain(`const hasMore = pages < ${String(PAGING_PAGES)};`);
+    expect(code).toContain("const loadMore = () =>");
+    expect(code).toContain("new Promise<void>((resolve) => {");
+    expect(code).toContain(`}, ${String(PAGING_LATENCY)});`);
+    expect(code).toContain(
+      `setItems((current) => [...current, ...taskPage(ITEMS.slice(0, ${String(PAGING_ROWS)}), next)]);`,
+    );
+    expect(code).toContain(
+      "const taskPage = (base: PanelListItem[], page: number) =>",
+    );
+    expect(code).toContain("id: `${item.id}-p${String(page)}`");
+    expect(code.indexOf("const taskPage =")).toBeLessThan(
+      code.indexOf("export default function Demo"),
     );
   });
 
@@ -490,9 +551,96 @@ describe("what the snippet prints compiles", { timeout: 30000 }, () => {
       ["LockedRow.tsx", lockedRowCode],
       ["ItemSurfaces.tsx", itemSurfacesCode],
       ["ReadOnlyList.tsx", readOnlyListCode],
+      ["PagedReorder.tsx", pagedReorderCode],
     ];
     for (const [name, code] of examples) {
       expect(transpile(code), name).toEqual([]);
     }
+  });
+});
+
+/* ─────────────────────────────────────────── what the source itself says */
+
+const read = (relative: string): string =>
+  readFileSync(new URL(relative, import.meta.url), "utf8");
+
+/** The keys one exported interface declares, read out of the file that owns it. */
+const declaredKeys = (source: string, iface: string): string[] => {
+  const start = source.indexOf(`export interface ${iface}`);
+  expect(start, `interface ${iface} is not in the component`).toBeGreaterThan(-1);
+  const end = source.indexOf("\n}", start);
+  return [
+    ...source
+      .slice(start, end)
+      .matchAll(/^ {2}([a-zA-Z][a-zA-Z0-9]*)\??\s*[(:]/gm),
+  ].map((match) => match[1]);
+};
+
+const CATALOGS: Array<[string, unknown]> = [
+  ["en", EN_KIT_CATALOG],
+  ["es", ES_KIT_CATALOG],
+  ["fr", FR_KIT_CATALOG],
+  ["de", DE_KIT_CATALOG],
+  ["pt", PT_KIT_CATALOG],
+];
+
+/** The four sentences the paging tail speaks — Table's, not the list's. */
+const TAIL_KEYS = [
+  "loadMoreError",
+  "loadingMore",
+  "retryLoadMore",
+  "endOfResults",
+] as const;
+
+describe("the page repeats what the component says", () => {
+  it("documents every prop PanelListProps declares, and only declared props", () => {
+    const declared = declaredKeys(
+      read("../../../../../../react/src/components/PanelList.tsx"),
+      "PanelListProps",
+    );
+    expect(declared).toContain("infiniteScroll");
+    // The `…rest` row covers the forwarded HTML attributes, so the table's
+    // named rows are exactly the declared props — nothing invented, nothing
+    // left out. Adding a prop to the component without a row fails here.
+    expect([...documented()].sort()).toEqual([...declared].sort());
+  });
+
+  it("has the tail's four sentences sitting in every catalog, under a sibling's keys", () => {
+    for (const [which, catalog] of CATALOGS) {
+      const table = (catalog as { kit?: { table?: Record<string, string> } }).kit
+        ?.table;
+      expect(table, `${which} has no kit.table to borrow from`).toBeTruthy();
+      for (const key of TAIL_KEYS) {
+        const value = table?.[key];
+        expect(value, `${which} has no kit.table.${key}`).toBeTruthy();
+        expect(
+          value?.length ?? 0,
+          `${which}'s kit.table.${key} is empty`,
+        ).toBeGreaterThan(2);
+      }
+    }
+  });
+
+  it("reads Table's keys rather than carrying English, and mints no duplicates", () => {
+    const source = read("../../../../../../react/src/components/PanelList.tsx");
+    for (const key of TAIL_KEYS) {
+      expect(
+        source,
+        `the tail never reads kit.table.${key} — the page says it does`,
+      ).toContain(`t("kit.table.${key}")`);
+      // No `kit.panellist.*` twin of the same sentence: one string, one key.
+      expect(source).not.toContain(`t("kit.panellist.${key}")`);
+    }
+    // The English the catalog carries is not written into the component, even
+    // though its neighbour `InfiniteScrollPanel` hardcodes the same lines.
+    const english = (EN_KIT_CATALOG as { kit: { table: Record<string, string> } })
+      .kit.table;
+    expect(source).not.toContain(`>${english.endOfResults}<`);
+    expect(source).not.toContain(`>{english.endOfResults}`);
+    const panel = read("../../../../../../react/src/components/InfiniteScrollPanel.tsx");
+    expect(panel, "the contrast the page draws has stopped being true").toContain(
+      english.loadMoreError,
+    );
+    expect(panel).toContain(english.loadingMore);
   });
 });
