@@ -24,7 +24,7 @@ Hundreds to ~2k rows is the target: append-only, everything loaded stays mounted
 | --- | --- |
 | Scale | Hundreds to ~2k rows, append-only. **Not** windowed — virtualization stays out (the 2026-12-11 non-goal stands) |
 | API shape | One object prop `infiniteScroll?: ListInfiniteScrollState` — Table parity, shared type in `common/` |
-| Tail | Full house: spinner + retry + overflow-gated end marker. No `endMessage`/`endComponent` overrides |
+| Tail | Full house: spinner + retry + overflow-gated end marker. No `endMessage`/`endComponent` overrides. The marker is **opt-in** (`showEndMarker: true`) — the list's own reversal of the table's default |
 | Mid-drag fetch | Deferred while a drag is live, fired after the drop |
 | Mid-drag append | A tail append is the *same order* — it must not cancel the drag |
 | Who owns the scroller | `PanelList` keeps its `ScrollArea` and is the observer root (approach A) |
@@ -33,7 +33,7 @@ Rejected, with the reason it was rejected:
 
 - **A wrapper component owning the scroller.** `PanelList` always renders its own `ScrollArea`,
   so that is a scroller inside a scroller: the inner viewport never scrolls, and the drag
-  auto-scroll parks itself at `PanelList.tsx:374` (`scrollHeight <= clientHeight`). The
+  auto-scroll parks itself at `PanelList.tsx:382` (`scrollHeight <= clientHeight`). The
   sentinel would also sit in a box that cannot scroll, so it is always intersecting.
 - **Lifting the viewport out of `PanelList`** (`scrollable={false}` + exposed `viewportRef`)
   so callers wrap it in `InfiniteScrollPanel`. Moves an invariant the shipped component
@@ -70,8 +70,13 @@ export interface ListInfiniteScrollState extends TableInfiniteScrollState {
 infiniteScroll?: ListInfiniteScrollState;
 ```
 
-That is the entire surface. `hasMore`, `onLoadMore`, `rootMargin`, `onError`, `resetKey`,
-`showEndMarker` come from the shared type; `minItems` is the one addition. Deliberately absent:
+That is the entire surface. `hasMore`, `onLoadMore`, `rootMargin`, `onError`, `resetKey` come
+from the shared type; `minItems` and a **reversed `showEndMarker`** are the list's own two
+fields. A table is a window onto a collection whose total the reader never sees, so its
+end-of-results line answers "is that all of them?" and shows unless refused; a reorderable list
+is a stack the reader arranged, and telling them they reached the bottom of their own list is
+noise — so it shows only when asked. Refusing is still legal, and identical to the default.
+Deliberately absent:
 
 - **`endMessage` / `endComponent`** — a second vocabulary of copy props on a component that
   has no built-in empty state at all.
@@ -102,18 +107,20 @@ Three consequences of putting them there:
 1. **Siblings, never children of the stack.** A `role="list"` may own only `listitem`s; a
    spinner inside it is announced as a row.
 2. **The observer root is the viewport the list already owns** — `scrollElRef` on React
-   (`PanelList.tsx:246`, threaded into `viewportRef` at :708), `getScrollEl()` on Vue
-   (`PanelList.vue:334-338`). The IntersectionObserver and the drag auto-scroll read the same
+   (`PanelList.tsx:250`, threaded into `viewportRef` at :716), `getScrollEl()` on Vue
+   (`PanelList.vue:386-397`). The IntersectionObserver and the drag auto-scroll read the same
    element, so "the bottom" means one thing. No new ref plumbing in either kit.
 3. **The tail sits outside the stack's `space-y-*`**, so it carries its own `p-6`/`p-8` inset
-   exactly as `InfiniteScrollPanel`'s footer does (:377-434). The sentinel is zero-height and
-   `aria-hidden`, likewise (:467). No wrapper is introduced around either: `tailRef` is the
-   end-marker branch's own element, as at :421, so an empty state adds no box to measure.
+   exactly as `InfiniteScrollPanel`'s footer does (:385-442). The sentinel is zero-height and
+   `aria-hidden`, likewise (:475). No wrapper is introduced around either: `tailRef` is the
+   end-marker branch's own element, as at :429, so an empty state adds no box to measure.
 
-The end marker is gated by `useScrollOverflow(scrollElRef, { excludeRef: tailRef, deps:
-[items, hasMore, error, busy] })` — the same call `InfiniteScrollPanel` makes at :222-225. A
-list that fits on one page simply ends, and the marker's own box is excluded from the
-measurement so it can never trigger itself into visibility.
+The end marker is gated by `useScrollOverflow(scroller, { excludeRef: tailRef, deps:
+[items, hasMore, error, busy] })` — the same call `InfiniteScrollPanel` makes at :226-229 —
+and the scroller is handed over only while `showEndMarker === true`: an un-asked-for marker
+should not cost a `ResizeObserver` on the scroller. A list that fits on one page simply ends,
+and the marker's own box is excluded from the measurement so it can never trigger itself into
+visibility.
 
 With `infiniteScroll` unset the rendered tree is byte-identical to today's, class list for
 class list. That is a test, not a hope.
@@ -135,23 +142,23 @@ itself. No parked-request flag, no new hook input in either kit. The existing `a
 guard (React :44,:74; Vue :40,:73) keeps it to a single call.
 
 **2 — A tail append is the same order.** Today a drag dies the moment the joined id key changes
-(`PanelList.tsx:428-435`, key captured at :466). The check becomes a prefix test: capture the id
+(`PanelList.tsx:436-443`, key captured at :474). The check becomes a prefix test: capture the id
 array at `dragstart`, and cancel only when `items.slice(0, captured.length)` no longer maps to
 those same ids in the same order. An append preserves the prefix, so the drag survives; a
 caller-side reorder, reload or shrink mid-drag still cancels exactly as it does now. Rows land
 below the fold and nothing above them moves; the ghost's slot is candidate-indexed and is
-clamped by `clampSlot` on the next pointer or arrow frame and again at commit (:531), so an
+clamped by `clampSlot` on the next pointer or arrow frame and again at commit (:539), so an
 appended page can never strand the ghost.
 
 ## Tail states and copy
 
-Priority order is `InfiniteScrollPanel`'s (:377-434), unchanged:
+Priority order is `InfiniteScrollPanel`'s (:385-442), unchanged:
 
 | State | Renders |
 | --- | --- |
 | `error` | muted rose line + `<Button size="sm" variant="outline" leadingIcon="Refresh">` calling `loadMore()` |
 | `hasMore` | `<Spinner color={tone} size="lg" variant="segments" thickness="thick">` + the loading line |
-| `!hasMore`, rows loaded, `showEndMarker !== false`, `overflow` | the end-of-results line, `p-6 text-xs` muted |
+| `!hasMore`, rows loaded, `overflow`, `showEndMarker === true` | the end-of-results line, `p-6 text-xs` muted |
 | anything else | nothing — including an empty list, which keeps no built-in empty state |
 
 All four strings already exist as `kit.table.*` in all five locales — `loadingMore`,
@@ -159,20 +166,20 @@ All four strings already exist as `kit.table.*` in all five locales — `loading
 the catalog-parity test stays green by not moving. Reusing Table's keys rather than minting
 `kit.panellist.*` duplicates is the shared-source rule applied to vocabularies: one string, one
 key. Note what is deliberately **not** copied: `InfiniteScrollPanel` hardcodes these four
-strings in English (:382,:406,:429) while `TableInfiniteScroll.tsx:32-53` uses the keys.
+strings in English (:390,:414,:437) while `TableInfiniteScroll.tsx:32-53` uses the keys.
 `PanelList` follows Table.
 
 ## Accessibility
 
-`aria-busy={busy}` goes on the `ScrollArea` frame — the `InfiniteScrollPanel:462` precedent.
+`aria-busy={busy}` goes on the `ScrollArea` frame — the `InfiniteScrollPanel:470` precedent.
 The sentinel is `aria-hidden`. The tail is plain static text: neither `role="status"` nor a
 live region, on purpose. The list already owns the `aria-live="polite"` region that narrates
-pick-up, drop and position (`PanelList.tsx:820-822`); a second region shouting "Loading more…"
+pick-up, drop and position (`PanelList.tsx:828-830`); a second region shouting "Loading more…"
 on every page would drown the position announcements a screen-reader user needs mid-gesture.
 Machine-readable state is `aria-busy`; a reader who scrolls to the tail reads it.
 
 Appended rows need no numbering work: `position` is `indexOf(item.id) + 1` over the full array
-(:744), so appending extends the counts the live region speaks.
+(:752), so appending extends the counts the live region speaks.
 
 ## The height constraint, and the rest of the edges
 
@@ -185,7 +192,7 @@ Appended rows need no numbering work: `position` is `indexOf(item.id) + 1` over 
 - **`resetKey`** resets scroll through `rootRef.current.scrollTop = 0`
   (`useInfiniteScroll.ts:35`) — the same element the drag reads, and a reset mid-drag also
   trips the prefix rule (a reload changes the leading ids), so it cancels cleanly.
-- **A page that repeats an id** hits the existing `panellist-dup-*` dev warning (:272-276).
+- **A page that repeats an id** hits the existing `panellist-dup-*` dev warning (:276-280).
   Duplicate ids remain unresolvable for reordering; nothing new to decide.
 - **`sortable={false}`** renders the tail with no grips — a plain paged list.
 - **The ghost can never reach an unloaded row**: slots count candidates, and candidates come
@@ -252,8 +259,8 @@ instance and a `trigger()`; Vue uses `TableInfiniteScroll.test.ts:10-16`.
 4. **Rejection.** `onLoadMore` rejects → the error line and a `Try again` that retries;
    `onError` also called.
 5. **End marker gated by overflow.** `hasMore: false` with overflowing content → marker;
-   content that fits → no marker (`useScrollOverflow` reports fits);
-   `showEndMarker: false` → never.
+   content that fits → no marker (`useScrollOverflow` reports fits); unset → never, because the
+   list's default is the line not appearing; `showEndMarker: true` → the line; `false` → never.
 6. **No fetch while dragging; one after the drop.** Arm a pointer drag, `trigger()` the
    sentinel → `onLoadMore` not called; end the drag → called exactly once.
 7. **An append mid-drag does not cancel.** Grow `items` by a page while the ghost is live, keep

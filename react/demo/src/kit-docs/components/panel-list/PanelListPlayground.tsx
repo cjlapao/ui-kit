@@ -44,6 +44,7 @@ import {
   paddingOf,
   rootMarginOf,
   scrollbarOf,
+  showsEndMarker,
   toneOf,
   viewportOf,
   variantOf,
@@ -55,7 +56,7 @@ import { TASK_HELPER, TASK_PAGE_HELPER, reportReorder, taskPage } from "./panelL
  * printed from the page's own `useState` and `onReorder` straight back into
  * its setter, because that is the contract — the component builds the new
  * array only at a committed drop, hands it to `onReorder`, and says nothing
- * when the slot did not change (PanelList.tsx:623-648). A snippet that passed `items` and omitted
+ * when the slot did not change (PanelList.tsx:631-656). A snippet that passed `items` and omitted
  * `onReorder` would render a list that cannot be reordered, so the pair is
  * printed whether or not the reader touched a knob.
  */
@@ -127,7 +128,7 @@ export const panelListCode = ({ h, state }: PlaygroundCodeContext): string => {
  * `undefined`, which is the whole point: `undefined` and an explicit `"none"`
  * are different props, and the ladder answers them differently — an unset
  * list `variant` leaves the rows on their `"tonal"` default, an explicit
- * `"none"` still lets `itemVariant` steer them (PanelList.tsx:909-910, corner :911 — and the ghost rides the row, too: :759-765).
+ * `"none"` still lets `itemVariant` steer them (PanelList.tsx:917-918, corner :919 — and the ghost rides the row, too: :767-773).
  */
 const ControlledList: React.FC<{
   rows: PanelListItem[];
@@ -140,12 +141,12 @@ const ControlledList: React.FC<{
   // setter.
   const [items, setItems] = React.useState<PanelListItem[]>(rows);
   const paged = isPaged(state);
-  // Paging is the host's too (:209-219): the list only ever *asks*. The rows the
+  // Paging is the host's too (:209-223): the list only ever *asks*. The rows the
   // reader opened on are page 1, so two more pages of `PAGING_ROWS` rows arrive,
   // each appended *inside* the promise `onLoadMore` returns — the contract says
-  // the data is there before the promise settles (:819-827) — and then the host
+  // the data is there before the promise settles (:827-835) — and then the host
   // says it is out, which is the only thing that lets the tail reach its end
-  // marker (:828-837). The count lives in a ref beside the state because the
+  // marker (:836-845). The count lives in a ref beside the state because the
   // append needs the page number the moment it lands while the render needs the
   // total to decide `hasMore`; the hook keeps one request in flight at a time,
   // so the two cannot disagree.
@@ -172,6 +173,11 @@ const ControlledList: React.FC<{
         onLoadMore: loadMore,
         rootMargin: rootMarginOf(state),
         minItems: minItemsOf(state),
+        // Asked for, or left out entirely — the same conditional the knob's
+        // emit uses, so the object on screen and the object in the snippet are
+        // one object. The table's end line shows unless refused; this one is
+        // off until the host says otherwise (:836-845).
+        ...(showsEndMarker(state) ? { showEndMarker: true } : null),
       }
     : undefined;
 
@@ -222,14 +228,18 @@ const ControlledList: React.FC<{
 
 const caption = (state: PlaygroundState): string => {
   if (isPagedUncapped(state)) {
-    return `The page owns the pages as much as the order — and there is no cap, which is the one way to make this prop mean nothing. The list is its natural height, so the sentinel never leaves view, every page lands in one go, and dev says exactly that on the console (:207-208,:337-345). Choose "capped" for the demo that scrolls. Drag while a page is in the air: it waits for the drop, and an append never cancels one (:512-536).`;
+    return `The page owns the pages as much as the order — and there is no cap, which is the one way to make this prop mean nothing. The list is its natural height, so the sentinel never leaves view, every page lands in one go, and dev says exactly that on the console (:207-208,:345-353). Choose "capped" for the demo that scrolls. Drag while a page is in the air: it waits for the drop, and an append never cancels one (:520-544).`;
   }
   if (isPaged(state)) {
     const cap = viewportOf(state);
     const floor = minItemsOf(state);
     return `The page owns the pages as much as the order: what you opened on is page 1, two more pages of ${String(
       PAGING_ROWS,
-    )} rows arrive — appended *inside* the promise, then reported as finished, which is the only way the tail gets past its spinner to the end marker (:819-837). ${
+    )} rows arrive — appended *inside* the promise, then reported as finished, which is the only way the tail gets past its spinner (:827-835). ${
+      showsEndMarker(state)
+        ? "You have asked for the end-of-results line, so the list says so once it runs out — and only if the rows genuinely overflow, never as the thing that makes them overflow (:836-845). "
+        : "The end-of-results line is off, as it is by default: the list simply stops, because a stack you are arranging does not need telling it has a bottom. Turn it on under Paging if you want the line (:836-845). "
+    }${
       maxHeightOf(state) === null
         ? `Paging brings its own ${String(
             cap,
@@ -237,33 +247,33 @@ const caption = (state: PlaygroundState): string => {
         : `Capped at ${String(cap)}px, which is what makes the sentinel a question (:207-208).`
     } Pages come through the sentinel, starting ${String(
       rootMarginOf(state),
-    )}px below the bottom — the kit's default is 320 (hook :17), too generous for a viewport this small since it would load every page before anything moved (:316-322).${
+    )}px below the bottom — the kit's default is 320 (hook :17), too generous for a viewport this small since it would load every page before anything moved (:320-326).${
       floor > 0
         ? ` And the floor is raised: "Keep loading until ${String(
             floor,
           )}" pulls pages in to fill the cap without anyone scrolling (common/types/InfiniteScroll.ts:28-35).`
         : " The floor is at 0, so nothing arrives until you scroll toward the bottom."
-    } Drag while a page is in the air: the fetch waits for the drop, and an append never cancels the gesture (:512-536).`;
+    } Drag while a page is in the air: the fetch waits for the drop, and an append never cancels the gesture (:520-544).`;
   }
   if (!isSortable(state)) {
-    return "sortable={false} is not a list in a disabled mood: the grips, the pointer drag and the keyboard path are all simply gone — what remains is Panels on the same surface (:766,:893,:908-930).";
+    return "sortable={false} is not a list in a disabled mood: the grips, the pointer drag and the keyboard path are all simply gone — what remains is Panels on the same surface (:774,:901,:916-938).";
   }
   if (state.locked === true) {
-    return "The deploy row is a wall: a dragged row stops in front of it from either side, and the keyboard ghost clamps to the same boundary (:390-420,:729-747).";
+    return "The deploy row is a wall: a dragged row stops in front of it from either side, and the keyboard ghost clamps to the same boundary (:398-428,:737-755).";
   }
   const maxHeight = maxHeightOf(state);
   if (maxHeight !== null) {
     return `Capped at ${String(
       maxHeight,
-    )}px, this is a real viewport — begin a drag on a grip and hold the pointer within 48px of the viewport's top or bottom edge and the list scrolls itself (:70-75,:449-497). The order lives in this page's own useState; the snippet only changes when you do.`;
+    )}px, this is a real viewport — begin a drag on a grip and hold the pointer within 48px of the viewport's top or bottom edge and the list scrolls itself (:70-75,:457-505). The order lives in this page's own useState; the snippet only changes when you do.`;
   }
   const bar = itemAccentBarOf(state);
   if (bar !== undefined) {
-    return `Every row wears the ${bar} accent bar — a decoration of the row's Panel (:914, Panel.tsx:1379-1387), while the container (:695-703) never wears one. The floor and the rows are steered by separate knobs; per-item values still win over both (:763-768).`;
+    return `Every row wears the ${bar} accent bar — a decoration of the row's Panel (:922, Panel.tsx:1379-1387), while the container (:703-711) never wears one. The floor and the rows are steered by separate knobs; per-item values still win over both (:771-776).`;
   }
   return isRaised(state)
-    ? `Nothing is set here and the rows still pop off the flat floor: untouched items resolve to their own "${ITEM_VARIANT_DEFAULT}"/"${ITEM_TONE_DEFAULT}" defaults (:909-910), which is a paintable surface the raised wash can sit on. Container knobs and item knobs are separate groups — the floor is whatever the Container knobs set, and the rows follow only down the ladder (:909-915). Flip Raised rows off and they sink flush. The order lives in this page's own useState; the component builds the next array at the drop and touches nothing else (:623-648).`
-    : "Raised rows are off — every item Panel declines the wash and the rows sit flush with the floor, while the list itself stays the flat `none` it was (:840-848,:915). The order lives in this page's own useState; the snippet only changes when you do.";
+    ? `Nothing is set here and the rows still pop off the flat floor: untouched items resolve to their own "${ITEM_VARIANT_DEFAULT}"/"${ITEM_TONE_DEFAULT}" defaults (:917-918), which is a paintable surface the raised wash can sit on. Container knobs and item knobs are separate groups — the floor is whatever the Container knobs set, and the rows follow only down the ladder (:917-923). Flip Raised rows off and they sink flush. The order lives in this page's own useState; the component builds the next array at the drop and touches nothing else (:631-656).`
+    : "Raised rows are off — every item Panel declines the wash and the rows sit flush with the floor, while the list itself stays the flat `none` it was (:848-856,:923). The order lives in this page's own useState; the snippet only changes when you do.";
 };
 
 const Stage: React.FC<PlaygroundPreviewProps> = ({ state, data }) => {
@@ -290,7 +300,7 @@ const HINT = (
       <strong>The list is fully controlled.</strong> <C>items</C> in,{" "}
       <C>onReorder</C> out (both required) — the component never mutates the
       array it is handed and only calls back when the position really changed
-      (:634,:638). A noop handler is a read-only list that still renders,
+      (:642,:646). A noop handler is a read-only list that still renders,
       which is why the snippet prints the pair even at rest.
     </p>
     <p>
@@ -298,45 +308,45 @@ const HINT = (
       the row, at the head of its body; the item Panel is the draggable
       surface, but only a press begun on the grip arms a drag — the floating
       drag image is a full clone of the item, not of the little handle
-      (:45-49,:289-294,:652-671). Tab reaches one stop per draggable row;{" "}
+      (:45-49,:293-298,:660-679). Tab reaches one stop per draggable row;{" "}
       <C>Enter</C> or <C>Space</C> picks the row up, arrows move the
       tone-tinted ghost (locked rows clamp it), the same two keys drop it, and{" "}
       <C>Esc</C> puts everything back in silence — the order never left the
-      host, so there is nothing to report (:709-750,:931-957). The ghost is{" "}
-      <C>aria-hidden</C> — the live region is its spoken twin (:876,:977-979).
+      host, so there is nothing to report (:717-758,:939-965). The ghost is{" "}
+      <C>aria-hidden</C> — the live region is its spoken twin (:884,:985-987).
     </p>
     <p>
       <strong>Two surfaces, two knob groups.</strong> The container resolves
       its own floor — <C>variant ?? &quot;none&quot;</C>, <C>padding ?? &quot;none&quot;</C>,{" "}
-      <C>corner ?? &quot;none&quot;</C> (:151-157,:841-844): flat, with no
+      <C>corner ?? &quot;none&quot;</C> (:151-157,:849-852): flat, with no
       inset and square. Every row is steered separately by{" "}
       <C>itemVariant</C>&hellip;<C>itemAccentBar</C> (:180-198). Per field the
       ladder reads: the item&rsquo;s own value, then the list&rsquo;s{" "}
       <C>item*</C> value, then the list&rsquo;s value where the caller set
-      one, then the item default — <C>tonal</C>/<C>neutral</C> (:909-910).
+      one, then the item default — <C>tonal</C>/<C>neutral</C> (:917-918).
       Padding and corner are the honest exceptions: an unset row reaches{" "}
       <C>Panel</C>&rsquo;s own <C>&quot;sm&quot;</C>/<C>&quot;rounded-md&quot;</C>,
       not the container&rsquo;s <C>&quot;none&quot;</C>
-      (:911-912, Panel.tsx:676, Theme.ts:1540,:1910). The drop ghost rides
+      (:919-920, Panel.tsx:676, Theme.ts:1540,:1910). The drop ghost rides
       the <em>dragged row&rsquo;s</em> resolved tone and corner, not the
       list&rsquo;s — the row&rsquo;s exact ladder, the <C>neutral</C>{" "}
-      terminal included (:759-760,:910), so an unset row drags a neutral
+      terminal included (:767-768,:918), so an unset row drags a neutral
       ghost, steering rows steers the ghost, and a square floor never
-      forces a square ghost (:764-765). The rows&rsquo; resolved{" "}
+      forces a square ghost (:772-773). The rows&rsquo; resolved{" "}
       <C>tonal</C> is a paintable surface the nested-surface wash sits on, so
       rows pop off the floor with zero configuration
-      (:199-204,:260,:915). The wash does need a fill to sit on: an item that
+      (:199-204,:264,:923). The wash does need a fill to sit on: an item that
       explicitly resolves to a tone-less <C>none</C> is the documented no-op
       (nestedPanel.ts:40,:43). The accent bar goes the other way — a row
-      decoration the container never wears (:914, Panel.tsx:1379-1387). And
+      decoration the container never wears (:922, Panel.tsx:1379-1387). And
       the container itself never takes the wash: it is the floor
-      (:840-848, Panel.tsx:725).
+      (:848-856, Panel.tsx:725).
     </p>
     <p>
       <strong>Paging is a contract, not a mode.</strong> <C>infiniteScroll</C>{" "}
       is the list&rsquo;s one request prop, and the host keeps every half of it:{" "}
       <C>hasMore</C> in, <C>onLoadMore</C> out, the promise resolving only once
-      the page is actually appended (:209-219). Unset &mdash; the common case
+      the page is actually appended (:209-223). Unset &mdash; the common case
       &mdash; the list is a plain stack: no sentinel, no observer, no tail. The
       knob then offers the two things worth seeing. <em>Capped</em> gives the
       list a 240px viewport and hands the asking to the sentinel, so the pages
@@ -344,18 +354,25 @@ const HINT = (
       end marker are states the list reaches rather than states drawn for it.
       <em>Uncapped</em> is the mistake kept on purpose: with nothing to scroll
       the sentinel never leaves view, every page lands at once, and the
-      component warns about exactly that once in dev (:337-345). Under the knob
+      component warns about exactly that once in dev (:345-353). Under the knob
       sit its two numbers — <em>fetch this early</em> is how far below the
       bottom the sentinel may start asking, and <em>keep loading until</em> is
       the floor that pulls pages in to fill the cap without anyone scrolling
-      (:316-322). Both are left where a demo has to be left: a small margin and
+      (:320-326). Both are left where a demo has to be left: a small margin and
       a floor of zero, so scrolling is what earns a page.
+
+      The end-of-results line is the one part of the tail the host has to
+      <em>ask</em> for — <C>showEndMarker: true</C> — because a list the reader
+      is arranging does not need telling it has a bottom. The table shows its
+      line unless it is refused; the list withholds it unless it is wanted,
+      which is the difference between a window onto a collection and a stack you
+      made yourself (:836-845).
     </p>
     <p>
       <strong>Touch is a stated non-goal</strong>, the same HTML5 drag
       limitation SmartGridLayout carries (PanelList.tsx:55-57). Auto-scroll
       only exists where there is a viewport to scroll: cap the list with{" "}
-      <C>maxHeight</C> and the edge zone wakes up (:70-75,:449-497).
+      <C>maxHeight</C> and the edge zone wakes up (:70-75,:457-505).
     </p>
   </>
 );

@@ -147,7 +147,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Paged Panel](paged-panel/PagedPanelPage.tsx) | `paged-panel` | 🟢 engine | 19 fields | ✅ | ✅ | ✅ | ✅ | 2 | `pagedPanelPreview.test.tsx` `pagedPanelSnippet.test.ts` |
 | ✅ | [Tag Panel](tag-panel/TagPanelPage.tsx) | `tag-panel` | 🟢 engine | 17 fields | ✅ | ✅ | ✅ | ✅ | 1 | `tagPanelPreview.test.tsx` `tagPanelSnippet.test.ts` |
 | ✅ | [Smart Grid Layout](smart-grid-layout/SmartGridLayoutPage.tsx) | `smart-grid-layout` | 🟢 engine | 19 fields | ✅ | ✅ | ✅ | ✅ | 5 | `smartGridPreview.test.tsx` `smartGridSnippet.test.ts` |
-| ✅ | [Panel List](panel-list/PanelListPage.tsx) | `panel-list` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 6 | `panelListPreview.test.tsx` `panelListSnippet.test.ts` |
+| ✅ | [Panel List](panel-list/PanelListPage.tsx) | `panel-list` | 🟢 engine | 21 fields | ✅ | ✅ | ✅ | ✅ | 6 | `panelListPreview.test.tsx` `panelListSnippet.test.ts` |
 | ✅ | [Side Panel](side-panel/SidePanelPage.tsx) | `side-panel` | 🟢 engine | 23 fields | ✅ | ✅ | ✅ | ✅ | 3 | `sidePanelPreview.test.tsx` `sidePanelSnippet.test.ts` |
 | ✅ | [Split View](split-view/SplitViewPage.tsx) | `split-view` | 🟢 engine | 34 fields | ✅ | ✅ | ✅ | ✅ | 4 | `splitViewPreview.test.tsx` `splitViewSnippet.test.ts` |
 | ✅ | [Info Row](info-row/InfoRowPage.tsx) | `info-row` | 🟢 engine | 42 fields | ✅ | ✅ | ✅ | ✅ | 8 | `infoRowPreview.test.tsx` `infoRowSnippet.test.ts` |
@@ -159,7 +159,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Button](button/ButtonPage.tsx) | `button` | 🟢 engine | 31 fields | ✅ | ✅ | ✅ | ✅ | 6 | `buttonPreview.test.tsx` `buttonSnippet.test.ts` |
 | ✅ | [Toggle](toggle/TogglePage.tsx) | `toggle` | 🟢 engine | 23 fields | ✅ | ✅ | ✅ | ✅ | 6 | `togglePreview.test.tsx` `toggleSnippet.test.ts` |
 | ✅ | [Checkbox](checkbox/CheckboxPage.tsx) | `checkbox` | 🟢 engine | 19 fields | ✅ | ✅ | ✅ | ✅ | 6 | `checkboxPreview.test.tsx` `checkboxSnippet.test.ts` |
-| ✅ | [Radio](radio/RadioPage.tsx) | `radio` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 6 | `radioPreview.test.tsx` `radioSnippet.test.ts` |
+| ✅ | [Radio](radio/RadioPage.tsx) | `radio` | 🟢 engine | 21 fields | ✅ | ✅ | ✅ | ✅ | 6 | `radioPreview.test.tsx` `radioSnippet.test.ts` |
 | ✅ | [Custom Icon](custom-icon/CustomIconPage.tsx) | `custom-icon` | 🟢 engine | 13 fields | ✅ | ✅ | ✅ | ✅ | 5 | `customIconPreview.test.tsx` `customIconSnippet.test.ts` |
 | ✅ | [Icon Registry](icons/IconsPage.tsx) | `icons` | 🟢 engine | 8 fields | ✅ | ✅ | ✅ | ✅ | 0 | `iconsRegistryPreview.test.tsx` `iconsRegistrySnippet.test.ts` |
 | ✅ | [Dynamic Image](dynamic-img/DynamicImgPage.tsx) | `dynamic-img` | 🟢 engine | 11 fields | ✅ | ✅ | ✅ | ✅ | 4 | `dynamicImgPreview.test.tsx` `dynamicImgSnippet.test.ts` |
@@ -191,7 +191,7 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Input OTP](input-otp/InputOtpPage.tsx) | `input-otp` | 🟢 engine | 17 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 9 | `inputOtpPreview.test.tsx` `inputOtpSnippet.test.ts` |
 | ✅ | [Rating](rating/RatingPage.tsx) | `rating` | 🟢 engine | 14 fields | ✅ | ✅ | ✅ | ✅ | 10 | `ratingPreview.test.tsx` `ratingSnippet.test.ts` |
 | ✅ | [Slider](slider/SliderPage.tsx) | `slider` | 🟢 engine | 15 fields | ✅ | ✅ | ✅ | ✅ | 10 | `sliderPreview.test.tsx` `sliderSnippet.test.ts` |
-| ✅ | [Select](select/SelectPage.tsx) | `select` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 5 | `selectPreview.test.tsx` `selectSnippet.test.ts` |
+| ✅ | [Select](select/SelectPage.tsx) | `select` | 🟢 engine | 21 fields | ✅ | ✅ | ✅ | ✅ | 5 | `selectPreview.test.tsx` `selectSnippet.test.ts` |
 | ✅ | [Input Group](input-group/InputGroupPage.tsx) | `input-group` | 🟢 engine | 19 fields | ✅ | ✅ | ✅ | ✅ | 4 | `inputGroupPreview.test.tsx` `inputGroupSnippet.test.ts` |
 | ✅ | [Password Input](password-input/PasswordInputPage.tsx) | `password-input` | 🟢 engine | 21 fields | ✅ | ✅ | ✅ | ✅ | 3 | `passwordInputPreview.test.tsx` `passwordInputSnippet.test.ts` |
 | ✅ | [Multi Toggle](multi-toggle/MultiTogglePage.tsx) | `multi-toggle` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 6 | `multiTogglePreview.test.tsx` `multiToggleSnippet.test.ts` |
@@ -226,14 +226,14 @@ side-menu registry and checks every claim in its two panels against the chart so
 | ✅ | [Chat](chat/ChatPage.tsx) | `chat` | 🟢 engine | 17 fields | ✅ | ✅ | ✅ | ✅ | 5 | `chatPreview.test.tsx` `chatSnippet.test.ts` |
 | ☐ | [Activity Feed](activity-feed/ActivityFeedPage.tsx) | `activity-feed` | 🟡 panel | — | ✅ | ⬜ | ⬜ | ⬜ | 5 | — |
 | ✅ | [Infinite Scroll Panel](infinite-scroll-panel/InfiniteScrollPanelPage.tsx) | `infinite-scroll-panel` | 🟢 engine | 27 fields | ✅ | ✅ | ✅ | ✅ | 5 | `infiniteScrollPanelPreview.test.tsx` `infiniteScrollPanelSnippet.test.ts` |
-| ✅ | [Detail Item Card](detail-item-card/DetailItemCardPage.tsx) | `detail-item-card` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 5 | `detailItemCardPreview.test.tsx` `detailItemCardSnippet.test.ts` |
+| ✅ | [Detail Item Card](detail-item-card/DetailItemCardPage.tsx) | `detail-item-card` | 🟢 engine | 21 fields | ✅ | ✅ | ✅ | ✅ | 5 | `detailItemCardPreview.test.tsx` `detailItemCardSnippet.test.ts` |
 | ✅ | [Carousel](carousel/CarouselPage.tsx) | `carousel` | 🟢 engine | 24 fields | ✅ | ✅ | ✅ | ✅ | 9 | `carouselPreview.test.tsx` `carouselSnippet.test.ts` |
 | ✅ | [Stack Carousel](stack-carousel/StackCarouselPage.tsx) | `stack-carousel` | 🟢 engine | 34 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 7 | `stackCarouselPreview.test.tsx` `stackCarouselSnippet.test.ts` |
 | ✅ | [Trace Graph](trace-graph/TraceGraphPage.tsx) | `trace-graph` | 🟢 engine | 48 fields | ✅ | ✅ | ✅ | ✅ | 8 | `traceGraphPreview.test.tsx` `traceGraphSnippet.test.ts` |
 | ✅ | [Stat Card](stat-card/StatCardPage.tsx) | `stat-card` | 🟢 engine | 46 fields | ✅ | ✅ | ✅ | ✅ | 17 | `statCardPreview.test.tsx` `statCardSnippet.test.ts` |
 | ☐ | [Diagram Flow](diagram-flow/DiagramFlowPage.tsx) | `diagram-flow` | 🟠 inline | — | ✅ | ✅ | ✅ | ✅ | 9 | — |
 | ✅ | [Connection Flow](connection-flow/ConnectionFlowPage.tsx) | `connection-flow` | 🟢 engine | 36 fields · ⚠ 2 default | ✅ | ✅ | ✅ | ✅ | 20 | `connectionFlowPreview.test.tsx` `connectionFlowSnippet.test.ts` |
-| ✅ | [Metric Bar](metric-bar/MetricBarPage.tsx) | `metric-bar` | 🟢 engine | 20 fields | ✅ | ✅ | ✅ | ✅ | 8 | `metricBarPreview.test.tsx` `metricBarSnippet.test.ts` |
+| ✅ | [Metric Bar](metric-bar/MetricBarPage.tsx) | `metric-bar` | 🟢 engine | 21 fields | ✅ | ✅ | ✅ | ✅ | 8 | `metricBarPreview.test.tsx` `metricBarSnippet.test.ts` |
 | ✅ | [Multi Progress Bar](multi-progress-bar/MultiProgressBarPage.tsx) | `multi-progress-bar` | 🟢 engine | 33 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 8 | `multiProgressBarPreview.test.tsx` `multiProgressBarSnippet.test.ts` |
 | ✅ | [Truncated Text](truncated-text/TruncatedTextPage.tsx) | `truncated-text` | 🟢 engine | 10 fields · ⚠ 1 default | ✅ | ✅ | ✅ | ✅ | 4 | `truncatedTextPreview.test.tsx` `truncatedTextSnippet.test.ts` |
 | ✅ | [Stat Tiles](stat-tile/StatTilePage.tsx) | `stat-tile` | 🟢 engine | 23 fields | ✅ | ✅ | ✅ | ✅ | 4 | `statTilePreview.test.tsx` `statTileSnippet.test.ts` |

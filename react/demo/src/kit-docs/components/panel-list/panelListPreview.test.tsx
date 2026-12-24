@@ -16,8 +16,8 @@ import { EN_KIT_CATALOG } from "../../../../../../common/i18n/builtIn/en";
 /**
  * The preview is the snippet's other half: it must mount the same rows the
  * Code view prints, keep the order in the page's own state, and obey the
- * rules the component actually makes — grips only on draggable rows (:766,
- * :893,:931-957), the drop reported through `onReorder` alone (:634,:638), and an
+ * rules the component actually makes — grips only on draggable rows (:774,
+ * :901,:939-965), the drop reported through `onReorder` alone (:642,:646), and an
  * `Esc` that cancels in silence because the host never held the order.
  */
 
@@ -113,7 +113,7 @@ const capOf = (view: HTMLElement): string =>
  * (`useInfiniteScroll.ts:81-83`). Nothing here asserts that a scroll happened,
  * and nothing here could make one: the sentinel is queried for
  * what it is — present while more may arrive, gone once the caller is done
- * (`PanelList.tsx:967-972`) — never for an intersection.
+ * (`PanelList.tsx:975-980`) — never for an intersection.
  */
 const PAGED = (
   EN_KIT_CATALOG as unknown as { kit: { table: Record<string, string> } }
@@ -179,7 +179,7 @@ describe("panel-list preview", () => {
     expect(Number(ROWS_DEFAULT)).toBe(5);
   });
 
-  it("reorders through onReorder only — the page's state moves, nothing else does (:623-648)", () => {
+  it("reorders through onReorder only — the page's state moves, nothing else does (:631-656)", () => {
     const view = render(<PanelListPlayground />).container;
     const grip = grips(view)[1]; // the review row's handle
     expect(grip.getAttribute("aria-label")).toBe("Reorder Review PR #482");
@@ -194,7 +194,7 @@ describe("panel-list preview", () => {
 
     fireEvent.keyDown(grip, { key: "Enter" });
     // The host re-rendered from the callback — and the callback is the only
-    // door: exactly one report, in the new order (:638).
+    // door: exactly one report, in the new order (:646).
     expect(rowIds(view)).toEqual([
       "deploy",
       "triage",
@@ -207,7 +207,7 @@ describe("panel-list preview", () => {
     ]);
   });
 
-  it("Esc cancels in silence — there is no host order to put back (:722-728)", () => {
+  it("Esc cancels in silence — there is no host order to put back (:730-736)", () => {
     const view = render(<PanelListPlayground />).container;
     const grip = grips(view)[1];
     fireEvent.keyDown(grip, { key: "Enter" });
@@ -227,7 +227,7 @@ describe("panel-list preview", () => {
     expect(stageOf(view).textContent).toContain("Reorder cancelled");
   });
 
-  it("gives a locked row no grip and every other row one (:125-130,:893,:931-957)", () => {
+  it("gives a locked row no grip and every other row one (:125-130,:901,:939-965)", () => {
     const view = render(<PanelListPlayground />).container;
     expect(grips(view)).toHaveLength(5);
 
@@ -244,7 +244,7 @@ describe("panel-list preview", () => {
     expect(grips(view)).toHaveLength(4);
   });
 
-  it("off, sortable removes the gesture but leaves the rows themselves (:228-229,:766,:893)", () => {
+  it("off, sortable removes the gesture but leaves the rows themselves (:232-233,:774,:901)", () => {
     const view = render(<PanelListPlayground />).container;
     flipToggle("Sortable");
 
@@ -275,7 +275,7 @@ describe("panel-list preview", () => {
     expect(rowIds(view)[1]).toBe("review");
   });
 
-  it("leaves no tail at all while the knob sits at its sentinel (:209-219)", () => {
+  it("leaves no tail at all while the knob sits at its sentinel (:209-223)", () => {
     const view = render(<PanelListPlayground />).container;
     expandGroups(view);
 
@@ -286,7 +286,7 @@ describe("panel-list preview", () => {
     expect(tailText(stageOf(view))).not.toContain(PAGED.loadingMore);
   });
 
-  it("hands the asking to the sentinel, and asks nothing until it is asked (:209-219)", async () => {
+  it("hands the asking to the sentinel, and asks nothing until it is asked (:209-223)", async () => {
     const view = render(<PanelListPlayground />).container;
     expandGroups(view);
     chooseOption("Append pages as the bottom nears", CAPPED);
@@ -303,8 +303,8 @@ describe("panel-list preview", () => {
     await settle(60);
     expect(rowIds(view)).toHaveLength(Number(ROWS_DEFAULT));
     // The tail still *promises* — `hasMore` is the caller's word, and the
-    // spinner is its line (:819-827) — but nothing has been asked, which is the
-    // signal a machine reads: the scroller frame is not busy (PanelList.tsx:854).
+    // spinner is its line (:827-835) — but nothing has been asked, which is the
+    // signal a machine reads: the scroller frame is not busy (PanelList.tsx:862).
     expect(tailText(stageOf(view))).toContain(PAGED.loadingMore);
     expect(
       (
@@ -313,7 +313,7 @@ describe("panel-list preview", () => {
     ).not.toBe("true");
   });
 
-  it("pages the rows in for real and runs out into the end marker (:804-837)", async () => {
+  it("pages the rows in for real and runs out into the end marker (:812-845)", async () => {
     const view = render(<PanelListPlayground />).container;
     expandGroups(view);
     const before = rowIds(view);
@@ -335,7 +335,7 @@ describe("panel-list preview", () => {
     await until(() => rowIds(view).length === total);
 
     // The pages are the host's own rows re-keyed — the leading ids are
-    // untouched, which is exactly the prefix an append has to keep (:512-536).
+    // untouched, which is exactly the prefix an append has to keep (:520-544).
     expect(rowIds(view).slice(0, before.length)).toEqual(before);
     expect(rowIds(view).slice(before.length)).toEqual([
       "deploy-p2",
@@ -346,14 +346,22 @@ describe("panel-list preview", () => {
       "triage-p3",
     ]);
 
-    // Out of rows: the spinner is gone, the marker is the only thing left
-    // saying so, and the sentinel went with `hasMore` (:967-972).
+    // Out of rows: the spinner is gone and the sentinel went with `hasMore`
+    // (:975-980) — and the list simply stops. That is the whole point of the
+    // line being opt-in: an ordinary finished list has no last word
+    // (:836-844, common/types/InfiniteScroll.ts:36-48).
     expect(tailText(stageOf(view))).not.toContain(PAGED.loadingMore);
-    expect(tailText(stageOf(view))).toContain(PAGED.endOfResults);
+    expect(tailText(stageOf(view))).not.toContain(PAGED.endOfResults);
     expect(stageOf(view).querySelector("[data-pl-sentinel]")).toBeNull();
+
+    // Ask, and the line arrives — same rows, same finished caller, one knob,
+    // and no request in sight: `hasMore` has been false since the last page.
+    flipToggle("End-of-results line");
+    await settle();
+    expect(tailText(stageOf(view))).toContain(PAGED.endOfResults);
     // And the tail is static text, not a second live region: the list keeps the
     // one polite box that narrates pick-up and drop, and a spinner shouting
-    // "Loading more…" on every page would drown it (:795-802). `Spinner` brings
+    // "Loading more…" on every page would drown it (:803-810). `Spinner` brings
     // its own `role="status"` while it spins; the *marker* adds no region.
     expect(stageOf(view).querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
     expect(stageOf(view).querySelector('[role="status"]')).toBeNull();
@@ -383,7 +391,7 @@ describe("panel-list preview", () => {
     expect(stageOf(view).textContent ?? "").not.toContain("Paging brings its own");
   });
 
-  it("keeps the uncapped misuse reachable, and names it under the stage (:337-345)", () => {
+  it("keeps the uncapped misuse reachable, and names it under the stage (:345-353)", () => {
     const view = render(<PanelListPlayground />).container;
     expandGroups(view);
     chooseOption("Append pages as the bottom nears", UNCAPPED);
@@ -397,7 +405,7 @@ describe("panel-list preview", () => {
     expect(said).not.toContain("Paging brings its own");
   });
 
-  it("says which half of the contract is doing the work (:316-322)", async () => {
+  it("says which half of the contract is doing the work (:320-326)", async () => {
     const view = render(<PanelListPlayground />).container;
     expandGroups(view);
     chooseOption("Append pages as the bottom nears", CAPPED);
@@ -416,10 +424,21 @@ describe("panel-list preview", () => {
     // door, and it says so.
     await setNumber("Keep loading until", 12);
     await until(() => rowIds(view).length === 5 + PAGING_ROWS * (PAGING_PAGES - 1));
-    const said = stageOf(view).textContent ?? "";
+    let said = stageOf(view).textContent ?? "";
     expect(said).toContain("Keep loading until 12");
-    expect(said).toContain(PAGED.endOfResults);
     expect(said).not.toContain("The floor is at 0");
+    // The end-of-results line is still off, as it is on every fresh page, and
+    // the caption says what that looks like: the list simply stops.
+    expect(said).toContain("The end-of-results line is off");
+    expect(said).not.toContain(PAGED.endOfResults);
+
+    // Ask for it and both halves move together — the caption admits it was
+    // asked, and the tail says it. One knob, no refetch.
+    flipToggle("End-of-results line");
+    await settle();
+    said = stageOf(view).textContent ?? "";
+    expect(said).toContain("You have asked for the end-of-results line");
+    expect(said).toContain(PAGED.endOfResults);
   });
 });
 
@@ -432,7 +451,7 @@ describe("the paged example", () => {
     await until(() => rowIdsIn(view).length === 9);
 
     // Cycled from the eight specs, keyed by page — nine rows, no duplicate id
-    // to confuse the reorder (:352-365).
+    // to confuse the reorder (:360-373).
     const ids = rowIdsIn(view);
     expect(new Set(ids).size).toBe(9);
     expect(ids[ids.length - 1]).toBe("deploy-p3");
@@ -478,7 +497,7 @@ describe("the paged example", () => {
     const view = render(<PagedReorder />).container as HTMLElement;
     await until(() => rowIdsIn(view).length === 9);
 
-    // The list owns the one polite region; the tail is static text (:795-802).
+    // The list owns the one polite region; the tail is static text (:803-810).
     expect(view.querySelectorAll('[aria-live="polite"]').length).toBe(1);
     expect(view.querySelector('[role="status"]')).toBeNull();
     expect(tailText(view)).toContain(PAGED.endOfResults);

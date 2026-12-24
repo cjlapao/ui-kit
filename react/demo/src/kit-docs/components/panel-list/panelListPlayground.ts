@@ -23,12 +23,14 @@ import {
   PAGING_MIN_DEFAULT,
   PAGING_OFF,
   PAGING_UNCAPPED,
+  END_MARKER_DEFAULT,
   isLocked,
   isPaged,
   isSortable,
   minItemsOf,
   rootMarginOf,
   rowCount,
+  showsEndMarker,
   viewportOf,
 } from "./panelListStage";
 
@@ -44,7 +46,7 @@ import {
  * distinct from an explicit "none": the component distinguishes `undefined`
  * from `"none"`, and the ladder makes it observable — an unset list variant
  * keeps the rows `tonal`, an explicit `"none"` still lets `itemVariant` steer
- * them (PanelList.tsx:909-910, corner :911, ghost :759-765). The item knobs' sentinel default is
+ * them (PanelList.tsx:917-918, corner :919, ghost :767-773). The item knobs' sentinel default is
  * `FOLLOW_LADDER`: a row of knobs at rest prints nothing, the bare setup
  * stays `items`/`onReorder` alone.
  *
@@ -53,7 +55,7 @@ import {
  * resolution rule; `onDragStateChange` reports a drag the playground cannot
  * host: `items` is controlled, so the page owns the array, and a knob that
  * printed the live drag indices would print state it cannot keep
- * (:230-231,:543-545). The Examples and the table carry both instead of a
+ * (:234-235,:551-553). The Examples and the table carry both instead of a
  * control pretending to.
  *
  * `infiniteScroll` is the opposite case: one toggle, because the object it
@@ -61,7 +63,7 @@ import {
  * preview really does append three pages and really does run out
  * (`panelListStage.ts`'s paging constants). The knob's own sentinel is `false`,
  * so at rest the tag stays `items`/`onReorder` alone, which is the common case
- * the prop's JSDoc calls out: no sentinel, no observer, no tail (:209-219).
+ * the prop's JSDoc calls out: no sentinel, no observer, no tail (:209-223).
  */
 
 export const ITEMS_CONST = "ITEMS";
@@ -110,7 +112,7 @@ const MAX_HEIGHT_OPTIONS: PlaygroundOption[] = [
  * what a reader came to see — a viewport that scrolls and pages that arrive as
  * the bottom nears; `uncapped` is the misuse the console warns about, kept
  * reachable rather than hidden, because it is the difference between the
- * sentinel asking a question and never having to (PanelList.tsx:337-345).
+ * sentinel asking a question and never having to (PanelList.tsx:345-353).
  */
 const PAGING_OPTIONS: PlaygroundOption[] = [
   { label: "no — a plain stack", value: PAGING_OFF },
@@ -178,7 +180,7 @@ export const panelListConfig: PlaygroundConfig = {
       default: true,
     },
 
-    /* ── Container: what the FLOOR wears (:840-848) ───────────────────────── */
+    /* ── Container: what the FLOOR wears (:848-856) ───────────────────────── */
     {
       id: "variant",
       label: "Variant",
@@ -200,13 +202,13 @@ export const panelListConfig: PlaygroundConfig = {
       emit: steerField("tone"),
     },
     // Padding and corner share the same honest-exception shape: the container
-    // pads and rounds itself to `none` (:167-170,:842,:844) — a flat floor
+    // pads and rounds itself to `none` (:167-170,:850,:852) — a flat floor
     // has neither inset nor radius — but the rows do NOT inherit that
     // default. Unset rows fall past the container to Panel's own token
     // ("sm" padding, the `"rounded-md"`→rounded-2xl corner —
     // Theme.ts:1540,:1910); an explicit `none` on the list hands `none` down
     // the row chain. Unset and explicit `none` are different props, and the
-    // ladder makes the difference visible (:911-912).
+    // ladder makes the difference visible (:919-920).
     {
       id: "padding",
       label: "Padding",
@@ -217,9 +219,9 @@ export const panelListConfig: PlaygroundConfig = {
       options: [FOLLOW, ...panelPaddingOptions],
       emit: steerField("padding"),
     },
-    // The square floor — `corner ?? "none"` (:171-177,:844) — but rows do
+    // The square floor — `corner ?? "none"` (:171-177,:852) — but rows do
     // not inherit it, and neither does the drop ghost: the ghost rides the
-    // DRAGGED ROW's resolved corner (:759-765), so this knob sets the floor
+    // DRAGGED ROW's resolved corner (:767-773), so this knob sets the floor
     // and nothing else.
     {
       id: "corner",
@@ -242,7 +244,7 @@ export const panelListConfig: PlaygroundConfig = {
       options: GAP_OPTIONS,
     },
 
-    /* ── Items: what the ROWS wear (:908-915), steered at once from the list ─ */
+    /* ── Items: what the ROWS wear (:916-923), steered at once from the list ─ */
     {
       id: "itemVariant",
       label: "Item variant",
@@ -256,7 +258,7 @@ export const panelListConfig: PlaygroundConfig = {
     // The tone every row wears AND the hue the drop ghost borrows: the
     // ghost rides the dragged row's resolved tone, so steering the rows
     // steers the ghost — while the list's own `tone` still tints the grips
-    // (:759-764 for the ghost; :947-952 for the grips).
+    // (:767-772 for the ghost; :955-960 for the grips).
     {
       id: "itemTone",
       label: "Item tone",
@@ -280,7 +282,7 @@ export const panelListConfig: PlaygroundConfig = {
     // The radius every row wears AND the shape the drop ghost borrows —
     // the ghost rides the dragged row's resolved corner, falling all the
     // way to Panel's own token, never the container's square floor
-    // (:764-765, Theme.ts:1556-1557).
+    // (:772-773, Theme.ts:1556-1557).
     {
       id: "itemCorner",
       label: "Item corner",
@@ -301,7 +303,7 @@ export const panelListConfig: PlaygroundConfig = {
       options: [{ label: "no bar (default)", value: FOLLOW_LADDER }, ...trueColorOptions],
       emit: steerField("itemAccentBar"),
     },
-    // Default `true` === the doc default (:199-204,:260), so at rest the
+    // Default `true` === the doc default (:199-204,:264), so at rest the
     // snippet prints no `raisedSurface` at all; the deviation the reader can
     // actually see is `raisedSurface={false}` — rows flush with the floor.
     {
@@ -351,7 +353,7 @@ export const panelListConfig: PlaygroundConfig = {
       default: true,
     },
 
-    /* ── Paging: the list grows instead of starting complete (:209-219) ────── */
+    /* ── Paging: the list grows instead of starting complete (:209-223) ────── */
     // One knob prints the whole `infiniteScroll` object, so the contract has one
     // printer and the two numbers inside it come from the two knobs under it —
     // read from `state` here and from the same helpers in the preview, which is
@@ -367,12 +369,27 @@ export const panelListConfig: PlaygroundConfig = {
       prop: "infiniteScroll",
       default: PAGING_OFF,
       options: PAGING_OPTIONS,
-      emit: (value, state) =>
-        value === PAGING_OFF || value === null || value === undefined
-          ? null
-          : `infiniteScroll={{ hasMore, onLoadMore: loadMore, rootMargin: ${String(
-              rootMarginOf(state),
-            )}, minItems: ${String(minItemsOf(state))} }}`,
+      emit: (value, state) => {
+        if (
+          value === PAGING_OFF ||
+          value === null ||
+          value === undefined
+        ) {
+          return null;
+        }
+        const fields = [
+          "hasMore",
+          "onLoadMore: loadMore",
+          `rootMargin: ${String(rootMarginOf(state))}`,
+          `minItems: ${String(minItemsOf(state))}`,
+          // Asked for or not mentioned at all — the same conditional the
+          // preview's own object uses, so the snippet and the pixels are never
+          // two different objects. The table's marker is on unless refused;
+          // this one is off until asked (:836-845).
+          ...(showsEndMarker(state) ? ["showEndMarker: true"] : []),
+        ];
+        return `infiniteScroll={{ ${fields.join(", ")} }}`;
+      },
     },
     // The two numbers live in their own knobs because they are the two things a
     // reader has to be able to *feel*: how early the ask starts, and how many
@@ -402,6 +419,19 @@ export const panelListConfig: PlaygroundConfig = {
       min: 0,
       max: 24,
       step: 1,
+      when: isPaged,
+    },
+    // Off, because the component is off: a list you are arranging does not need
+    // telling it has a bottom. The knob is here so the line is still *seeable* —
+    // and so the difference from the table is something a reader can feel rather
+    // than read about.
+    {
+      id: "endMarker",
+      label: "End-of-results line",
+      group: "paging",
+      kind: "toggle",
+      prop: null,
+      default: END_MARKER_DEFAULT,
       when: isPaged,
     },
   ],

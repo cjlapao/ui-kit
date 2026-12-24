@@ -33,4 +33,17 @@ export interface ListInfiniteScrollState extends TableInfiniteScrollState {
    * @default 0
    */
   minItems?: number;
+  /**
+   * Render the kit's end-of-results line once `hasMore` says there is no more
+   * (and the rows genuinely overflow the viewport).
+   *
+   * Reversed from the table's, on purpose: a table is a window onto a
+   * collection whose total the reader never sees, so the line is the answer to
+   * "is that all of them?". A reorderable list is a stack the reader arranged —
+   * telling them they reached the bottom of their own list is noise, so it asks
+   * first. The tables keep their `true` default; only this surface asks to be
+   * shown the marker.
+   * @default false
+   */
+  showEndMarker?: boolean;
 }

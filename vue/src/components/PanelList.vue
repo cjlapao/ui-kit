@@ -180,6 +180,10 @@ export interface PanelListProps {
    * states (spinner · retry · end marker). Fully caller-owned, like the order
    * itself — `hasMore` in, `onLoadMore` out.
    *
+   * The end-of-results line is the one part the caller has to ask for:
+   * `showEndMarker: true`. A list the reader is arranging rarely needs to be
+   * told it has a bottom; a table does, and keeps its marker by default.
+   *
    * Needs `maxHeight`: with nothing to scroll, the sentinel is always in view
    * and every page loads. Unset — the common case — the list stays a plain
    * stack: no sentinel, no observer, no tail.
@@ -408,9 +412,15 @@ const retryMore = (): void => {
 
 // The end marker answers "was there more than a page to scroll?", so a list
 // that fits simply ends. The tail excludes its own box, as everywhere the
-// kit gates a footer on this — a marker must never trigger itself in.
+// kit gates a footer on this — a marker must never trigger itself in. And the
+// whole measurement is asked for only when a marker could render: the line is
+// opt-in (unlike the table's), so an un-asked-for observer is a ResizeObserver
+// on the scroller for a string nobody will see.
+const showsEndMarker = computed(
+  () => props.infiniteScroll?.showEndMarker === true,
+);
 const tailScroller = computed(() =>
-  props.infiniteScroll ? scrollEl.value : null,
+  showsEndMarker.value ? scrollEl.value : null,
 );
 const tailOverflow = useScrollOverflow(tailScroller, {
   excludeRef: tailRef,
@@ -1056,7 +1066,7 @@ const renderViews = computed<RenderView[]>(() => {
           </div>
         </div>
         <div
-          v-else-if="items.length > 0 && infiniteScroll.showEndMarker !== false && tailOverflow"
+          v-else-if="items.length > 0 && showsEndMarker && tailOverflow"
           ref="tailRef"
           class="p-6 text-center text-xs text-neutral-500 dark:text-neutral-400"
         >{{ t("kit.table.endOfResults") }}</div>

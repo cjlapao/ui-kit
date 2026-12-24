@@ -168,7 +168,7 @@ const EVERY_STATE: Array<[string, Partial<PlaygroundState>]> = [
     { variant: "glass", tone: "rose", padding: "lg", corner: "rounded-xl" },
   ],
   // Unset and explicit `none` are different props — the ladder answers them
-  // differently (:841-842,:909-911), so the explicit one must print.
+  // differently (:849-850,:917-919), so the explicit one must print.
   ["explicitly flat", { variant: "none", padding: "none" }],
   [
     "rows steered as a group",
@@ -193,10 +193,11 @@ const EVERY_STATE: Array<[string, Partial<PlaygroundState>]> = [
   ["paging, capped", { paging: "capped" }],
   ["paging, capped by the Scrolling knob", { paging: "capped", maxHeight: "240" }],
   ["paging, uncapped", { paging: "uncapped" }],
+  ["paging, with the end-of-results line", { paging: "capped", endMarker: true }],
 ];
 
 describe("panelList snippet", () => {
-  it("always prints the controlled pair together (:147-148,:623-648)", () => {
+  it("always prints the controlled pair together (:147-148,:631-656)", () => {
     for (const [name, changes] of EVERY_STATE) {
       expect(attributes(snippet(changes)), name).toEqual(
         expect.arrayContaining(["items", "onReorder"]),
@@ -250,7 +251,7 @@ describe("panelList snippet", () => {
     );
   });
 
-  it("prints the lock as data, once, on the item it belongs to (:125-130,:390-420)", () => {
+  it("prints the lock as data, once, on the item it belongs to (:125-130,:398-428)", () => {
     const atRest = snippet();
     expect(atRest).not.toContain("draggable");
     const locked = snippet({ locked: true });
@@ -260,7 +261,7 @@ describe("panelList snippet", () => {
     );
   });
 
-  it("suppresses every documented default (:146-231)", () => {
+  it("suppresses every documented default (:146-235)", () => {
     const atRest = attributes(snippet());
     for (const name of [
       "variant",
@@ -279,7 +280,7 @@ describe("panelList snippet", () => {
       "mask",
       "sortable",
       // The prop's own default is *absent*: unset, the list is a plain stack
-      // — no sentinel, no observer, no tail (:209-219) — so at rest the tag
+      // — no sentinel, no observer, no tail (:209-223) — so at rest the tag
       // must not hint that paging exists at all.
       "infiniteScroll",
     ]) {
@@ -287,11 +288,11 @@ describe("panelList snippet", () => {
     }
     // …and the constants the fields open on really are the component's.
     // The ladder has two floors: the container resolves to a flat,
-    // inset-less, square `none` (:840-848) while an untouched item falls to
-    // its own tonal/neutral defaults (:909-910), its own Panel padding and
-    // its own Panel corner (:911-912, Panel.tsx:676) — the container's
+    // inset-less, square `none` (:848-856) while an untouched item falls to
+    // its own tonal/neutral defaults (:917-918), its own Panel padding and
+    // its own Panel corner (:919-920, Panel.tsx:676) — the container's
     // resolved `none`s are not handed down; even the drop ghost rides the
-    // dragged row's resolved tone and corner, not the list's (:759-765).
+    // dragged row's resolved tone and corner, not the list's (:767-773).
     // Every surface knob opens on the FOLLOW_LADDER sentinel — the component
     // distinguishes `undefined` from an explicit `"none"`, so the playground
     // must not collapse them; at rest the snippet prints neither variant,
@@ -303,10 +304,10 @@ describe("panelList snippet", () => {
     expect(VARIANT_DEFAULT).toBe("none");
     expect(ITEM_VARIANT_DEFAULT).toBe("tonal");
     expect(ITEM_TONE_DEFAULT).toBe("neutral");
-    // The container has no tone default; unset it resolves to `none` (:843).
+    // The container has no tone default; unset it resolves to `none` (:851).
     expect(TONE_DEFAULT).toBe("none");
     expect(RAISED_DEFAULT).toBe(true);
-    // The container's own inset and radius defaults are `none` (:842,:844) —
+    // The container's own inset and radius defaults are `none` (:850,:852) —
     // and neither is the rows' fallback: unset rows reach Panel's
     // DEFAULT_SURFACE_PADDING / DEFAULT_SURFACE_CORNER (Theme.ts:1540,:1910).
     expect(PADDING_DEFAULT).toBe("none");
@@ -319,7 +320,7 @@ describe("panelList snippet", () => {
     expect(ROWS_DEFAULT).toBe("5");
   });
 
-  it("prints each deviation exactly as the prop wants it (:146-231)", () => {
+  it("prints each deviation exactly as the prop wants it (:146-235)", () => {
     const surface = openingTag(
       snippet({
         variant: "glass",
@@ -341,7 +342,7 @@ describe("panelList snippet", () => {
     // …and TO it. Explicit `none` is a prop the reader typed, not the
     // sentinel: it prints, because the component answers the two
     // differently (rows follow an unset list variant, not an explicit
-    // `none` that `itemVariant` can still rescue — :909-911).
+    // `none` that `itemVariant` can still rescue — :917-919).
     const explicitNone = openingTag(snippet({ variant: "none" }));
     expect(explicitNone).toContain('variant="none"');
     expect(openingTag(snippet({ padding: "none" }))).toContain(
@@ -391,10 +392,10 @@ describe("panelList snippet", () => {
     );
   });
 
-  it("prints the paging contract, and the host that keeps it (:209-219)", () => {
+  it("prints the paging contract, and the host that keeps it (:209-223)", () => {
     // The sentinel is *off*, and off means the tag does not hint at paging at
     // all: unset, the list is a plain stack — no sentinel, no observer, no
-    // tail (:209-219) — so the bare snippet stays `items`/`onReorder` alone.
+    // tail (:209-223) — so the bare snippet stays `items`/`onReorder` alone.
     expect(attributes(snippet())).toEqual(["items", "onReorder"]);
     const atRest = snippet();
     expect(atRest).not.toContain("infiniteScroll");
@@ -428,10 +429,22 @@ describe("panelList snippet", () => {
 
     // The uncapped option is the misuse, and it prints as one: the object is
     // there, the cap is not, and nothing about the tag pretends the list
-    // scrolls (:337-345).
+    // scrolls (:345-353).
     const uncapped = openingTag(snippet({ paging: "uncapped" }));
     expect(uncapped).toContain("infiniteScroll={{");
     expect(uncapped).not.toContain("maxHeight");
+
+    // The end-of-results line prints only when it is asked for. The default is
+    // silence — not `showEndMarker: false`, which would say a thing the
+    // component already does — and the knob's one job is to add the field to
+    // the same object, after the two numbers (:836-844,
+    // common/types/InfiniteScroll.ts:36-48).
+    expect(paged).not.toContain("showEndMarker");
+    expect(openingTag(snippet({ paging: "capped", endMarker: true }))).toContain(
+      `infiniteScroll={{ hasMore, onLoadMore: loadMore, rootMargin: ${String(
+        PAGING_MARGIN,
+      )}, minItems: ${String(PAGING_MIN_DEFAULT)}, showEndMarker: true }}`,
+    );
 
     // The object is not a dangling reference. `hasMore` and `loadMore` are the
     // host's own, so the snippet prints the host that keeps them: counting the

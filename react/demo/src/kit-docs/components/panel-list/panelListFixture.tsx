@@ -7,7 +7,7 @@ import type { PanelListItem, TrueColor } from "@cjlapao/ui-kit";
  * hand-written bodies. One record drives three things that must never
  * disagree: the element the preview mounts, the `taskRow(…)` call the Code
  * view prints beside it, and the `label` the grip and live region speak
- * (PanelList.tsx:110-111,:372-376,:936-938).
+ * (PanelList.tsx:110-111,:380-384,:944-946).
  *
  * The body is the caller's content — `PanelList` gives it no title, media,
  * badge or actions of its own (:41,:108-109), so everything a row *is* lives here:
@@ -15,7 +15,7 @@ import type { PanelListItem, TrueColor } from "@cjlapao/ui-kit";
  */
 
 export interface PanelListTaskSpec {
-  /** Also the join key — the reorder splices the whole item by id (:636-637). */
+  /** Also the join key — the reorder splices the whole item by id (:644-645). */
   id: string;
   /** Shown as the row title, and carried as the item's `label`. */
   title: string;
@@ -23,7 +23,7 @@ export interface PanelListTaskSpec {
   note: string;
   /** Status word inside the `Pill`. */
   badge: string;
-  /** The `Pill`'s tone — its own, always; the drop ghost takes the ROW's resolved tone (:759-760), never this. */
+  /** The `Pill`'s tone — its own, always; the drop ghost takes the ROW's resolved tone (:767-768), never this. */
   tone: TrueColor;
 }
 
@@ -101,7 +101,7 @@ const printedItem = (spec: PanelListTaskSpec, locked: boolean): string => {
   const fields = [
     `id: ${JSON.stringify(spec.id)}`,
     // The `label` is what the live region speaks — carried everywhere so the
-    // announcements name rows instead of positions (:372-376,:936-938).
+    // announcements name rows instead of positions (:380-384,:944-946).
     `label: ${JSON.stringify(spec.title)}`,
     `body: ${bodySource(spec)}`,
   ];
@@ -112,7 +112,7 @@ const printedItem = (spec: PanelListTaskSpec, locked: boolean): string => {
 /**
  * The items the preview mounts. `locked` pins the **deploy** row — not the
  * first row: a locked item stays a wall wherever the reader drags it, which
- * is what `draggable: false` actually means (:125-130,:390-420).
+ * is what `draggable: false` actually means (:125-130,:398-428).
  */
 export const taskItems = (count: number, locked: boolean): PanelListItem[] =>
   TASK_SPECS.slice(0, Math.max(0, Math.min(count, TASK_COUNT))).map(
@@ -142,9 +142,9 @@ export const taskItemsSource = (count: number, locked: boolean): string => {
  * One appended page, built from the rows already on screen. `onLoadMore` owes
  * the list a *longer array with the same leading ids* — that prefix is exactly
  * what lets a page land mid-drag without cancelling it
- * (PanelList.tsx:512-536) — so the rows are copied and only their keys change.
+ * (PanelList.tsx:520-544) — so the rows are copied and only their keys change.
  * The id suffix is load-bearing: an unsuffixed page would trip the duplicate-id
- * warning (:352-360) and leave two rows unresolvable for the reorder. The
+ * warning (:360-368) and leave two rows unresolvable for the reorder. The
  * `p{page}` `Pill` is the only thing that makes an arriving page visible,
  * because these rows are otherwise the same content the list already showed.
  *
@@ -186,7 +186,7 @@ export const TASK_PAGE_HELPER =
  * The host's own reaction to a committed reorder, mounted by the preview as
  * instrumentation beside its setter. A reorder the reader performed lands
  * here, so the preview test can prove `onReorder` is the only door the order
- * goes through (:634,:638) — the component never reorders its own `items`.
+ * goes through (:642,:646) — the component never reorders its own `items`.
  * The printed snippet keeps the plain setter; this is what the *page* does
  * with the same call, the way an app would persist the order.
  */

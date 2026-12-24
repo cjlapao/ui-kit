@@ -8,7 +8,7 @@
 - [x] React `PanelList.tsx`: the `infiniteScroll` prop; sentinel + tail as siblings after the
   `role="list"` stack; `useInfiniteScroll` + `useScrollOverflow` rooted on `scrollElRef`;
   `observeKey` flipped on drag state; `minItems` forced to `0` while dragging; the prefix
-  cancel check replacing the whole-key compare at :428-435; the `maxHeight` dev warning.
+  cancel check replacing the whole-key compare at :436-443; the `maxHeight` dev warning.
 - [x] Barrel: `ListInfiniteScrollState` re-exported from `PanelList.tsx` and
   `react/src/components/index.ts`.
 - [x] React tests: the nine cases from the spec, on the recording-IntersectionObserver stub
@@ -73,3 +73,15 @@
    but skipped a named `PanelList.tsx:NNN` outright and every bare reference stranded after one
     — eight places, which were then corrected by hand against the code they describe rather than
    against a diff. Reading the target, not the number, is the only check that counts.
+
+11. **The end marker went opt-in, against the shared type's default.** `TableInfiniteScrollState`
+    shows its end-of-results line unless someone refuses it, and both `Table`s keep that
+    behaviour. `ListInfiniteScrollState` now re-declares the field with `@default false` and the
+    component tests `=== true`, because a stack the reader is arranging does not need telling it
+    has a bottom. Rejected: flipping the default in `common/` — that would unmark the end of both
+    tables and put a list's opinion in a table's contract. Rejected too: a copy prop, when the
+    field already carries the decision. The overflow measurement is gated on the same flag, so an
+    un-asked-for marker no longer costs a `ResizeObserver` on the scroller. The playground gained
+    an "End-of-results line" knob, off, so the line stays seeable and the difference from the
+    table feelable; `PagedReorder` asks for it by name, being the case where a finite set earns
+    the sentence. Fields 20→21 in `INVENTORY.md`.

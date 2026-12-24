@@ -895,24 +895,47 @@ describe("PanelList — infinite scroll", () => {
     expect(wrapper.text()).not.toContain("Could not load more items.");
   });
 
+  it("keeps the end marker to itself until the caller asks for it", async () => {
+    const finished = { hasMore: false, onLoadMore: async () => {} };
+
+    // Opt-in, which is where the list parts company with the table: a stack the
+    // reader is arranging does not need to be told it has a bottom. And jsdom
+    // reports no metrics at all, which the overflow hook reads as "unmeasurable"
+    // — i.e. overflowing — so this is the very case that would show the line,
+    // and it stays hidden because nobody asked for it.
+    const unasked = setup({ infiniteScroll: finished });
+    await flushPromises();
+    expect(unasked.wrapper.text()).not.toContain("You have reached the end");
+
+    const asked = setup({
+      infiniteScroll: { ...finished, showEndMarker: true },
+    });
+    await flushPromises();
+    expect(asked.wrapper.text()).toContain("You have reached the end");
+  });
+
   it("marks the end only once there was more than a page to scroll", async () => {
     const finished = { hasMore: false, onLoadMore: async () => {} };
-    // jsdom reports no metrics at all, which the hook reads as "unmeasurable"
-    // — i.e. overflowing, so a marker a real layout would show is never hidden.
-    const overflowing = setup({ infiniteScroll: finished });
+    const asked = { hasMore: false, onLoadMore: async () => {}, showEndMarker: true };
+
+    // The opt-in is not a guarantee: a list whose rows all fit the cap simply
+    // ends, marker asked for or not — a footer must never be the thing that
+    // makes the content overflow.
+    const overflowing = setup({ infiniteScroll: asked });
     await flushPromises();
     expect(overflowing.wrapper.text()).toContain("You have reached the end");
 
-    const fits = setup({ infiniteScroll: finished });
+    const fits = setup({ infiniteScroll: asked });
     await flushPromises();
     await withScroll(fits.wrapper, 300, 300);
     expect(fits.wrapper.text()).not.toContain("You have reached the end");
 
-    const silenced = setup({
+    // And `false` is not merely the default, it is a decision.
+    const refused = setup({
       infiniteScroll: { ...finished, showEndMarker: false },
     });
     await flushPromises();
-    expect(silenced.wrapper.text()).not.toContain("You have reached the end");
+    expect(refused.wrapper.text()).not.toContain("You have reached the end");
   });
 
   it("holds the fetch back while a drag is live and fires it once after the drop", async () => {

@@ -810,26 +810,47 @@ describe("PanelList — infinite scroll", () => {
     expect(container.textContent).not.toContain("Could not load more items.");
   });
 
-  it("marks the end only once there was more than a page to scroll", () => {
-    const overflowing = setup({
-      infiniteScroll: { hasMore: false, onLoadMore: async () => {} },
+  it("keeps the end marker to itself until the caller asks for it", () => {
+    const finished = { hasMore: false, onLoadMore: async () => {} };
+
+    // Opt-in, which is where the list parts company with the table: a stack the
+    // reader is arranging does not need to be told it has a bottom. jsdom
+    // reports no metrics at all, which the overflow hook reads as
+    // "unmeasurable" — i.e. overflowing — so this is the very case that would
+    // show the line, and it stays hidden because nobody asked for it.
+    const unasked = setup({ infiniteScroll: finished });
+    expect(unasked.container.textContent).not.toContain("You have reached the end");
+
+    // Asked for, and the tail says it — in the kit's words, from `kit.table`.
+    const asked = setup({
+      infiniteScroll: { ...finished, showEndMarker: true },
     });
-    expect(overflowing.container.textContent).toContain("You have reached the end");
+    expect(asked.container.textContent).toContain("You have reached the end");
+    expect(asked.container.querySelector('[data-slot="scrollarea"]')).toBeTruthy();
+  });
+
+  it("marks the end only once there was more than a page to scroll", () => {
+    const finished = { hasMore: false, onLoadMore: async () => {} };
+    // The opt-in is not a guarantee: a list whose rows all fit the cap simply
+    // ends, marker asked for or not — a footer must never be the thing that
+    // makes the content overflow.
+    const asked = setup({
+      infiniteScroll: { hasMore: false, onLoadMore: async () => {}, showEndMarker: true },
+    });
+    expect(asked.container.textContent).toContain("You have reached the end");
 
     const fits = setup({
-      infiniteScroll: { hasMore: false, onLoadMore: async () => {} },
+      infiniteScroll: { hasMore: false, onLoadMore: async () => {}, showEndMarker: true },
     });
     withScroll(fits, 300, 300);
     expect(fits.container.textContent).not.toContain("You have reached the end");
 
-    const silenced = setup({
-      infiniteScroll: {
-        hasMore: false,
-        onLoadMore: async () => {},
-        showEndMarker: false,
-      },
+    // And `false` is not merely the default, it is a decision: the same object
+    // with the line refused shows nothing, exactly as the un-asked-for one.
+    const refused = setup({
+      infiniteScroll: { ...finished, showEndMarker: false },
     });
-    expect(silenced.container.textContent).not.toContain("You have reached the end");
+    expect(refused.container.textContent).not.toContain("You have reached the end");
   });
 
   it("holds the fetch back while a drag is live and fires it once after the drop", async () => {
