@@ -12,15 +12,24 @@ import Panel, {
   type PanelCorner,
 } from "./Panel";
 import ScrollArea, { type ScrollAreaVariant } from "./ScrollArea";
+import Button from "./Button";
+import Spinner from "./Spinner";
+import { useInfiniteScroll } from "../hooks/useInfiniteScroll";
+import { useScrollOverflow } from "../hooks/useScrollOverflow";
 import { useKitT } from "../i18n";
 import {
   getSurfaceCornerClass,
   DEFAULT_SURFACE_CORNER,
+  getSurfaceAccentColor,
   type SurfaceTransparency,
   type TrueColor,
 } from "../theme/Theme";
 import { getEditToneTokens } from "../../../common/theme/editTone";
 import { devWarnA11yOnce } from "../../../common/a11y/warn";
+import { devWarnOnce } from "../../../common/devWarn";
+import type { ListInfiniteScrollState } from "../../../common/types/InfiniteScroll";
+
+export type { ListInfiniteScrollState } from "../../../common/types/InfiniteScroll";
 
 /**
  * A list of `Panel`-backed items the user can reorder by dragging.
@@ -46,6 +55,13 @@ import { devWarnA11yOnce } from "../../../common/a11y/warn";
  * that persists the sequence owns it outright. Touch is an explicit non-goal
  * (HTML5 DnD, same limitation as SmartGridLayout); the keyboard path is the
  * accessible alternative.
+ *
+ * The list can also grow instead of starting complete. `infiniteScroll` watches
+ * a zero-height sentinel after the rows inside the list's own viewport and
+ * appends pages through the caller's `onLoadMore`, with the kit's tail states
+ * (spinner · retry · end marker) beneath them. A drag holds that back: no page
+ * arrives mid-gesture, and the one the sentinel wanted comes after the drop —
+ * the ghost never measures rows that were not there when it started.
  */
 
 /** A drag from this list is only ever visible to this list. */
@@ -72,6 +88,12 @@ const SWITCH_MARGIN_PX = 16;
 
 /** Floor for a ghost whose measured row collapsed to nothing. */
 const MIN_GHOST_HEIGHT = 48;
+
+/**
+ * The fetch contract belongs to the caller; the hook wants a function whether
+ * or not `infiniteScroll` was passed. With it unset nothing can reach this.
+ */
+const NO_PAGE: () => Promise<void> = () => Promise.resolve();
 
 export type PanelListGap = "sm" | "md" | "lg";
 
@@ -184,6 +206,17 @@ export interface PanelListProps
   // ScrollArea wiring.
   /** The constraint that makes the list scroll — and auto-scroll while dragging. */
   maxHeight?: number | string;
+  /**
+   * Append pages as the bottom of the list nears: a zero-height sentinel after
+   * the rows, watched inside the list's own viewport, and the kit's tail
+   * states (spinner · retry · end marker). Fully caller-owned, like the order
+   * itself — `hasMore` in, `onLoadMore` out.
+   *
+   * Needs `maxHeight`: with nothing to scroll, the sentinel is always in view
+   * and every page loads. Unset — the common case — the list stays a plain
+   * stack: no sentinel, no observer, no tail.
+   */
+  infiniteScroll?: ListInfiniteScrollState;
   /** Bar visibility behaviour, forwarded to `ScrollArea`. @default "auto" */
   scrollbarVariant?: ScrollAreaVariant;
   /** @default true — a clipped row reads as clipped, not finished. */
@@ -226,6 +259,7 @@ export function PanelList({
   itemAccentBar,
   raisedSurface = true,
   maxHeight,
+  infiniteScroll,
   scrollbarVariant = "auto",
   mask = true,
   gap = "md",
@@ -252,13 +286,63 @@ export function PanelList({
   const rafRef = useRef<number | null>(null);
   const scrollZoneRef = useRef<"top" | "bottom" | null>(null);
   const pendingFocusGripId = useRef<string | null>(null);
-  const dragKeyRef = useRef<string | null>(null);
   // The whole item Panel is the draggable surface — so the browser's floating
   // drag image is a full clone of the item, not the little grip. We only
   // *honour* a drag that began on the grip: the grip stamps this ref on
   // pointerdown, the Panel's dragstart checks it, and a drag begun anywhere
   // else (a text-selection grab) is cancelled.
   const gripPressedRef = useRef<string | null>(null);
+  const dragIdsRef = useRef<string[] | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const tailRef = useRef<HTMLDivElement | null>(null);
+
+  /* ---------------------------------------------------- infinite scroll */
+
+  const dragging = drag !== null;
+
+  // One scroller, one bottom: the root is the same viewport element the drag
+  // auto-scroll reads (`scrollElRef`), so the sentinel and the ghost agree on
+  // where the end of the list is. `observeKey` is the seam the drag pauses
+  // fetching through — while it is live the sentinel is not rendered, and
+  // coming out of the drag re-runs the effect, so the observer's own initial
+  // callback is what fires the deferred page. Nothing else parks it.
+  const {
+    error: loadMoreError,
+    busy: loadMoreBusy,
+    loadMore,
+  } = useInfiniteScroll({
+    rootRef: scrollElRef,
+    sentinelRef,
+    hasMore: infiniteScroll?.hasMore ?? false,
+    onLoadMore: infiniteScroll?.onLoadMore ?? NO_PAGE,
+    itemCount: items.length,
+    minItems: dragging ? 0 : infiniteScroll?.minItems ?? 0,
+    rootMargin: infiniteScroll?.rootMargin,
+    resetKey: infiniteScroll?.resetKey,
+    onError: infiniteScroll?.onError,
+    observeKey: `${infiniteScroll ? "on" : "off"}:${dragging ? "dragging" : "idle"}`,
+  });
+
+  // The end marker answers "was there more than a page to scroll?", so a list
+  // that fits simply ends. The tail excludes its own box, as everywhere the
+  // kit gates a footer on this — a marker must never trigger itself in.
+  const tailOverflow = useScrollOverflow(
+    infiniteScroll ? scrollElRef : undefined,
+    {
+      excludeRef: infiniteScroll ? tailRef : undefined,
+      deps: [items, infiniteScroll?.hasMore, loadMoreError, loadMoreBusy],
+    },
+  );
+
+  // The one way to misuse this: no constraint to scroll against means the
+  // sentinel never leaves view, so the hook pages until `hasMore` says stop.
+  useEffect(() => {
+    if (!infiniteScroll || maxHeight !== undefined) return;
+    devWarnOnce(
+      "panellist-infinite-without-max-height",
+      `<PanelList> has infiniteScroll but no maxHeight — the list never scrolls, so the sentinel is always in view and every page will load.`,
+    );
+  }, [infiniteScroll, maxHeight]);
 
   const setDragBoth = useCallback((next: DragState | null) => {
     dragRef.current = next;
@@ -425,14 +509,30 @@ export function PanelList({
   }, [draggingId, stopAutoScroll]);
   useEffect(() => () => stopAutoScroll(), [stopAutoScroll]);
 
-  // A controlled list whose identity changes mid-drag invalidates the
-  // snapshot wholesale; cancel rather than fight it.
+  // A controlled list whose *order* changes mid-drag invalidates the snapshot
+  // wholesale; cancel rather than fight it. Appending a page is the exception
+  // the `infiniteScroll` feature rests on: the rows the drag captured are
+  // still the leading slice in the same order, nothing above the ghost moved,
+  // and the candidates the slot counts in only grew — so it is the same order
+  // and the drag lives. A reorder, a reload or a shrink is not, and cancels
+  // exactly as it did before.
   useEffect(() => {
-    const key = items.map((item) => item.id).join("\u0000");
-    if (dragRef.current && dragKeyRef.current !== null && dragKeyRef.current !== key) {
-      resetDragState();
+    const captured = dragIdsRef.current;
+    if (dragRef.current && captured !== null) {
+      let stale = items.length < captured.length;
+      if (!stale) {
+        for (let index = 0; index < captured.length; index++) {
+          if (items[index].id !== captured[index]) {
+            stale = true;
+            break;
+          }
+        }
+      }
+      if (stale) resetDragState();
     }
-    dragKeyRef.current = dragRef.current ? key : null;
+    // Re-tracking the prefix on every change is what lets two pages in one
+    // drag both count as appends.
+    dragIdsRef.current = dragRef.current ? items.map((item) => item.id) : null;
   }, [items, drag, resetDragState]);
 
   // Announce drag-state changes and keep `onDragStateChange` out of render.
@@ -463,7 +563,7 @@ export function PanelList({
       // coordinates (everything before it in `items` is before it in the
       // candidates too), clamped by whatever locked neighbours allow.
       const startSlot = clampSlot(id, o);
-      dragKeyRef.current = items.map((item) => item.id).join("\u0000");
+      dragIdsRef.current = items.map((item) => item.id);
       setDragBoth({ mode, draggingId: id, slot: startSlot });
       // Next frame: heights are measured from the visible rows by their
       // refs before this lands.
@@ -691,6 +791,51 @@ export function PanelList({
     for (const item of items) renderOrder.push({ kind: "item", id: item.id });
   }
 
+  // The tail is the list's three loading states, in the priority order
+  // `InfiniteScrollPanel` established, and it is a sibling of the stack rather
+  // than a child: a `role="list"` may own only `listitem`s, so a spinner
+  // inside it would be announced as a row. Its copy is Table's — the four
+  // `kit.table.*` strings already exist in all five locales, and a component
+  // with no built-in empty state is not the place to mint duplicates of them.
+  // It is static text, not a live region: the `aria-live` box below carries the
+  // reorder narration, and a second one shouting "Loading more…" every page
+  // would drown it. `aria-busy` is the machine-readable signal.
+  const tailTone: TrueColor = getSurfaceAccentColor(itemTone ?? tone ?? "neutral");
+  const tail = !infiniteScroll ? null : loadMoreError ? (
+    <div className="flex flex-col items-center justify-center gap-3 p-6 text-center">
+      <span className="text-sm text-rose-600 dark:text-rose-400">
+        {t("kit.table.loadMoreError")}
+      </span>
+      <Button
+        size="sm"
+        variant="outline"
+        color={tailTone}
+        leadingIcon="Refresh"
+        onClick={() => void loadMore()}
+      >
+        {t("kit.table.retryLoadMore")}
+      </Button>
+    </div>
+  ) : infiniteScroll.hasMore ? (
+    <div className="flex items-center justify-center p-8">
+      <div className="flex flex-col items-center justify-center gap-3">
+        <Spinner color={tailTone} size="lg" variant="segments" thickness="thick" />
+        <span className="text-sm text-neutral-500 dark:text-neutral-400">
+          {t("kit.table.loadingMore")}
+        </span>
+      </div>
+    </div>
+  ) : items.length > 0 &&
+    infiniteScroll.showEndMarker !== false &&
+    tailOverflow ? (
+    <div
+      ref={tailRef}
+      className="p-6 text-center text-xs text-neutral-500 dark:text-neutral-400"
+    >
+      {t("kit.table.endOfResults")}
+    </div>
+  ) : null;
+
   return (
     <Panel
       variant={variant ?? "none"}
@@ -706,6 +851,7 @@ export function PanelList({
         mask={mask}
         horizontal={false}
         viewportRef={scrollElRef}
+        aria-busy={infiniteScroll ? loadMoreBusy : undefined}
         style={
           maxHeight !== undefined
             ? {
@@ -816,6 +962,17 @@ export function PanelList({
             );
           })}
         </div>
+        {infiniteScroll ? (
+          <>
+            {/* Rendered only while more may arrive — or a retry is owed — so
+                the observer has something to watch, and never while a drag is
+                live: unmounted, it takes the observer with it. */}
+            {!dragging && (infiniteScroll.hasMore || loadMoreError) && (
+              <div ref={sentinelRef} aria-hidden="true" data-pl-sentinel="true" />
+            )}
+            {tail}
+          </>
+        ) : null}
       </ScrollArea>
       <div aria-live="polite" className="sr-only">
         {announcement}

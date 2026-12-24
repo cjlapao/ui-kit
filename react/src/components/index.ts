@@ -572,6 +572,7 @@ export {
   type PanelListProps,
   type PanelListItem,
   type PanelListGap,
+  type ListInfiniteScrollState,
 } from "./PanelList";
 export {
   default as CollapsiblePanel,

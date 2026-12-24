@@ -14,3 +14,23 @@ export interface TableInfiniteScrollState {
    */
   showEndMarker?: boolean;
 }
+
+/**
+ * The contract a reorderable list loads by — the table's fields plus the one
+ * knob a height-capped list needs and a table does not.
+ *
+ * Deliberately a sibling rather than extra fields on
+ * {@link TableInfiniteScrollState}: both `Table`s spread that object straight
+ * into the shared hook (`react/src/components/Table.tsx`,
+ * `vue/src/components/Table.vue`), so a field added there would silently start
+ * auto-paging tables that never asked to.
+ */
+export interface ListInfiniteScrollState extends TableInfiniteScrollState {
+  /**
+   * Keep fetching until at least this many rows are loaded, so a short first
+   * page still fills the list's `maxHeight` viewport. Pair it with
+   * `maxHeight` — with nothing to scroll, the sentinel is always in view.
+   * @default 0
+   */
+  minItems?: number;
+}
