@@ -421,12 +421,23 @@ export const SideMenuLayout = ({
               style={{ height: mobileToggleHeight }}
               className={classNames(
                 "relative flex items-center gap-1 bg-white px-3 dark:bg-neutral-900",
-                mobileTogglePosition === "bottom"
-                  ? "order-last border-t border-neutral-200 dark:border-neutral-800"
-                  : "border-b border-neutral-200 dark:border-neutral-800",
+                mobileTogglePosition === "bottom" && "order-last",
                 mobileToggleAlign === "left" ? "justify-start" : "justify-end",
               )}
             >
+              {/* Seam hairline as an overlay, not a border: a border eats a
+                  pixel of the box the centring reads, and every button then
+                  sits a hair under the bar's middle. As an overlay the bar's
+                  full height is the centring box — and at common display
+                  scales the glyphs land on whole device pixels. */}
+              <span
+                aria-hidden="true"
+                data-toggle-seam
+                className={classNames(
+                  "pointer-events-none absolute inset-x-0 h-px bg-neutral-200 dark:bg-neutral-800",
+                  mobileTogglePosition === "bottom" ? "top-0" : "bottom-0",
+                )}
+              />
               {toggleBarItems.length > 0 && (
                 // Centred no matter which end the buttons sit at — the
                 // bar's own flex keeps them at their edge, the icons hold

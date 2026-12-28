@@ -279,14 +279,17 @@ describe("SideMenuLayout", () => {
     setViewportMobile(true);
     const { unmount } = renderLayout();
     const bar = screen.getByLabelText("Open menu").parentElement!;
-    expect(bar).toHaveClass("border-b");
+    // The seam is an overlay inside the bar, never a border on it — a border
+    // would eat a pixel of the box the buttons centre within.
+    expect(bar).not.toHaveClass("border-b", "border-t");
     expect(bar).not.toHaveClass("order-last");
+    expect(bar.querySelector("[data-toggle-seam]")).toHaveClass("bottom-0");
     unmount();
 
     renderLayout({ mobileTogglePosition: "bottom" });
     const dropped = screen.getByLabelText("Open menu").parentElement!;
-    expect(dropped).toHaveClass("order-last", "border-t");
-    expect(dropped).not.toHaveClass("border-b");
+    expect(dropped).toHaveClass("order-last");
+    expect(dropped.querySelector("[data-toggle-seam]")).toHaveClass("top-0");
   });
 
   it("format=mobile pins the shell on a desktop viewport: bar and drawer without a narrow window", () => {

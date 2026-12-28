@@ -150,9 +150,7 @@ const toggleBarClass = computed(() =>
         ? "hidden"
         : "md:hidden flex",
     "relative items-center bg-white px-3",
-    props.mobileTogglePosition === "bottom"
-      ? "order-last border-t border-gray-200"
-      : "border-b border-gray-200",
+    props.mobileTogglePosition === "bottom" && "order-last",
     props.mobileToggleAlign === "left" ? "justify-start" : "justify-end",
   ),
 );
@@ -174,6 +172,19 @@ const toggleBarClass = computed(() =>
           :class="toggleBarClass"
           :style="{ height: `${props.mobileToggleHeight ?? 44}px` }"
         >
+          <!-- Seam hairline as an overlay, not a border: a border eats a
+               pixel of the box the centring reads, and every button then
+               sits a hair under the bar's middle. -->
+          <span
+            aria-hidden="true"
+            data-toggle-seam
+            :class="
+              classNames(
+                'pointer-events-none absolute inset-x-0 h-px bg-gray-200',
+                props.mobileTogglePosition === 'bottom' ? 'top-0' : 'bottom-0',
+              )
+            "
+          />
           <!-- Tagged rows ride the centre, no matter which end the buttons
                sit at — the bar's flex keeps them at their edge. -->
           <div
