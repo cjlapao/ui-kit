@@ -25,6 +25,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { transform } from "esbuild";
 
 const CONTRACT_PREFIXES = [
   "fb-",
@@ -94,4 +95,54 @@ if (missing.length) {
 console.log(
   `check-css-contract: ${emitted.size} contract class(es) (${CONTRACT_PREFIXES.join(", ")}) ` +
     "all resolve against dist/index.css.",
+);
+
+/* Second gate: every selector in the published stylesheet must parse clean.
+ *
+ * A selector that is not legal CSS costs twice and hides once. The consumer's
+ * minifier warns — six `Unexpected "/"` lines on every `aeon` desktop build —
+ * and the browser drops the entire rule, so the utility is markup with no
+ * effect. Nothing in the kit's own suite can see it: jsdom matches the class
+ * ATTRIBUTE, not the selector, so a component test passes against dead CSS.
+ *
+ * The case this exists for was InfoRow's copy reveal, written as the arbitrary
+ * variant `[.group\/inforow:has(button:focus-visible)_&]`. Tailwind escapes the
+ * backslash and leaves the slash bare, publishing `.group\\/inforow` — a class
+ * name nothing renders — and the keyboard reveal stayed dead from the day it
+ * shipped until it became the native `group-has-[…]/inforow` variant.
+ *
+ * The check is the same parser the consumers build with, so a warning here is
+ * their warning, and this fails closed on the bytes that actually ship.
+ */
+let parsed;
+try {
+  parsed = await transform(css, { loader: "css", minify: true });
+} catch (error) {
+  console.error(
+    `check-css-contract: dist/index.css does not parse — consumers cannot use it:\n  ${error.message}`,
+  );
+  process.exit(1);
+}
+if (parsed.warnings.length) {
+  const lines = css.split("\n");
+  console.error(
+    `check-css-contract: ${parsed.warnings.length} rule(s) in dist/index.css hold a selector ` +
+      "that is not legal CSS — a browser drops the whole rule and the consumer's minifier warns:",
+  );
+  for (const warning of parsed.warnings) {
+    const source = warning.location ? lines[warning.location.line - 1]?.trim() ?? "" : "";
+    console.error(`  - ${warning.text}${source ? ` → ${source.slice(0, 120)}` : ""}`);
+  }
+  console.error(
+    "\nAlmost always a Tailwind arbitrary variant whose selector carries a backslash " +
+      "(`[.foo\\/bar_&]:…`): the compiler escapes the backslash again and leaves the " +
+      "slash bare. Write the native variant (`group-has-[…]/name`) or a plain marker " +
+      "class — or, for a rule Tailwind cannot express, hand-write it in a stylesheet " +
+      "inside the src/styles.css closure.",
+  );
+  process.exit(1);
+}
+
+console.log(
+  `check-css-contract: dist/index.css parses clean through esbuild (${parsed.warnings.length} warnings).`,
 );

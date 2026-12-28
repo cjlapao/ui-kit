@@ -21,6 +21,11 @@ import { describe, expect, it } from "vitest";
   *      test reaches — jsdom performs no layout. They are asserted here, from
   *      the source text, so a refactor cannot quietly drop them and leave the
   *      pixel probe as their only witness.
+  *   4. No class string may carry an escaped slash inside an arbitrary `[…]`
+  *      selector. Tailwind escapes the backslash again, leaves the slash bare,
+  *      and publishes a selector no element carries: dead CSS in the browser,
+  *      a minifier warning in every consumer build. InfoRow's copy reveal was
+  *      exactly that, unseen since it shipped.
  *
  * Add a prefix to CONTRACT_PREFIXES when a component ships raw CSS hooks
  * Tailwind can never generate from scanning.
@@ -63,6 +68,50 @@ function contractTokens(text: string): string[] {
   return [...text.matchAll(pattern)].map(match => match[2]);
 }
 
+/**
+ * Comment text blanked, string literals left standing.
+ *
+ * The guards below read class strings out of the source — and a source file is
+ * also where its own bug gets documented: InfoRow.tsx spells the forbidden
+ * shape in its docstring to explain why it is forbidden, and a guard that
+ * reads comments indicts the documentation. Comments are blanked rather than
+ * skipped line-wise, because a `//` inside a string ("https://…") is data.
+ *
+ * What this cannot tell apart is a regex literal from a string, so a `/…/`
+ * holding an unbalanced quote can hide real code after it. That costs a miss,
+ * never a false alarm — and the miss is caught downstream by the dist-level
+ * gate in scripts/check-css-contract.mjs, which reads the shipped bytes
+ * through the parser the consumers build with.
+ */
+function codeOnly(text: string): string {
+  let out = "";
+  let state: "code" | "line" | "block" | '"' | "'" | "`" = "code";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (state === "code") {
+      if (ch === "/" && next === "/") { state = "line"; out += "  "; i++; }
+      else if (ch === "/" && next === "*") { state = "block"; out += "  "; i++; }
+      else { if (ch === '"' || ch === "'" || ch === "`") state = ch; out += ch; }
+      continue;
+    }
+    if (state === "line") {
+      if (ch === "\n") { state = "code"; out += ch; } else out += " ";
+      continue;
+    }
+    if (state === "block") {
+      if (ch === "*" && next === "/") { state = "code"; out += "  "; i++; }
+      else out += ch === "\n" ? ch : " ";
+      continue;
+    }
+    // Inside a string: an escape keeps its quote, and the run is data.
+    if (ch === "\\") { out += ch + (next ?? ""); i++; continue; }
+    out += ch;
+    if (ch === state) state = "code";
+  }
+  return out;
+}
+
 describe("styles.css contract", () => {
   const closure = cssClosure(ENTRY);
   const sources = walk(SRC);
@@ -92,6 +141,40 @@ describe("styles.css contract", () => {
       }
     }
     expect(missing, "contract classes with no rule in the styles.css closure").toEqual([]);
+  });
+
+  /* The escaping law, checked while it is still a diff. The built stylesheet's
+     twin in scripts/check-css-contract.mjs is the one with teeth — it runs the
+     real selector through the parser the consumers minify with — but it only
+     runs after a build and it names a file, not an author.
+
+     Only bracketed segments count: a `/` in a plain utility (`bg-black/20`) is
+     an opacity modifier Tailwind parses itself and escapes correctly, and
+     jsdom — where every component test lives — matches the class ATTRIBUTE, so
+     it cannot tell a live selector from a dead one. Nothing else in the suite
+     can see this shape. */
+  it("keeps an escaped slash out of every arbitrary variant the components apply", () => {
+    const offenders: string[] = [];
+    for (const file of sources) {
+      for (const quoted of codeOnly(readFileSync(file, "utf8")).matchAll(/["'`]([^"'`\n]*)["'`]/g)) {
+        for (const token of quoted[1].split(/\s+/)) {
+          // Two shapes have to hold. `[` … backslash … slash before the bracket
+          // closes is the one Tailwind re-escapes into a bare `/`. And a
+          // bracketed segment means nothing to Tailwind until a utility follows
+          // it: `]:` is that boundary, and it is what separates a variant in the
+          // code from the same shape quoted in prose.
+          if (/\[[^\]]*\\\\?\//.test(token) && token.includes("]:")) {
+            offenders.push(`${path.relative(SRC, file)}: ${token}`);
+          }
+        }
+      }
+    }
+    expect(
+      offenders,
+      "class strings whose arbitrary […] variant holds an escaped slash — Tailwind " +
+        "publishes them as a selector nothing matches. Use the native variant " +
+        "(group-has-[…]/name) or a plain marker class instead.",
+    ).toEqual([]);
   });
 
   /* FilterBar.css read from the closure, not by path: a stylesheet that drifted

@@ -271,6 +271,20 @@ type SizeToken = {
    * already spelled out (literal strings — Tailwind must be able to scan
    * them). The button itself is absolutely centred, so the spacer is the
    * only copy-related thing in flow, and an empty div is zero pixels tall.
+   *
+   * The keyboard half is Tailwind's OWN `group-has-[…]/inforow` variant, and it
+   * has to stay that way. It used to be the arbitrary variant
+   * `[.group\/inforow:has(button:focus-visible)_&]`, and a backslash inside an
+   * arbitrary selector does not survive the compiler: Tailwind escapes the
+   * backslash again and leaves the slash bare, so the rule publishes as
+   * `.group\\/inforow` — an escaped backslash followed by an unescaped `/`,
+   * which is not a legal CSS identifier. esbuild's minifier calls it
+   * `Unexpected "/"` on every consumer build that imports ./styles.css, and no
+   * browser ever matched the rule, so the keyboard reveal had been dead CSS
+   * since the day it was written. The native variant needs no backslash at
+   * all, compiles to `:is(:where(.group\/inforow):has(:is(button:focus-visible)) *)`
+   * — same shape, same specificity — and matches. `styles.contract.test.ts` and
+   * the postbuild `scripts/check-css-contract.mjs` together refuse the old shape.
    */
   copyReveal: string;
 };
@@ -303,7 +317,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     iconSize: "xs",
     copyBox: "h-6 w-6",
     iconIndent: "pl-6",
-    copyReveal: "group-hover:w-8 [.group\\/inforow:has(button:focus-visible)_&]:w-8",
+    copyReveal: "group-hover:w-8 group-has-[button:focus-visible]/inforow:w-8",
   },
   sm: {
     // 16px line + 16px padding = a 32px row, so the scale's 28px `xs` box
@@ -316,7 +330,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-2.5",
     iconSize: "xs",
     iconIndent: "pl-6",
-    copyReveal: "group-hover:w-9 [.group\\/inforow:has(button:focus-visible)_&]:w-9",
+    copyReveal: "group-hover:w-9 group-has-[button:focus-visible]/inforow:w-9",
   },
   md: {
     defaultPadding: "py-2",
@@ -327,7 +341,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-3",
     iconSize: "sm",
     iconIndent: "pl-8",
-    copyReveal: "group-hover:w-10 [.group\\/inforow:has(button:focus-visible)_&]:w-10",
+    copyReveal: "group-hover:w-10 group-has-[button:focus-visible]/inforow:w-10",
   },
   lg: {
     defaultPadding: "py-2.5",
@@ -338,7 +352,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-3.5",
     iconSize: "md",
     iconIndent: "pl-9",
-    copyReveal: "group-hover:w-12 [.group\\/inforow:has(button:focus-visible)_&]:w-12",
+    copyReveal: "group-hover:w-12 group-has-[button:focus-visible]/inforow:w-12",
   },
   xl: {
     defaultPadding: "py-3",
@@ -349,7 +363,7 @@ const sizeTokens: Record<InfoRowSize, SizeToken> = {
     bar: "h-4",
     iconSize: "md",
     iconIndent: "pl-10",
-    copyReveal: "group-hover:w-12 [.group\\/inforow:has(button:focus-visible)_&]:w-12",
+    copyReveal: "group-hover:w-12 group-has-[button:focus-visible]/inforow:w-12",
   },
 };
 
@@ -679,10 +693,11 @@ const InfoRowBody: React.FC<
       // settling after an action, not about disabling the affordance.
       onMouseLeave={() => setDismissed(false)}
       className={classNames(
-        // The named `group/inforow` scope keeps the `:has(:focus-visible)`
-        // override below honest: without it, *any* ancestor carrying a bare
-        // `group` class (an accordion, a card) whose subtree holds a focused
-        // button would summon every dismissed copy button inside it.
+        // The named `group/inforow` scope is what makes the
+        // `group-has-[button:focus-visible]/inforow` reveal below honest:
+        // unnamed, *any* ancestor carrying a bare `group` class (an accordion,
+        // a card) whose subtree holds a focused button would summon every
+        // dismissed copy button inside it. Named, it answers to this row only.
         "group group/inforow flex flex-col transition-colors duration-300",
         rowPadding,
         !noPadding && tokens.horizontalPadding,
@@ -840,7 +855,7 @@ const InfoRowBody: React.FC<
           <div
             className={classNames(
               "pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 opacity-0 transition-opacity duration-200 ease-out",
-              "[.group\\/inforow:has(button:focus-visible)_&]:pointer-events-auto [.group\\/inforow:has(button:focus-visible)_&]:opacity-100",
+              "group-has-[button:focus-visible]/inforow:pointer-events-auto group-has-[button:focus-visible]/inforow:opacity-100",
               !(copyState === "idle" && dismissed) &&
                 "group-hover:pointer-events-auto group-hover:opacity-100",
             )}

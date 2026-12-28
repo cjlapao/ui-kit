@@ -342,10 +342,10 @@ describe("InfoRow", () => {
       // leaves DOM focus on the button, and `focus-within` would then hold
       // the button open until the next click elsewhere, pointer gone or not.
       expect(reveal.className).toContain(
-        "[.group\\/inforow:has(button:focus-visible)_&]:opacity-100",
+        "group-has-[button:focus-visible]/inforow:opacity-100",
       );
       expect(spacer.className).toContain(
-        "[.group\\/inforow:has(button:focus-visible)_&]:w-10",
+        "group-has-[button:focus-visible]/inforow:w-10",
       );
     });
 
