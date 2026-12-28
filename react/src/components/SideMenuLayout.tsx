@@ -366,7 +366,17 @@ export const SideMenuLayout = ({
               style={{ width: secondaryVisible ? 324 : 68 }}
             >
               {isMobile && (
-                <div className="flex shrink-0 justify-end px-3 pt-2">
+                // The rail centres its icons, so when the drawer is just the
+                // rail the close button rides that same centre and floats in
+                // the middle of the band it defines (symmetric padding, as in
+                // the toggle bar). An open secondary widens the drawer into a
+                // panel and the button earns its corner back.
+                <div
+                  className={classNames(
+                    "flex shrink-0 px-3 py-2",
+                    secondaryVisible ? "justify-end" : "justify-center",
+                  )}
+                >
                   <button type="button" onClick={handleCloseMobile} aria-label={t("kit.sidemenu.closeAria")}
                     className="flex items-center justify-center p-1.5 rounded-lg text-neutral-600 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-800">
                     <CustomIcon icon="Close" className="h-5 w-5" />

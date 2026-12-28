@@ -1052,6 +1052,14 @@ describe("SideMenu — responsive", () => {
     expect(onCloseMobile).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the close button at the title's end in an expanded drawer", () => {
+    setViewportMobile(true);
+    renderMenu({ mobileOpen: true });
+    const close = screen.getByRole("button", { name: "Close menu" });
+    expect(close.parentElement).toHaveClass("justify-between", "px-6", "pt-4", "pb-2");
+    expect(close).toHaveClass("ml-auto");
+  });
+
   it.each(["desktop", "tablet"] as const)(
     "format=%s keeps the panel docked on a mobile viewport",
     (format) => {

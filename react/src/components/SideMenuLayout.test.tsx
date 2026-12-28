@@ -241,6 +241,28 @@ describe("SideMenuLayout", () => {
     expect(document.querySelector('[data-joined-role="rail"] aside')).toHaveClass("w-[68px]");
   });
 
+  it("joined mobile: the close button centres over the rail-only drawer and takes the corner once the panel opens", () => {
+    setViewportMobile(true);
+    const { unmount } = renderLayout({
+      multiMenuMode: "joined",
+      defaultSecondaryOpen: false,
+      secondarySideMenuProps: SECONDARY_PROPS,
+    });
+    fireEvent.click(screen.getByLabelText("Open menu"));
+    const band = screen.getByLabelText("Close menu").parentElement!;
+    // Rail-only drawer: the button rides the rail's centre, floating in the
+    // middle of its band (symmetric padding, as in the toggle bar).
+    expect(band).toHaveClass("justify-center", "px-3", "py-2");
+    expect(band).not.toHaveClass("justify-end");
+    unmount();
+
+    renderLayout({ multiMenuMode: "joined", secondarySideMenuProps: SECONDARY_PROPS });
+    fireEvent.click(screen.getByLabelText("Open menu"));
+    const wide = screen.getByLabelText("Close menu").parentElement!;
+    // With the secondary panel open it is a drawer corner again.
+    expect(wide).toHaveClass("justify-end", "py-2", "px-3");
+  });
+
   it("mobile: the toggle bar appears and opens the primary drawer", () => {
     setViewportMobile(true);
     renderLayout();
